@@ -683,7 +683,7 @@ public class SocialMediaExtractor : MaterialForm
 		((System.ComponentModel.ISupportInitialize)this.dataGridView1).BeginInit();
 		this.materialCard2.SuspendLayout();
 		base.SuspendLayout();
-		this.materialCard1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+		this.materialCard1.Dock = System.Windows.Forms.DockStyle.Left;
 		this.materialCard1.AutoScroll = true;
 		this.materialCard1.BackColor = System.Drawing.Color.FromArgb(255, 255, 255);
 		this.materialCard1.Controls.Add(this.pictureBox3);
@@ -705,7 +705,6 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialCard1.Controls.Add(this.materialComboBox1);
 		this.materialCard1.Depth = 0;
 		this.materialCard1.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard1.Location = new System.Drawing.Point(17, 110);
 		this.materialCard1.Margin = new System.Windows.Forms.Padding(13, 14, 13, 14);
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
@@ -729,6 +728,7 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialLabel5.Size = new System.Drawing.Size(58, 19);
 		this.materialLabel5.TabIndex = 20;
 		this.materialLabel5.Text = "Email Id";
+		this.textBox3.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.textBox3.Font = new System.Drawing.Font("Microsoft Sans Serif", 10f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
 		this.textBox3.Location = new System.Drawing.Point(13, 402);
 		this.textBox3.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
@@ -801,7 +801,6 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialTextBox21.PasswordChar = '\0';
 		this.materialTextBox21.PrefixSuffixText = null;
 		this.materialTextBox21.ReadOnly = false;
-		this.materialTextBox21.RightToLeft = System.Windows.Forms.RightToLeft.No;
 		this.materialTextBox21.SelectedText = "";
 		this.materialTextBox21.SelectionLength = 0;
 		this.materialTextBox21.SelectionStart = 0;
@@ -847,7 +846,6 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialTextBox24.PasswordChar = '\0';
 		this.materialTextBox24.PrefixSuffixText = null;
 		this.materialTextBox24.ReadOnly = false;
-		this.materialTextBox24.RightToLeft = System.Windows.Forms.RightToLeft.No;
 		this.materialTextBox24.SelectedText = "";
 		this.materialTextBox24.SelectionLength = 0;
 		this.materialTextBox24.SelectionStart = 0;
@@ -882,7 +880,6 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialTextBox23.PasswordChar = '\0';
 		this.materialTextBox23.PrefixSuffixText = null;
 		this.materialTextBox23.ReadOnly = false;
-		this.materialTextBox23.RightToLeft = System.Windows.Forms.RightToLeft.No;
 		this.materialTextBox23.SelectedText = "";
 		this.materialTextBox23.SelectionLength = 0;
 		this.materialTextBox23.SelectionStart = 0;
@@ -942,14 +939,14 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialComboBox1.Size = new System.Drawing.Size(349, 49);
 		this.materialComboBox1.StartIndex = 0;
 		this.materialComboBox1.TabIndex = 2;
-		this.tableLayoutPanel1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.tableLayoutPanel1.ColumnCount = 1;
 		this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50f));
 		this.tableLayoutPanel1.Controls.Add(this.materialCard3, 0, 1);
 		this.tableLayoutPanel1.Controls.Add(this.materialCard2, 0, 0);
-		this.tableLayoutPanel1.Location = new System.Drawing.Point(419, 96);
+		this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
 		this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		this.tableLayoutPanel1.Name = "tableLayoutPanel1";
+		this.tableLayoutPanel1.Padding = new System.Windows.Forms.Padding(0, 0, 0, 115);
 		this.tableLayoutPanel1.RowCount = 2;
 		this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 45.61934f));
 		this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 54.38066f));
@@ -994,7 +991,7 @@ public class SocialMediaExtractor : MaterialForm
 		this.MobileNumber.ReadOnly = true;
 		this.materialCard2.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.materialCard2.BackColor = System.Drawing.Color.FromArgb(255, 255, 255);
-		this.progressBar1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		this.progressBar1.Dock = System.Windows.Forms.DockStyle.Top;
 		this.progressBar1.BackColor = System.Drawing.SystemColors.ControlLightLight;
 		this.progressBar1.Location = new System.Drawing.Point(0, 82);
 		this.progressBar1.Margin = new System.Windows.Forms.Padding(4);
@@ -1037,7 +1034,7 @@ public class SocialMediaExtractor : MaterialForm
 		this.materialButton3.Click += new System.EventHandler(materialButton3_Click);
 		this.linkLabel1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
 		this.linkLabel1.AutoSize = true;
-		this.linkLabel1.Location = new System.Drawing.Point(912, 792);
+		this.linkLabel1.Location = new System.Drawing.Point(1080, 792);
 		this.linkLabel1.Name = "linkLabel1";
 		this.linkLabel1.Size = new System.Drawing.Size(186, 17);
 		this.linkLabel1.TabIndex = 24;
@@ -1046,14 +1043,14 @@ public class SocialMediaExtractor : MaterialForm
 		this.linkLabel1.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(linkLabel1_LinkClicked);
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-		base.ClientSize = new System.Drawing.Size(1283, 903);
+		base.ClientSize = new System.Drawing.Size(1283, 839);
 		base.Controls.Add(this.linkLabel1);
 		base.Controls.Add(this.materialButton3);
 		base.Controls.Add(this.label2);
 		base.Controls.Add(this.label1);
-		base.Controls.Add(this.progressBar1);
 		base.Controls.Add(this.tableLayoutPanel1);
 		base.Controls.Add(this.materialCard1);
+		base.Controls.Add(this.progressBar1);
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "SocialMediaExtractor";
 		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);

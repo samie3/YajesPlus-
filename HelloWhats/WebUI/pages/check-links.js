@@ -1,0 +1,590 @@
+(function () {
+  "use strict";
+
+  const ui = window.YAJES && window.YAJES.ui;
+  if (!ui) return;
+  const t = ui.t;
+  const esc = ui.esc;
+  const icon = ui.icon;
+  const num = ui.num;
+  const bridge = ui.bridge;
+
+  window.YAJES.i18n.add("en", {
+    "checkLinks.title": "Check Group Links",
+    "checkLinks.subtitle": "Verify WhatsApp group invite links and see the group name, member count and whether you can send to them.",
+    "checkLinks.back": "Back to tools",
+    "checkLinks.refresh": "Refresh",
+    "checkLinks.connected": "WhatsApp connected",
+    "checkLinks.notConnected": "WhatsApp not connected",
+    "checkLinks.notConnectedBody": "Connect WhatsApp from the browser window first.",
+    "checkLinks.openWhatsApp": "Open WhatsApp",
+    "checkLinks.inputTitle": "Group links",
+    "checkLinks.inputBody": "Paste invite links or import an Excel file (first column).",
+    "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
+    "checkLinks.paste": "Paste",
+    "checkLinks.upload": "Upload Excel",
+    "checkLinks.import": "Add links",
+    "checkLinks.delayTitle": "Delay settings",
+    "checkLinks.delayBody": "Pause between batches to stay within WhatsApp limits.",
+    "checkLinks.every": "Links per batch",
+    "checkLinks.from": "Wait from (seconds)",
+    "checkLinks.to": "Wait to (seconds)",
+    "checkLinks.start": "Start checking",
+    "checkLinks.stop": "Stop",
+    "checkLinks.progressEmpty": "Add group links to begin.",
+    "checkLinks.progress": "{done} of {total} checked",
+    "checkLinks.running": "Running…",
+    "checkLinks.current": "Checking link {current} of {total}",
+    "checkLinks.resultsTitle": "Results",
+    "checkLinks.resultsBody": "Verified groups appear here as the check runs.",
+    "checkLinks.empty": "No links yet",
+    "checkLinks.emptyBody": "Paste links or upload an Excel file to start.",
+    "checkLinks.export": "Export Excel",
+    "checkLinks.exportEmpty": "Check some links before exporting.",
+    "checkLinks.clear": "Clear all",
+    "checkLinks.clearTitle": "Clear all links?",
+    "checkLinks.clearBody": "This removes the links and their results.",
+    "checkLinks.columnIndex": "#",
+    "checkLinks.columnLink": "Group link",
+    "checkLinks.columnStatus": "Status",
+    "checkLinks.columnName": "Group name",
+    "checkLinks.columnMembers": "Members",
+    "checkLinks.columnSend": "Can send",
+    "checkLinks.columnAnnouncement": "Announcement",
+    "checkLinks.columnDescription": "Description",
+    "checkLinks.statusPending": "Pending",
+    "checkLinks.statusValid": "Valid",
+    "checkLinks.statusInvalid": "Invalid",
+    "checkLinks.sendYes": "Available",
+    "checkLinks.sendNo": "Not available",
+    "checkLinks.yes": "Yes",
+    "checkLinks.no": "No",
+    "checkLinks.imported": "Added {added} links ({duplicates} duplicates skipped).",
+    "checkLinks.importedNone": "Nothing new was added.",
+    "checkLinks.needText": "Paste or type group links first.",
+    "checkLinks.needLinks": "Add group links first.",
+    "checkLinks.started": "Link check started",
+    "checkLinks.stopped": "Link check stopped",
+    "checkLinks.finished": "Link check finished",
+    "checkLinks.cleared": "Links cleared",
+    "checkLinks.exported": "Exported {count} results to {path}",
+    "checkLinks.refreshed": "Up to date",
+    "checkLinks.pasteHint": "Press Ctrl+V in the box to paste links.",
+    "checkLinks.showing": "Showing {shown} of {total}",
+    "checkLinks.statTotal": "Total links",
+    "checkLinks.statTotalFoot": "In the queue",
+    "checkLinks.statChecked": "Checked",
+    "checkLinks.statCheckedFoot": "Links verified",
+    "checkLinks.statValid": "Valid",
+    "checkLinks.statValidFoot": "Can receive messages",
+    "checkLinks.statInvalid": "Invalid",
+    "checkLinks.statInvalidFoot": "Rejected or unreachable"
+  });
+
+  window.YAJES.i18n.add("ar", {
+    "checkLinks.title": "فحص روابط المجموعات",
+    "checkLinks.subtitle": "تحقّق من روابط دعوة مجموعات واتساب واطّلع على اسم المجموعة وعدد الأعضاء وإمكانية الإرسال.",
+    "checkLinks.back": "العودة إلى الأدوات",
+    "checkLinks.refresh": "تحديث",
+    "checkLinks.connected": "واتساب متصل",
+    "checkLinks.notConnected": "واتساب غير متصل",
+    "checkLinks.notConnectedBody": "اربط واتساب من نافذة المتصفح أولًا.",
+    "checkLinks.openWhatsApp": "فتح واتساب",
+    "checkLinks.inputTitle": "روابط المجموعات",
+    "checkLinks.inputBody": "الصق روابط الدعوة أو استورد ملف Excel (العمود الأول).",
+    "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
+    "checkLinks.paste": "لصق",
+    "checkLinks.upload": "رفع Excel",
+    "checkLinks.import": "إضافة الروابط",
+    "checkLinks.delayTitle": "إعدادات التأخير",
+    "checkLinks.delayBody": "توقّف بين الدفعات للبقاء ضمن حدود واتساب.",
+    "checkLinks.every": "روابط في كل دفعة",
+    "checkLinks.from": "الانتظار من (ثانية)",
+    "checkLinks.to": "الانتظار إلى (ثانية)",
+    "checkLinks.start": "بدء الفحص",
+    "checkLinks.stop": "إيقاف",
+    "checkLinks.progressEmpty": "أضف روابط المجموعات للبدء.",
+    "checkLinks.progress": "تم فحص {done} من {total}",
+    "checkLinks.running": "جارٍ التشغيل…",
+    "checkLinks.current": "جارٍ فحص الرابط {current} من {total}",
+    "checkLinks.resultsTitle": "النتائج",
+    "checkLinks.resultsBody": "تظهر المجموعات التي تم فحصها هنا أثناء التشغيل.",
+    "checkLinks.empty": "لا توجد روابط بعد",
+    "checkLinks.emptyBody": "الصق الروابط أو ارفع ملف Excel للبدء.",
+    "checkLinks.export": "تصدير Excel",
+    "checkLinks.exportEmpty": "افحص بعض الروابط قبل التصدير.",
+    "checkLinks.clear": "مسح الكل",
+    "checkLinks.clearTitle": "مسح كل الروابط؟",
+    "checkLinks.clearBody": "سيؤدي هذا إلى حذف الروابط ونتائجها.",
+    "checkLinks.columnIndex": "#",
+    "checkLinks.columnLink": "رابط المجموعة",
+    "checkLinks.columnStatus": "الحالة",
+    "checkLinks.columnName": "اسم المجموعة",
+    "checkLinks.columnMembers": "الأعضاء",
+    "checkLinks.columnSend": "يمكن الإرسال",
+    "checkLinks.columnAnnouncement": "إعلان",
+    "checkLinks.columnDescription": "الوصف",
+    "checkLinks.statusPending": "بانتظار",
+    "checkLinks.statusValid": "صالح",
+    "checkLinks.statusInvalid": "غير صالح",
+    "checkLinks.sendYes": "متاح",
+    "checkLinks.sendNo": "غير متاح",
+    "checkLinks.yes": "نعم",
+    "checkLinks.no": "لا",
+    "checkLinks.imported": "تمت إضافة {added} رابطًا (تم تخطي {duplicates} مكررًا).",
+    "checkLinks.importedNone": "لم تتم إضافة أي شيء جديد.",
+    "checkLinks.needText": "الصق روابط المجموعات أو اكتبها أولًا.",
+    "checkLinks.needLinks": "أضف روابط المجموعات أولًا.",
+    "checkLinks.started": "بدأ فحص الروابط",
+    "checkLinks.stopped": "تم إيقاف فحص الروابط",
+    "checkLinks.finished": "انتهى فحص الروابط",
+    "checkLinks.cleared": "تم مسح الروابط",
+    "checkLinks.exported": "تم تصدير {count} نتيجة إلى {path}",
+    "checkLinks.refreshed": "تم التحديث",
+    "checkLinks.pasteHint": "اضغط Ctrl+V في المربع للصق الروابط.",
+    "checkLinks.showing": "عرض {shown} من {total}",
+    "checkLinks.statTotal": "إجمالي الروابط",
+    "checkLinks.statTotalFoot": "في القائمة",
+    "checkLinks.statChecked": "تم فحصها",
+    "checkLinks.statCheckedFoot": "روابط تم التحقق منها",
+    "checkLinks.statValid": "صالحة",
+    "checkLinks.statValidFoot": "يمكن الإرسال إليها",
+    "checkLinks.statInvalid": "غير صالحة",
+    "checkLinks.statInvalidFoot": "مرفوضة أو غير متاحة"
+  });
+
+  const STYLE_ID = "check-links-page-style";
+  const CSS = `
+    .check-links-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr); gap: 16px; align-items: start; margin-bottom: 18px; }
+    .check-links-input { width: 100%; min-height: 150px; resize: vertical; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink); font-size: 12.5px; line-height: 1.6; outline: none; font-family: inherit; }
+    .check-links-input:focus { border-color: #9ed5c9; box-shadow: 0 0 0 3px var(--brand-soft); background: var(--surface); }
+    .check-links-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-strong); overflow: hidden; }
+    .check-links-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; transition: width 240ms ease; }
+    .check-links-progress-row { display: flex; align-items: center; gap: 10px; }
+    .check-links-progress-row strong { font-size: 12px; min-width: 40px; text-align: end; }
+    .check-links-progress-meta { margin-top: 7px; color: var(--muted); font-size: 11px; }
+    .check-links-error { margin-top: 8px; color: var(--danger); font-size: 11.5px; }
+    .check-links-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; }
+    .check-links-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .check-links-table td:nth-child(2) { font-size: 11.5px; }
+    .check-links-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .check-links-live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success, #178a52); }
+    @media (max-width: 900px) { .check-links-layout { grid-template-columns: 1fr; } }
+  `;
+  if (!document.getElementById(STYLE_ID)) {
+    const style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = CSS;
+    document.head.appendChild(style);
+  }
+
+  const PREFS_KEY = "yajes.checkLinks.prefs";
+  const MAX_TABLE_ROWS = 300;
+  let prefs = loadPrefs();
+  let snapshot = emptySnapshot();
+  let loaded = false;
+  let loading = false;
+  let busy = false;
+  let stopRequested = false;
+  let pollTimer = null;
+  let pollBusy = false;
+
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved === "object") {
+        return {
+          every: clampInt(saved.every, 1, 1000, 1),
+          from: clampInt(saved.from, 0, 86400, 1),
+          to: clampInt(saved.to, 0, 86400, 3)
+        };
+      }
+    } catch (_) { }
+    return { every: 1, from: 1, to: 3 };
+  }
+
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) { }
+  }
+
+  function clampInt(value, min, max, fallback) {
+    const parsed = parseInt(value, 10);
+    if (isNaN(parsed)) return fallback;
+    return Math.max(min, Math.min(max, parsed));
+  }
+
+  function emptySnapshot() {
+    return {
+      rows: [], running: false, done: 0, valid: 0, invalid: 0, total: 0, percent: 0, current: 0, error: "",
+      delay: { every: 1, from: 1, to: 3 }
+    };
+  }
+
+  function applyState(data) {
+    if (!data || typeof data !== "object") return;
+    snapshot = {
+      rows: Array.isArray(data.rows) ? data.rows : [],
+      running: !!data.running,
+      done: Number(data.done) || 0,
+      valid: Number(data.valid) || 0,
+      invalid: Number(data.invalid) || 0,
+      total: Number(data.total) || 0,
+      percent: Number(data.percent) || 0,
+      current: Number(data.current) || 0,
+      error: data.error || "",
+      delay: data.delay ? {
+        every: clampInt(data.delay.every, 1, 1000, 1),
+        from: clampInt(data.delay.from, 0, 86400, 0),
+        to: clampInt(data.delay.to, 0, 86400, 0)
+      } : snapshot.delay
+    };
+    loaded = true;
+    updateView();
+  }
+
+  function statsHtml() {
+    return [
+      stat("layers", t("checkLinks.statTotal"), snapshot.total, t("checkLinks.statTotalFoot")),
+      stat("check", t("checkLinks.statChecked"), snapshot.done, t("checkLinks.statCheckedFoot")),
+      stat("contacts", t("checkLinks.statValid"), snapshot.valid, t("checkLinks.statValidFoot")),
+      stat("alert", t("checkLinks.statInvalid"), snapshot.invalid, t("checkLinks.statInvalidFoot"))
+    ].join("");
+  }
+
+  function stat(iconName, label, value, foot) {
+    return `<div class="stat">
+      <div class="stat-top"><span>${esc(label)}</span><span class="stat-icon">${icon(iconName)}</span></div>
+      <div class="stat-value">${esc(num(value))}</div>
+      <div class="stat-foot">${esc(foot)}</div>
+    </div>`;
+  }
+
+  function progressHtml() {
+    if (!snapshot.total) {
+      return `<div class="empty-inline">${esc(t("checkLinks.progressEmpty"))}</div>`;
+    }
+    const percent = Math.max(0, Math.min(100, snapshot.percent));
+    return `<div class="check-links-progress-row">
+        <div class="check-links-bar"><span style="width:${percent}%"></span></div>
+        <strong>${percent}%</strong>
+      </div>
+      <div class="check-links-progress-meta">${esc(t("checkLinks.progress", { done: num(snapshot.done), total: num(snapshot.total) }))}${snapshot.running ? " · " + esc(t("checkLinks.running")) : ""}</div>
+      ${snapshot.running && snapshot.current ? `<div class="check-links-progress-meta subtle">${esc(t("checkLinks.current", { current: num(snapshot.current), total: num(snapshot.total) }))}</div>` : ""}
+      ${snapshot.error ? `<div class="check-links-error">${esc(snapshot.error)}</div>` : ""}`;
+  }
+
+  function statusBadge(row) {
+    if (!row.done) return `<span class="badge proxy">${esc(t("checkLinks.statusPending"))}</span>`;
+    const status = String(row.status || "");
+    if (row.canSend || /^valid$/i.test(status)) return `<span class="badge default">${esc(t("checkLinks.statusValid"))}</span>`;
+    if (/^invalid$/i.test(status)) return `<span class="badge danger">${esc(t("checkLinks.statusInvalid"))}</span>`;
+    return `<span class="badge proxy" title="${esc(status)}">${esc(status || t("checkLinks.statusInvalid"))}</span>`;
+  }
+
+  function sendBadge(row) {
+    if (!row.done) return `<span class="subtle">—</span>`;
+    return row.canSend
+      ? `<span class="badge default">${esc(t("checkLinks.sendYes"))}</span>`
+      : `<span class="badge danger">${esc(t("checkLinks.sendNo"))}</span>`;
+  }
+
+  function resultsHtml() {
+    if (!snapshot.rows.length) {
+      return `<div class="card">${ui.emptyState("target", t("checkLinks.empty"), t("checkLinks.emptyBody"), "")}</div>`;
+    }
+    const shown = snapshot.rows.slice(0, MAX_TABLE_ROWS);
+    const body = shown.map((row) => `<tr>
+      <td class="mono">${esc(row.index)}</td>
+      <td class="check-links-link" title="${esc(row.link)}">${esc(row.link)}</td>
+      <td>${statusBadge(row)}</td>
+      <td title="${esc(row.name || "")}">${esc(row.name || "—")}</td>
+      <td class="mono">${row.done ? esc(num(row.members)) : "—"}</td>
+      <td>${sendBadge(row)}</td>
+      <td>${row.done ? esc(row.announcement ? t("checkLinks.yes") : t("checkLinks.no")) : "—"}</td>
+      <td class="check-links-desc" title="${esc(row.description || "")}">${esc(row.description || "—")}</td>
+    </tr>`).join("");
+    return `<div class="table-wrap">
+      <table class="check-links-table">
+        <colgroup>
+          <col style="width:42px"><col style="width:26%"><col style="width:88px"><col style="width:18%">
+          <col style="width:74px"><col style="width:96px"><col style="width:100px"><col>
+        </colgroup>
+        <thead><tr>
+          <th>${esc(t("checkLinks.columnIndex"))}</th>
+          <th>${esc(t("checkLinks.columnLink"))}</th>
+          <th>${esc(t("checkLinks.columnStatus"))}</th>
+          <th>${esc(t("checkLinks.columnName"))}</th>
+          <th>${esc(t("checkLinks.columnMembers"))}</th>
+          <th>${esc(t("checkLinks.columnSend"))}</th>
+          <th>${esc(t("checkLinks.columnAnnouncement"))}</th>
+          <th>${esc(t("checkLinks.columnDescription"))}</th>
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+      <div class="table-footer"><span>${esc(t("checkLinks.showing", { shown: num(shown.length), total: num(snapshot.total) }))}</span><span class="text-xs subtle">${esc(t("checkLinks.resultsBody"))}</span></div>
+    </div>`;
+  }
+
+  function updateView() {
+    const stats = document.getElementById("check-links-stats");
+    if (stats) stats.innerHTML = statsHtml();
+    const progress = document.getElementById("check-links-progress");
+    if (progress) progress.innerHTML = progressHtml();
+    const results = document.getElementById("check-links-results");
+    if (results) results.innerHTML = resultsHtml();
+    const start = document.querySelector("[data-action='check-links-start']");
+    if (start) start.disabled = busy || snapshot.running || !snapshot.total || ui.state().connection !== "connected";
+    const stop = document.querySelector("[data-action='check-links-stop']");
+    if (stop) stop.disabled = busy || !snapshot.running;
+    const exportButton = document.querySelector("[data-action='check-links-export']");
+    if (exportButton) exportButton.disabled = busy || snapshot.done === 0;
+    const clearButton = document.querySelector("[data-action='check-links-clear']");
+    if (clearButton) clearButton.disabled = busy || snapshot.total === 0;
+    const importButton = document.querySelector("[data-action='check-links-import']");
+    if (importButton) importButton.disabled = busy || snapshot.running;
+    const uploadButton = document.querySelector("[data-action='check-links-upload']");
+    if (uploadButton) uploadButton.disabled = busy || snapshot.running;
+    if (snapshot.running && document.getElementById("check-links-results")) ensurePoll(); else stopPoll();
+  }
+
+  function ensurePoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(pollState, 1500);
+  }
+
+  function stopPoll() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function pollState() {
+    if (pollBusy) return;
+    if (!document.getElementById("check-links-results")) { stopPoll(); return; }
+    pollBusy = true;
+    bridge.send("check-links.state", {}, 20000).then((data) => {
+      const wasRunning = snapshot.running;
+      applyState(data && data.state ? data.state : data);
+      if (wasRunning && !snapshot.running) {
+        if (snapshot.total > 0) ui.toast(stopRequested ? t("checkLinks.stopped") : t("checkLinks.finished"), "success");
+        stopRequested = false;
+      }
+    }).catch(() => { }).finally(() => { pollBusy = false; });
+  }
+
+  function loadState(showToast) {
+    if (loading) return;
+    loading = true;
+    bridge.send("check-links.state", {}, 20000).then((data) => {
+      applyState(data && data.state ? data.state : data);
+      if (showToast) ui.toast(t("checkLinks.refreshed"), "success");
+    }).catch((error) => {
+      ui.toast(error.message || t("toast.error"), "error");
+    }).finally(() => { loading = false; });
+  }
+
+  function importLinks(payload, input) {
+    if (busy) return;
+    busy = true;
+    updateView();
+    bridge.send("check-links.import", payload, 600000).then((data) => {
+      if (data && data.cancelled) return;
+      if (data && data.state) applyState(data.state);
+      if (input) input.value = "";
+      const added = Number(data && data.added) || 0;
+      const duplicates = Number(data && data.duplicates) || 0;
+      ui.toast(added ? t("checkLinks.imported", { added: num(added), duplicates: num(duplicates) }) : t("checkLinks.importedNone"), added ? "success" : "info");
+    }).catch((error) => {
+      ui.toast(error.message || t("toast.error"), "error");
+    }).finally(() => {
+      busy = false;
+      updateView();
+    });
+  }
+
+  function startChecking() {
+    if (snapshot.running || busy) return;
+    if (!snapshot.total) { ui.toast(t("checkLinks.needLinks"), "warning"); return; }
+    const everyInput = document.getElementById("check-links-every");
+    const fromInput = document.getElementById("check-links-from");
+    const toInput = document.getElementById("check-links-to");
+    prefs = {
+      every: clampInt(everyInput && everyInput.value, 1, 1000, 1),
+      from: clampInt(fromInput && fromInput.value, 0, 86400, 1),
+      to: clampInt(toInput && toInput.value, 0, 86400, 3)
+    };
+    if (prefs.to < prefs.from) prefs.to = prefs.from;
+    savePrefs();
+    stopRequested = false;
+    busy = true;
+    updateView();
+    bridge.send("check-links.start", { every: prefs.every, delay: [prefs.from, prefs.to] }, 60000).then((data) => {
+      const state = data && data.state ? data.state : null;
+      if (state) applyState(state);
+      if (state && state.running) {
+        ui.toast(t("checkLinks.started"), "success");
+        ensurePoll();
+      } else if (state && state.error) {
+        ui.toast(state.error, "error");
+      }
+    }).catch((error) => {
+      ui.toast(error.message || t("toast.error"), "error");
+    }).finally(() => {
+      busy = false;
+      updateView();
+    });
+  }
+
+  function stopChecking() {
+    if (busy || !snapshot.running) return;
+    stopRequested = true;
+    busy = true;
+    updateView();
+    bridge.send("check-links.stop", {}, 30000).then((data) => {
+      if (data && data.state) applyState(data.state);
+    }).catch((error) => {
+      stopRequested = false;
+      ui.toast(error.message || t("toast.error"), "error");
+    }).finally(() => {
+      busy = false;
+      updateView();
+    });
+  }
+
+  function clearLinks() {
+    if (busy) return;
+    ui.showModal(t("checkLinks.clearTitle"), t("checkLinks.clearBody"), [
+      { label: t("common.cancel") },
+      { label: t("checkLinks.clear"), kind: "danger", onClick: () => {
+        stopRequested = true;
+        busy = true;
+        updateView();
+        bridge.send("check-links.clear", {}, 30000).then((data) => {
+          if (data && data.state) applyState(data.state);
+          ui.toast(t("checkLinks.cleared"), "success");
+        }).catch((error) => {
+          ui.toast(error.message || t("toast.error"), "error");
+        }).finally(() => {
+          busy = false;
+          updateView();
+        });
+      } }
+    ]);
+  }
+
+  function exportResults() {
+    if (busy) return;
+    if (!snapshot.done) { ui.toast(t("checkLinks.exportEmpty"), "warning"); return; }
+    busy = true;
+    updateView();
+    bridge.send("check-links.export", {}, 600000).then((data) => {
+      if (!data || data.cancelled || !data.path) return;
+      ui.toast(t("checkLinks.exported", { count: num(data.exported), path: data.path }), "success");
+    }).catch((error) => {
+      ui.toast(error.message || t("toast.error"), "error");
+    }).finally(() => {
+      busy = false;
+      updateView();
+    });
+  }
+
+  function pasteLinks() {
+    const input = document.getElementById("check-links-input");
+    if (!input) return;
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then((text) => {
+        if (text) {
+          input.value = input.value ? input.value.replace(/\s*$/, "") + "\n" + text : text;
+        }
+        input.focus();
+      }).catch(() => {
+        input.focus();
+        ui.toast(t("checkLinks.pasteHint"), "info");
+      });
+    } else {
+      input.focus();
+      ui.toast(t("checkLinks.pasteHint"), "info");
+    }
+  }
+
+  window.YAJES.registerToolPage("check-links", {
+    titleKey: "checkLinks.title",
+    render: function () {
+      const connected = ui.state().connection === "connected";
+      return `<div class="page">
+        ${ui.header("checkLinks.title", "checkLinks.subtitle", `
+          <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("checkLinks.back"))}</button>
+          <button class="button secondary" data-action="check-links-refresh">${icon("refresh")}${esc(t("checkLinks.refresh"))}</button>
+          <span class="notice" style="padding:6px 9px;border:0;background:${connected ? "var(--success-soft)" : "var(--surface-soft)"};color:${connected ? "var(--success)" : "var(--muted)"}">${icon(connected ? "check" : "plug")}${esc(connected ? t("checkLinks.connected") : t("checkLinks.notConnected"))}</span>`)}
+        <div class="stat-grid" id="check-links-stats">${statsHtml()}</div>
+        <div class="check-links-layout">
+          <div class="card pad">
+            <div class="section-head" style="margin-top:0">
+              <div><h2>${esc(t("checkLinks.inputTitle"))}</h2><p>${esc(t("checkLinks.inputBody"))}</p></div>
+            </div>
+            <textarea id="check-links-input" class="check-links-input" placeholder="${esc(t("checkLinks.inputPlaceholder"))}" spellcheck="false"></textarea>
+            <div class="toolbar mt-12" style="margin-bottom:0">
+              <div class="toolbar-left">
+                <button class="button secondary" data-action="check-links-paste">${icon("paste")}${esc(t("checkLinks.paste"))}</button>
+                <button class="button secondary" data-action="check-links-upload" ${snapshot.running ? "disabled" : ""}>${icon("upload")}${esc(t("checkLinks.upload"))}</button>
+              </div>
+              <div class="toolbar-right">
+                <button class="button primary" data-action="check-links-import" ${snapshot.running ? "disabled" : ""}>${icon("plus")}${esc(t("checkLinks.import"))}</button>
+              </div>
+            </div>
+          </div>
+          <div class="card pad">
+            <div class="section-head" style="margin-top:0">
+              <div><h2>${esc(t("checkLinks.delayTitle"))}</h2><p>${esc(t("checkLinks.delayBody"))}</p></div>
+            </div>
+            <div class="field-grid">
+              <label class="field"><span>${esc(t("checkLinks.every"))}</span><input id="check-links-every" type="number" min="1" max="1000" value="${prefs.every}"></label>
+              <label class="field"><span>${esc(t("checkLinks.from"))}</span><input id="check-links-from" type="number" min="0" max="86400" value="${prefs.from}"></label>
+              <label class="field"><span>${esc(t("checkLinks.to"))}</span><input id="check-links-to" type="number" min="0" max="86400" value="${prefs.to}"></label>
+            </div>
+            <div class="toolbar mt-12" style="margin-bottom:0">
+              <div class="toolbar-left">
+                <button class="button primary" data-action="check-links-start" ${snapshot.running || !snapshot.total || !connected ? "disabled" : ""}>${icon("play")}${esc(t("checkLinks.start"))}</button>
+                <button class="button danger" data-action="check-links-stop" ${snapshot.running ? "" : "disabled"}>${icon("pause")}${esc(t("checkLinks.stop"))}</button>
+              </div>
+            </div>
+            <div class="mt-12" id="check-links-progress">${progressHtml()}</div>
+            ${connected ? "" : `<div class="empty-inline">${esc(t("checkLinks.notConnectedBody"))} <button class="button ghost small" data-action="check-links-open">${icon("qr")}${esc(t("checkLinks.openWhatsApp"))}</button></div>`}
+          </div>
+        </div>
+        <div class="section-head">
+          <div><h2>${esc(t("checkLinks.resultsTitle"))}</h2><p>${esc(t("checkLinks.resultsBody"))}</p></div>
+          <div class="toolbar-right">
+            <button class="button secondary" data-action="check-links-export" ${snapshot.done ? "" : "disabled"}>${icon("download")}${esc(t("checkLinks.export"))}</button>
+            <button class="button danger" data-action="check-links-clear" ${snapshot.total ? "" : "disabled"}>${icon("trash")}${esc(t("checkLinks.clear"))}</button>
+          </div>
+        </div>
+        <div id="check-links-results">${resultsHtml()}</div>
+      </div>`;
+    },
+    bind: function () {
+      if (!loaded && !loading) loadState(false);
+      if (snapshot.running) ensurePoll();
+    },
+    actions: {
+      "check-links-refresh": function () { loadState(true); },
+      "check-links-import": function () {
+        const input = document.getElementById("check-links-input");
+        const text = input ? input.value : "";
+        if (!text || !text.trim()) { ui.toast(t("checkLinks.needText"), "warning"); return; }
+        importLinks({ text: text }, input);
+      },
+      "check-links-upload": function () { importLinks({ pick: true }, null); },
+      "check-links-paste": function () { pasteLinks(); },
+      "check-links-start": function () { startChecking(); },
+      "check-links-stop": function () { stopChecking(); },
+      "check-links-clear": function () { clearLinks(); },
+      "check-links-export": function () { exportResults(); },
+      "check-links-open": function () {
+        bridge.send("open-whatsapp", {}).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      }
+    }
+  });
+})();

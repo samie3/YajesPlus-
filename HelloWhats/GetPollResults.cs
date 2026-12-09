@@ -300,6 +300,12 @@ public class GetPollResults : MaterialForm
 		materialButton2.Text = Strings.Export;
 		lblInitStatus.Text = Strings.NotInitialised;
 		lblRunStatus.Text = Strings.NotInitialised;
+		if (RightToLeft == System.Windows.Forms.RightToLeft.Yes)
+		{
+			btnInitWA.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton1.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton2.ImageAlign = ContentAlignment.MiddleRight;
+		}
 	}
 
 	private void btnInitWA_Click(object sender, EventArgs e)
@@ -378,7 +384,7 @@ public class GetPollResults : MaterialForm
 			}
 		}
 		string text = "";
-		text += "<table style='width:100%;border:1px solid black;' border='1' >";
+		text += (Strings.IsRTL() ? "<table dir='rtl' style='width:100%;border:1px solid black;text-align:right;' border='1' >" : "<table style='width:100%;border:1px solid black;' border='1' >");
 		text += "  <thead>";
 		text += "      <tr>";
 		text += "          <th style='border:1px solid black;'>";
@@ -662,7 +668,7 @@ public class GetPollResults : MaterialForm
 		this.materialCard2.Controls.Add(this.btnInitWA);
 		this.materialCard2.Depth = 0;
 		this.materialCard2.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard2.Location = new System.Drawing.Point(17, 109);
+		this.materialCard2.Location = new System.Drawing.Point(17, 16);
 		this.materialCard2.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard2.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard2.Name = "materialCard2";
@@ -727,7 +733,7 @@ public class GetPollResults : MaterialForm
 		this.materialCard3.Controls.Add(this.pictureBox2);
 		this.materialCard3.Depth = 0;
 		this.materialCard3.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard3.Location = new System.Drawing.Point(17, 235);
+		this.materialCard3.Location = new System.Drawing.Point(17, 142);
 		this.materialCard3.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
@@ -783,12 +789,13 @@ public class GetPollResults : MaterialForm
 		this.materialCard1.Controls.Add(this.label1);
 		this.materialCard1.Depth = 0;
 		this.materialCard1.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard1.Location = new System.Drawing.Point(17, 355);
+		this.materialCard1.Location = new System.Drawing.Point(17, 262);
 		this.materialCard1.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
 		this.materialCard1.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard1.Size = new System.Drawing.Size(1024, 443);
+		this.materialCard1.MinimumSize = new System.Drawing.Size(1024, 300);
 		this.materialCard1.TabIndex = 11;
 		this.materialButton2.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
 		this.materialButton2.AutoSize = false;
@@ -825,7 +832,7 @@ public class GetPollResults : MaterialForm
 		this.label1.TabIndex = 0;
 		this.label1.Text = "Result";
 		this.progressBar1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-		this.progressBar1.Location = new System.Drawing.Point(17, 87);
+		this.progressBar1.Location = new System.Drawing.Point(17, 8);
 		this.progressBar1.Margin = new System.Windows.Forms.Padding(4);
 		this.progressBar1.Name = "progressBar1";
 		this.progressBar1.Size = new System.Drawing.Size(1019, 11);
@@ -834,6 +841,7 @@ public class GetPollResults : MaterialForm
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		base.ClientSize = new System.Drawing.Size(1058, 815);
+		base.AutoScroll = true;
 		base.Controls.Add(this.progressBar1);
 		base.Controls.Add(this.materialCard1);
 		base.Controls.Add(this.materialCard3);

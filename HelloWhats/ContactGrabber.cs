@@ -394,6 +394,12 @@ public class ContactGrabber : MaterialForm
 		label7.Text = Strings.Status;
 		materialButton1.Text = Strings.GrabAllSavedContacts;
 		materialButton2.Text = Strings.GrabAllGroups;
+		if (RightToLeft == System.Windows.Forms.RightToLeft.Yes)
+		{
+			btnInitWA.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton1.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton2.ImageAlign = ContentAlignment.MiddleRight;
+		}
 	}
 
 	private void ContactGrabber_FormClosed(object sender, FormClosedEventArgs e)
@@ -700,12 +706,14 @@ public class ContactGrabber : MaterialForm
 		this.materialCard2.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
 		this.materialCard2.Location = new System.Drawing.Point(17, 87);
 		this.materialCard2.Margin = new System.Windows.Forms.Padding(13, 14, 13, 14);
+		this.materialCard2.MinimumSize = new System.Drawing.Size(1007, 130);
 		this.materialCard2.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
 		this.materialCard2.Size = new System.Drawing.Size(1007, 130);
 		this.materialCard2.TabIndex = 8;
 		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.lblInitStatus.AutoEllipsis = true;
 		this.lblInitStatus.AutoSize = true;
 		this.lblInitStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
 		this.lblInitStatus.Location = new System.Drawing.Point(876, 57);
@@ -714,6 +722,7 @@ public class ContactGrabber : MaterialForm
 		this.lblInitStatus.TabIndex = 7;
 		this.lblInitStatus.Text = "Not Initialised";
 		this.label5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.label5.AutoEllipsis = true;
 		this.label5.AutoSize = true;
 		this.label5.Location = new System.Drawing.Point(813, 57);
 		this.label5.Name = "label5";
@@ -728,7 +737,9 @@ public class ContactGrabber : MaterialForm
 		this.pictureBox1.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
 		this.pictureBox1.TabIndex = 3;
 		this.pictureBox1.TabStop = false;
-		this.materialLabel2.AutoSize = true;
+		this.materialLabel2.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		this.materialLabel2.AutoEllipsis = true;
+		this.materialLabel2.AutoSize = false;
 		this.materialLabel2.Font = new System.Drawing.Font("Microsoft Sans Serif", 14f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
 		this.materialLabel2.ForeColor = System.Drawing.Color.Black;
 		this.materialLabel2.Location = new System.Drawing.Point(148, 33);
@@ -749,7 +760,7 @@ public class ContactGrabber : MaterialForm
 		this.btnInitWA.MouseState = MaterialSkin.MouseState.HOVER;
 		this.btnInitWA.Name = "btnInitWA";
 		this.btnInitWA.NoAccentTextColor = System.Drawing.Color.Empty;
-		this.btnInitWA.Size = new System.Drawing.Size(355, 36);
+		this.btnInitWA.Size = new System.Drawing.Size(351, 36);
 		this.btnInitWA.TabIndex = 1;
 		this.btnInitWA.Text = "Click to Initiate";
 		this.btnInitWA.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
@@ -767,10 +778,11 @@ public class ContactGrabber : MaterialForm
 		this.materialCard3.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
 		this.materialCard3.Location = new System.Drawing.Point(17, 234);
 		this.materialCard3.Margin = new System.Windows.Forms.Padding(13, 14, 13, 14);
+		this.materialCard3.MinimumSize = new System.Drawing.Size(1007, 160);
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
-		this.materialCard3.Size = new System.Drawing.Size(1007, 187);
+		this.materialCard3.Size = new System.Drawing.Size(1007, 160);
 		this.materialCard3.TabIndex = 9;
 		this.materialButton2.AutoSize = false;
 		this.materialButton2.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
@@ -793,6 +805,7 @@ public class ContactGrabber : MaterialForm
 		this.materialButton2.UseVisualStyleBackColor = true;
 		this.materialButton2.Click += new System.EventHandler(materialButton2_Click);
 		this.lblRunStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.lblRunStatus.AutoEllipsis = true;
 		this.lblRunStatus.AutoSize = true;
 		this.lblRunStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
 		this.lblRunStatus.Location = new System.Drawing.Point(876, 78);
@@ -801,6 +814,7 @@ public class ContactGrabber : MaterialForm
 		this.lblRunStatus.TabIndex = 11;
 		this.lblRunStatus.Text = "Not Initialised";
 		this.label7.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.label7.AutoEllipsis = true;
 		this.label7.AutoSize = true;
 		this.label7.Location = new System.Drawing.Point(813, 78);
 		this.label7.Name = "label7";
@@ -837,13 +851,14 @@ public class ContactGrabber : MaterialForm
 		this.pictureBox2.TabStop = false;
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-		base.ClientSize = new System.Drawing.Size(1040, 738);
+		base.AutoScroll = true;
+		base.ClientSize = new System.Drawing.Size(1040, 450);
 		base.Controls.Add(this.materialCard2);
 		base.Controls.Add(this.materialCard3);
 		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "ContactGrabber";
-		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);
+		base.Padding = new System.Windows.Forms.Padding(0);
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "ContactGrabber";
 		base.FormClosed += new System.Windows.Forms.FormClosedEventHandler(ContactGrabber_FormClosed);

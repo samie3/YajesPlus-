@@ -515,6 +515,13 @@ public class GrabGroupActiveMembers : MaterialForm
 		materialButton2.Text = Strings.Stop;
 		label1.Text = Strings.TotalFound;
 		materialButton3.Text = Strings.Export;
+		if (RightToLeft == System.Windows.Forms.RightToLeft.Yes)
+		{
+			materialButton2.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
+			materialButton1.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
+			btnInitWA.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
+			materialButton3.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
+		}
 	}
 
 	private void GrabGroupActiveMembers_FormClosing(object sender, FormClosingEventArgs e)
@@ -686,15 +693,17 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.materialCard3.Controls.Add(this.pictureBox2);
 		this.materialCard3.Depth = 0;
 		this.materialCard3.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard3.Location = new System.Drawing.Point(17, 234);
+		this.materialCard3.Location = new System.Drawing.Point(17, 163);
 		this.materialCard3.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard3.Size = new System.Drawing.Size(1024, 130);
+		this.materialCard3.MinimumSize = new System.Drawing.Size(1024, 130);
 		this.materialCard3.TabIndex = 11;
 		this.lblRunStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblRunStatus.AutoSize = true;
+		this.lblRunStatus.AutoEllipsis = true;
 		this.lblRunStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
 		this.lblRunStatus.Location = new System.Drawing.Point(894, 68);
 		this.lblRunStatus.Name = "lblRunStatus";
@@ -703,6 +712,7 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.lblRunStatus.Text = "Not Initialised";
 		this.label7.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label7.AutoSize = true;
+		this.label7.AutoEllipsis = true;
 		this.label7.Location = new System.Drawing.Point(831, 68);
 		this.label7.Name = "label7";
 		this.label7.Size = new System.Drawing.Size(48, 17);
@@ -772,12 +782,13 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.materialCard2.Controls.Add(this.btnInitWA);
 		this.materialCard2.Depth = 0;
 		this.materialCard2.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard2.Location = new System.Drawing.Point(17, 87);
+		this.materialCard2.Location = new System.Drawing.Point(17, 16);
 		this.materialCard2.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard2.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard2.Size = new System.Drawing.Size(1024, 130);
+		this.materialCard2.MinimumSize = new System.Drawing.Size(1024, 130);
 		this.materialCard2.TabIndex = 10;
 		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblInitStatus.AutoSize = true;
@@ -829,19 +840,20 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.btnInitWA.UseAccentColor = false;
 		this.btnInitWA.UseVisualStyleBackColor = true;
 		this.btnInitWA.Click += new System.EventHandler(btnInitWA_Click);
-		this.materialCard1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		this.materialCard1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Bottom;
 		this.materialCard1.BackColor = System.Drawing.Color.FromArgb(255, 255, 255);
 		this.materialCard1.Controls.Add(this.materialButton3);
 		this.materialCard1.Controls.Add(this.lbltotalfoundCount);
 		this.materialCard1.Controls.Add(this.label1);
 		this.materialCard1.Depth = 0;
 		this.materialCard1.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard1.Location = new System.Drawing.Point(17, 376);
+		this.materialCard1.Location = new System.Drawing.Point(17, 305);
 		this.materialCard1.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
 		this.materialCard1.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard1.Size = new System.Drawing.Size(1024, 130);
+		this.materialCard1.MinimumSize = new System.Drawing.Size(1024, 130);
 		this.materialCard1.TabIndex = 12;
 		this.materialButton3.AutoSize = false;
 		this.materialButton3.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
@@ -877,7 +889,8 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.label1.Text = "Total Found : ";
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-		base.ClientSize = new System.Drawing.Size(1058, 785);
+		base.ClientSize = new System.Drawing.Size(1058, 540);
+		base.AutoScroll = true;
 		base.Controls.Add(this.materialCard1);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard2);

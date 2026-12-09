@@ -566,6 +566,13 @@ public class GrabChatList : MaterialForm
 		materialButton1.Text = Strings.GrabAll;
 		materialButton2.Text = Strings.GrabByLabel;
 		label1.Text = Strings.GrabChatListThisfeatureusesyourWhatsAppWebbrowser;
+		if (RightToLeft == System.Windows.Forms.RightToLeft.Yes)
+		{
+			btnInitWA.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton1.ImageAlign = ContentAlignment.MiddleRight;
+			materialButton2.ImageAlign = ContentAlignment.MiddleRight;
+			label1.TextAlign = ContentAlignment.MiddleRight;
+		}
 	}
 
 	private void GrabGroups_FormClosed(object sender, FormClosedEventArgs e)
@@ -736,13 +743,15 @@ public class GrabChatList : MaterialForm
 		this.materialCard2.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
 		this.materialCard2.Location = new System.Drawing.Point(17, 87);
 		this.materialCard2.Margin = new System.Windows.Forms.Padding(14);
+		this.materialCard2.MinimumSize = new System.Drawing.Size(1024, 130);
 		this.materialCard2.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard2.Size = new System.Drawing.Size(1024, 130);
 		this.materialCard2.TabIndex = 6;
 		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-		this.lblInitStatus.AutoSize = true;
+		this.lblInitStatus.AutoEllipsis = true;
+		this.lblInitStatus.AutoSize = false;
 		this.lblInitStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
 		this.lblInitStatus.Location = new System.Drawing.Point(894, 56);
 		this.lblInitStatus.Name = "lblInitStatus";
@@ -750,7 +759,8 @@ public class GrabChatList : MaterialForm
 		this.lblInitStatus.TabIndex = 7;
 		this.lblInitStatus.Text = "Not Initialised";
 		this.label5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-		this.label5.AutoSize = true;
+		this.label5.AutoEllipsis = true;
+		this.label5.AutoSize = false;
 		this.label5.Location = new System.Drawing.Point(831, 56);
 		this.label5.Name = "label5";
 		this.label5.Size = new System.Drawing.Size(48, 17);
@@ -802,11 +812,13 @@ public class GrabChatList : MaterialForm
 		this.materialCard3.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
 		this.materialCard3.Location = new System.Drawing.Point(17, 234);
 		this.materialCard3.Margin = new System.Windows.Forms.Padding(14);
+		this.materialCard3.MinimumSize = new System.Drawing.Size(1024, 130);
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.Padding = new System.Windows.Forms.Padding(14);
 		this.materialCard3.Size = new System.Drawing.Size(1024, 130);
 		this.materialCard3.TabIndex = 7;
+		this.materialButton2.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.materialButton2.AutoSize = false;
 		this.materialButton2.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
 		this.materialButton2.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
@@ -828,7 +840,8 @@ public class GrabChatList : MaterialForm
 		this.materialButton2.UseVisualStyleBackColor = true;
 		this.materialButton2.Click += new System.EventHandler(materialButton2_Click_1);
 		this.lblRunStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-		this.lblRunStatus.AutoSize = true;
+		this.lblRunStatus.AutoEllipsis = true;
+		this.lblRunStatus.AutoSize = false;
 		this.lblRunStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
 		this.lblRunStatus.Location = new System.Drawing.Point(894, 50);
 		this.lblRunStatus.Name = "lblRunStatus";
@@ -836,7 +849,8 @@ public class GrabChatList : MaterialForm
 		this.lblRunStatus.TabIndex = 11;
 		this.lblRunStatus.Text = "Not Initialised";
 		this.label7.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-		this.label7.AutoSize = true;
+		this.label7.AutoEllipsis = true;
+		this.label7.AutoSize = false;
 		this.label7.Location = new System.Drawing.Point(831, 50);
 		this.label7.Name = "label7";
 		this.label7.Size = new System.Drawing.Size(48, 17);
@@ -870,14 +884,17 @@ public class GrabChatList : MaterialForm
 		this.pictureBox2.TabIndex = 4;
 		this.pictureBox2.TabStop = false;
 		this.label1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		this.label1.AutoEllipsis = true;
 		this.label1.Location = new System.Drawing.Point(14, 712);
 		this.label1.Name = "label1";
 		this.label1.Size = new System.Drawing.Size(1027, 52);
 		this.label1.TabIndex = 8;
 		this.label1.Text = "Note : ";
+		this.label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-		base.ClientSize = new System.Drawing.Size(1058, 785);
+		base.AutoScroll = true;
+		base.ClientSize = new System.Drawing.Size(1058, 450);
 		base.Controls.Add(this.label1);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard2);

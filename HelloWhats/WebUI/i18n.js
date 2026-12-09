@@ -1108,5 +1108,11 @@
     }
   };
 
+  YAJES.i18n.add = function (lang, dictionary) {
+    if (!dictionary) return;
+    if (!YAJES.i18n[lang]) YAJES.i18n[lang] = {};
+    Object.assign(YAJES.i18n[lang], dictionary);
+  };
+
   YAJES.localeNames = { en: "English", ar: "العربية" };
 })();

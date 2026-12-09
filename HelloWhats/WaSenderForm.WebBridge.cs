@@ -253,6 +253,10 @@ public partial class WaSenderForm
 			{
 				return ExecuteMapsCommand(type, payload);
 			}
+			if (IsToolCommand(type))
+			{
+				return ExecuteToolCommand(type, payload);
+			}
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
 	}

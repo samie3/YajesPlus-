@@ -1335,62 +1335,62 @@ public partial class WaSenderForm : MaterialForm
 			OpenWebGroupMembersPage();
 			break;
 		case "GrabActiveGroupMembers":
-			OpenTool(new GrabGroupActiveMembers(this), "Active Group Members");
+			OpenWebPage("active-members");
 			break;
 		case "ContactListGrabber":
-			OpenTool(new ContactGrabber(this), "Save My Contacts");
+			OpenWebPage("save-contacts");
 			break;
 		case "GrabChatList":
-			OpenTool(new GrabChatList(this), "Chat List Export");
+			OpenWebPage("chat-export");
 			break;
 		case "PollReport":
-			OpenTool(new GetPollResults(this), "Poll Results");
+			OpenWebPage("poll-results");
 			break;
 		case "AutoGroupJoiner":
-			OpenTool(new GroupsJoiner(this), "Group Joiner");
+			OpenWebPage("group-joiner");
 			break;
 		case "GetWhatsAppGroupLinksfromweb":
-			OpenTool(new GrabGroupLinks(this), "Find Group Links on the Web");
+			OpenWebPage("group-links");
 			break;
 		case "GroupFinder":
-			OpenTool(new GroupFinder(this), "Group Finder");
+			OpenWebPage("group-finder");
 			break;
 		case "BulkGroupGenerator":
-			OpenTool(new GroupGenerator(this), "Create Groups in Bulk");
+			OpenWebPage("create-groups");
 			break;
 		case "BulkAddGroupMembers":
-			OpenTool(new GroupMemberAdder(this), "Add Members in Bulk");
+			OpenWebPage("add-members");
 			break;
 		case "GroupLinkVerify":
-			OpenTool(new GroupLinkVerify(this), "Check Group Links");
+			OpenWebPage("check-links");
 			break;
 		case "WhatsAppAutoreplyBot":
-			OpenTool(new WaAutoReplyForm(this), "Auto Reply Bot");
+			OpenWebPage("auto-reply");
 			break;
 		case "WhatsAppNumberFilter":
-			OpenTool(new NumberFilter(this), "Number Checker");
+			OpenWebPage("number-checker");
 			break;
 		case "WhatsAppWarmer":
-			OpenTool(new Warmer(this), "Account Warm-up");
+			OpenWebPage("warm-up");
 			break;
 		case "Scheduler":
-			OpenTool(new AllSchedules(this), "Scheduled Sends");
+			OpenWebPage("schedules");
 			break;
 		case "GoogleMagDataExtractor":
 		case "AutoGMapExtract":
 			OpenWebLeadsPage();
 			break;
 		case "WebsiteEmailMobileExtractor":
-			OpenTool(new WebScrapper(this), "Website Contact Finder");
+			OpenWebPage("web-contacts");
 			break;
 		case "SocialMediaExtractor":
-			OpenTool(new SocialMediaExtractor(this), "Social Media Finder");
+			OpenWebPage("social-finder");
 			break;
 		case "GoogleContactCSVGenerator":
 			OpenWebContactsCsvPage();
 			break;
 		case "WhatsAppWarmerGroup":
-			OpenTool(new Warmer(this, _isGroupWarmer: true), "Group Warm-up");
+			OpenWebPage("group-warm-up");
 			break;
 		}
 	}

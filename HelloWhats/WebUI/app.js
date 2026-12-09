@@ -398,10 +398,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function render() {
     applyStaticText();
     renderChrome();
+    const external = (window.YAJES && window.YAJES.toolPages) || {};
     const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, activity: activityPage, settings };
-    content.innerHTML = (pages[route] || home)();
+    if (external[route]) {
+      content.innerHTML = external[route].render();
+      if (typeof external[route].bind === "function") external[route].bind();
+    } else {
+      content.innerHTML = (pages[route] || home)();
+    }
     const crumb = document.getElementById("page-crumb");
-    if (crumb) crumb.textContent = routeTitle(route);
+    if (crumb) crumb.textContent = (external[route] && external[route].titleKey) ? t(external[route].titleKey) : routeTitle(route);
     if (route === "accounts" && accountsCache === null && !loadingAccounts) loadAccounts();
     if (route === "leads") {
       loadLeads();
@@ -2161,6 +2167,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function handleAction(action, element) {
+    const externalActions = (window.YAJES && window.YAJES.toolActions) || {};
+    if (externalActions[action]) {
+      externalActions[action](element);
+      return;
+    }
     switch (action) {
       case "toggle-sidebar":
         if (window.innerWidth > 1000) {
@@ -2525,11 +2536,25 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (next && next !== route) { route = next; render(); }
   });
 
+  window.YAJES = window.YAJES || {};
+  window.YAJES.toolPages = window.YAJES.toolPages || {};
+  window.YAJES.toolActions = window.YAJES.toolActions || {};
+  window.YAJES.ui = {
+    t, esc, icon, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    state: () => state
+  };
+  window.YAJES.registerToolPage = function (routeName, definition) {
+    const def = definition || {};
+    if (typeof def.render !== "function") throw new Error("registerToolPage needs a render function: " + routeName);
+    window.YAJES.toolPages[routeName] = def;
+    if (def.actions) Object.assign(window.YAJES.toolActions, def.actions);
+  };
+
   if (!bridge.init()) {
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark">Y</div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
-    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0) route = initial;
+    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0 || (window.YAJES.toolPages && window.YAJES.toolPages[initial])) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
       if (data && data.state) applyState(data.state);
       else if (data) applyState(data);
