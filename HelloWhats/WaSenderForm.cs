@@ -1387,7 +1387,7 @@ public partial class WaSenderForm : MaterialForm
 			OpenTool(new SocialMediaExtractor(this), "Social Media Finder");
 			break;
 		case "GoogleContactCSVGenerator":
-			OpenTool(new GoogleCSVGenerator(this), "Google Contacts File");
+			OpenWebContactsCsvPage();
 			break;
 		case "WhatsAppWarmerGroup":
 			OpenTool(new Warmer(this, _isGroupWarmer: true), "Group Warm-up");
@@ -1410,6 +1410,16 @@ public partial class WaSenderForm : MaterialForm
 
 	private void OpenWebLeadsPage()
 	{
+		OpenWebPage("leads");
+	}
+
+	private void OpenWebContactsCsvPage()
+	{
+		OpenWebPage("contact-csv");
+	}
+
+	private void OpenWebPage(string route)
+	{
 		if (toolHost != null && toolHost.Visible)
 		{
 			toolHost.CloseCurrent();
@@ -1418,7 +1428,7 @@ public partial class WaSenderForm : MaterialForm
 		{
 			webShell.Visible = true;
 			webShell.BringToFront();
-			webShell.PostObject(new { type = "navigate", route = "leads" });
+			webShell.PostObject(new { type = "navigate", route });
 		}
 	}
 

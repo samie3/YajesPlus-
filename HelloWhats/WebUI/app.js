@@ -48,6 +48,8 @@
   let settingsTab = "general";
   let accountsCache = null;
   let loadingAccounts = false;
+  const CONTACT_CSV_PAGE_SIZE = 50;
+  const contactCsvState = { rows: [], fileName: "", filePath: "", skipped: 0, truncated: false, loaded: false, loading: false, query: "", page: 0 };
   let selectedTemplateId = "";
   let paletteOpen = false;
   let composerSaveTimer = null;
@@ -381,6 +383,7 @@
       contacts: t("nav.contacts"),
       campaigns: t("nav.campaigns"),
       leads: t("leads.title"),
+      "contact-csv": t("contactCsv.title"),
       tools: t("nav.tools"),
       accounts: t("nav.accounts"),
       activity: t("nav.activity"),
@@ -391,7 +394,7 @@
   function render() {
     applyStaticText();
     renderChrome();
-    const pages = { home, composer, contacts, campaigns, leads, tools, accounts, activity: activityPage, settings };
+    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, tools, accounts, activity: activityPage, settings };
     content.innerHTML = (pages[route] || home)();
     const crumb = document.getElementById("page-crumb");
     if (crumb) crumb.textContent = routeTitle(route);
@@ -404,6 +407,7 @@
     if (route === "settings") bindSettings();
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
+    if (route === "contact-csv" && !contactCsvState.loaded && !contactCsvState.loading) loadContactCsv();
   }
 
   function header(titleKey, subtitleKey, actionsHtml) {
@@ -921,6 +925,202 @@
       <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2><span class="text-xs subtle">${loadingAccounts ? esc(t("common.loading")) : esc(t("accounts.intro"))}</span></div>
       ${loadingAccounts ? `<div class="card pad muted">${esc(t("common.loading"))}</div>` : (list.length ? `<div class="account-list">${rows}</div>` : `<div class="card">${rows}</div>`)}
     </div>`;
+  }
+
+  function contactCsv() {
+    const rows = contactCsvState.rows;
+    const named = rows.filter((row) => row.name && row.name.trim()).length;
+    const missing = rows.length - named;
+    const fileLine = contactCsvState.fileName
+      ? t("contactCsv.fileLoaded", { name: contactCsvState.fileName })
+      : t("contactCsv.notLoaded");
+    const truncated = contactCsvState.truncated
+      ? t("contactCsv.truncated", { count: num(rows.length) })
+      : t("contactCsv.formats");
+    return `<div class="page">
+      ${header("contactCsv.title", "contactCsv.subtitle", `
+        <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("contactCsv.back"))}</button>
+        <button class="button secondary" data-action="contact-csv-generate" ${rows.length ? "" : "disabled"}>${icon("spark")}${esc(t("contactCsv.generate"))}</button>
+        <button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
+      <div class="card pad mb-16 csv-file">
+        <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name">${esc(fileLine)}</div><div class="csv-file-hint">${esc(t("contactCsv.uploadHint"))}</div></div></div>
+        <span class="text-xs subtle">${esc(truncated)}</span>
+      </div>
+      <div class="stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.rows"))}</span><span class="stat-icon">${icon("contacts")}</span></div><div class="stat-value">${num(rows.length)}</div><div class="stat-foot">${esc(t("contactCsv.rowsFoot"))}</div></div>
+        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.named"))}</span><span class="stat-icon">${icon("check")}</span></div><div class="stat-value">${num(named)}</div><div class="stat-foot">${esc(t("contactCsv.namedFoot"))}</div></div>
+        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.missing"))}</span><span class="stat-icon">${icon("alert")}</span></div><div class="stat-value">${num(missing)}</div><div class="stat-foot">${esc(t("contactCsv.missingFoot"))}</div></div>
+      </div>
+      <div class="toolbar">
+        <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="contact-csv-search" type="search" value="${esc(contactCsvState.query)}" placeholder="${esc(t("contactCsv.search"))}" autocomplete="off"></label></div>
+        <div class="toolbar-right">
+          <button class="button secondary" data-action="contact-csv-export" ${rows.length ? "" : "disabled"}>${icon("download")}${esc(t("contactCsv.export"))}</button>
+          <button class="button danger" data-action="contact-csv-clear" ${rows.length ? "" : "disabled"}>${icon("trash")}${esc(t("contactCsv.clear"))}</button>
+        </div>
+      </div>
+      <div id="contact-csv-results">${contactCsvResults()}</div>
+    </div>`;
+  }
+
+  function contactCsvFiltered() {
+    const query = contactCsvState.query.trim().toLowerCase();
+    return contactCsvState.rows.map((row, index) => ({ row, index })).filter(({ row }) => {
+      if (!query) return true;
+      return String(row.number || "").toLowerCase().includes(query) || String(row.name || "").toLowerCase().includes(query);
+    });
+  }
+
+  function contactCsvResults() {
+    if (!contactCsvState.rows.length) {
+      return `<div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}</div>`;
+    }
+    const filtered = contactCsvFiltered();
+    if (!filtered.length) {
+      return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), "")}</div>`;
+    }
+    const pages = Math.max(1, Math.ceil(filtered.length / CONTACT_CSV_PAGE_SIZE));
+    const page = Math.min(Math.max(0, contactCsvState.page), pages - 1);
+    contactCsvState.page = page;
+    const start = page * CONTACT_CSV_PAGE_SIZE;
+    const slice = filtered.slice(start, start + CONTACT_CSV_PAGE_SIZE);
+    const body = slice.map(({ row, index }) => `<tr>
+      <td class="muted">${num(index + 1)}</td>
+      <td class="mono">${esc(row.number)}</td>
+      <td>${row.name ? esc(row.name) : `<span class="csv-name-missing">${esc(t("contactCsv.noName"))}</span>`}</td>
+      <td class="csv-row-actions"><button class="button ghost small" data-action="contact-csv-rename" data-row-index="${index}" data-row-name="${esc(row.name || "")}">${icon("compose")}${esc(t("contactCsv.rename"))}</button></td>
+    </tr>`).join("");
+    return `<div class="table-wrap">
+      <table>
+        <colgroup><col style="width:64px"><col style="width:34%"><col><col style="width:124px"></colgroup>
+        <thead><tr><th>${esc(t("contactCsv.index"))}</th><th>${esc(t("contactCsv.number"))}</th><th>${esc(t("contactCsv.name"))}</th><th class="align-end">${esc(t("contactCsv.edit"))}</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+      <div class="table-footer">
+        <span>${esc(t("contactCsv.showing", { from: num(start + 1), to: num(start + slice.length), total: num(filtered.length) }))}</span>
+        <div class="pager">
+          <button class="button ghost small" data-action="contact-csv-page" data-page="${page - 1}" ${page <= 0 ? "disabled" : ""}>${esc(t("contactCsv.prev"))}</button>
+          <span class="text-xs subtle">${esc(t("contactCsv.page", { page: num(page + 1), pages: num(pages) }))}</span>
+          <button class="button ghost small" data-action="contact-csv-page" data-page="${page + 1}" ${page >= pages - 1 ? "disabled" : ""}>${esc(t("contactCsv.next"))}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function refreshContactCsvResults() {
+    const host = document.getElementById("contact-csv-results");
+    if (!host) {
+      if (route === "contact-csv") render();
+      return;
+    }
+    host.innerHTML = contactCsvResults();
+  }
+
+  function applyContactCsvSnapshot(data) {
+    if (!data) return;
+    contactCsvState.rows = Array.isArray(data.rows) ? data.rows : [];
+    contactCsvState.fileName = data.fileName || "";
+    contactCsvState.filePath = data.filePath || "";
+    contactCsvState.skipped = Number(data.skipped) || 0;
+    contactCsvState.truncated = !!data.truncated;
+    contactCsvState.loaded = true;
+    contactCsvState.page = 0;
+    if (route === "contact-csv") render();
+  }
+
+  function loadContactCsv() {
+    if (contactCsvState.loading) return;
+    contactCsvState.loading = true;
+    bridge.send("contacts-file-state", {}).then((data) => {
+      contactCsvState.loading = false;
+      applyContactCsvSnapshot(data);
+    }).catch((error) => {
+      contactCsvState.loading = false;
+      contactCsvState.loaded = true;
+      toast(error.message || t("toast.error"), "error");
+      if (route === "contact-csv") render();
+    });
+  }
+
+  function uploadContactCsv() {
+    bridge.send("contacts-file-pick", {}).then((data) => {
+      if (!data || data.cancelled) return;
+      applyContactCsvSnapshot(data);
+      toast(t("contactCsv.loadedToast", { count: num(contactCsvState.rows.length) }), "success");
+      if (contactCsvState.skipped) toast(t("contactCsv.skipped", { count: num(contactCsvState.skipped) }), "info");
+      if (contactCsvState.truncated) toast(t("contactCsv.truncated", { count: num(contactCsvState.rows.length) }), "warning");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function openContactCsvGenerate() {
+    if (!contactCsvState.rows.length) {
+      toast(t("contactCsv.emptyExport"), "warning");
+      return;
+    }
+    if (!contactCsvState.rows.some((row) => !row.name || !row.name.trim())) {
+      toast(t("contactCsv.allNamed"), "info");
+      return;
+    }
+    const body = showModal(t("contactCsv.modalTitle"), t("contactCsv.modalBody"), [
+      { label: t("modal.cancel") },
+      { label: t("contactCsv.generateNow"), kind: "primary", onClick: (element) => {
+        const prefix = element.querySelector("#csv-prefix");
+        const increment = element.querySelector("#csv-increment");
+        const suffix = element.querySelector("#csv-suffix");
+        bridge.send("contacts-file-generate", {
+          prefix: prefix ? prefix.value : "",
+          increment: increment ? Number(increment.value) || 1 : 1,
+          suffix: suffix ? suffix.value : ""
+        }).then((data) => {
+          applyContactCsvSnapshot(data.snapshot || data);
+          toast(t("contactCsv.generatedToast", { count: num(data.generated || 0) }), "success");
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    body.innerHTML = `<div class="field-grid">
+      <label class="field"><span>${esc(t("contactCsv.prefix"))}</span><input id="csv-prefix" type="text" value="${esc(t("contactCsv.defaultPrefix"))}" maxlength="60" autocomplete="off"></label>
+      <label class="field"><span>${esc(t("contactCsv.increment"))}</span><input id="csv-increment" type="number" value="1" min="1" max="100000" step="1"></label>
+      <label class="field" style="grid-column:1/-1"><span>${esc(t("contactCsv.suffix"))}</span><input id="csv-suffix" type="text" value="" maxlength="60" autocomplete="off"></label>
+    </div>`;
+    const input = document.getElementById("csv-prefix");
+    if (input) { input.focus(); input.select(); }
+  }
+
+  function renameContactCsv(element) {
+    const index = Number(element.getAttribute("data-row-index"));
+    const current = element.getAttribute("data-row-name") || "";
+    promptAction(t("contactCsv.renameTitle"), t("contactCsv.nameLabel"), current, (value) => {
+      bridge.send("contacts-file-rename", { index: index, name: value }).then((data) => {
+        applyContactCsvSnapshot(data);
+        toast(t("contactCsv.renamed"), "success");
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
+  }
+
+  function exportContactCsv() {
+    if (!contactCsvState.rows.length) {
+      toast(t("contactCsv.emptyExport"), "warning");
+      return;
+    }
+    if (!contactCsvState.rows.some((row) => row.name && row.name.trim())) {
+      toast(t("contactCsv.needNames"), "warning");
+      return;
+    }
+    bridge.send("contacts-file-export", {}).then((data) => {
+      if (!data || data.cancelled || !data.path) return;
+      logActivity("exportContacts", { value: data.path });
+      toast(t("contactCsv.exportedToast", { count: num(data.exported), path: data.path }), "success");
+      if (data.skipped) toast(t("contactCsv.exportSkipped", { count: num(data.skipped) }), "warning");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function clearContactCsv() {
+    if (!contactCsvState.rows.length) return;
+    confirmAction(t("contactCsv.clearTitle"), t("contactCsv.clearBody"), t("modal.remove"), () => {
+      bridge.send("contacts-file-clear", {}).then((data) => {
+        applyContactCsvSnapshot(data);
+        toast(t("contactCsv.cleared"), "success");
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
   }
 
   function activityPage() {
@@ -1798,6 +1998,12 @@
       case "set-default-account": setDefaultAccount(element.getAttribute("data-account-id")); break;
       case "open-account": openAccountSession(element.getAttribute("data-account-session")); break;
       case "delete-account": deleteAccount(element.getAttribute("data-account-session"), element.getAttribute("data-account-name")); break;
+      case "contact-csv-upload": uploadContactCsv(); break;
+      case "contact-csv-generate": openContactCsvGenerate(); break;
+      case "contact-csv-export": exportContactCsv(); break;
+      case "contact-csv-clear": clearContactCsv(); break;
+      case "contact-csv-rename": renameContactCsv(element); break;
+      case "contact-csv-page": contactCsvState.page = Math.max(0, Number(element.getAttribute("data-page")) || 0); refreshContactCsvResults(); break;
       case "clear-activity": confirmAction(t("activity.clear"), t("activity.subtitle"), t("modal.remove"), () => {
         activity = []; saveJson(ACTIVITY_KEY, activity); render(); toast(t("activity.cleared"), "success");
       }); break;
@@ -2037,6 +2243,12 @@
 
   // Tool search input is re-created on render; filtering is handled by delegation below.
   document.addEventListener("input", (event) => {
+    if (event.target && event.target.id === "contact-csv-search") {
+      contactCsvState.query = event.target.value;
+      contactCsvState.page = 0;
+      refreshContactCsvResults();
+      return;
+    }
     if (event.target && event.target.id === "tool-search") {
       toolQuery = event.target.value;
       const focus = event.target.selectionStart;
@@ -2055,7 +2267,7 @@
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark">Y</div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
-    if (["home", "composer", "contacts", "campaigns", "leads", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0) route = initial;
+    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
       if (data && data.state) applyState(data.state);
       else if (data) applyState(data);

@@ -19,6 +19,8 @@ public sealed class ToolHost : UserControl
 
 	private Form current;
 
+	private Form parked;
+
 	private Size designSize = Size.Empty;
 
 	public event EventHandler Closed;
@@ -70,6 +72,25 @@ public sealed class ToolHost : UserControl
 	{
 		if (form == null)
 		{
+			return;
+		}
+		if (parked == form && !form.IsDisposed)
+		{
+			current = form;
+			titleLabel.Text = title;
+			form.Visible = true;
+			Visible = true;
+			BringToFront();
+			LayoutEmbedded();
+			BringToFront();
+			return;
+		}
+		if (current == form && !form.IsDisposed)
+		{
+			titleLabel.Text = title;
+			Visible = true;
+			BringToFront();
+			LayoutEmbedded();
 			return;
 		}
 		CloseCurrent();
@@ -126,7 +147,27 @@ public sealed class ToolHost : UserControl
 			current = null;
 			return;
 		}
+		if (current is WaSenderBrowser)
+		{
+			ParkCurrent();
+			return;
+		}
 		current.Close();
+	}
+
+	private void ParkCurrent()
+	{
+		Form form = current;
+		current = null;
+		designSize = Size.Empty;
+		if (form != null && !form.IsDisposed)
+		{
+			form.Visible = false;
+			parked = form;
+		}
+		Visible = false;
+		ActivityBar.HideBusy();
+		Closed?.Invoke(this, EventArgs.Empty);
 	}
 
 	private void LayoutHeader()
@@ -150,12 +191,21 @@ public sealed class ToolHost : UserControl
 
 	private void LayoutEmbedded()
 	{
-		if (current == null || current.IsDisposed || designSize.IsEmpty)
+		if (current == null || current.IsDisposed)
 		{
 			return;
 		}
 		int availableWidth = body.ClientSize.Width;
 		int availableHeight = body.ClientSize.Height;
+		if (current is WaSenderBrowser)
+		{
+			current.SetBounds(0, 0, availableWidth, availableHeight);
+			return;
+		}
+		if (designSize.IsEmpty)
+		{
+			return;
+		}
 		int width = Math.Min(designSize.Width, availableWidth);
 		int height = Math.Min(designSize.Height, availableHeight);
 		current.SetBounds((availableWidth - width) / 2, (availableHeight - height) / 2, width, height);
@@ -173,6 +223,10 @@ public sealed class ToolHost : UserControl
 		if (form != null)
 		{
 			body.Controls.Remove(form);
+		}
+		if (form == parked)
+		{
+			parked = null;
 		}
 		if (form == current)
 		{

@@ -28,6 +28,8 @@ public partial class WaSenderForm
 
 	private bool webHooksAttached;
 
+	private string webBrowserSession = "";
+
 	private sealed class WebCommandResult
 	{
 		public object Data { get; set; }
@@ -210,6 +212,10 @@ public partial class WaSenderForm
 			ClickCampaignButton("materialButton2");
 			return new WebCommandResult { Data = new { ok = true } };
 		default:
+			if (type.StartsWith("contacts-file-", StringComparison.Ordinal))
+			{
+				return ExecuteContactsFileCommand(type, payload);
+			}
 			if (type.StartsWith("maps-", StringComparison.Ordinal))
 			{
 				return ExecuteMapsCommand(type, payload);
@@ -521,20 +527,59 @@ public partial class WaSenderForm
 
 	private void OpenWebBrowser(string sessionId = "")
 	{
-		if (Utils.waSenderBrowser != null)
+		string effectiveSession = string.IsNullOrWhiteSpace(sessionId) ? ResolveDefaultSessionId() : sessionId;
+		WaSenderBrowser existing = Utils.waSenderBrowser;
+		if (existing != null && !existing.IsDisposed && string.Equals(webBrowserSession, effectiveSession, StringComparison.OrdinalIgnoreCase))
 		{
-			try
-			{
-				Utils.waSenderBrowser.Close();
-			}
-			catch (Exception)
-			{
-			}
-			Utils.waSenderBrowser = null;
+			OpenTool(existing, Strings.Browser);
+			return;
 		}
+		CloseWebBrowser();
 		WaSenderBrowser browser = string.IsNullOrWhiteSpace(sessionId) ? new WaSenderBrowser() : new WaSenderBrowser(sessionId);
+		webBrowserSession = effectiveSession;
 		Utils.waSenderBrowser = browser;
 		OpenTool(browser, Strings.Browser);
+	}
+
+	private string ResolveDefaultSessionId()
+	{
+		try
+		{
+			System.Data.DataTable table = new SqLiteBaseRepository().ReadData(getOnlyDefault: true);
+			if (table.Rows.Count > 0)
+			{
+				return Convert.ToString(table.Rows[0]["sesionID"]) ?? "";
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return "";
+	}
+
+	private void CloseWebBrowser()
+	{
+		WaSenderBrowser browser = Utils.waSenderBrowser;
+		webBrowserSession = "";
+		Utils.waSenderBrowser = null;
+		if (browser == null)
+		{
+			return;
+		}
+		try
+		{
+			browser.Close();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			browser.Dispose();
+		}
+		catch (Exception)
+		{
+		}
 	}
 
 	private void SetDefaultWebAccount(string accountId)
@@ -544,17 +589,7 @@ public partial class WaSenderForm
 			throw new InvalidOperationException("Choose an account first.");
 		}
 		new SqLiteBaseRepository().setPrimaryAccount(accountId);
-		if (Utils.waSenderBrowser != null)
-		{
-			try
-			{
-				Utils.waSenderBrowser.Close();
-			}
-			catch (Exception)
-			{
-			}
-			Utils.waSenderBrowser = null;
-		}
+		CloseWebBrowser();
 	}
 
 	private void DeleteWebAccount(string sessionId)
@@ -583,17 +618,7 @@ public partial class WaSenderForm
 		catch (Exception)
 		{
 		}
-		if (Utils.waSenderBrowser != null)
-		{
-			try
-			{
-				Utils.waSenderBrowser.Close();
-			}
-			catch (Exception)
-			{
-			}
-			Utils.waSenderBrowser = null;
-		}
+		CloseWebBrowser();
 	}
 
 	private void OpenWebDataFolder()
@@ -779,8 +804,9 @@ public partial class WaSenderForm
 		try
 		{
 			string script = "(function(){try{" +
+				"if(document.body&&document.body.contains(document.getElementById('side')))return 'connected';" +
 				"if(document.querySelector('#pane-side')||document.querySelector('[data-testid=\"chat-list\"]')||document.querySelector('[aria-label=\"Chat list\"]'))return 'connected';" +
-				"if(document.querySelector('canvas[aria-label*=\"Scan\"]')||document.querySelector('canvas[aria-label*=\"scan\"]')||document.querySelector('[data-ref]'))return 'qr';" +
+				"if(document.querySelector('canvas[aria-label*=\"Scan\"]')||document.querySelector('canvas[aria-label*=\"scan\"]')||document.querySelector('div[data-testid=\"qrcode\"]')||document.querySelector('[data-ref]'))return 'qr';" +
 				"if(document.querySelector('#app')||document.querySelector('div#initial_startup'))return 'connecting';" +
 				"return 'connecting';}catch(e){return 'connecting';}})()";
 			string raw = await view.ExecuteScriptAsync(script);
