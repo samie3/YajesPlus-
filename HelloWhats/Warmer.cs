@@ -108,7 +108,6 @@ public class Warmer : Form
 		string input = File.Exists(datasetPath) ? File.ReadAllText(datasetPath) : string.Empty;
 		string text = Regex.Replace(input, "\\r\\n?|\\n", Environment.NewLine);
 		textBox1.Text = text;
-		stepWizardControl1.Location = new Point(10, stepWizardControl1.Location.Y);
 		Task.Factory.StartNew(delegate
 		{
 			Thread.Sleep(100);
@@ -391,6 +390,7 @@ public class Warmer : Form
 		this.wizardPage3.SuspendLayout();
 		base.SuspendLayout();
 		this.stepWizardControl1.ClassicStyle = AeroWizard.WizardClassicStyle.Automatic;
+		this.stepWizardControl1.Dock = System.Windows.Forms.DockStyle.Fill;
 		this.stepWizardControl1.ImeMode = System.Windows.Forms.ImeMode.NoControl;
 		this.stepWizardControl1.Location = new System.Drawing.Point(0, 0);
 		this.stepWizardControl1.Name = "stepWizardControl1";
@@ -398,7 +398,6 @@ public class Warmer : Form
 		this.stepWizardControl1.Pages.Add(this.wizardPage2);
 		this.stepWizardControl1.Pages.Add(this.wizardPage3);
 		this.stepWizardControl1.ShowProgressInTaskbarIcon = true;
-		this.stepWizardControl1.Size = new System.Drawing.Size(975, 608);
 		this.stepWizardControl1.StepListFont = new System.Drawing.Font("Segoe UI", 15f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.World);
 		this.stepWizardControl1.StepListWidth = 200;
 		this.stepWizardControl1.TabIndex = 0;
@@ -417,17 +416,16 @@ public class Warmer : Form
 		dataGridViewCellStyle.SelectionBackColor = System.Drawing.Color.White;
 		dataGridViewCellStyle.SelectionForeColor = System.Drawing.Color.Black;
 		this.dataGridView1.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle;
-		this.dataGridView1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.dataGridView1.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
 		this.dataGridView1.BackgroundColor = System.Drawing.Color.White;
 		this.dataGridView1.BorderStyle = System.Windows.Forms.BorderStyle.None;
 		this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
 		this.dataGridView1.Columns.AddRange(this.Column1, this.SesionName);
+		this.dataGridView1.Dock = System.Windows.Forms.DockStyle.Fill;
 		this.dataGridView1.GridColor = System.Drawing.SystemColors.ControlDarkDark;
 		this.dataGridView1.Location = new System.Drawing.Point(8, 13);
 		this.dataGridView1.Name = "dataGridView1";
 		this.dataGridView1.RowTemplate.Height = 24;
-		this.dataGridView1.Size = new System.Drawing.Size(701, 399);
 		this.dataGridView1.TabIndex = 1;
 		this.Column1.HeaderText = "Select";
 		this.Column1.Name = "Column1";
@@ -504,6 +502,7 @@ public class Warmer : Form
 		this.wizardPage3.TabIndex = 4;
 		this.wizardPage3.Text = "Delay Settings";
 		this.wizardPage3.Commit += new System.EventHandler<AeroWizard.WizardPageConfirmEventArgs>(wizardPage3_Commit);
+		this.materialButton3.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.materialButton3.AutoSize = false;
 		this.materialButton3.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
 		this.materialButton3.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
@@ -522,6 +521,7 @@ public class Warmer : Form
 		this.materialButton3.UseAccentColor = false;
 		this.materialButton3.UseVisualStyleBackColor = true;
 		this.materialButton3.Click += new System.EventHandler(materialButton3_Click_2);
+		this.materialComboBox1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.materialComboBox1.AutoResize = false;
 		this.materialComboBox1.BackColor = System.Drawing.Color.FromArgb(255, 255, 255);
 		this.materialComboBox1.Depth = 0;
@@ -547,12 +547,14 @@ public class Warmer : Form
 		this.label4.Size = new System.Drawing.Size(125, 20);
 		this.label4.TabIndex = 5;
 		this.label4.Text = "Warming Method";
+		this.label3.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label3.AutoSize = true;
 		this.label3.Location = new System.Drawing.Point(552, 33);
 		this.label3.Name = "label3";
 		this.label3.Size = new System.Drawing.Size(64, 20);
 		this.label3.TabIndex = 4;
 		this.label3.Text = "Seconds";
+		this.textBox3.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.textBox3.Location = new System.Drawing.Point(391, 27);
 		this.textBox3.Name = "textBox3";
 		this.textBox3.Size = new System.Drawing.Size(127, 27);

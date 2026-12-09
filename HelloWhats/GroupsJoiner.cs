@@ -804,6 +804,12 @@ public class GroupsJoiner : MaterialForm
 	private void InitLanguage()
 	{
 		Text = Strings.GroupsJoiner;
+		materialButton1.Text = Strings.Import;
+		lblStep2Title.Text = "2  " + Strings.DelaySettings;
+		materialLabel3.Text = Strings.Pause;
+		materialLabel5.Text = Strings.secondsafterevery;
+		materialLabel7.Text = Strings.secondsbeforeeveryGroupJoin;
+		materialLabel2.Text = Strings.InitiateWhatsAppScaneQRCodefromyourrmobile;
 		materialLabel9.Text = Strings.Wait;
 		materialLabel4.Text = Strings.to;
 		materialLabel8.Text = Strings.to;
@@ -927,7 +933,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCard4.Controls.Add(this.gridTargetsGroup);
 		this.materialCard4.Controls.Add(this.lblCount);
 		this.materialCard4.Controls.Add(this.lblLinksLoaded);
-		this.materialCard4.Location = new System.Drawing.Point(16, 80);
+		this.materialCard4.Location = new System.Drawing.Point(16, 16);
 		this.materialCard4.Name = "materialCard4";
 		this.materialCard4.TabIndex = 10;
 		this.lblStep1Title.AutoSize = false;
@@ -1007,7 +1013,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCard3.Controls.Add(this.materialLabel8);
 		this.materialCard3.Controls.Add(this.txtdelayAfterEveryMessageTo);
 		this.materialCard3.Controls.Add(this.materialLabel7);
-		this.materialCard3.Location = new System.Drawing.Point(362, 80);
+		this.materialCard3.Location = new System.Drawing.Point(362, 16);
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.TabIndex = 7;
 		this.lblStep2Title.AutoSize = false;
@@ -1019,6 +1025,7 @@ public class GroupsJoiner : MaterialForm
 		this.lblStep2Title.TabIndex = 19;
 		this.lblStep2Title.Text = "2  Pause between messages";
 		this.lblStep2Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblStep2Note.AutoEllipsis = true;
 		this.lblStep2Note.AutoSize = false;
 		this.lblStep2Note.Font = ToolStyle.BodyFont;
 		this.lblStep2Note.ForeColor = ToolStyle.Muted;
@@ -1041,6 +1048,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCheckbox1.TabIndex = 2700;
 		this.materialCheckbox1.UseVisualStyleBackColor = true;
 		this.materialCheckbox1.TabStop = false;
+		this.materialLabel3.AutoEllipsis = true;
 		this.materialLabel3.AutoSize = false;
 		this.materialLabel3.Font = ToolStyle.BodyFont;
 		this.materialLabel3.Location = new System.Drawing.Point(48, 48);
@@ -1071,6 +1079,7 @@ public class GroupsJoiner : MaterialForm
 		this.txtdelayAfterMessagesTo.Size = new System.Drawing.Size(44, 22);
 		this.txtdelayAfterMessagesTo.TabIndex = 3;
 		this.txtdelayAfterMessagesTo.Text = "20";
+		this.materialLabel5.AutoEllipsis = true;
 		this.materialLabel5.AutoSize = false;
 		this.materialLabel5.Font = ToolStyle.BodyFont;
 		this.materialLabel5.Location = new System.Drawing.Point(224, 48);
@@ -1137,6 +1146,7 @@ public class GroupsJoiner : MaterialForm
 		this.txtdelayAfterEveryMessageTo.Size = new System.Drawing.Size(44, 22);
 		this.txtdelayAfterEveryMessageTo.TabIndex = 6;
 		this.txtdelayAfterEveryMessageTo.Text = "8";
+		this.materialLabel7.AutoEllipsis = true;
 		this.materialLabel7.AutoSize = false;
 		this.materialLabel7.Font = ToolStyle.BodyFont;
 		this.materialLabel7.Location = new System.Drawing.Point(224, 78);
@@ -1151,7 +1161,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCard1.Controls.Add(this.label5);
 		this.materialCard1.Controls.Add(this.lblInitStatus);
 		this.materialCard1.Controls.Add(this.btnInitWA);
-		this.materialCard1.Location = new System.Drawing.Point(362, 204);
+		this.materialCard1.Location = new System.Drawing.Point(362, 140);
 		this.materialCard1.Name = "materialCard1";
 		this.materialCard1.TabIndex = 9;
 		this.lblStep3Title.AutoSize = false;
@@ -1163,6 +1173,7 @@ public class GroupsJoiner : MaterialForm
 		this.lblStep3Title.TabIndex = 37;
 		this.lblStep3Title.Text = "3  Connect WhatsApp (scan QR code)";
 		this.lblStep3Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.materialLabel2.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.materialLabel2.AutoSize = false;
 		this.materialLabel2.Font = ToolStyle.BodyFont;
 		this.materialLabel2.ForeColor = ToolStyle.Muted;
@@ -1172,6 +1183,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialLabel2.TabIndex = 2;
 		this.materialLabel2.Text = "Scan the QR code with your phone.";
 		this.materialLabel2.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.label5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label5.AutoSize = false;
 		this.label5.Font = ToolStyle.BodyFont;
 		this.label5.ForeColor = ToolStyle.Muted;
@@ -1181,6 +1193,7 @@ public class GroupsJoiner : MaterialForm
 		this.label5.TabIndex = 6;
 		this.label5.Text = "Status";
 		this.label5.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblInitStatus.AutoEllipsis = true;
 		this.lblInitStatus.AutoSize = false;
 		this.lblInitStatus.Font = ToolStyle.BoldFont;
@@ -1208,7 +1221,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCard2.Controls.Add(this.materialButton3);
 		this.materialCard2.Controls.Add(this.label7);
 		this.materialCard2.Controls.Add(this.lblRunStatus);
-		this.materialCard2.Location = new System.Drawing.Point(362, 308);
+		this.materialCard2.Location = new System.Drawing.Point(362, 244);
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.TabIndex = 11;
 		this.lblStep4Title.AutoSize = false;
@@ -1220,6 +1233,7 @@ public class GroupsJoiner : MaterialForm
 		this.lblStep4Title.TabIndex = 38;
 		this.lblStep4Title.Text = "4  Start";
 		this.lblStep4Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblStep4Note.AutoEllipsis = true;
 		this.lblStep4Note.AutoSize = false;
 		this.lblStep4Note.Font = ToolStyle.BodyFont;
 		this.lblStep4Note.ForeColor = ToolStyle.Muted;
@@ -1229,6 +1243,7 @@ public class GroupsJoiner : MaterialForm
 		this.lblStep4Note.TabIndex = 39;
 		this.lblStep4Note.Text = "Press Start. You can pause or stop at any time.";
 		this.lblStep4Note.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblPersentage.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblPersentage.AutoSize = false;
 		this.lblPersentage.Font = ToolStyle.BodyFont;
 		this.lblPersentage.ForeColor = ToolStyle.Muted;
@@ -1261,6 +1276,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialButton3.UseVisualStyleBackColor = false;
 		Theme.StyleDanger(this.materialButton3);
 		this.materialButton3.Click += new System.EventHandler(materialButton3_Click);
+		this.label7.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label7.AutoSize = false;
 		this.label7.Font = ToolStyle.BodyFont;
 		this.label7.ForeColor = ToolStyle.Muted;
@@ -1270,6 +1286,7 @@ public class GroupsJoiner : MaterialForm
 		this.label7.TabIndex = 14;
 		this.label7.Text = "Status";
 		this.label7.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblRunStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblRunStatus.AutoEllipsis = true;
 		this.lblRunStatus.AutoSize = false;
 		this.lblRunStatus.Font = ToolStyle.BoldFont;
@@ -1283,7 +1300,7 @@ public class GroupsJoiner : MaterialForm
 		this.materialCard5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.materialCard5.Controls.Add(this.gridStatus);
 		this.materialCard5.Controls.Add(this.label8);
-		this.materialCard5.Location = new System.Drawing.Point(362, 412);
+		this.materialCard5.Location = new System.Drawing.Point(362, 348);
 		this.materialCard5.Name = "materialCard5";
 		this.materialCard5.TabIndex = 12;
 		this.label8.AutoSize = false;
@@ -1316,14 +1333,14 @@ public class GroupsJoiner : MaterialForm
 		this.Status.ReadOnly = true;
 		this.progressBar1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.progressBar1.BackColor = System.Drawing.SystemColors.ControlLightLight;
-		this.progressBar1.Location = new System.Drawing.Point(0, 64);
+		this.progressBar1.Location = new System.Drawing.Point(0, 0);
 		this.progressBar1.Margin = new System.Windows.Forms.Padding(4);
 		this.progressBar1.Name = "progressBar1";
 		this.progressBar1.Size = new System.Drawing.Size(1000, 6);
 		this.progressBar1.TabIndex = 19;
 		this.progressBar1.Visible = false;
-		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
-		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
+		base.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 		base.ClientSize = new System.Drawing.Size(1000, 560);
 		base.MinimumSize = new System.Drawing.Size(960, 560);
 		base.Controls.Add(this.progressBar1);
@@ -1335,7 +1352,7 @@ public class GroupsJoiner : MaterialForm
 		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "GroupsJoiner";
-		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);
+		base.Padding = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "Groups Joiner";
 		base.FormClosing += new System.Windows.Forms.FormClosingEventHandler(GroupsJoiner_FormClosing);

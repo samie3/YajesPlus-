@@ -3702,11 +3702,7 @@ public partial class WaSenderForm : MaterialForm
 
 	private void materialButton35_Click(object sender, EventArgs e)
 	{
-		if (Utils.waSenderBrowser == null)
-		{
-			WaSenderBrowser waSenderBrowser = (Utils.waSenderBrowser = new WaSenderBrowser());
-			waSenderBrowser.Show();
-		}
+		OpenWebBrowser();
 	}
 
 	private void btnAutoGMap_Click(object sender, EventArgs e)

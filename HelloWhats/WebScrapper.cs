@@ -743,13 +743,12 @@ public class WebScrapper : MaterialForm
 		this.materialCard2.SuspendLayout();
 		((System.ComponentModel.ISupportInitialize)this.dataGridView1).BeginInit();
 		base.SuspendLayout();
-		this.materialCard1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
 		this.materialCard1.BackColor = System.Drawing.Color.FromArgb(255, 255, 255);
 		this.materialCard1.Controls.Add(this.materialLabel5);
 		this.materialCard1.Controls.Add(this.textBox1);
 		this.materialCard1.Depth = 0;
+		this.materialCard1.Dock = System.Windows.Forms.DockStyle.Left;
 		this.materialCard1.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard1.Location = new System.Drawing.Point(17, 135);
 		this.materialCard1.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
@@ -765,7 +764,7 @@ public class WebScrapper : MaterialForm
 		this.materialLabel5.Size = new System.Drawing.Size(92, 19);
 		this.materialLabel5.TabIndex = 7;
 		this.materialLabel5.Text = "Web site Urls";
-		this.textBox1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+		this.textBox1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.textBox1.Location = new System.Drawing.Point(18, 55);
 		this.textBox1.Multiline = true;
 		this.textBox1.Name = "textBox1";
@@ -800,12 +799,12 @@ public class WebScrapper : MaterialForm
 		this.materialLabel4.Size = new System.Drawing.Size(47, 19);
 		this.materialLabel4.TabIndex = 5;
 		this.materialLabel4.Text = "Status";
-		this.tableLayoutPanel1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.tableLayoutPanel1.ColumnCount = 1;
 		this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50f));
 		this.tableLayoutPanel1.Controls.Add(this.materialCard3, 0, 1);
 		this.tableLayoutPanel1.Controls.Add(this.materialCard2, 0, 0);
-		this.tableLayoutPanel1.Location = new System.Drawing.Point(537, 135);
+		this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
+		this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(14);
 		this.tableLayoutPanel1.Name = "tableLayoutPanel1";
 		this.tableLayoutPanel1.RowCount = 2;
 		this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50f));
@@ -1064,7 +1063,6 @@ public class WebScrapper : MaterialForm
 		this.materialTextBox21.PasswordChar = '\0';
 		this.materialTextBox21.PrefixSuffixText = null;
 		this.materialTextBox21.ReadOnly = false;
-		this.materialTextBox21.RightToLeft = System.Windows.Forms.RightToLeft.No;
 		this.materialTextBox21.SelectedText = "";
 		this.materialTextBox21.SelectionLength = 0;
 		this.materialTextBox21.SelectionStart = 0;
@@ -1097,6 +1095,7 @@ public class WebScrapper : MaterialForm
 		this.materialButton7.Click += new System.EventHandler(materialButton7_Click);
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+		base.AutoScroll = true;
 		base.ClientSize = new System.Drawing.Size(1259, 720);
 		base.Controls.Add(this.materialButton7);
 		base.Controls.Add(this.materialTextBox21);

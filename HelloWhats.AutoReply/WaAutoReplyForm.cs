@@ -1129,7 +1129,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.materialCard3.Controls.Add(this.materialButton1);
 		this.materialCard3.Depth = 0;
 		this.materialCard3.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard3.Location = new System.Drawing.Point(20, 547);
+		this.materialCard3.Location = new System.Drawing.Point(20, 483);
 		this.materialCard3.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
@@ -1158,7 +1158,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.materialButton4.Depth = 0;
 		this.materialButton4.HighEmphasis = true;
 		this.materialButton4.Icon = HelloWhats.Properties.Resources.icons8_manual_48px1;
-		this.materialButton4.Location = new System.Drawing.Point(817, 65);
+		this.materialButton4.Location = new System.Drawing.Point(805, 65);
 		this.materialButton4.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
 		this.materialButton4.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialButton4.Name = "materialButton4";
@@ -1177,7 +1177,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.materialButton1.Depth = 0;
 		this.materialButton1.HighEmphasis = true;
 		this.materialButton1.Icon = HelloWhats.Properties.Resources.icons8_start_24px;
-		this.materialButton1.Location = new System.Drawing.Point(817, 14);
+		this.materialButton1.Location = new System.Drawing.Point(805, 14);
 		this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
 		this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialButton1.Name = "materialButton1";
@@ -1195,7 +1195,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50f));
 		this.tableLayoutPanel1.Controls.Add(this.materialCard2, 1, 0);
 		this.tableLayoutPanel1.Controls.Add(this.materialCard1, 0, 0);
-		this.tableLayoutPanel1.Location = new System.Drawing.Point(6, 79);
+		this.tableLayoutPanel1.Location = new System.Drawing.Point(6, 15);
 		this.tableLayoutPanel1.Name = "tableLayoutPanel1";
 		this.tableLayoutPanel1.RowCount = 1;
 		this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50f));
@@ -1220,6 +1220,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.txtLog.Multiline = true;
 		this.txtLog.Name = "txtLog";
 		this.txtLog.ReadOnly = true;
+		this.txtLog.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
 		this.txtLog.Size = new System.Drawing.Size(523, 363);
 		this.txtLog.TabIndex = 2;
 		this.materialLabel2.AutoSize = true;
@@ -1288,14 +1289,14 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.label1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
 		this.label1.AutoSize = true;
 		this.label1.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
-		this.label1.Location = new System.Drawing.Point(87, 677);
+		this.label1.Location = new System.Drawing.Point(87, 613);
 		this.label1.Name = "label1";
 		this.label1.Size = new System.Drawing.Size(516, 17);
 		this.label1.TabIndex = 13;
 		this.label1.Text = "Mark All chat as read from your Mobile WhatsApp Before starting BOT";
 		this.label2.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
 		this.label2.AutoSize = true;
-		this.label2.Location = new System.Drawing.Point(24, 677);
+		this.label2.Location = new System.Drawing.Point(24, 613);
 		this.label2.Name = "label2";
 		this.label2.Size = new System.Drawing.Size(38, 17);
 		this.label2.TabIndex = 12;
@@ -1303,14 +1304,14 @@ public class WaAutoReplyForm : MyMaterialForm
 		this.label3.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
 		this.label3.AutoSize = true;
 		this.label3.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
-		this.label3.Location = new System.Drawing.Point(87, 708);
+		this.label3.Location = new System.Drawing.Point(87, 644);
 		this.label3.Name = "label3";
 		this.label3.Size = new System.Drawing.Size(206, 17);
 		this.label3.TabIndex = 14;
 		this.label3.Text = "To edit a rule, double-click on it";
 		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
-		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-		base.ClientSize = new System.Drawing.Size(1182, 758);
+		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
+		base.ClientSize = new System.Drawing.Size(1182, 694);
 		base.Controls.Add(this.label3);
 		base.Controls.Add(this.label1);
 		base.Controls.Add(this.label2);

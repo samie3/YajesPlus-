@@ -1210,7 +1210,7 @@ public class GroupLinkVerify : MaterialForm
 		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblInitStatus.AutoSize = true;
 		this.lblInitStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
-		this.lblInitStatus.Location = new System.Drawing.Point(767, 57);
+		this.lblInitStatus.Location = new System.Drawing.Point(797, 57);
 		this.lblInitStatus.Name = "lblInitStatus";
 		this.lblInitStatus.Size = new System.Drawing.Size(107, 17);
 		this.lblInitStatus.TabIndex = 7;
@@ -1258,7 +1258,7 @@ public class GroupLinkVerify : MaterialForm
 		this.materialButton1.UseAccentColor = false;
 		this.materialButton1.UseVisualStyleBackColor = true;
 		this.materialButton1.Click += new System.EventHandler(materialButton1_Click);
-		this.gridTargetsGroup.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+		this.gridTargetsGroup.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.gridTargetsGroup.BackgroundColor = System.Drawing.SystemColors.ButtonFace;
 		this.gridTargetsGroup.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
 		this.gridTargetsGroup.Columns.AddRange(this.Column2);
@@ -1291,11 +1291,11 @@ public class GroupLinkVerify : MaterialForm
 		this.materialCard2.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
-		this.materialCard2.Size = new System.Drawing.Size(897, 74);
+		this.materialCard2.Size = new System.Drawing.Size(927, 74);
 		this.materialCard2.TabIndex = 16;
 		this.lblPersentage.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblPersentage.AutoSize = true;
-		this.lblPersentage.Location = new System.Drawing.Point(712, 48);
+		this.lblPersentage.Location = new System.Drawing.Point(742, 38);
 		this.lblPersentage.Name = "lblPersentage";
 		this.lblPersentage.Size = new System.Drawing.Size(0, 17);
 		this.lblPersentage.TabIndex = 13;
@@ -1322,14 +1322,14 @@ public class GroupLinkVerify : MaterialForm
 		this.lblRunStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblRunStatus.AutoSize = true;
 		this.lblRunStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);
-		this.lblRunStatus.Location = new System.Drawing.Point(767, 18);
+		this.lblRunStatus.Location = new System.Drawing.Point(797, 18);
 		this.lblRunStatus.Name = "lblRunStatus";
 		this.lblRunStatus.Size = new System.Drawing.Size(107, 17);
 		this.lblRunStatus.TabIndex = 9;
 		this.lblRunStatus.Text = "Not Initialised";
 		this.label7.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label7.AutoSize = true;
-		this.label7.Location = new System.Drawing.Point(704, 18);
+		this.label7.Location = new System.Drawing.Point(734, 18);
 		this.label7.Name = "label7";
 		this.label7.Size = new System.Drawing.Size(48, 17);
 		this.label7.TabIndex = 8;
@@ -1345,7 +1345,7 @@ public class GroupLinkVerify : MaterialForm
 		this.materialCard5.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard5.Name = "materialCard5";
 		this.materialCard5.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
-		this.materialCard5.Size = new System.Drawing.Size(897, 242);
+		this.materialCard5.Size = new System.Drawing.Size(927, 242);
 		this.materialCard5.TabIndex = 17;
 		this.gridStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.gridStatus.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
@@ -1355,7 +1355,7 @@ public class GroupLinkVerify : MaterialForm
 		this.gridStatus.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		this.gridStatus.Name = "gridStatus";
 		this.gridStatus.RowTemplate.Height = 24;
-		this.gridStatus.Size = new System.Drawing.Size(852, 181);
+		this.gridStatus.Size = new System.Drawing.Size(882, 181);
 		this.gridStatus.TabIndex = 9;
 		this.label8.AutoSize = true;
 		this.label8.Location = new System.Drawing.Point(28, 14);
@@ -1365,7 +1365,7 @@ public class GroupLinkVerify : MaterialForm
 		this.label8.Text = "Log";
 		this.label5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.label5.AutoSize = true;
-		this.label5.Location = new System.Drawing.Point(704, 57);
+		this.label5.Location = new System.Drawing.Point(734, 57);
 		this.label5.Name = "label5";
 		this.label5.Size = new System.Drawing.Size(48, 17);
 		this.label5.TabIndex = 6;
@@ -1389,7 +1389,7 @@ public class GroupLinkVerify : MaterialForm
 		this.materialCard3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
-		this.materialCard3.Size = new System.Drawing.Size(897, 130);
+		this.materialCard3.Size = new System.Drawing.Size(927, 130);
 		this.materialCard3.TabIndex = 13;
 		this.materialCheckbox1.AutoSize = true;
 		this.materialCheckbox1.Depth = 0;
@@ -1406,7 +1406,8 @@ public class GroupLinkVerify : MaterialForm
 		this.materialLabel6.AutoSize = true;
 		this.materialLabel6.Font = new System.Drawing.Font("Microsoft Sans Serif", 14f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
 		this.materialLabel6.ImeMode = System.Windows.Forms.ImeMode.NoControl;
-		this.materialLabel6.Location = new System.Drawing.Point(635, 50);
+		this.materialLabel6.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.materialLabel6.Location = new System.Drawing.Point(665, 50);
 		this.materialLabel6.Name = "materialLabel6";
 		this.materialLabel6.Size = new System.Drawing.Size(82, 18);
 		this.materialLabel6.TabIndex = 26;
@@ -1414,7 +1415,8 @@ public class GroupLinkVerify : MaterialForm
 		this.materialLabel5.AutoSize = true;
 		this.materialLabel5.Font = new System.Drawing.Font("Microsoft Sans Serif", 14f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
 		this.materialLabel5.ImeMode = System.Windows.Forms.ImeMode.NoControl;
-		this.materialLabel5.Location = new System.Drawing.Point(392, 50);
+		this.materialLabel5.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.materialLabel5.Location = new System.Drawing.Point(422, 50);
 		this.materialLabel5.Name = "materialLabel5";
 		this.materialLabel5.Size = new System.Drawing.Size(141, 18);
 		this.materialLabel5.TabIndex = 24;
@@ -1464,7 +1466,7 @@ public class GroupLinkVerify : MaterialForm
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
 		this.materialCard1.Padding = new System.Windows.Forms.Padding(13, 14, 13, 14);
-		this.materialCard1.Size = new System.Drawing.Size(897, 130);
+		this.materialCard1.Size = new System.Drawing.Size(927, 130);
 		this.materialCard1.TabIndex = 14;
 		this.pictureBox3.Image = HelloWhats.Properties.Resources.nn3;
 		this.pictureBox3.Location = new System.Drawing.Point(21, 33);
@@ -1518,7 +1520,7 @@ public class GroupLinkVerify : MaterialForm
 		this.materialButton3.Icon = HelloWhats.Properties.Resources.icons8_xls_export_24px_1;
 		this.materialButton3.Image = HelloWhats.Properties.Resources.icons8_linking_24px;
 		this.materialButton3.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-		this.materialButton3.Location = new System.Drawing.Point(1057, 753);
+		this.materialButton3.Location = new System.Drawing.Point(1087, 753);
 		this.materialButton3.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
 		this.materialButton3.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialButton3.Name = "materialButton3";
@@ -1571,7 +1573,8 @@ public class GroupLinkVerify : MaterialForm
 		this.Column7.HeaderText = "Is Announcement Group";
 		this.Column7.Name = "Column7";
 		this.Column7.ReadOnly = true;
-		this.txtdelayAfterMessages.Location = new System.Drawing.Point(581, 48);
+		this.txtdelayAfterMessages.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+		this.txtdelayAfterMessages.Location = new System.Drawing.Point(611, 48);
 		this.txtdelayAfterMessages.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		this.txtdelayAfterMessages.Name = "txtdelayAfterMessages";
 		this.txtdelayAfterMessages.Size = new System.Drawing.Size(44, 22);

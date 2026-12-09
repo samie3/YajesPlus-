@@ -24,6 +24,8 @@ public sealed class ToolHost : UserControl
 
 	private Size designSize = Size.Empty;
 
+	private float appliedScale = 1f;
+
 	public event EventHandler Closed;
 
 	public Form Current => current;
@@ -113,6 +115,7 @@ public sealed class ToolHost : UserControl
 			materialForm.FormStyle = MaterialForm.FormStyles.StatusAndActionBar_None;
 		}
 		designSize = form.ClientSize;
+		appliedScale = 1f;
 		titleLabel.Text = title;
 		body.Controls.Add(form);
 		form.FormClosed += ToolFormClosed;
@@ -197,20 +200,37 @@ public sealed class ToolHost : UserControl
 		{
 			return;
 		}
-		int availableWidth = body.ClientSize.Width;
-		int availableHeight = body.ClientSize.Height;
+		int availableWidth = Math.Max(1, body.DisplayRectangle.Width);
+		int availableHeight = Math.Max(1, body.DisplayRectangle.Height);
 		if (current is WaSenderBrowser)
 		{
-			current.SetBounds(0, 0, availableWidth, availableHeight);
+			current.SetBounds(body.DisplayRectangle.X, body.DisplayRectangle.Y, availableWidth, availableHeight);
 			return;
 		}
-		if (designSize.IsEmpty)
+		if (designSize.IsEmpty || designSize.Width <= 0 || designSize.Height <= 0)
 		{
 			return;
 		}
-		int width = Math.Min(designSize.Width, availableWidth);
-		int height = Math.Min(designSize.Height, availableHeight);
-		current.SetBounds((availableWidth - width) / 2, (availableHeight - height) / 2, width, height);
+		float target = Math.Min(1f, Math.Min((float)availableWidth / designSize.Width, (float)availableHeight / designSize.Height));
+		if (target < 0.35f)
+		{
+			target = 0.35f;
+		}
+		if (Math.Abs(target - appliedScale) > 0.015f)
+		{
+			float delta = target / appliedScale;
+			try
+			{
+				current.Scale(new SizeF(delta, delta));
+				appliedScale = target;
+			}
+			catch (Exception)
+			{
+			}
+		}
+		int width = Math.Min(availableWidth, (int)Math.Round(designSize.Width * appliedScale));
+		int height = Math.Min(availableHeight, (int)Math.Round(designSize.Height * appliedScale));
+		current.SetBounds(Math.Max(0, (availableWidth - width) / 2), Math.Max(0, (availableHeight - height) / 2), width, height);
 	}
 
 	private void BackButtonPaint(object sender, PaintEventArgs e)

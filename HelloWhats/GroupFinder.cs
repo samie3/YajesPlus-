@@ -182,6 +182,8 @@ public class GroupFinder : MaterialForm
 		materialButton2.Text = Strings.Stop;
 		label3.Text = Strings.Thissoftwaredoesnothaveitsowngroupdatabase;
 		label4.Text = Strings.ItisrecommendedtotrygenerickeywordsinEnglishsuchas;
+		GroupName.HeaderText = Strings.GroupName;
+		Link.HeaderText = Strings.Link;
 	}
 
 	private void materialButton1_Click(object sender, EventArgs e)
@@ -742,7 +744,7 @@ public class GroupFinder : MaterialForm
 		((System.ComponentModel.ISupportInitialize)this.dataGridView1).BeginInit();
 		base.SuspendLayout();
 		this.progressBar1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-		this.progressBar1.Location = new System.Drawing.Point(0, 64);
+		this.progressBar1.Location = new System.Drawing.Point(0, 0);
 		this.progressBar1.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
 		this.progressBar1.Name = "progressBar1";
 		this.progressBar1.Size = new System.Drawing.Size(1000, 6);
@@ -755,10 +757,11 @@ public class GroupFinder : MaterialForm
 		this.materialCard1.Controls.Add(this.materialTextBox21);
 		this.materialCard1.Controls.Add(this.materialButton1);
 		this.materialCard1.Controls.Add(this.materialButton2);
-		this.materialCard1.Location = new System.Drawing.Point(16, 80);
+		this.materialCard1.Location = new System.Drawing.Point(16, 16);
 		this.materialCard1.Name = "materialCard1";
 		this.materialCard1.TabIndex = 0;
 		this.lblStep1Title.AutoSize = false;
+		this.lblStep1Title.AutoEllipsis = true;
 		this.lblStep1Title.Font = ToolStyle.TitleFont;
 		this.lblStep1Title.ForeColor = ToolStyle.Navy;
 		this.lblStep1Title.Location = new System.Drawing.Point(16, 12);
@@ -767,6 +770,7 @@ public class GroupFinder : MaterialForm
 		this.lblStep1Title.TabIndex = 7;
 		this.lblStep1Title.Text = "1  Search keyword";
 		this.lblStep1Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.label4.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.label4.AutoSize = false;
 		this.label4.Font = ToolStyle.BodyFont;
 		this.label4.ForeColor = ToolStyle.Muted;
@@ -815,10 +819,11 @@ public class GroupFinder : MaterialForm
 		this.materialCard2.Controls.Add(this.dataGridView1);
 		this.materialCard2.Controls.Add(this.label1);
 		this.materialCard2.Controls.Add(this.lblFoundCaption);
-		this.materialCard2.Location = new System.Drawing.Point(16, 188);
+		this.materialCard2.Location = new System.Drawing.Point(16, 124);
 		this.materialCard2.Name = "materialCard2";
 		this.materialCard2.TabIndex = 1;
 		this.lblStep2Title.AutoSize = false;
+		this.lblStep2Title.AutoEllipsis = true;
 		this.lblStep2Title.Font = ToolStyle.TitleFont;
 		this.lblStep2Title.ForeColor = ToolStyle.Navy;
 		this.lblStep2Title.Location = new System.Drawing.Point(16, 12);
@@ -827,6 +832,7 @@ public class GroupFinder : MaterialForm
 		this.lblStep2Title.TabIndex = 11;
 		this.lblStep2Title.Text = "2  Results";
 		this.lblStep2Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.label3.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.label3.AutoSize = false;
 		this.label3.Font = ToolStyle.BodyFont;
 		this.label3.ForeColor = ToolStyle.Muted;
@@ -878,10 +884,11 @@ public class GroupFinder : MaterialForm
 		this.materialCard3.Controls.Add(this.lblStep3Note);
 		this.materialCard3.Controls.Add(this.materialButton4);
 		this.materialCard3.Controls.Add(this.materialButton3);
-		this.materialCard3.Location = new System.Drawing.Point(16, 452);
+		this.materialCard3.Location = new System.Drawing.Point(16, 388);
 		this.materialCard3.Name = "materialCard3";
 		this.materialCard3.TabIndex = 2;
 		this.lblStep3Title.AutoSize = false;
+		this.lblStep3Title.AutoEllipsis = true;
 		this.lblStep3Title.Font = ToolStyle.TitleFont;
 		this.lblStep3Title.ForeColor = ToolStyle.Navy;
 		this.lblStep3Title.Location = new System.Drawing.Point(16, 12);
@@ -890,6 +897,8 @@ public class GroupFinder : MaterialForm
 		this.lblStep3Title.TabIndex = 13;
 		this.lblStep3Title.Text = "3  Save or join";
 		this.lblStep3Title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+		this.lblStep3Note.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		this.lblStep3Note.AutoEllipsis = true;
 		this.lblStep3Note.AutoSize = false;
 		this.lblStep3Note.Font = ToolStyle.BodyFont;
 		this.lblStep3Note.ForeColor = ToolStyle.Muted;
@@ -915,8 +924,8 @@ public class GroupFinder : MaterialForm
 		this.materialButton3.UseVisualStyleBackColor = false;
 		Theme.StyleSecondary(this.materialButton3);
 		this.materialButton3.Click += new System.EventHandler(materialButton3_Click);
-		base.AutoScaleDimensions = new System.Drawing.SizeF(8f, 16f);
-		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
+		base.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 		base.ClientSize = new System.Drawing.Size(1000, 560);
 		base.MinimumSize = new System.Drawing.Size(960, 560);
 		base.Controls.Add(this.progressBar1);
@@ -926,7 +935,7 @@ public class GroupFinder : MaterialForm
 		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "GroupFinder";
-		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);
+		base.Padding = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "GroupFinder";
 		base.FormClosing += new System.Windows.Forms.FormClosingEventHandler(GroupFinder_FormClosing);

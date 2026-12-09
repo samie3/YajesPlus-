@@ -155,6 +155,11 @@ public class SocialMediaExtractor : MaterialForm
 	private void InitBrowser()
 	{
 		browserForm = new BrowserForm();
+		browserForm.TopLevel = false;
+		browserForm.FormBorderStyle = FormBorderStyle.None;
+		browserForm.Dock = DockStyle.Fill;
+		materialCard2.Padding = new Padding(0);
+		materialCard2.Controls.Add(browserForm);
 		browserForm.Show();
 		webBrowser1 = browserForm.webView2Configured;
 		webBrowser1.EnsureCoreWebView2Async();

@@ -114,6 +114,7 @@ internal static class MapsEngine
 			StandardErrorEncoding = Encoding.UTF8
 		};
 		startInfo.EnvironmentVariables["PLAYWRIGHT_BROWSERS_PATH"] = BrowsersPath;
+		startInfo.EnvironmentVariables["SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL"] = "1";
 
 		ResultsTail tail = new ResultsTail(resultsPath, canResume);
 		using (Process process = new Process { StartInfo = startInfo })
@@ -230,7 +231,6 @@ internal static class MapsEngine
 		builder.Append(" -depth ").Append(job.Depth.ToString(CultureInfo.InvariantCulture));
 		builder.Append(" -lang ").Append(job.Lang == "ar" ? "ar" : "en");
 		builder.Append(" -c 1");
-		builder.Append(" -exit-on-inactivity 3m");
 		if (job.Email)
 		{
 			builder.Append(" -email");

@@ -130,7 +130,7 @@ public class AllSchedules : MyMaterialPopOp
 		dataGridView1.Columns[6].HeaderText = Strings.Clone;
 		dataGridView1.Columns[7].HeaderText = Strings.StartNow;
 		dataGridView1.Columns[8].HeaderText = Strings.Delete;
-		label1.MaximumSize = new Size(base.Size.Width, 0);
+		label1.MaximumSize = new Size(ClientSize.Width - 28, 0);
 		label1.AutoSize = true;
 		label1.Text = Strings.Note + ": " + Strings.TocreatenewSchedulePrepareyourCampainwithyourmessageandnumbers + ". " + Strings.Clickon + " \"" + Strings.StartCampaign + "\" " + Strings.Button + ". \"" + Strings.Schedule + "\" " + Strings.OptionwillbeavailableonLauncherwindow;
 	}
@@ -173,6 +173,7 @@ public class AllSchedules : MyMaterialPopOp
 		else if (e.ColumnIndex == 8)
 		{
 			MaterialDialog materialDialog = new MaterialDialog(this, Strings.Delete, Strings.AreyousuretodeletethisSchedule, Strings.Yes, ShowCancelButton: true, Strings.Cancel);
+			Strings.ApplyRTL(materialDialog);
 			DialogResult dialogResult = materialDialog.ShowDialog(this);
 			if (dialogResult == DialogResult.OK)
 			{
@@ -221,7 +222,7 @@ public class AllSchedules : MyMaterialPopOp
 		this.materialCard1.Controls.Add(this.dataGridView1);
 		this.materialCard1.Depth = 0;
 		this.materialCard1.ForeColor = System.Drawing.Color.FromArgb(222, 0, 0, 0);
-		this.materialCard1.Location = new System.Drawing.Point(17, 101);
+		this.materialCard1.Location = new System.Drawing.Point(17, 17);
 		this.materialCard1.Margin = new System.Windows.Forms.Padding(14);
 		this.materialCard1.MouseState = MaterialSkin.MouseState.HOVER;
 		this.materialCard1.Name = "materialCard1";
@@ -262,6 +263,7 @@ public class AllSchedules : MyMaterialPopOp
 		this.Column3.Name = "Column3";
 		this.Column3.ReadOnly = true;
 		this.Column6.HeaderText = "Edit";
+		this.Column6.MinimumWidth = 80;
 		this.Column6.Name = "Column6";
 		this.Column6.ReadOnly = true;
 		dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
@@ -269,23 +271,27 @@ public class AllSchedules : MyMaterialPopOp
 		this.Column2.DefaultCellStyle = dataGridViewCellStyle2;
 		this.Column2.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
 		this.Column2.HeaderText = "Report";
+		this.Column2.MinimumWidth = 80;
 		this.Column2.Name = "Column2";
 		this.Column2.ReadOnly = true;
 		this.Column2.Resizable = System.Windows.Forms.DataGridViewTriState.True;
 		this.Column2.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.Automatic;
 		this.Column2.Text = "Report";
 		this.Column4.HeaderText = "Clone";
+		this.Column4.MinimumWidth = 80;
 		this.Column4.Name = "Column4";
 		this.Column4.ReadOnly = true;
 		this.Column5.HeaderText = "Start Now";
+		this.Column5.MinimumWidth = 80;
 		this.Column5.Name = "Column5";
 		this.Column5.ReadOnly = true;
 		this.Column7.HeaderText = "Delete";
+		this.Column7.MinimumWidth = 80;
 		this.Column7.Name = "Column7";
 		this.Column7.ReadOnly = true;
 		this.Column7.Resizable = System.Windows.Forms.DataGridViewTriState.True;
 		this.Column7.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.Automatic;
-		this.label1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+		this.label1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 		this.label1.AutoSize = true;
 		this.label1.Location = new System.Drawing.Point(14, 468);
 		this.label1.Name = "label1";

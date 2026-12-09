@@ -266,7 +266,10 @@ public class WaSenderBrowser : Form
 
 	private void WaSenderBrowser_FormClosing(object sender, FormClosingEventArgs e)
 	{
-		Utils.waSenderBrowser = null;
+		if (object.ReferenceEquals(Utils.waSenderBrowser, this))
+		{
+			Utils.waSenderBrowser = null;
+		}
 		TestClass testClass = Utils.testClass;
 		testClass.UpdateStatus("");
 		foreach (TabPage tabPage in tabControl1.TabPages)

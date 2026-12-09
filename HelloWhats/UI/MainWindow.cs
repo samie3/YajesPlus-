@@ -813,7 +813,7 @@ public partial class WaSenderForm
 			tabMain.SelectedIndex = 2;
 			break;
 		case "browser":
-			materialButton35_Click(this, EventArgs.Empty);
+			OpenWebBrowser();
 			return;
 		case "start":
 			btnStart_Click(this, EventArgs.Empty);
