@@ -1,0 +1,10 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+# Reproducible large payload (tools/gosom/fetch-gosom.ps1)
+tools/gosom/payload/
+# Local logs and scratch
+*.log

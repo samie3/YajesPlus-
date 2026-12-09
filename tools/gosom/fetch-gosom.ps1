@@ -1,0 +1,116 @@
+<#
+.SYNOPSIS
+Builds the offline google-maps-scraper payload that Yajes Plus ships with.
+
+.DESCRIPTION
+Downloads the pinned gosom/google-maps-scraper Windows release, verifies its SHA-256,
+installs the Playwright browser set into .\payload\ms-playwright and writes the license notices.
+Run it once on the build machine before packaging. The shipped application never downloads anything.
+#>
+[CmdletBinding()]
+param(
+    [string]$PayloadFolder = (Join-Path $PSScriptRoot 'payload')
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$Version = '1.30.1'
+$AssetName = "google_maps_scraper-$Version-windows-amd64.exe"
+$AssetSha256 = '6d99f69cb8d38a35cba7addd5b791fd16585d938ffb8f4fe44c1ec79feb3e773'
+$AssetUrl = "https://github.com/gosom/google-maps-scraper/releases/download/v$Version/$AssetName"
+$ExePath = Join-Path $PayloadFolder 'google-maps-scraper.exe'
+$BrowsersPath = Join-Path $PayloadFolder 'ms-playwright'
+$RequiredComponents = @(
+    'chromium-1248\chrome-win64\chrome.exe',
+    'chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe',
+    'ffmpeg-1013\ffmpeg-win64.exe',
+    'winldd-1007\PrintDeps.exe'
+)
+
+function Test-BrowserPayload {
+    foreach ($component in $RequiredComponents) {
+        if (-not (Test-Path -LiteralPath (Join-Path $BrowsersPath $component))) {
+            return $false
+        }
+    }
+    return $true
+}
+
+New-Item -ItemType Directory -Force -Path $PayloadFolder | Out-Null
+
+if ((Test-Path -LiteralPath $ExePath) -and ((Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $AssetSha256)) {
+    Remove-Item -LiteralPath $ExePath -Force
+}
+
+if (-not (Test-Path -LiteralPath $ExePath)) {
+    $download = Join-Path ([IO.Path]::GetTempPath()) $AssetName
+    Invoke-WebRequest -Uri $AssetUrl -OutFile $download -UseBasicParsing
+    $hash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne $AssetSha256) {
+        Remove-Item -LiteralPath $download -Force
+        throw "SHA-256 mismatch for $AssetName. Expected $AssetSha256, got $hash."
+    }
+    Move-Item -LiteralPath $download -Destination $ExePath -Force
+}
+
+if (-not (Test-BrowserPayload)) {
+    $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersPath
+    $env:PLAYWRIGHT_INSTALL_ONLY = '1'
+    try {
+        & $ExePath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Browser installation exited with code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Remove-Item Env:PLAYWRIGHT_INSTALL_ONLY -ErrorAction SilentlyContinue
+        Remove-Item Env:PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
+    }
+}
+
+if (-not (Test-BrowserPayload)) {
+    throw 'The browser payload is incomplete after installation.'
+}
+
+$mitLicense = @'
+MIT License
+
+Copyright (c) 2023 Georgios Komninos
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+'@
+Set-Content -LiteralPath (Join-Path $PayloadFolder 'LICENSE-google-maps-scraper.txt') -Value $mitLicense -Encoding UTF8
+
+$notices = @"
+Yajes Plus bundles the following open-source components.
+
+1. google-maps-scraper $Version (gosom/google-maps-scraper)
+   Source: https://github.com/gosom/google-maps-scraper/releases/tag/v$Version
+   SHA-256 (windows-amd64): $AssetSha256
+   License: MIT. The full license text is in LICENSE-google-maps-scraper.txt.
+
+2. Playwright browser components in .\ms-playwright (Chromium, Chrome headless shell,
+   FFmpeg and winldd), downloaded from the official Playwright CDN at build time.
+   Each component's own license files are kept inside its folder where upstream provides them.
+"@
+Set-Content -LiteralPath (Join-Path $PayloadFolder 'THIRD-PARTY-NOTICES.txt') -Value $notices -Encoding UTF8
+
+$sizeMiB = [math]::Round(((Get-ChildItem -LiteralPath $PayloadFolder -Recurse -File | Measure-Object -Property Length -Sum).Sum) / 1MB, 1)
+Write-Host "gosom payload ready: $PayloadFolder ($sizeMiB MiB)"

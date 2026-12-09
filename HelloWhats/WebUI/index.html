@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>Yajes Plus</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <button class="brand-mark" data-action="toggle-sidebar" aria-label="Collapse navigation">
+          <svg viewBox="0 0 32 32" width="20" height="20" fill="none" aria-hidden="true">
+            <path d="M8 8.5 16 17l8-8.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M16 17v7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="brand-copy">
+          <strong>Yajes Plus</strong>
+          <span data-i18n="tagline">WhatsApp growth workspace</span>
+        </div>
+        <button class="icon-button sidebar-collapse" data-action="toggle-sidebar" aria-label="Collapse navigation">
+          <span class="icon" data-icon="panel"></span>
+        </button>
+      </div>
+
+      <nav class="nav" aria-label="Main">
+        <div class="nav-group">
+          <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
+          <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span><span class="nav-badge" id="nav-contact-count">0</span></button>
+          <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
+          <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span></button>
+          <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span></button>
+          <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label" data-i18n="nav.toolbox">Toolbox</div>
+          <button class="nav-item" data-route="tools"><span class="icon" data-icon="tools"></span><span data-i18n="nav.tools">Tools</span><span class="nav-badge subtle">21</span></button>
+          <button class="nav-item" data-route="accounts"><span class="icon" data-icon="accounts"></span><span data-i18n="nav.accounts">Accounts</span></button>
+          <button class="nav-item" data-route="activity"><span class="icon" data-icon="activity"></span><span data-i18n="nav.activity">Activity</span></button>
+          <button class="nav-item" data-route="settings"><span class="icon" data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="connection-card" id="connection-card" data-action="connect">
+          <span class="connection-dot" id="connection-dot"></span>
+          <span class="connection-copy">
+            <strong id="connection-title">WhatsApp</strong>
+            <small id="connection-subtitle">Checking connection…</small>
+          </span>
+          <span class="icon" data-icon="chevron"></span>
+        </button>
+        <div class="profile-row">
+          <div class="avatar">Y</div>
+          <div class="profile-copy"><strong data-i18n="app.workspace">Yajes workspace</strong><small id="version-label">v1.0.0</small></div>
+          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="more"></span></button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
+          <div class="breadcrumb"><span data-i18n="app.name">Yajes Plus</span><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
+        </div>
+        <div class="topbar-actions">
+          <button class="search-trigger" data-action="search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
+          <button class="icon-button" data-action="connect" id="topbar-connection" aria-label="WhatsApp connection"><span class="icon" data-icon="wifi"></span><span class="status-ping"></span></button>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button data-lang="en" class="lang-button">EN</button>
+            <button data-lang="ar" class="lang-button">ع</button>
+          </div>
+          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <div class="boot-screen">
+          <div class="boot-mark">Y</div>
+          <div class="spinner"></div>
+          <p>Preparing your workspace…</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+  <div class="modal-layer" id="modal-layer" aria-live="polite"></div>
+  <div class="command-palette" id="command-palette" aria-hidden="true"></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
