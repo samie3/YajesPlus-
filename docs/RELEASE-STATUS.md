@@ -129,8 +129,8 @@ Open-source components integrated in this phase:
 - `lucian-uxui` (MIT, installed as an agent skill at `~\.agents\skills\lucian-uxui`): UI/UX element library used for design guidance.
 
 Artifacts (final):
-- `Release\YajesPlus-1.0.0.msi` - 343,173,954 bytes - SHA-256 `68F06A9A243822352B1A1E85F291CF680D3AC4F0F41CD1D9A026EA5D1AFF4388`
-- `Release\YajesPlus-1.0.0.zip` - 395,751,843 bytes - SHA-256 `C69B90B6B916796528FCAE4A01B0537505DF9E98E763F7382B5E13ABD87C7DAE`
+- `Release\YajesPlus-1.0.0.msi` - 342,804,402 bytes - SHA-256 `8A5DCFD04A812D834FA6E14A0A87C23CA126BE826CFA5F3944031C6D72368367`
+- `Release\YajesPlus-1.0.0.zip` - 395,368,261 bytes - SHA-256 `CFB63463B8F5C80B839570C967089381A942BD4E9BFF65D1853FB5C9E6271308`
 - MSI is per-user (`Scope="perUser"`) and installs under `%LOCALAPPDATA%\Programs\Yajes Plus`. It has 702 components and includes the bundled Maps engine.
 - Final MSI install (exit 0), launch, full Leads UI test against the installed copy (13/13), and uninstall (exit 0, folder removed) were exercised as a standard user.
 - Earlier in this cycle: browser smoke test, Google Maps extraction, and upgrade 1.0.1 over 1.0.0 all passed.
@@ -139,6 +139,10 @@ Artifacts (final):
 - Resource use measured: main window in 0.1 s, 0.6 s CPU (app) and 1.2 s CPU (WebView2) over the first 10 s, 120.6 MB working set (app) and 309.8 MB for the six WebView2 processes (about 430 MB total).
 - Full UI regression (`tests\ui-smoke\full-ui-regression.mjs`): 32/32 checks across all 9 routes in English and Arabic with controls exercised, zero JavaScript exceptions and zero console/log errors.
 - Install -> launch -> upgrade (1.0.1 over 1.0.0) -> launch -> uninstall all returned exit code 0 on a standard user account.
+- Upgrade data survival: places=22, jobs=4, runs=6 before and after the upgrade; the next daily run added no places.
+- Uninstall preserves user data: `maps.db` remained with 22 places and 5 jobs after the install folder was removed.
+- Interrupted-job recovery: a run killed mid-way restarted as Paused with a recovery message; Resume continued from saved progress (found 15, new 2, unchanged 13).
+- Invalid input (4/4) and provider outage (engine hidden: daily exit 4, in-app notice, actionable error) verified.
 - `Microsoft.Bcl.AsyncInterfaces` version conflict fixed so the shipped assembly matches its binding redirect; build now reports 178 warnings.
 - Screenshots: `Release\screenshots`.
 - Detailed report: `Release\VERIFICATION.md`.

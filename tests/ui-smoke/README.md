@@ -35,6 +35,16 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\web-routes-test.ps1
 
 Screenshots are written to `C:\Users\2ww\AppData\Local\Temp\opencode\rebrand\final-shots` by default. Edit `$OutDir` at the top of the script to change the output directory.
 
+## `leads-resilience-test.ps1`
+
+Orchestrates an interrupted-job recovery test (needs Node.js >= 22). It starts the app, creates a uniquely named Leads search, starts it, kills the whole process tree mid-run, restarts the app, and verifies the job is marked Paused with a recovery message and can be resumed from saved progress. It also verifies the job and collected places survive a restart, and that invalid input (empty search, out-of-range depth, invalid schedule time) is rejected with actionable errors. It does not modify user data beyond creating its own test job.
+
+Run:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke\leads-resilience-test.ps1
+```
+
 ## `full-ui-regression.mjs`
 
 Node.js (>= 22) script that visits all nine routes in English and Arabic, exercises each screen's safe controls (audience tabs, sort headers, composer variants, tool categories and search, favorites, every settings tab), and fails on any uncaught page exception or console error. Like `leads-ui-test.mjs`, the application must be started with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`.

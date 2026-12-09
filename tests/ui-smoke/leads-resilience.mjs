@@ -121,6 +121,14 @@ try {
     const state = await evaluate(`(() => { const values = [...document.querySelectorAll('#leads-stats .stat-value')].map((el) => Number(el.textContent.replace(/[^0-9]/g, ''))); return { places: values[0] || 0, jobs: values[1] || 0 }; })()`);
     check('Job survives restart', true);
     check('Collected places survive restart', state.places > 0, `places=${state.places} jobs=${state.jobs}`);
+  } else if (mode === 'outage') {
+    await openLeads();
+    const notice = await waitFor(`!!document.querySelector('#leads-engine .notice')`, 'engine notice', 30000).then(() => true).catch(() => false);
+    check('Missing engine is announced', notice);
+    const clicked = await evaluate(`(() => { const card = document.querySelector('.job-card'); const b = card && card.querySelector('[data-leads-action="start"]'); if (!b) return 'no-start-button'; b.click(); return 'clicked'; })()`);
+    await sleep(3000);
+    const toastText = await evaluate(`[...document.querySelectorAll('.toast')].map((t) => t.textContent.trim()).join(' | ')`);
+    check('Starting without the engine shows an actionable error', /engine|reinstall/i.test(toastText), `${clicked} :: ${toastText}`.slice(0, 200));
   } else if (mode === 'invalid') {
     await openLeads();
     await click("[data-leads-action='new']");
