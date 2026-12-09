@@ -41,7 +41,7 @@ Fixed in this pass:
 - Startup now sets the working directory to the app folder, so every relative template path (`ChatListTemplate.xlsx`, `templets\`, `chatTemplate.csv`) resolves.
 - Crash log moved to `%LOCALAPPDATA%\YajesPlus\yajesplus_crash.log` (it was next to the exe, which fails under Program Files).
 - WebView2 user data folder points to `%LOCALAPPDATA%\YajesPlus\WebView2`.
-- The app creates its `C:\ProgramData\WaSender_original\...` data folders at startup. The MSI creates that folder with Users write access (component `cmpWaSenderData`, fixed GUID).
+- The app creates its `C:\ProgramData\WaSender_original\...` data folders at startup. The MSI does not install, modify or remove anything under ProgramData, so user data survives install, upgrade and uninstall (verified by static audit of the wxs and the app code).
 - Shipped `chatTemplate.csv` and `ScheduleChecker.exe` (+ config) from the original install. The scheduler starts `ScheduleChecker.exe` from the app folder.
 - Empty-file import alerts for contacts and groups; start-campaign validation text fixed.
 

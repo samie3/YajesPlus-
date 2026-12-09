@@ -27,6 +27,10 @@
       <HintPath>lib\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
       <Private>True</Private>
     </Reference>
+    <Reference Include="System.Text.Encodings.Web">
+      <HintPath>lib\System.Text.Encodings.Web.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Data.SQLite">
       <HintPath>lib\System.Data.SQLite.dll</HintPath>
       <Private>True</Private>
@@ -143,6 +147,7 @@
     <Copy SourceFiles="..\lib\x86\sqlite3.dll" DestinationFolder="$(OutputPath)x86\" SkipUnchangedFiles="true" Condition="Exists('..\lib\x86\sqlite3.dll')" />
     <Copy SourceFiles="..\lib\x64\sqlite3.dll" DestinationFolder="$(OutputPath)x64\" SkipUnchangedFiles="true" Condition="Exists('..\lib\x64\sqlite3.dll')" />
     <Copy SourceFiles="lib\Microsoft.Bcl.AsyncInterfaces.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\Microsoft.Bcl.AsyncInterfaces.dll')" />
+    <Copy SourceFiles="lib\System.Text.Encodings.Web.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\System.Text.Encodings.Web.dll')" />
   </Target>
   <Target Name="CopyWebUiAssets" AfterTargets="Build">
     <ItemGroup>

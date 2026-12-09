@@ -491,7 +491,7 @@
       "leads.formName": "الاسم",
       "leads.formLang": "لغة Google",
       "leads.formQueries": "عمليات البحث (سطر لكل بحث)",
-      "leads.formQueriesPlaceholder": "Software companies in texas",
+      "leads.formQueriesPlaceholder": "شركات البرمجيات في تكساس",
       "leads.formDepth": "عمق التمرير",
       "leads.formEmail": "جمع رسائل البريد من المواقع",
       "leads.formDaily": "تضمين في التحديث اليومي",

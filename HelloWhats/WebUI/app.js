@@ -1348,7 +1348,7 @@
       id: job ? job.id : "",
       name: value("leads-job-name"),
       queries: value("leads-job-queries"),
-      depth: Number(value("leads-job-depth")) || 10,
+      depth: value("leads-job-depth") === "" ? 10 : Number(value("leads-job-depth")),
       lang: value("leads-job-lang") || "en",
       email: checked("leads-job-email"),
       daily: checked("leads-job-daily")
