@@ -49,7 +49,8 @@
   let accountsCache = null;
   let loadingAccounts = false;
   const CONTACT_CSV_PAGE_SIZE = 50;
-  const contactCsvState = { rows: [], fileName: "", filePath: "", skipped: 0, truncated: false, loaded: false, loading: false, query: "", page: 0 };
+  const contactCsvState = { rows: [], fileName: "", filePath: "", source: "", skipped: 0, truncated: false, loaded: false, loading: false, query: "", page: 0 };
+const groupMembersState = { mode: "", groups: [], selected: new Set(), query: "", loading: false, extracting: false, result: null };
   let selectedTemplateId = "";
   let paletteOpen = false;
   let composerSaveTimer = null;
@@ -78,6 +79,7 @@
     more: '<circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>',
+    paste: '<rect x="7" y="4" width="10" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 11h6M9 15h6"/>',
     download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 14h10l1-14"/><path d="M10 11v6M14 11v6"/>',
     arrow: '<path d="M4 12h16"/><path d="m14 6 6 6-6 6"/>',
@@ -105,6 +107,7 @@
   const ACTIVITY_TEXT = {
     importContacts: { en: "Contacts imported", ar: "تم استيراد جهات الاتصال" },
     importGroups: { en: "Groups imported", ar: "تم استيراد المجموعات" },
+    groupMembersSaved: { en: "Group members saved", ar: "تم حفظ أعضاء المجموعة" },
     exportContacts: { en: "Contacts exported", ar: "تم تصدير جهات الاتصال" },
     clearContacts: { en: "Contact list cleared", ar: "تم مسح قائمة جهات الاتصال" },
     clearGroups: { en: "Group list cleared", ar: "تم مسح قائمة المجموعات" },
@@ -130,14 +133,14 @@
       window.chrome.webview.addEventListener("message", (event) => this.receive(event.data));
       return true;
     },
-    send(type, payload) {
+    send(type, payload, timeoutMs) {
       if (!this.available) return Promise.reject(new Error(t("toast.bridge")));
       const id = "req-" + (++this.sequence);
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           this.pending.delete(id);
           reject(new Error(t("toast.error")));
-        }, 45000);
+        }, timeoutMs || 45000);
         this.pending.set(id, { resolve, reject, timer });
         window.chrome.webview.postMessage({ id, type, payload: payload || {} });
       });
@@ -384,6 +387,7 @@
       campaigns: t("nav.campaigns"),
       leads: t("leads.title"),
       "contact-csv": t("contactCsv.title"),
+      "group-members": t("groupMembers.title"),
       tools: t("nav.tools"),
       accounts: t("nav.accounts"),
       activity: t("nav.activity"),
@@ -394,7 +398,7 @@
   function render() {
     applyStaticText();
     renderChrome();
-    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, tools, accounts, activity: activityPage, settings };
+    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, activity: activityPage, settings };
     content.innerHTML = (pages[route] || home)();
     const crumb = document.getElementById("page-crumb");
     if (crumb) crumb.textContent = routeTitle(route);
@@ -525,6 +529,7 @@
         <button class="button secondary" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
         <button class="button secondary" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         <button class="button secondary" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
+        ${isGroups ? "" : `<button class="button secondary" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
         <button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`)}
       <div class="toolbar">
         <div class="toolbar-left">
@@ -540,6 +545,7 @@
       <div class="table-wrap">
         ${total === 0 ? emptyState(isGroups ? "campaigns" : "contacts", t(isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), `
           <button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>
+          ${isGroups ? "" : `<button class="button secondary" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
           <button class="button secondary" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>`) : `
           <table>
             <thead><tr>
@@ -933,7 +939,7 @@
     const missing = rows.length - named;
     const fileLine = contactCsvState.fileName
       ? t("contactCsv.fileLoaded", { name: contactCsvState.fileName })
-      : t("contactCsv.notLoaded");
+      : (contactCsvState.source === "paste" ? t("contactCsv.pastedSource") : t("contactCsv.notLoaded"));
     const truncated = contactCsvState.truncated
       ? t("contactCsv.truncated", { count: num(rows.length) })
       : t("contactCsv.formats");
@@ -941,6 +947,7 @@
       ${header("contactCsv.title", "contactCsv.subtitle", `
         <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("contactCsv.back"))}</button>
         <button class="button secondary" data-action="contact-csv-generate" ${rows.length ? "" : "disabled"}>${icon("spark")}${esc(t("contactCsv.generate"))}</button>
+        <button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>
         <button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
       <div class="card pad mb-16 csv-file">
         <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name">${esc(fileLine)}</div><div class="csv-file-hint">${esc(t("contactCsv.uploadHint"))}</div></div></div>
@@ -972,7 +979,7 @@
 
   function contactCsvResults() {
     if (!contactCsvState.rows.length) {
-      return `<div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}</div>`;
+      return `<div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button><button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>`)}</div>`;
     }
     const filtered = contactCsvFiltered();
     if (!filtered.length) {
@@ -1020,6 +1027,7 @@
     contactCsvState.rows = Array.isArray(data.rows) ? data.rows : [];
     contactCsvState.fileName = data.fileName || "";
     contactCsvState.filePath = data.filePath || "";
+    contactCsvState.source = data.source || "";
     contactCsvState.skipped = Number(data.skipped) || 0;
     contactCsvState.truncated = !!data.truncated;
     contactCsvState.loaded = true;
@@ -1085,6 +1093,34 @@
     if (input) { input.focus(); input.select(); }
   }
 
+  function openContactCsvPaste() {
+    const body = showModal(t("contactCsv.pasteTitle"), t("contactCsv.pasteBody"), [
+      { label: t("modal.cancel") },
+      { label: t("contactCsv.pasteAction"), kind: "primary", onClick: (element) => {
+        const area = element.querySelector("#csv-paste-text");
+        const text = area ? area.value : "";
+        if (!text.trim()) {
+          toast(t("contactCsv.pasteEmpty"), "warning");
+          return false;
+        }
+        bridge.send("contacts-file-paste", { text }).then((data) => {
+          applyContactCsvSnapshot(data.snapshot || {});
+          const parts = [];
+          if (data.added) parts.push(t("contactCsv.pasteAdded", { count: num(data.added) }));
+          if (data.duplicates) parts.push(t("contactCsv.pasteDuplicates", { count: num(data.duplicates) }));
+          if (data.invalid) parts.push(t("contactCsv.pasteInvalid", { count: num(data.invalid) }));
+          toast(parts.join(" ") || t("contactCsv.pasteNoChange"), data.added ? "success" : "info");
+          closeModal();
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        return false;
+      } }
+    ]);
+    body.innerHTML = `<label class="field"><span>${esc(t("contactCsv.pasteLabel"))}</span><textarea id="csv-paste-text" class="paste-area" placeholder="${esc(t("contactCsv.pastePlaceholder"))}" spellcheck="false"></textarea></label>
+      <p class="paste-hint">${esc(t("contactCsv.pasteHint"))}</p>`;
+    const area = document.getElementById("csv-paste-text");
+    if (area) area.focus();
+  }
+
   function renameContactCsv(element) {
     const index = Number(element.getAttribute("data-row-index"));
     const current = element.getAttribute("data-row-name") || "";
@@ -1121,6 +1157,175 @@
         toast(t("contactCsv.cleared"), "success");
       }).catch((error) => toast(error.message || t("toast.error"), "error"));
     });
+  }
+
+  function groupMembers() {
+    const connected = connectionKey() === "connected";
+    const busy = groupMembersState.loading || groupMembersState.extracting;
+    const selectedCount = groupMembersState.selected.size;
+    let body;
+    if (groupMembersState.extracting) {
+      body = `<div class="card pad gm-loading">${icon("refresh")}<div><strong>${esc(t("groupMembers.extracting"))}</strong><p>${esc(t("groupMembers.extractingBody"))}</p></div></div>`;
+    } else if (groupMembersState.result) {
+      body = groupMembersResult();
+    } else if (groupMembersState.loading) {
+      body = `<div class="card pad gm-loading">${icon("refresh")}<div><strong>${esc(t("groupMembers.loading"))}</strong><p>${esc(t("groupMembers.loadingBody"))}</p></div></div>`;
+    } else if (groupMembersState.groups.length) {
+      const filtered = groupMembersFiltered();
+      const allSelected = filtered.length > 0 && filtered.every((group) => groupMembersState.selected.has(group.id));
+      body = `<div class="toolbar">
+        <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="gm-search" type="search" value="${esc(groupMembersState.query)}" placeholder="${esc(t("groupMembers.search"))}" autocomplete="off"></label></div>
+        <div class="toolbar-right">
+          <button class="button ghost small" data-action="group-members-select-all">${esc(t(allSelected ? "groupMembers.selectNone" : "groupMembers.selectAll"))}</button>
+          <span class="text-xs subtle" id="gm-selected-count">${esc(t("groupMembers.selected", { count: num(selectedCount) }))}</span>
+          <button class="button primary" data-action="group-members-extract" ${selectedCount ? "" : "disabled"}>${icon("download")}${esc(t("groupMembers.extract"))}</button>
+        </div>
+      </div>
+      <div class="card gm-list" id="gm-list">${groupMembersRows()}</div>`;
+    } else {
+      body = `<div class="card">${emptyState("contacts", t("groupMembers.noGroups"), t("groupMembers.noGroupsBody"), "")}</div>`;
+    }
+    return `<div class="page">
+      ${header("groupMembers.title", "groupMembers.subtitle", `
+        <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("groupMembers.back"))}</button>
+        <button class="button secondary" data-action="group-members-open">${icon("qr")}${esc(t("groupMembers.open"))}</button>
+        <span class="notice" style="padding:6px 9px;border:0;background:${connected ? "var(--success-soft)" : "var(--surface-soft)"};color:${connected ? "var(--success)" : "var(--muted)"}">${icon(connected ? "check" : "plug")}${esc(connected ? t("groupMembers.connected") : t("groupMembers.notConnected"))}</span>`)}
+      <div class="gm-steps">
+        <div class="card pad">
+          <div class="gm-step-head"><span class="gm-step">1</span><div><h2>${esc(t("groupMembers.connectTitle"))}</h2><p>${esc(t("groupMembers.connectBody"))}</p></div></div>
+          <div class="gm-status ${connected ? "ok" : "warn"}">${icon(connected ? "check" : "wifi")}<span>${esc(connected ? t("groupMembers.connected") : t("groupMembers.notConnected"))}</span></div>
+        </div>
+        <div class="card pad">
+          <div class="gm-step-head"><span class="gm-step">2</span><div><h2>${esc(t("groupMembers.chooseTitle"))}</h2><p>${esc(t("groupMembers.chooseBody"))}</p></div></div>
+          <div class="gm-actions">
+            <button class="button secondary" data-action="group-members-load" data-mode="group" ${busy || !connected ? "disabled" : ""}>${icon("contacts")}${esc(t("groupMembers.loadGroups"))}</button>
+            <button class="button secondary" data-action="group-members-load" data-mode="community" ${busy || !connected ? "disabled" : ""}>${icon("accounts")}${esc(t("groupMembers.loadCommunities"))}</button>
+          </div>
+        </div>
+      </div>
+      ${body}
+    </div>`;
+  }
+
+  function groupMembersFiltered() {
+    const query = groupMembersState.query.trim().toLowerCase();
+    return groupMembersState.groups.filter((group) => {
+      if (!query) return true;
+      return String(group.name || "").toLowerCase().includes(query) || String(group.id || "").toLowerCase().includes(query);
+    });
+  }
+
+  function groupMembersRows() {
+    const rows = groupMembersFiltered();
+    if (!rows.length) {
+      return `<div class="empty-inline">${esc(t("groupMembers.noMatch"))}</div>`;
+    }
+    return rows.map((group) => `<label class="gm-row">
+      <input type="checkbox" data-group-id="${esc(group.id)}" ${groupMembersState.selected.has(group.id) ? "checked" : ""}>
+      <span class="gm-row-name">${esc(group.name || group.id)}</span>
+      <span class="gm-row-id">${esc(group.id)}</span>
+    </label>`).join("");
+  }
+
+  function groupMembersResult() {
+    const result = groupMembersState.result;
+    const members = Array.isArray(result.members) ? result.members : [];
+    const errors = Array.isArray(result.errors) ? result.errors : [];
+    const rows = members.map((member) => `<tr><td class="mono">${esc(member.number)}</td><td>${esc(member.country || "—")}</td></tr>`).join("");
+    return `<div class="stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="stat"><div class="stat-top"><span>${esc(t("groupMembers.groups"))}</span><span class="stat-icon">${icon("contacts")}</span></div><div class="stat-value">${num(result.groups)}</div><div class="stat-foot">${esc(t("groupMembers.groupsFoot"))}</div></div>
+      <div class="stat"><div class="stat-top"><span>${esc(t("groupMembers.members"))}</span><span class="stat-icon">${icon("accounts")}</span></div><div class="stat-value">${num(result.count)}</div><div class="stat-foot">${esc(t("groupMembers.membersFoot"))}</div></div>
+      <div class="stat"><div class="stat-top"><span>${esc(t("groupMembers.duplicates"))}</span><span class="stat-icon">${icon("alert")}</span></div><div class="stat-value">${num(result.duplicates)}</div><div class="stat-foot">${esc(t("groupMembers.duplicatesFoot"))}</div></div>
+    </div>
+    <div class="section-head" style="margin-top:0">
+      <div><h2>${esc(t("groupMembers.resultTitle"))}</h2><p>${esc(t("groupMembers.resultBody", { groups: num(result.groups), count: num(result.count) }))}</p></div>
+      <div class="toolbar-right">
+        <button class="button primary" data-action="group-members-save">${icon("download")}${esc(t("groupMembers.save"))}</button>
+        <button class="button secondary" data-action="group-members-reset">${icon("refresh")}${esc(t("groupMembers.startOver"))}</button>
+      </div>
+    </div>
+    ${members.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>${esc(t("groupMembers.number"))}</th><th style="width:28%">${esc(t("groupMembers.country"))}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>` : ""}
+    ${result.count > members.length ? `<p class="paste-hint">${esc(t("groupMembers.showing", { count: num(members.length) }))}</p>` : ""}
+    ${errors.length ? `<div class="card pad gm-errors"><strong>${esc(t("groupMembers.errors", { count: num(errors.length) }))}</strong><ul>${errors.map((error) => `<li>${esc(error.group)}: ${esc(error.message)}</li>`).join("")}</ul></div>` : ""}`;
+  }
+
+  function refreshGroupMembersList() {
+    const host = document.getElementById("gm-list");
+    if (host) host.innerHTML = groupMembersRows();
+  }
+
+  function updateGroupMembersSelection() {
+    const count = groupMembersState.selected.size;
+    const label = document.getElementById("gm-selected-count");
+    if (label) label.textContent = t("groupMembers.selected", { count: num(count) });
+    const extract = document.querySelector("[data-action='group-members-extract']");
+    if (extract) extract.disabled = count === 0;
+  }
+
+  function loadGroupMembers(mode) {
+    if (groupMembersState.loading || groupMembersState.extracting) return;
+    groupMembersState.loading = true;
+    groupMembersState.mode = mode;
+    groupMembersState.groups = [];
+    groupMembersState.selected.clear();
+    groupMembersState.result = null;
+    groupMembersState.query = "";
+    render();
+    bridge.send("group-members-list", { type: mode }, 180000).then((data) => {
+      groupMembersState.groups = Array.isArray(data.groups) ? data.groups : [];
+      groupMembersState.selected.clear();
+      toast(t(mode === "community" ? "groupMembers.loadedCommunities" : "groupMembers.loadedGroups", { count: num(groupMembersState.groups.length) }), groupMembersState.groups.length ? "success" : "info");
+    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+      groupMembersState.loading = false;
+      render();
+    });
+  }
+
+  function extractGroupMembers() {
+    const ids = Array.from(groupMembersState.selected);
+    if (!ids.length) {
+      toast(t("groupMembers.selectFirst"), "warning");
+      return;
+    }
+    groupMembersState.extracting = true;
+    render();
+    bridge.send("group-members-extract", { ids: ids }, 900000).then((data) => {
+      groupMembersState.result = {
+        groups: Number(data.groups) || 0,
+        count: Number(data.count) || 0,
+        duplicates: Number(data.duplicates) || 0,
+        members: Array.isArray(data.members) ? data.members : [],
+        errors: Array.isArray(data.errors) ? data.errors : []
+      };
+      toast(t("groupMembers.extracted", { count: num(groupMembersState.result.count) }), groupMembersState.result.count ? "success" : "info");
+    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+      groupMembersState.extracting = false;
+      render();
+    });
+  }
+
+  function saveGroupMembers() {
+    if (!groupMembersState.result || !groupMembersState.result.count) {
+      toast(t("groupMembers.saveEmpty"), "warning");
+      return;
+    }
+    bridge.send("group-members-save", {}, 900000).then((data) => {
+      if (!data || data.cancelled || !data.path) return;
+      toast(t("groupMembers.saved", { count: num(data.exported), path: data.path }), "success");
+      logActivity("groupMembersSaved", { value: data.path });
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function resetGroupMembers() {
+    groupMembersState.mode = "";
+    groupMembersState.groups = [];
+    groupMembersState.selected.clear();
+    groupMembersState.query = "";
+    groupMembersState.result = null;
+    render();
   }
 
   function activityPage() {
@@ -1987,6 +2192,7 @@
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "import-contacts": importRows("import-contacts", false); break;
       case "import-groups": importRows("import-groups", true); break;
+      case "paste-contacts": openPasteContacts(); break;
       case "download-template": bridge.send("download-template", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "download-group-template": bridge.send("download-group-template", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "export-contacts": exportContacts(); break;
@@ -1999,11 +2205,24 @@
       case "open-account": openAccountSession(element.getAttribute("data-account-session")); break;
       case "delete-account": deleteAccount(element.getAttribute("data-account-session"), element.getAttribute("data-account-name")); break;
       case "contact-csv-upload": uploadContactCsv(); break;
+      case "contact-csv-paste": openContactCsvPaste(); break;
       case "contact-csv-generate": openContactCsvGenerate(); break;
       case "contact-csv-export": exportContactCsv(); break;
       case "contact-csv-clear": clearContactCsv(); break;
       case "contact-csv-rename": renameContactCsv(element); break;
       case "contact-csv-page": contactCsvState.page = Math.max(0, Number(element.getAttribute("data-page")) || 0); refreshContactCsvResults(); break;
+      case "group-members-open": logActivity("browserOpened"); bridge.send("open-whatsapp", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "group-members-load": loadGroupMembers(element.getAttribute("data-mode") || "group"); break;
+      case "group-members-select-all": {
+        const filtered = groupMembersFiltered();
+        const allSelected = filtered.length > 0 && filtered.every((group) => groupMembersState.selected.has(group.id));
+        filtered.forEach((group) => { if (allSelected) groupMembersState.selected.delete(group.id); else groupMembersState.selected.add(group.id); });
+        render();
+        break;
+      }
+      case "group-members-extract": extractGroupMembers(); break;
+      case "group-members-save": saveGroupMembers(); break;
+      case "group-members-reset": resetGroupMembers(); break;
       case "clear-activity": confirmAction(t("activity.clear"), t("activity.subtitle"), t("modal.remove"), () => {
         activity = []; saveJson(ACTIVITY_KEY, activity); render(); toast(t("activity.cleared"), "success");
       }); break;
@@ -2023,6 +2242,34 @@
         toast(t("contacts.importNoChange"), "info");
       }
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function openPasteContacts() {
+    const body = showModal(t("contacts.pasteTitle"), t("contacts.pasteBody"), [
+      { label: t("modal.cancel") },
+      { label: t("contacts.pasteAction"), kind: "primary", onClick: (element) => {
+        const area = element.querySelector("#paste-contacts-text");
+        const text = area ? area.value : "";
+        if (!text.trim()) {
+          toast(t("contacts.pasteEmpty"), "warning");
+          return false;
+        }
+        bridge.send("paste-contacts", { text }).then((data) => {
+          const parts = [];
+          if (data.added) parts.push(t("contacts.pasteAdded", { count: num(data.added) }));
+          if (data.duplicates) parts.push(t("contacts.pasteDuplicates", { count: num(data.duplicates) }));
+          if (data.invalid) parts.push(t("contacts.pasteInvalid", { count: num(data.invalid) }));
+          toast(parts.join(" ") || t("contacts.pasteNoChange"), data.added ? "success" : "info");
+          if (data.added) logActivity("importContacts", { value: String(data.added) });
+          closeModal();
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        return false;
+      } }
+    ]);
+    body.innerHTML = `<label class="field"><span>${esc(t("contacts.pasteLabel"))}</span><textarea id="paste-contacts-text" class="paste-area" placeholder="${esc(t("contacts.pastePlaceholder"))}" spellcheck="false"></textarea></label>
+      <p class="paste-hint">${esc(t("contacts.pasteHint"))}</p>`;
+    const area = document.getElementById("paste-contacts-text");
+    if (area) area.focus();
   }
 
   function exportContacts() {
@@ -2249,12 +2496,27 @@
       refreshContactCsvResults();
       return;
     }
+    if (event.target && event.target.id === "gm-search") {
+      groupMembersState.query = event.target.value;
+      refreshGroupMembersList();
+      return;
+    }
     if (event.target && event.target.id === "tool-search") {
       toolQuery = event.target.value;
       const focus = event.target.selectionStart;
       render();
       const next = document.getElementById("tool-search");
       if (next) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+    }
+  });
+
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (target && target.matches && target.matches("input[data-group-id]")) {
+      const id = target.getAttribute("data-group-id");
+      if (target.checked) groupMembersState.selected.add(id);
+      else groupMembersState.selected.delete(id);
+      updateGroupMembersSelection();
     }
   });
 
@@ -2267,7 +2529,7 @@
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark">Y</div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
-    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0) route = initial;
+    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
       if (data && data.state) applyState(data.state);
       else if (data) applyState(data);

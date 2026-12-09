@@ -1332,7 +1332,7 @@ public partial class WaSenderForm : MaterialForm
 		switch (toolId)
 		{
 		case "GrabGroupMembers":
-			OpenTool(new GetGroupMember(this), "Get Group Members");
+			OpenWebGroupMembersPage();
 			break;
 		case "GrabActiveGroupMembers":
 			OpenTool(new GrabGroupActiveMembers(this), "Active Group Members");
@@ -1416,6 +1416,11 @@ public partial class WaSenderForm : MaterialForm
 	private void OpenWebContactsCsvPage()
 	{
 		OpenWebPage("contact-csv");
+	}
+
+	private void OpenWebGroupMembersPage()
+	{
+		OpenWebPage("group-members");
 	}
 
 	private void OpenWebPage(string route)

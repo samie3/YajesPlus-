@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using HelloWhats.Contacts;
 using HelloWhats.GoogleContacts;
 using Newtonsoft.Json.Linq;
 
@@ -13,6 +14,8 @@ public partial class WaSenderForm
 	private readonly List<ContactCsvRow> contactsFileRows = new List<ContactCsvRow>();
 
 	private string contactsFilePath = "";
+
+	private string contactsFileSource = "";
 
 	private int contactsFileSkipped;
 
@@ -50,6 +53,34 @@ public partial class WaSenderForm
 		{
 			string path = payload.Value<string>("path") ?? "";
 			return new WebCommandResult { Data = LoadContactsFile(path) };
+		}
+		case "contacts-file-paste":
+		{
+			string text = payload.Value<string>("text") ?? "";
+			int room = Math.Max(0, ContactsCsvService.MaxRows - contactsFileRows.Count);
+			ContactParseResult parsed = ContactTextParser.Parse(text, contactsFileRows.Select(row => row.Number), room);
+			foreach (ParsedContact contact in parsed.Contacts)
+			{
+				contactsFileRows.Add(new ContactCsvRow { Number = contact.Number, Name = contact.Name });
+			}
+			if (parsed.Contacts.Count > 0 && string.IsNullOrWhiteSpace(contactsFilePath))
+			{
+				contactsFileSource = "paste";
+			}
+			if (contactsFileRows.Count >= ContactsCsvService.MaxRows)
+			{
+				contactsFileTruncated = true;
+			}
+			return new WebCommandResult
+			{
+				Data = new
+				{
+					added = parsed.Contacts.Count,
+					duplicates = parsed.Duplicates,
+					invalid = parsed.Invalid,
+					snapshot = ContactsFileSnapshot()
+				}
+			};
 		}
 		case "contacts-file-generate":
 		{
@@ -114,6 +145,7 @@ public partial class WaSenderForm
 		case "contacts-file-clear":
 			contactsFileRows.Clear();
 			contactsFilePath = "";
+			contactsFileSource = "";
 			contactsFileSkipped = 0;
 			contactsFileTruncated = false;
 			return new WebCommandResult { Data = ContactsFileSnapshot() };
@@ -128,6 +160,7 @@ public partial class WaSenderForm
 		contactsFileRows.Clear();
 		contactsFileRows.AddRange(import.Rows);
 		contactsFilePath = Path.GetFullPath(path);
+		contactsFileSource = "file";
 		contactsFileSkipped = import.Skipped;
 		contactsFileTruncated = import.Truncated;
 		return ContactsFileSnapshot();
@@ -139,6 +172,7 @@ public partial class WaSenderForm
 		{
 			fileName = string.IsNullOrWhiteSpace(contactsFilePath) ? "" : Path.GetFileName(contactsFilePath),
 			filePath = contactsFilePath,
+			source = contactsFileSource,
 			skipped = contactsFileSkipped,
 			truncated = contactsFileTruncated,
 			rows = contactsFileRows.Select(row => new { number = row.Number, name = row.Name }).ToList()

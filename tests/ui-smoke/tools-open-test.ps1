@@ -53,7 +53,7 @@ function ClickNativeBack {
     $e = $all.Item($i)
     if ($e.Current.ClassName -notlike 'WindowsForms10.BUTTON*') { continue }
     $r = $e.Current.BoundingRectangle
-    if ($e.Current.Name.Length -eq 1 -and $r.Width -ge 30 -and $r.Width -le 50 -and $r.Height -ge 30 -and $r.Height -le 45) {
+    if ($e.Current.Name.Length -le 1 -and $r.Width -ge 36 -and $r.Width -le 46 -and $r.Height -ge 32 -and $r.Height -le 42 -and $r.Y -lt 200) {
       [TW]::SendMessage([IntPtr]$e.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
       return $true
     }
@@ -84,6 +84,7 @@ $webTools = @{
   'Google Maps Leads' = @('Daily refresh', 'التحديث اليومي')
   'Auto Google Maps' = @('Daily refresh', 'التحديث اليومي')
   'Google Contacts File' = @('Upload Excel', 'تحميل ملف Excel')
+  'Get Group Members' = @('Load my groups', 'تحميل مجموعاتي')
 }
 $ok = 0
 foreach ($title in $tools) {

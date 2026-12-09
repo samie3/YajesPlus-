@@ -34,6 +34,8 @@ public partial class WaSenderForm
 	{
 		public object Data { get; set; }
 
+		public Func<Task<object>> Async { get; set; }
+
 		public Action After { get; set; }
 	}
 
@@ -91,10 +93,33 @@ public partial class WaSenderForm
 				return;
 			}
 			WebCommandResult result = ExecuteWebCommand(type, payload);
+			if (result.Async != null)
+			{
+				_ = RunWebCommandAsync(id, result.Async, result.After);
+				return;
+			}
 			Reply(id, result.Data ?? new { ok = true });
 			if (result.After != null)
 			{
 				BeginInvoke(result.After);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebBridge", ex);
+			ReplyError(id, ex.Message);
+		}
+	}
+
+	private async Task RunWebCommandAsync(string id, Func<Task<object>> work, Action after)
+	{
+		try
+		{
+			object data = await work();
+			Reply(id, data ?? new { ok = true });
+			if (after != null)
+			{
+				BeginInvoke(after);
 			}
 		}
 		catch (Exception ex)
@@ -117,6 +142,14 @@ public partial class WaSenderForm
 			return ImportWebRows(isGroups: false);
 		case "import-groups":
 			return ImportWebRows(isGroups: true);
+		case "paste-contacts":
+			return PasteWebContacts(payload);
+		case "group-members-list":
+			return GroupMembersList(payload);
+		case "group-members-extract":
+			return GroupMembersExtract(payload);
+		case "group-members-save":
+			return GroupMembersSave(payload);
 		case "download-template":
 			btnDownloadSample_Click(this, EventArgs.Empty);
 			return new WebCommandResult { Data = new { ok = true } };

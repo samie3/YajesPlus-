@@ -1,11 +1,20 @@
-# Yajes Plus 1.0.0 - status after license fix
+# Yajes Plus 1.0.1 - release status
 
 ## Artifacts (latest)
-- MSI: D:\autos\bot\rebrand\Release\YajesPlus-1.0.0.msi (78 files, Arabic + English only)
-- Zip: D:\autos\bot\rebrand\Release\YajesPlus-1.0.0.zip
+- MSI: `D:\autos\bot\rebrand\Release\YajesPlus-1.0.1.msi` - 342,824,889 bytes
+- Zip: `D:\autos\bot\rebrand\Release\YajesPlus-1.0.1.zip` - 405,464,728 bytes (697 entries)
 - SHA-256:
-099BE30D54CBCFDD85E441EDA6616FABB51AF5E2CE41BF37E74C340C5E91A3C0  YajesPlus-1.0.0.zip
-1F9AB0D8CD03076B34F4AF3143B24476C3B23D9F2B0B74FBB70CF431AA218F66  YajesPlus-1.0.0.msi
+  - `4605801292322DB470286A871EDA5DEB38E2DEDCB22F4BC5A548003771DBE3E5  YajesPlus-1.0.1.msi`
+  - `1933527D4505A0DF7284C89348CEF580454A27B02EBDC8E4E44CE1C9D99467D7  YajesPlus-1.0.1.zip`
+- Screenshots: `D:\autos\bot\rebrand\Release\screenshots-1.0.1` (44 images) and `screenshots-1.0.1.zip`.
+- Upgrade 1.0.0 -> 1.0.1 exit 0; uninstall exit 0; reinstall exit 0. `maps.db` (40,960 bytes), both profiles and the 639 MB WebView profile survived. The installed app reports 1.0.1 in Settings.
+
+## 1.0.1 changes verified
+- Direct paste import on Contacts and Google Contacts File (one number per line, optional name, `+`/`00` normalization, dedupe, invalid-row counts): 8/8.
+- Get Group Members rebuilt as an in-frame WebView page with connection status, group/community picker, extraction, dedupe and Excel export. Live 12/12: 88 groups loaded, 1,024 unique members extracted, Excel saved, Arabic RTL.
+- Leaving the embedded WhatsApp browser parks it instead of closing it; the dashboard stays connected, the WebView survives and reopens the same instance: 6/6.
+- The native ToolHost back control is now a drawn chevron instead of the “|||” font glyph.
+- Regression: full UI 32/32, tools 21/21, Contacts CSV 24/24.
 
 ## License (fixed and verified)
 - Server: https://control.zaplink.net (activate_license and verify_license respond with status:true for key B4KO-9UPW-SSF8-CP45, product waoriginal, expires 2027-01-31).

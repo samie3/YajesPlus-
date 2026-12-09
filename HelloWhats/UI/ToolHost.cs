@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using MaterialSkin.Controls;
 
@@ -48,6 +49,7 @@ public sealed class ToolHost : UserControl
 		backButton.Size = new Size(40, 36);
 		backButton.TabStop = false;
 		backButton.AccessibleName = "Back to tools";
+		backButton.Paint += BackButtonPaint;
 		backButton.Click += (sender, e) => CloseCurrent();
 		header.Controls.Add(backButton);
 		crumbLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
@@ -173,7 +175,7 @@ public sealed class ToolHost : UserControl
 	private void LayoutHeader()
 	{
 		bool rtl = RightToLeft == RightToLeft.Yes;
-		backButton.Text = rtl ? "\u2192" : "\u2190";
+		backButton.Text = "";
 		crumbLabel.Text = HelloWhats.Strings.Tools;
 		if (rtl)
 		{
@@ -209,6 +211,28 @@ public sealed class ToolHost : UserControl
 		int width = Math.Min(designSize.Width, availableWidth);
 		int height = Math.Min(designSize.Height, availableHeight);
 		current.SetBounds((availableWidth - width) / 2, (availableHeight - height) / 2, width, height);
+	}
+
+	private void BackButtonPaint(object sender, PaintEventArgs e)
+	{
+		bool rtl = RightToLeft == RightToLeft.Yes;
+		int centerX = backButton.ClientSize.Width / 2;
+		int centerY = backButton.ClientSize.Height / 2;
+		int direction = rtl ? 1 : -1;
+		Point[] points =
+		{
+			new Point(centerX - (direction * 4), centerY - 6),
+			new Point(centerX + (direction * 4), centerY),
+			new Point(centerX - (direction * 4), centerY + 6)
+		};
+		e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+		using Pen pen = new Pen(backButton.ForeColor, 2f)
+		{
+			StartCap = LineCap.Round,
+			EndCap = LineCap.Round,
+			LineJoin = LineJoin.Round
+		};
+		e.Graphics.DrawLines(pen, points);
 	}
 
 	protected override void OnRightToLeftChanged(EventArgs e)

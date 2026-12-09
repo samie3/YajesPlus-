@@ -35,6 +35,39 @@ node tests\ui-smoke\contact-csv-test.mjs 9333
 
 Arguments: port, optional source xlsx, optional export path, optional screenshot folder.
 
+## `paste-test.mjs`
+
+Node.js (>= 22) script that exercises the direct paste import on both the Contacts page and the Google Contacts File page. It pastes mixed valid/duplicate/invalid rows, checks plus-prefix and `00` normalization, verifies the counts and page rows, then restores the contact grid to empty. It refuses to clear a non-empty user grid.
+
+Run:
+
+```powershell
+node tests\ui-smoke\paste-test.mjs 9333
+```
+
+## `group-members-test.mjs`
+
+Node.js (>= 22) live test for the redesigned Get Group Members page. It requires a connected WhatsApp session. It loads the real groups, selects the first group, extracts its members, saves the Excel file, verifies the returned count, and checks the Arabic page. It reads WhatsApp data but never sends messages.
+
+Run:
+
+```powershell
+node tests\ui-smoke\group-members-test.mjs 9333
+```
+
+Arguments: port, optional export path.
+
+## `capture-shell-screens.mjs` and `capture-native-tools.ps1`
+
+Screenshot automation used for the 1.0.1 review set. `capture-shell-screens.mjs` captures every main route and the Contact/Group pages in English and Arabic through the DevTools protocol. `capture-native-tools.ps1` captures the 17 legacy tool windows and the embedded WhatsApp browser with a native window screenshot. Both write to `Release\screenshots-1.0.1` by default.
+
+Run:
+
+```powershell
+node tests\ui-smoke\capture-shell-screens.mjs 9333
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke\capture-native-tools.ps1
+```
+
 ## `browser-lifecycle.ps1`
 
 Requires the application to be running with the DevTools port open. It opens the embedded WhatsApp browser, waits for the connected state, presses the native ToolHost back button, samples the dashboard connection for 12 seconds, and reopens WhatsApp. It passes only if the dashboard stays connected after leaving the page, the WebView target survives, and the same browser instance is reused on reopen.
@@ -99,4 +132,5 @@ Arguments: port, optional screenshot folder.
 - The tests do not verify the internal functionality of the remaining legacy tools. Those still require their own functional tests with a logged-in WhatsApp session.
 - The two Google Maps tool cards now open the in-frame Leads workspace instead of the legacy extractor windows.
 - The Google Contacts File card now opens the in-frame `contact-csv` workspace instead of the legacy WinForms generator.
-- Latest local results (2026-12-09): `full-ui-regression.mjs` 32/32, `tools-open-test.ps1` 21/21, `contact-csv-test.mjs` 24/24, `browser-lifecycle.ps1` 6/6.
+- Latest local results (2026-12-09, 1.0.1): `full-ui-regression.mjs` 32/32, `tools-open-test.ps1` 21/21, `contact-csv-test.mjs` 24/24, `paste-test.mjs` 8/8, `browser-lifecycle.ps1` 6/6, `group-members-test.mjs` 12/12 live (88 groups loaded, 1,024 members extracted from one group, Excel saved).
+- The 1.0.1 review screenshots are in `Release\screenshots-1.0.1` (44 images) and `Release\screenshots-1.0.1.zip`.

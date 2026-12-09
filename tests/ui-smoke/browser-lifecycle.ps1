@@ -39,7 +39,7 @@ function Invoke-BackButton([int]$processId) {
         $element = $all.Item($i)
         if ($element.Current.ClassName -notlike 'WindowsForms10.BUTTON*') { continue }
         $rect = $element.Current.BoundingRectangle
-        if ($element.Current.Name.Length -eq 1 -and $rect.Width -ge 25 -and $rect.Width -le 70 -and $rect.Height -ge 25 -and $rect.Height -le 70 -and $rect.Y -lt 300) {
+        if ($element.Current.Name.Length -le 1 -and $rect.Width -ge 36 -and $rect.Width -le 46 -and $rect.Height -ge 32 -and $rect.Height -le 42 -and $rect.Y -lt 200) {
             [ToolBackClicker]::SendMessage([IntPtr]$element.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
             return 'back-invoked'
         }
