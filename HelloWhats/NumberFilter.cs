@@ -50,6 +50,8 @@ public class NumberFilter : MaterialForm
 
 	private bool IsPaused;
 
+	private bool isInitCheckerBusy;
+
 	private WASenderSingleTransModel wASenderGroupTransModel;
 
 	private GeneralSettingsModel generalSettingsModel;
@@ -495,56 +497,68 @@ public class NumberFilter : MaterialForm
 
 	public async void timerInitChecker_Tick(object sender, EventArgs e)
 	{
-		if (generalSettingsModel.browserType == 1)
+		if (isInitCheckerBusy)
 		{
+			return;
+		}
+		isInitCheckerBusy = true;
+		try
+		{
+			if (generalSettingsModel.browserType == 1)
+			{
+				try
+				{
+					if (Utils.isWaLoaded(driver))
+					{
+						ChangeInitStatus(InitStatusEnum.Initialised);
+						timerInitChecker.Stop();
+						initBackgroundWorker();
+						Activate();
+					}
+					return;
+				}
+				catch (Exception ex)
+				{
+					ChangeInitStatus(InitStatusEnum.Unable);
+					timerInitChecker.Stop();
+					logger.WriteLog(ex.Message);
+					logger.WriteLog(ex.StackTrace);
+					return;
+				}
+			}
+			if (generalSettingsModel.browserType != 2)
+			{
+				return;
+			}
 			try
 			{
-				if (Utils.isWaLoaded(driver))
+				WebView2 activeWebView = Utils.GetActiveWebView(browser);
+				if (await WPPHelper.isWaInited(activeWebView))
 				{
 					ChangeInitStatus(InitStatusEnum.Initialised);
 					timerInitChecker.Stop();
 					initBackgroundWorker();
 					Activate();
 				}
-				return;
 			}
-			catch (Exception ex)
+			catch (Exception)
 			{
-				ChangeInitStatus(InitStatusEnum.Unable);
-				timerInitChecker.Stop();
-				logger.WriteLog(ex.Message);
-				logger.WriteLog(ex.StackTrace);
-				return;
+				if (retryAttempt == 5)
+				{
+					retryAttempt = 0;
+					timerInitChecker.Stop();
+				}
+				else
+				{
+					retryAttempt++;
+					Debug.WriteLine("Retry attempt ." + retryAttempt);
+					await Task.Delay(1000);
+				}
 			}
 		}
-		if (generalSettingsModel.browserType != 2)
+		finally
 		{
-			return;
-		}
-		try
-		{
-			WebView2 activeWebView = Utils.GetActiveWebView(browser);
-			if (await WPPHelper.isWaInited(activeWebView))
-			{
-				ChangeInitStatus(InitStatusEnum.Initialised);
-				timerInitChecker.Stop();
-				initBackgroundWorker();
-				Activate();
-			}
-		}
-		catch (Exception)
-		{
-			if (retryAttempt == 5)
-			{
-				retryAttempt = 0;
-				timerInitChecker.Stop();
-			}
-			else
-			{
-				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
-				Thread.Sleep(1000);
-			}
+			isInitCheckerBusy = false;
 		}
 	}
 

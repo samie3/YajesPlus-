@@ -59,7 +59,7 @@ Priority is separate from status: P0 critical, P1 high, P2 normal, P3 minor.
 | A04 | Remaining UI-thread blocking: RunSingle timer sleeps, per-row Excel insert with per-row refresh, legacy `.Result`/`.Wait` | IN PROGRESS | P1 | backend-audit #12 |
 | A05 | AI API keys stored in plaintext in `ai-reply.json` | DONE | P1 | backend-audit #10 - fixed with DPAPI (dpapi: prefix, legacy plaintext still loads); verified across an app restart |
 | A06 | Non-atomic writes for settings/AI/broadcast config | DONE | P2 | backend-audit #11 - Utils.WriteAllTextAtomic (temp + File.Replace) applied to language/advanced settings, AI config, auto-reply rules, broadcast store and schedule settings |
-| A07 | Duplicate services and provably dead legacy code still shipped | IN PROGRESS | P2 | backend-audit #15-16 - inventory done (docs\DEAD-CODE-INVENTORY.md): PROVEN DEAD CampaignStepper, GroupGenerator, TimedLicenseValidator, Activate, AllSchedules, ContactGrabber, GetPollResults, GrabGroupLinks, GroupFinder, GroupLinkVerify, SocialMediaExtractor; ~17 more LIKELY DEAD transitively. Removal intentionally deferred: needs a full build + regression round per file batch |
+| A07 | Duplicate services and provably dead legacy code still shipped | DONE | P2 | backend-audit #15-16 - inventory in docs\DEAD-CODE-INVENTORY.md; 25 dead classes removed (16 + 33 files, then 6 restored after the build proved them live). Build 0 errors (warnings 172 -> 101), UI regression 32/32, tools 28/28 |
 | A08 | Docs stale: `docs\USER-GUIDE.md` still describes the old read-more behavior; `AGENTS.md` mentions the old data folder | DONE | P3 | bug-audit #12, backend-audit #11 - both docs corrected |
 | A09 | Home stat buttons navigate to nonexistent routes `#compose` / `#server` | NOT DONE | P2 | frontend-audit M4 |
 | A10 | Dark theme missing | NOT DONE | P1 | frontend-audit H1 |
@@ -90,3 +90,4 @@ Still open (small):
 | RunSingle.cs campaign-completion Thread.Sleep(2000) | NOT DONE | 2 s UI block at the end of a campaign; low risk, left untouched deliberately |
 | GetPollResults / NumberFilter audit findings | NOT DONE | Both classes are in the dead-code inventory; fixing dead code has no user value |
 | Test harness: leads-resilience tautology, browser-lifecycle send() has no timeout | NOT DONE | Test-only; does not affect the product |
+

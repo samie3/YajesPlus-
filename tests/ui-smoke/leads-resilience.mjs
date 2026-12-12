@@ -118,8 +118,26 @@ try {
   } else if (mode === 'check-persist') {
     await openLeads();
     await waitFor(`!!(${card})`, 'job after restart');
+    const persisted = await evaluate(`new Promise((resolve) => {
+      const id = 'persist-check';
+      const handler = (event) => {
+        const message = event.data;
+        if (message && message.type === 'bridgeResponse' && message.id === id) {
+          window.chrome.webview.removeEventListener('message', handler);
+          resolve(message.ok ? ((message.data && message.data.state) || {}) : { error: message.error });
+        }
+      };
+      window.chrome.webview.addEventListener('message', handler);
+      window.chrome.webview.postMessage({ id: id, type: 'maps-state', payload: {} });
+      setTimeout(() => resolve({ error: 'timeout' }), 10000);
+    })`);
+    const jobs = Array.isArray(persisted.jobs) ? persisted.jobs : [];
+    const job = jobs.find((item) => item.name === JOB_NAME);
+    const dom = await evaluate(`(() => { const c = ${card}; if (!c) return null; const b = c.querySelector('[data-leads-action="start"], [data-leads-action="pause"]'); const badge = c.querySelector('.job-title .badge'); return { id: b ? b.getAttribute('data-job') : '', status: badge ? badge.textContent.trim() : '' }; })()`);
+    check('Job id survives restart', !!job && !!dom && job.id.length > 0 && job.id === dom.id, `${job ? job.id : 'missing'} :: ${dom ? dom.id : 'missing'}`);
+    check('Job keeps its search settings after restart', !!job && job.name === JOB_NAME && /Software companies in texas/i.test(job.queries) && Number(job.depth) === 1, job ? `status=${job.status} depth=${job.depth}` : String(persisted.error || 'missing'));
+    check('Restarted job is not left running', !!job && job.status !== 'running', job ? `status=${job.status}` : 'missing');
     const state = await evaluate(`(() => { const values = [...document.querySelectorAll('#leads-stats .stat-value')].map((el) => Number(el.textContent.replace(/[^0-9]/g, ''))); return { places: values[0] || 0, jobs: values[1] || 0 }; })()`);
-    check('Job survives restart', true);
     check('Collected places survive restart', state.places > 0, `places=${state.places} jobs=${state.jobs}`);
   } else if (mode === 'outage') {
     await openLeads();

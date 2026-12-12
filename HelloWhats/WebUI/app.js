@@ -62,6 +62,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let profileMenuFocusBefore = null;
   let composerSaveTimer = null;
   let composerButtons = {};
+  let composerButtonsRestored = false;
   let previewExpanded = false;
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
@@ -314,6 +315,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       contacts: normalizeMessages(next.messages && next.messages.contacts),
       groups: normalizeMessages(next.messages && next.messages.groups)
     };
+    if (!composerButtonsRestored) {
+      composerButtonsRestored = true;
+      restoreComposerButtons(next.savedButtons);
+    }
     state.pacing = normalizePacing(next.pacing);
     state.running = !!next.running;
     if (next.advanced && typeof next.advanced === "object") {
@@ -340,6 +345,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       for (let i = 0; i < result.length; i++) result[i] = String(value[i] || "");
     }
     return result;
+  }
+
+  function restoreComposerButtons(saved) {
+    if (!saved || typeof saved !== "object") return;
+    Object.keys(saved).forEach((key) => {
+      const buttons = saved[key];
+      if (Array.isArray(buttons) && buttons.length) composerButtons[key] = buttons;
+    });
   }
 
   function normalizePacing(value) {

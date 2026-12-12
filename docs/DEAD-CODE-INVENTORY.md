@@ -27,7 +27,7 @@ GrabGroupActiveMembers, GroupMemberAdder, GrabChatList, SelectLabel, GoogleCSVGe
 GenerateRandomNames, Browser, GroupsJoiner, WebScrapper, BusinessExtractor, GenerateNumbers,
 ModernLicenseDialog, LicenseValidationEventArgs.
 
-## Transitive non-form helpers
+## Correction (2026-12-12)`n`nA removal attempt proved that GetGroupMember, GroupMemberAdder, GrabGroupActiveMembers and NumberFilter are`nSTILL USED (ChooseGroup.cs, CountryCodeInput.cs and PasteNumber.cs reference them). They were restored.`nThe remaining LIKELY DEAD entries above were removed successfully and the project builds without them.`n`n## Transitive non-form helpers
 
 NVModel, BalloonToolTip, ResultHolder, WebItemModel, GMapGlobal are reachable only from the dead cluster.
 
@@ -43,3 +43,4 @@ NVModel, BalloonToolTip, ResultHolder, WebItemModel, GMapGlobal are reachable on
 
 Removal procedure: delete one batch, remove its csproj Compile/EmbeddedResource entries, build, run the
 UI regression and the tool-pages test, keep the batch only if everything stays green.
+

@@ -378,6 +378,7 @@ public partial class WaSenderForm
 				contacts = new[] { txtMsgOne.Text ?? "", txtMsgTwo.Text ?? "", txtMsgThree.Text ?? "", txtMsgFour.Text ?? "", txtMsgFive.Text ?? "" },
 				groups = new[] { txtMsgOneGroup.Text ?? "", txtMsgTwoGroup.Text ?? "", txtMsgTHreeGroup.Text ?? "", txtMsgFourGroup.Text ?? "", txtMsgFiveGroup.Text ?? "" }
 			},
+			savedButtons = ReadSavedButtonsForWeb(),
 			pacing = new
 			{
 				contacts = new
@@ -498,6 +499,68 @@ public partial class WaSenderForm
 				count = holder.buttons.Count
 			}
 		};
+	}
+
+	private Dictionary<string, object> ReadSavedButtonsForWeb()
+	{
+		Dictionary<string, object> result = new Dictionary<string, object>();
+		AddSavedButtons(result, "contacts", 0, buttonsModelList1);
+		AddSavedButtons(result, "contacts", 1, buttonsModelList2);
+		AddSavedButtons(result, "contacts", 2, buttonsModelList3);
+		AddSavedButtons(result, "contacts", 3, buttonsModelList4);
+		AddSavedButtons(result, "contacts", 4, buttonsModelList5);
+		AddSavedButtons(result, "groups", 0, buttonsModelList6);
+		AddSavedButtons(result, "groups", 1, buttonsModelList7);
+		AddSavedButtons(result, "groups", 2, buttonsModelList8);
+		AddSavedButtons(result, "groups", 3, buttonsModelList9);
+		AddSavedButtons(result, "groups", 4, buttonsModelList10);
+		return result;
+	}
+
+	private static void AddSavedButtons(Dictionary<string, object> result, string audience, int variant, List<ButtonHolderModel> holders)
+	{
+		ButtonHolderModel holder = holders == null ? null : holders.FirstOrDefault(item => item != null && item.buttons != null && item.buttons.Count > 0);
+		if (holder == null)
+		{
+			return;
+		}
+		List<object> buttons = new List<object>();
+		foreach (ButtonsModel button in holder.buttons)
+		{
+			if (buttons.Count >= 3)
+			{
+				break;
+			}
+			if (button == null)
+			{
+				continue;
+			}
+			string text = (button.text ?? "").Trim();
+			if (text.Length == 0)
+			{
+				continue;
+			}
+			if (button.buttonTypeEnum == ButtonTypeEnum.PHONE_NUMBER)
+			{
+				string phone = (button.phoneNumber ?? "").Trim();
+				if (phone.Length > 0)
+				{
+					buttons.Add(new { text, type = "phone", phone });
+				}
+			}
+			else
+			{
+				string url = (button.url ?? "").Trim();
+				if (url.Length > 0)
+				{
+					buttons.Add(new { text, type = "url", url });
+				}
+			}
+		}
+		if (buttons.Count > 0)
+		{
+			result[audience + ":" + variant] = buttons;
+		}
 	}
 
 	private WebCommandResult ImportWebRows(bool isGroups)

@@ -35,17 +35,37 @@ const socket = await new Promise((resolve, reject) => {
 });
 let sequence = 0;
 const pending = new Map();
+const SEND_TIMEOUT = 15000;
+function failPending(reason) {
+  for (const item of pending.values()) {
+    clearTimeout(item.timer);
+    item.reject(new Error(reason));
+  }
+  pending.clear();
+}
 socket.onmessage = (event) => {
   const message = JSON.parse(event.data);
   if (message.id && pending.has(message.id)) {
-    pending.get(message.id)(message);
+    const item = pending.get(message.id);
+    clearTimeout(item.timer);
     pending.delete(message.id);
+    item.resolve(message);
   }
 };
+socket.onerror = () => failPending('DevTools socket error');
+socket.onclose = () => failPending('DevTools socket closed');
 function send(method, params = {}) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      reject(new Error(`Cannot send ${method}: DevTools socket is not open`));
+      return;
+    }
     const id = ++sequence;
-    pending.set(id, resolve);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`No reply to ${method} within ${SEND_TIMEOUT} ms`));
+    }, SEND_TIMEOUT);
+    pending.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params }));
   });
 }
