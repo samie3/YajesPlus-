@@ -58,12 +58,28 @@ public class Activate : MyMaterialPopOp
 	{
 		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
 		string text = (string.IsNullOrWhiteSpace(customFormConfig?.AppName) ? Strings.AppName : customFormConfig.AppName.Trim());
+		FormStyle = MaterialForm.FormStyles.StatusAndActionBar_None;
+		Strings.ApplyRTL(this);
 		Text = "Activate " + text + " " + Strings.SoftwareVersion;
-		lblActivationCode.Text = "Your activation code:";
-		label1.Text = "Paste your activation key below:";
-		btnActivate.Text = "Activate Now";
-		label2.Text = "Copy";
-		label3.Text = "Paste";
+		ClientSize = new Size(622, 470);
+		materialCard1.Location = new Point(17, 16);
+		materialCard1.Size = new Size(588, 437);
+		lblActivationCode.Text = Strings.IsRTL() ? "رمز الجهاز:" : "Your device code:";
+		label1.Text = Strings.IsRTL() ? "الصق مفتاح التنشيط أدناه:" : "Paste your activation key below:";
+		btnActivate.Text = Strings.IsRTL() ? "تنشيط الآن" : "Activate Now";
+		label2.Text = Strings.IsRTL() ? "نسخ" : "Copy";
+		label3.Text = Strings.IsRTL() ? "لصق" : "Paste";
+		materialButton1.Text = Strings.IsRTL() ? "خروج" : "Exit";
+		AcceptButton = btnActivate;
+		CancelButton = materialButton1;
+		txtKey.KeyDown += delegate(object sender, KeyEventArgs e)
+		{
+			if (e.KeyCode == Keys.Enter && !e.Shift)
+			{
+				e.SuppressKeyPress = true;
+				btnActivate.PerformClick();
+			}
+		};
 		try
 		{
 			logger.WriteLog("FingerPrint_Value=" + FingerPrint.Value());
@@ -73,7 +89,6 @@ public class Activate : MyMaterialPopOp
 		{
 			txtActivationCode.Text = "C4E8-DA5B-1FD4-128D-6CAB-1BA1-55CC-EB5D";
 		}
-		materialButton1.Text = "Exit";
 	}
 
 	private void materialButton1_Click(object sender, EventArgs e)
@@ -126,7 +141,9 @@ public class Activate : MyMaterialPopOp
 		}
 		catch (Exception ex2)
 		{
-			MessageBox.Show(ex2.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+			Utils.LogError("Activate", ex2);
+			MaterialSnackBar errorBar = new MaterialSnackBar(Strings.IsRTL() ? "تعذر إكمال التنشيط. يرجى المحاولة مرة أخرى." : "Activation could not be completed. Please try again.", "OK", UseAccentColor: true);
+			errorBar.Show(this);
 		}
 	}
 

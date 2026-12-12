@@ -70,7 +70,7 @@ public static class ProjectCommon
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("Selenium inject error: " + ex.Message);
+			Utils.LogError("ProjectCommon.InjectWapiSelenium", ex);
 		}
 	}
 
@@ -80,11 +80,11 @@ public static class ProjectCommon
 		{
 			string fmark = GetFmark();
 			await WPPHelper.InjectWapi(wv, fmark);
-			Thread.Sleep(3000);
+			await Task.Delay(3000);
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("WebView2 inject error: " + ex.Message);
+			Utils.LogError("ProjectCommon.InjectWapiWebView2", ex);
 		}
 	}
 
@@ -96,7 +96,7 @@ public static class ProjectCommon
 		return number;
 	}
 
-	public static string ReplaceKeyMarker(string text, List<ParameterModel> parameterModelList = null, string contactNameForNameVariable = null)
+	public static string ReplaceKeyMarker(string text, List<ParameterModel> parameterModelList = null, string contactNameForNameVariable = null, string recipientNumber = null)
 	{
 		if (text == null)
 		{
@@ -144,6 +144,7 @@ public static class ProjectCommon
 			{
 				text4 = text4.Replace("[NAME]", contactNameForNameVariable ?? "");
 			}
+			text4 = ExpandBracketTokens(text4, contactNameForNameVariable, recipientNumber);
 			if (num < array.Count())
 			{
 				text4 += "\n";
@@ -156,6 +157,62 @@ public static class ProjectCommon
 			num++;
 		}
 		return text2.Replace("`", "");
+	}
+
+	private static readonly System.Text.RegularExpressions.Regex BracketTokenPattern = new System.Text.RegularExpressions.Regex(@"\[([^\[\]]+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+	private static string ExpandBracketTokens(string text, string contactName, string recipientNumber)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return text;
+		}
+		return BracketTokenPattern.Replace(text, delegate(System.Text.RegularExpressions.Match match)
+		{
+			string content = match.Groups[1].Value.Trim();
+			if (content.Length == 0)
+			{
+				return match.Value;
+			}
+			if (content.IndexOf('|') >= 0 || content.IndexOf(',') >= 0)
+			{
+				string[] options = content.Split(new char[] { '|', ',' }, StringSplitOptions.RemoveEmptyEntries);
+				List<string> valid = new List<string>();
+				foreach (string option in options)
+				{
+					string trimmed = option.Trim();
+					if (trimmed.Length > 0)
+					{
+						valid.Add(trimmed);
+					}
+				}
+				if (valid.Count > 0)
+				{
+					return valid[Utils.getRandom(0, valid.Count - 1)];
+				}
+				return match.Value;
+			}
+			switch (content.ToUpperInvariant())
+			{
+			case "NAME":
+				return contactName ?? "";
+			case "PHONE":
+			case "NUMBER":
+				return recipientNumber ?? "";
+			case "DATE":
+				return DateTime.Now.ToString("yyyy-MM-dd");
+			case "TIME":
+				return DateTime.Now.ToString("HH:mm");
+			case "DATETIME":
+				return DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+			case "DAY":
+				return DateTime.Now.ToString("dddd");
+			case "RANDOM":
+				return Utils.getRandom(10000, 99999).ToString();
+			default:
+				return match.Value;
+			}
+		});
 	}
 
 	public static void initWABrowser(WaSenderBrowser browser, InitStatusEnum _initStatus, InitStatusEnum initStatusEnum, Label lblInitStatus)

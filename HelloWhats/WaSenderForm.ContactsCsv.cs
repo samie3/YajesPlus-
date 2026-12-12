@@ -34,7 +34,7 @@ public partial class WaSenderForm
 			return new WebCommandResult { Data = ContactsFileSnapshot() };
 		case "contacts-file-pick":
 		{
-			using OpenFileDialog dialog = new OpenFileDialog
+			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
 			{
 				Title = ContactsFileText("Choose an Excel file", "اختر ملف Excel"),
 				Filter = ContactsFileText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -42,7 +42,7 @@ public partial class WaSenderForm
 				CheckFileExists = true,
 				Multiselect = false,
 				RestoreDirectory = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true } };
@@ -52,6 +52,10 @@ public partial class WaSenderForm
 		case "contacts-file-load":
 		{
 			string path = payload.Value<string>("path") ?? "";
+			if (!File.Exists(path) || !string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
+			{
+				throw new InvalidOperationException(ContactsFileText("Choose an existing Excel (.xlsx) file.", "اختر ملف Excel (.xlsx) موجودًا."));
+			}
 			return new WebCommandResult { Data = LoadContactsFile(path) };
 		}
 		case "contacts-file-paste":
@@ -119,15 +123,16 @@ public partial class WaSenderForm
 			string path = payload.Value<string>("path") ?? "";
 			if (string.IsNullOrWhiteSpace(path))
 			{
-				using SaveFileDialog dialog = new SaveFileDialog
+				using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 				{
 					Title = ContactsFileText("Export Google Contacts CSV", "تصدير ملف جهات Google"),
 					Filter = ContactsFileText("CSV file (*.csv)|*.csv", "ملف CSV (*.csv)|*.csv"),
-					FileName = "NewContacts.csv",
+					FileName = ContactsFileText("Yajes Export ", "تصدير ياجز ") + DateTime.Now.ToString("yyyy-MM-dd") + ".csv",
 					DefaultExt = "csv",
 					AddExtension = true,
 					OverwritePrompt = true
-				};
+				});
+				dialog.InitialDirectory = ContactsFileExportFolder();
 				if (dialog.ShowDialog(this) != DialogResult.OK)
 				{
 					return new WebCommandResult { Data = new { cancelled = true, path = "" } };
@@ -137,6 +142,11 @@ public partial class WaSenderForm
 			if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
 			{
 				path += ".csv";
+			}
+			string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+			if (!ContactsFileInside(path, documents) && !ContactsFileInside(path, ContactsFileExportFolder()))
+			{
+				throw new InvalidOperationException(ContactsFileText("Choose a location inside Documents or the Yajes Plus export folder.", "اختر مكانًا داخل المستندات أو مجلد تصدير ياجز."));
 			}
 			int skipped;
 			int exported = ContactsCsvService.Export(path, contactsFileRows, out skipped);
@@ -177,5 +187,45 @@ public partial class WaSenderForm
 			truncated = contactsFileTruncated,
 			rows = contactsFileRows.Select(row => new { number = row.Number, name = row.Name }).ToList()
 		};
+	}
+
+	private static bool ContactsFileInside(string path, string folder)
+	{
+		try
+		{
+			string fullPath = Path.GetFullPath(path);
+			string fullFolder = Path.GetFullPath(folder);
+			if (!fullFolder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+			{
+				fullFolder += Path.DirectorySeparatorChar;
+			}
+			if (!fullPath.StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase))
+			{
+				return false;
+			}
+			for (string directory = Path.GetDirectoryName(fullPath); !string.IsNullOrEmpty(directory); directory = Path.GetDirectoryName(directory))
+			{
+				if (!(directory + Path.DirectorySeparatorChar).StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase))
+				{
+					break;
+				}
+				if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private static string ContactsFileExportFolder()
+	{
+		string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Yajes Plus", "Exports");
+		Directory.CreateDirectory(folder);
+		return folder;
 	}
 }

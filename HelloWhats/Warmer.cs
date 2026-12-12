@@ -325,8 +325,7 @@ public class Warmer : Form
 
 	private void materialButton2_Click_1(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
-		openFileDialog.InitialDirectory = "c:\\";
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Filter = "Text files (*.txt)|*.txt;";
 		openFileDialog.FilterIndex = 0;
 		openFileDialog.RestoreDirectory = true;

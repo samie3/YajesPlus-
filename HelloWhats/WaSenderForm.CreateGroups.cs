@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.WinForms;
@@ -72,6 +74,8 @@ public partial class WaSenderForm
 		public string Detail = "";
 
 		public string Time = "";
+
+		public int Attempts;
 	}
 
 	private sealed class CreateGroupsRun
@@ -79,6 +83,8 @@ public partial class WaSenderForm
 		public string Status = "idle";
 
 		public string Error = "";
+
+		public string PauseReason = "";
 
 		public int Total;
 
@@ -157,7 +163,7 @@ public partial class WaSenderForm
 		};
 		lock (createGroupsLock)
 		{
-			if (createGroupsRun.Status == "running" || createGroupsRun.Status == "stopping")
+			if (createGroupsRun.Status == "running" || createGroupsRun.Status == "paused" || createGroupsRun.Status == "stopping")
 			{
 				throw new InvalidOperationException(CreateGroupsText("A run is already in progress. Stop it first.", "هناك عملية إنشاء قيد التنفيذ. أوقفها أولًا."));
 			}
@@ -178,7 +184,7 @@ public partial class WaSenderForm
 			{
 				return new WebCommandResult { Data = new { state = CreateGroupsSnapshot() } };
 			}
-			if (createGroupsRun.Status != "running")
+			if (createGroupsRun.Status != "running" && createGroupsRun.Status != "paused")
 			{
 				throw new InvalidOperationException(CreateGroupsText("There is no run to stop.", "لا توجد عملية لإيقافها."));
 			}
@@ -193,7 +199,7 @@ public partial class WaSenderForm
 	{
 		lock (createGroupsLock)
 		{
-			if (createGroupsRun.Status == "running" || createGroupsRun.Status == "stopping")
+			if (createGroupsRun.Status == "running" || createGroupsRun.Status == "paused" || createGroupsRun.Status == "stopping")
 			{
 				throw new InvalidOperationException(CreateGroupsText("Stop the current run before clearing the log.", "أوقف العملية الحالية قبل مسح السجل."));
 			}
@@ -210,33 +216,61 @@ public partial class WaSenderForm
 		string error = "";
 		try
 		{
-			int number = options.Step;
+			long number = options.Step;
 			for (int index = 0; index < options.Count; index++)
 			{
 				token.ThrowIfCancellationRequested();
-				if (view.IsDisposed)
-				{
-					throw new InvalidOperationException(CreateGroupsText("WhatsApp was closed. Reopen it and try again.", "تم إغلاق واتساب. أعد فتحه وحاول مجددًا."));
-				}
-				string name = options.Before + number + options.After;
+				view = await CreateGroupsWaitForConnectionAsync(view, run, token);
+				string name = options.Before + number.ToString(CultureInfo.InvariantCulture) + options.After;
 				number += options.Step;
 				bool success = false;
 				string detail = "";
-				try
+				int attempts = 0;
+				for (int attempt = 1; attempt <= 2 && !success; attempt++)
 				{
-					string result = await Task.Run(() => WPPHelper.CreateGroup(view, name, options.NumbersPerGroup));
-					success = !string.IsNullOrEmpty(result) && result != "{}" && result != "null" && result.IndexOf("\"id\":", StringComparison.Ordinal) >= 0;
-					if (!success)
+					token.ThrowIfCancellationRequested();
+					if (attempt > 1)
 					{
-						detail = CreateGroupsShorten(result, 240);
+						await Task.Delay(1500, token);
+						view = await CreateGroupsWaitForConnectionAsync(view, run, token);
+					}
+					attempts = attempt;
+					try
+					{
+						string result = await Task.Run(() => WPPHelper.CreateGroup(view, name, options.NumbersPerGroup));
+						success = !string.IsNullOrEmpty(result) && result != "{}" && result != "null" && result.IndexOf("\"id\":", StringComparison.Ordinal) >= 0;
+						if (success)
+						{
+							detail = "";
+						}
+						else
+						{
+							string attemptDetail = CreateGroupsShorten(result, 240);
+							if (attemptDetail.Length > 0)
+							{
+								detail = attemptDetail;
+							}
+						}
+					}
+					catch (OperationCanceledException)
+					{
+						throw;
+					}
+					catch (Exception ex)
+					{
+						detail = CreateGroupsShorten(ex.Message, 240);
+						Utils.LogError("CreateGroups", ex);
 					}
 				}
-				catch (Exception ex)
+				if (success && attempts > 1)
 				{
-					detail = CreateGroupsShorten(ex.Message, 240);
-					Utils.LogError("CreateGroups", ex);
+					detail = CreateGroupsText("Succeeded on retry.", "نجح بعد إعادة المحاولة.");
 				}
-				CreateGroupsAppendLog(run, index + 1, name, success, detail);
+				else if (!success && attempts > 1 && detail.Length > 0)
+				{
+					detail = CreateGroupsText("Failed after retry: ", "فشل بعد إعادة المحاولة: ") + detail;
+				}
+				CreateGroupsAppendLog(run, index + 1, name, success, detail, attempts);
 				token.ThrowIfCancellationRequested();
 				if (index == options.Count - 1)
 				{
@@ -274,6 +308,7 @@ public partial class WaSenderForm
 			{
 				run.Status = status;
 				run.Error = error;
+				run.PauseReason = "";
 				if (createGroupsRun == run)
 				{
 					createGroupsCancel = null;
@@ -282,7 +317,66 @@ public partial class WaSenderForm
 		}
 	}
 
-	private void CreateGroupsAppendLog(CreateGroupsRun run, int index, string name, bool success, string detail)
+	private async Task<WebView2> CreateGroupsWaitForConnectionAsync(WebView2 view, CreateGroupsRun run, CancellationToken token)
+	{
+		bool waiting = false;
+		while (true)
+		{
+			token.ThrowIfCancellationRequested();
+			view = CreateGroupsActiveView(view);
+			if (CreateGroupsConnection() == "connected")
+			{
+				break;
+			}
+			if (!waiting)
+			{
+				waiting = true;
+				lock (createGroupsLock)
+				{
+					if (run.Status == "running")
+					{
+						run.Status = "paused";
+						run.PauseReason = CreateGroupsText("WhatsApp disconnected. The run is paused and continues automatically when WhatsApp reconnects. Press Stop to end it.", "انقطع اتصال واتساب. تم إيقاف العملية مؤقتًا وستُستأنف تلقائيًا عند إعادة الاتصال. اضغط إيقاف لإنهائها.");
+					}
+				}
+			}
+			await Task.Delay(2000, token);
+		}
+		if (waiting)
+		{
+			lock (createGroupsLock)
+			{
+				if (run.Status == "paused")
+				{
+					run.Status = "running";
+					run.PauseReason = "";
+				}
+			}
+		}
+		return view;
+	}
+
+	private static WebView2 CreateGroupsActiveView(WebView2 fallback)
+	{
+		try
+		{
+			WaSenderBrowser browser = Utils.waSenderBrowser;
+			if (browser != null && !browser.IsDisposed)
+			{
+				WebView2 active = Utils.GetActiveWebView(browser);
+				if (active != null && !active.IsDisposed && active.CoreWebView2 != null)
+				{
+					return active;
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return fallback;
+	}
+
+	private void CreateGroupsAppendLog(CreateGroupsRun run, int index, string name, bool success, string detail, int attempts)
 	{
 		lock (createGroupsLock)
 		{
@@ -301,7 +395,8 @@ public partial class WaSenderForm
 				Name = name,
 				Status = success ? "success" : "failed",
 				Detail = detail ?? "",
-				Time = DateTime.Now.ToString("HH:mm:ss")
+				Time = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+				Attempts = attempts
 			});
 		}
 	}
@@ -314,7 +409,8 @@ public partial class WaSenderForm
 			return new
 			{
 				status = run.Status,
-				running = run.Status == "running" || run.Status == "stopping",
+				running = run.Status == "running" || run.Status == "paused" || run.Status == "stopping",
+				paused = run.Status == "paused",
 				stopping = run.Status == "stopping",
 				connection = CreateGroupsConnection(),
 				total = run.Total,
@@ -322,6 +418,7 @@ public partial class WaSenderForm
 				success = run.Success,
 				failed = run.Failed,
 				error = run.Error,
+				pauseReason = run.PauseReason,
 				options = run.Options == null ? null : run.Options.ToWeb(),
 				log = run.Log.Select(entry => new
 				{
@@ -329,7 +426,8 @@ public partial class WaSenderForm
 					name = entry.Name,
 					status = entry.Status,
 					detail = entry.Detail,
-					time = entry.Time
+					time = entry.Time,
+					attempts = entry.Attempts
 				}).ToList()
 			};
 		}
@@ -350,31 +448,99 @@ public partial class WaSenderForm
 			throw new InvalidOperationException(CreateGroupsText("Number step must be between 1 and 1000000.", "خطوة الرقم يجب أن تكون بين 1 و1000000."));
 		}
 		options.After = payload.Value<string>("after") ?? "";
-		string numbers = payload.Value<string>("numbersPerGroup") ?? "";
+		string numbers = CreateGroupsNormalizeDigits(payload.Value<string>("numbersPerGroup") ?? "");
 		if (numbers.Trim().Length == 0)
 		{
 			throw new InvalidOperationException(CreateGroupsText("Enter the number to add to each group.", "أدخل الرقم المراد إضافته لكل مجموعة."));
 		}
 		options.NumbersPerGroup = numbers;
 		options.Count = payload.Value<int?>("count") ?? 0;
-		if (options.Count < 1 || options.Count > 1000)
+		if (options.Count < 1 || options.Count > 10000)
 		{
-			throw new InvalidOperationException(CreateGroupsText("How many groups must be between 1 and 1000.", "عدد المجموعات يجب أن يكون بين 1 و1000."));
+			throw new InvalidOperationException(CreateGroupsText("How many groups must be between 1 and 10000.", "عدد المجموعات يجب أن يكون بين 1 و10000."));
 		}
-		options.PauseEvery = CreateGroupsClamp(payload.Value<int?>("pauseEvery") ?? 10, 1, 86400);
-		options.PauseFrom = CreateGroupsClamp(payload.Value<int?>("pauseFrom") ?? 10, 0, 86400);
-		options.PauseTo = CreateGroupsClamp(payload.Value<int?>("pauseTo") ?? 20, 0, 86400);
-		options.WaitFrom = CreateGroupsClamp(payload.Value<int?>("waitFrom") ?? 1, 0, 86400);
-		options.WaitTo = CreateGroupsClamp(payload.Value<int?>("waitTo") ?? 10, 0, 86400);
-		if (options.PauseTo < options.PauseFrom)
+		options.PauseEvery = CreateGroupsReadSeconds(payload, "pauseEvery", 10, 1);
+		options.PauseFrom = CreateGroupsReadSeconds(payload, "pauseFrom", 10, 0);
+		options.PauseTo = CreateGroupsReadSeconds(payload, "pauseTo", 20, 0);
+		options.WaitFrom = CreateGroupsReadSeconds(payload, "waitFrom", 1, 0);
+		options.WaitTo = CreateGroupsReadSeconds(payload, "waitTo", 10, 0);
+		if (options.PauseTo < options.PauseFrom || options.WaitTo < options.WaitFrom)
 		{
-			options.PauseTo = options.PauseFrom;
+			throw new InvalidOperationException(CreateGroupsText("The end value must be greater than or equal to the start value.", "يجب أن تكون القيمة النهائية أكبر من أو تساوي قيمة البداية."));
 		}
-		if (options.WaitTo < options.WaitFrom)
-		{
-			options.WaitTo = options.WaitFrom;
-		}
+		CreateGroupsValidateName(options);
 		return options;
+	}
+
+	private static int CreateGroupsReadSeconds(JObject payload, string name, int fallback, int min)
+	{
+		int value = payload.Value<int?>(name) ?? fallback;
+		if (value < min || value > 86400)
+		{
+			throw new InvalidOperationException(CreateGroupsText("Waits and pauses must be whole numbers between 0 and 86400 seconds.", "يجب أن تكون فترات الانتظار والتوقف أرقامًا صحيحة بين 0 و86400 ثانية."));
+		}
+		return value;
+	}
+
+	private static void CreateGroupsValidateName(CreateGroupsOptions options)
+	{
+		string before = options.Before ?? "";
+		string after = options.After ?? "";
+		if (CreateGroupsHasControlChars(before) || CreateGroupsHasControlChars(after))
+		{
+			throw new InvalidOperationException(CreateGroupsText("The group name cannot contain line breaks or control characters.", "لا يمكن أن يحتوي اسم المجموعة على أسطر جديدة أو أحرف تحكم."));
+		}
+		long lastNumber = (long)options.Step * options.Count;
+		string sample = before + lastNumber.ToString(CultureInfo.InvariantCulture) + after;
+		if (sample.Trim().Length == 0)
+		{
+			throw new InvalidOperationException(CreateGroupsText("The generated group name is empty.", "اسم المجموعة الناتج فارغ."));
+		}
+		if (sample.Length > 100)
+		{
+			throw new InvalidOperationException(CreateGroupsText("Group names must be 100 characters or fewer. Shorten the text or the number step.", "يجب أن تكون أسماء المجموعات 100 حرف أو أقل. اختصر النص أو خطوة الرقم."));
+		}
+	}
+
+	private static bool CreateGroupsHasControlChars(string value)
+	{
+		foreach (char c in value ?? "")
+		{
+			if (char.IsControl(c))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static string CreateGroupsNormalizeDigits(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return "";
+		}
+		StringBuilder builder = new StringBuilder(value.Length);
+		foreach (char c in value)
+		{
+			if (c >= '\u0660' && c <= '\u0669')
+			{
+				builder.Append((char)('0' + (c - '\u0660')));
+			}
+			else if (c >= '\u06F0' && c <= '\u06F9')
+			{
+				builder.Append((char)('0' + (c - '\u06F0')));
+			}
+			else if (c == '\u200E' || c == '\u200F' || c == '\u061C' || (c >= '\u202A' && c <= '\u202E'))
+			{
+				continue;
+			}
+			else
+			{
+				builder.Append(c);
+			}
+		}
+		return builder.ToString();
 	}
 
 	private WebView2 RequireCreateGroupsView()
@@ -444,11 +610,6 @@ public partial class WaSenderForm
 		{
 			return createGroupsRandom.Next(min, max + 1);
 		}
-	}
-
-	private static int CreateGroupsClamp(int value, int min, int max)
-	{
-		return Math.Max(min, Math.Min(max, value));
 	}
 
 	private static string CreateGroupsShorten(string value, int length)

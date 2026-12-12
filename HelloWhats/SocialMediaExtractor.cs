@@ -239,7 +239,8 @@ public class SocialMediaExtractor : MaterialForm
 			{
 				Exception ex = (Exception)e.Result;
 				ChangeCampStatus(CampaignStatusEnum.Error);
-				MessageBox.Show(ex.Message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.LogError("SocialMediaExtractor", ex);
+				MessageBox.Show(Strings.IsRTL() ? "تعذر إكمال الاستخراج. يرجى المحاولة مرة أخرى." : "The extraction could not be completed. Please try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 				stopProgressbar();
 				return;
 			}

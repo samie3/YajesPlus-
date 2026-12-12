@@ -42,16 +42,17 @@
     "groupWarmUp.waitTo": "Wait to (seconds)",
     "groupWarmUp.pauseFrom": "Round pause from (seconds)",
     "groupWarmUp.pauseTo": "Round pause to (seconds)",
-    "groupWarmUp.pauseHint": "A random wait inside the range is used after every message. The round pause runs after every pass over all accounts; set it to 0 to disable it.",
+    "groupWarmUp.pauseHint": "A random wait inside the range is used after every message. The round pause runs after every pass over all accounts; set it to 0 to disable it. Every value must be between 0 and 600 seconds.",
     "groupWarmUp.back": "Back",
     "groupWarmUp.next": "Next",
     "groupWarmUp.start": "Start warm-up",
     "groupWarmUp.runTitle": "Warm-up session",
-    "groupWarmUp.runBody": "Keep this page open while the accounts chat. You can pause or stop at any time.",
+    "groupWarmUp.runBody": "The session keeps running if you leave this page. You can pause or stop at any time.",
     "groupWarmUp.startingBadge": "Preparing",
     "groupWarmUp.running": "Running",
     "groupWarmUp.paused": "Paused",
     "groupWarmUp.stopped": "Stopped",
+    "groupWarmUp.waitingConnection": "Waiting for WhatsApp",
     "groupWarmUp.pause": "Pause",
     "groupWarmUp.resume": "Resume",
     "groupWarmUp.stop": "Stop",
@@ -60,8 +61,10 @@
     "groupWarmUp.rounds": "Rounds",
     "groupWarmUp.elapsed": "Elapsed",
     "groupWarmUp.group": "Group",
+    "groupWarmUp.currentActivity": "Current activity",
     "groupWarmUp.log": "Activity log",
     "groupWarmUp.logCount": "{count} entries",
+    "groupWarmUp.logCapped": "Showing the latest {count} entries.",
     "groupWarmUp.logEmpty": "Nothing has been sent yet.",
     "groupWarmUp.log.sent": "Sent",
     "groupWarmUp.log.error": "Error",
@@ -72,9 +75,15 @@
     "groupWarmUp.log.info": "Info",
     "groupWarmUp.needOne": "Select at least one account.",
     "groupWarmUp.needMessage": "Write at least one message line.",
+    "groupWarmUp.rangeInvalid": "Enter whole numbers between 0 and 600 seconds.",
     "groupWarmUp.pauseInvalid": "The end value must be greater than or equal to the start value.",
     "groupWarmUp.notConnectedToast": "Open WhatsApp and connect an account first.",
-    "groupWarmUp.connectHint": "WhatsApp is not connected yet. Open the browser, scan the QR code, then come back here."
+    "groupWarmUp.notConnectedInline": "WhatsApp is not connected. Open WhatsApp and connect an account first.",
+    "groupWarmUp.connectHint": "WhatsApp is not connected yet. Open the browser, scan the QR code, then come back here.",
+    "groupWarmUp.disconnectedHint": "WhatsApp disconnected. The warm-up pauses automatically.",
+    "groupWarmUp.disconnectedPaused": "WhatsApp disconnected. Reconnect it, then press Resume.",
+    "groupWarmUp.reconnectedHint": "WhatsApp reconnected. Press Resume to continue.",
+    "groupWarmUp.resumeBlocked": "WhatsApp is still disconnected. The warm-up stays paused."
   });
 
   Y.i18n.add("ar", {
@@ -111,16 +120,17 @@
     "groupWarmUp.waitTo": "الانتظار إلى (ثانية)",
     "groupWarmUp.pauseFrom": "استراحة الدورة من (ثانية)",
     "groupWarmUp.pauseTo": "استراحة الدورة إلى (ثانية)",
-    "groupWarmUp.pauseHint": "يُستخدم انتظار عشوائي ضمن النطاق بعد كل رسالة. تُنفَّذ استراحة الدورة بعد كل مرور على الحسابات، واجعلها 0 لتعطيلها.",
+    "groupWarmUp.pauseHint": "يُستخدم انتظار عشوائي ضمن النطاق بعد كل رسالة. تُنفَّذ استراحة الدورة بعد كل مرور على الحسابات، واجعلها 0 لتعطيلها. يجب أن تكون كل قيمة بين 0 و600 ثانية.",
     "groupWarmUp.back": "السابق",
     "groupWarmUp.next": "التالي",
     "groupWarmUp.start": "ابدأ التهيئة",
     "groupWarmUp.runTitle": "جلسة التهيئة",
-    "groupWarmUp.runBody": "أبقِ هذه الصفحة مفتوحة أثناء المحادثة. يمكنك الإيقاف المؤقت أو الإيقاف في أي وقت.",
+    "groupWarmUp.runBody": "تستمر الجلسة حتى لو غادرت هذه الصفحة. يمكنك الإيقاف المؤقت أو الإيقاف في أي وقت.",
     "groupWarmUp.startingBadge": "جارٍ التجهيز",
     "groupWarmUp.running": "قيد التشغيل",
     "groupWarmUp.paused": "متوقف مؤقتًا",
     "groupWarmUp.stopped": "متوقف",
+    "groupWarmUp.waitingConnection": "بانتظار واتساب",
     "groupWarmUp.pause": "إيقاف مؤقت",
     "groupWarmUp.resume": "استئناف",
     "groupWarmUp.stop": "إيقاف",
@@ -129,8 +139,10 @@
     "groupWarmUp.rounds": "الدورات",
     "groupWarmUp.elapsed": "الوقت المنقضي",
     "groupWarmUp.group": "المجموعة",
+    "groupWarmUp.currentActivity": "النشاط الحالي",
     "groupWarmUp.log": "سجل النشاط",
     "groupWarmUp.logCount": "عدد السجلات: {count}",
+    "groupWarmUp.logCapped": "يتم عرض آخر {count} سجل.",
     "groupWarmUp.logEmpty": "لم تُرسل أي رسالة بعد.",
     "groupWarmUp.log.sent": "أُرسلت",
     "groupWarmUp.log.error": "خطأ",
@@ -141,15 +153,23 @@
     "groupWarmUp.log.info": "معلومة",
     "groupWarmUp.needOne": "اختر حسابًا واحدًا على الأقل.",
     "groupWarmUp.needMessage": "اكتب سطر رسالة واحدًا على الأقل.",
+    "groupWarmUp.rangeInvalid": "أدخل أرقامًا صحيحة بين 0 و600 ثانية.",
     "groupWarmUp.pauseInvalid": "يجب أن تكون قيمة النهاية أكبر من أو تساوي قيمة البداية.",
     "groupWarmUp.notConnectedToast": "افتح واتساب واربط حسابًا أولًا.",
-    "groupWarmUp.connectHint": "واتساب غير متصل بعد. افتح المتصفح وامسح رمز QR ثم عد إلى هنا."
+    "groupWarmUp.notConnectedInline": "واتساب غير متصل. افتح واتساب واربط حسابًا أولًا.",
+    "groupWarmUp.connectHint": "واتساب غير متصل بعد. افتح المتصفح وامسح رمز QR ثم عد إلى هنا.",
+    "groupWarmUp.disconnectedHint": "انقطع الاتصال بواتساب. سيتم إيقاف التهيئة مؤقتًا تلقائيًا.",
+    "groupWarmUp.disconnectedPaused": "انقطع الاتصال بواتساب. أعد الاتصال ثم اضغط استئناف.",
+    "groupWarmUp.reconnectedHint": "تمت إعادة الاتصال بواتساب. اضغط استئناف للمتابعة.",
+    "groupWarmUp.resumeBlocked": "واتساب ما زال غير متصل. تبقى التهيئة متوقفة مؤقتًا."
   });
 
   const PAGE_ID = "group-warm-up-page";
   const PREFIX = "gwarmup";
   const IS_GROUP = true;
   const STEPS = ["accounts", "conversation", "pause"];
+  const MAX_SECONDS = 600;
+  const LOG_LIMIT = 200;
 
   const S = {
     ready: false,
@@ -157,6 +177,7 @@
     accounts: [],
     selected: new Set(),
     connected: false,
+    connection: "disconnected",
     step: 0,
     message: "",
     messageEdited: false,
@@ -167,8 +188,11 @@
     snapshot: null,
     launching: false,
     pollTimer: null,
+    pollFailures: 0,
     watchConnection: false,
-    wasActive: false
+    watchUntil: 0,
+    wasActive: false,
+    errors: { accounts: "", message: "", pause: "", connect: "" }
   };
 
   const STYLE_ID = "group-warm-up-page-style";
@@ -203,23 +227,31 @@
       .wu-textarea { width:100%; min-height:220px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12.5px; line-height:1.6; resize:vertical; outline:none; font-family:inherit; }
       .wu-textarea:focus { border-color:#9ed5c9; box-shadow:0 0 0 3px var(--brand-soft); }
       .wu-nav { margin-top:14px; margin-bottom:0; }
+      .wu-error { display:flex; align-items:flex-start; gap:7px; margin-top:10px; padding:8px 10px; border:1px solid #f4c7c3; border-radius:8px; background:var(--danger-soft); color:var(--danger); font-size:11.5px; font-weight:600; line-height:1.45; }
+      .wu-error[hidden] { display:none; }
+      .wu-error .icon { width:14px; height:14px; flex:0 0 14px; margin-top:1px; }
       .wu-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:8px; font-size:11px; font-weight:600; white-space:nowrap; }
       .wu-chip .icon { width:13px; height:13px; }
       .wu-chip.ok { background:var(--success-soft); color:var(--success); }
       .wu-chip.warn { background:var(--surface-soft); color:var(--muted); }
       .wu-run { margin-bottom:16px; }
       .wu-run-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-      .wu-run-head h2 { margin:0; font-size:15px; display:flex; align-items:center; gap:8px; }
+      .wu-run-head h2 { margin:0; font-size:15px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
       .wu-run-head p { margin:3px 0 0; color:var(--muted); font-size:12px; }
       .wu-run-group { display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:5px 9px; border-radius:8px; background:var(--surface-soft); color:var(--muted); font-size:11px; font-weight:600; }
       .wu-run-group .icon { width:13px; height:13px; }
+      .wu-badge.run { background:var(--brand-soft); color:var(--brand-ink); }
+      .wu-badge.warn { background:var(--warning-soft); color:var(--warning); }
+      .wu-badge.hold { background:var(--surface-soft); color:var(--muted); }
+      .wu-badge.done { background:var(--success-soft); color:var(--success); }
       .wu-stats { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:14px; margin-bottom:14px; }
       .wu-current { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface-soft); margin-bottom:14px; }
       .wu-current-dot { width:8px; height:8px; border-radius:50%; background:var(--brand); margin-top:5px; flex:0 0 8px; animation:wu-pulse 1.4s ease-in-out infinite; }
+      .wu-current-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--subtle); margin-bottom:2px; }
       .wu-current strong { font-size:12px; }
       .wu-current p { margin:2px 0 0; color:var(--muted); font-size:11.5px; }
       @keyframes wu-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
-      .wu-log-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+      .wu-log-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
       .wu-log-head strong { font-size:12.5px; }
       .wu-log { max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
       .wu-log-row { display:flex; gap:9px; align-items:baseline; padding:7px 10px; border-bottom:1px solid var(--line); font-size:11.5px; }
@@ -228,6 +260,8 @@
       .wu-log-kind { flex:0 0 auto; font-weight:600; color:var(--muted); }
       .wu-log-row.sent .wu-log-kind { color:var(--success); }
       .wu-log-row.error .wu-log-kind { color:var(--danger); }
+      .wu-log-row.paused .wu-log-kind { color:var(--warning); }
+      .wu-log-row.resumed .wu-log-kind { color:var(--success); }
       .wu-log-text { min-width:0; word-break:break-word; }
     `;
     document.head.appendChild(style);
@@ -237,16 +271,23 @@
     return PREFIX + "-" + name;
   }
 
+  function mounted() {
+    return !!document.getElementById(PAGE_ID);
+  }
+
   function stepFrom(element) {
     const value = Number(element.getAttribute("data-step"));
     return Number.isFinite(value) ? Math.max(0, Math.min(STEPS.length - 1, Math.trunc(value))) : 0;
   }
 
-  function readNumber(id, fallback) {
+  function parseRange(id) {
     const element = document.getElementById(id);
-    if (!element) return fallback;
-    const value = Math.trunc(Number(element.value));
-    return Number.isFinite(value) ? Math.max(0, Math.min(86400, value)) : fallback;
+    if (!element) return null;
+    const raw = String(element.value == null ? "" : element.value).trim();
+    if (raw === "") return null;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || !Number.isInteger(value) || value < 0 || value > MAX_SECONDS) return null;
+    return value;
   }
 
   function lineCount(text) {
@@ -255,8 +296,10 @@
 
   function clock(seconds) {
     const total = Math.max(0, Math.trunc(Number(seconds) || 0));
-    const minutes = Math.floor(total / 60);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
     const rest = total % 60;
+    if (hours > 0) return hours + ":" + String(minutes).padStart(2, "0") + ":" + String(rest).padStart(2, "0");
     return minutes + ":" + String(rest).padStart(2, "0");
   }
 
@@ -265,31 +308,81 @@
       const box = document.getElementById(PREFIX + "-message");
       if (box) S.message = box.value;
     } else if (S.step === 2) {
-      S.waitFrom = readNumber(PREFIX + "-wait-from", S.waitFrom);
-      S.waitTo = readNumber(PREFIX + "-wait-to", S.waitTo);
-      S.pauseFrom = readNumber(PREFIX + "-pause-from", S.pauseFrom);
-      S.pauseTo = readNumber(PREFIX + "-pause-to", S.pauseTo);
+      const waitFrom = parseRange(PREFIX + "-wait-from");
+      const waitTo = parseRange(PREFIX + "-wait-to");
+      const pauseFrom = parseRange(PREFIX + "-pause-from");
+      const pauseTo = parseRange(PREFIX + "-pause-to");
+      if (waitFrom !== null) S.waitFrom = waitFrom;
+      if (waitTo !== null) S.waitTo = waitTo;
+      if (pauseFrom !== null) S.pauseFrom = pauseFrom;
+      if (pauseTo !== null) S.pauseTo = pauseTo;
     }
   }
 
   function validateStep() {
     if (S.step === 0) {
       if (S.selected.size === 0) {
-        ui.toast(t("groupWarmUp.needOne"), "warning");
+        setError("accounts", t("groupWarmUp.needOne"));
         return false;
       }
+      setError("accounts", "");
     } else if (S.step === 1) {
       if (!S.message.trim()) {
-        ui.toast(t("groupWarmUp.needMessage"), "warning");
+        setError("message", t("groupWarmUp.needMessage"));
         return false;
       }
+      setError("message", "");
     } else if (S.step === 2) {
-      if (S.waitTo < S.waitFrom || S.pauseTo < S.pauseFrom) {
-        ui.toast(t("groupWarmUp.pauseInvalid"), "warning");
+      const waitFrom = parseRange(PREFIX + "-wait-from");
+      const waitTo = parseRange(PREFIX + "-wait-to");
+      const pauseFrom = parseRange(PREFIX + "-pause-from");
+      const pauseTo = parseRange(PREFIX + "-pause-to");
+      if (waitFrom === null || waitTo === null || pauseFrom === null || pauseTo === null) {
+        setError("pause", t("groupWarmUp.rangeInvalid"));
+        return false;
+      }
+      if (waitTo < waitFrom || pauseTo < pauseFrom) {
+        setError("pause", t("groupWarmUp.pauseInvalid"));
+        return false;
+      }
+      S.waitFrom = waitFrom;
+      S.waitTo = waitTo;
+      S.pauseFrom = pauseFrom;
+      S.pauseTo = pauseTo;
+      setError("pause", "");
+    }
+    return true;
+  }
+
+  function setError(key, message) {
+    S.errors[key] = message || "";
+    const node = document.getElementById(PREFIX + "-error-" + key);
+    if (!node) return;
+    node.hidden = !S.errors[key];
+    const copy = node.querySelector("span");
+    if (copy) copy.textContent = S.errors[key];
+  }
+
+  function clearErrors() {
+    Object.keys(S.errors).forEach((key) => setError(key, ""));
+  }
+
+  function validateAll() {
+    const current = S.step;
+    for (let index = 0; index < STEPS.length; index++) {
+      S.step = index;
+      if (!validateStep()) {
+        ui.render();
         return false;
       }
     }
+    S.step = current;
     return true;
+  }
+
+  function errorHtml(key) {
+    const message = S.errors[key] || "";
+    return `<div class="wu-error" id="${PREFIX}-error-${key}"${message ? "" : " hidden"}>${icon("alert")}<span>${esc(message)}</span></div>`;
   }
 
   function pruneSelection() {
@@ -303,16 +396,28 @@
     if (!snap || typeof snap !== "object") return;
     S.snapshot = snap;
     if (typeof snap.connected === "boolean") S.connected = snap.connected;
+    if (typeof snap.connection === "string") S.connection = snap.connection;
+    if (snap.connected === true && S.errors.connect) setError("connect", "");
     if (!S.messageEdited && !S.message && snap.defaultMessage) S.message = snap.defaultMessage;
   }
 
+  function connectionChip(connected) {
+    return `<span class="wu-chip ${connected ? "ok" : "warn"}" id="${PREFIX}-connection-chip">${icon(connected ? "check" : "plug")}${esc(t(connected ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}</span>`;
+  }
+
+  function updateHeaderChip() {
+    const chip = document.getElementById(PREFIX + "-connection-chip");
+    if (!chip) return;
+    chip.className = "wu-chip " + (S.connected ? "ok" : "warn");
+    chip.innerHTML = `${icon(S.connected ? "check" : "plug")}${esc(t(S.connected ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}`;
+  }
+
   function pageHeader() {
-    const connected = S.connected;
     return ui.header("groupWarmUp.title", "groupWarmUp.subtitle", `
       <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("groupWarmUp.tools"))}</button>
       <button class="button secondary" data-action="${act("refresh")}">${icon("refresh")}${esc(t("groupWarmUp.refresh"))}</button>
       <button class="button primary" data-action="${act("connect")}">${icon("qr")}${esc(t("groupWarmUp.connect"))}</button>
-      <span class="wu-chip ${connected ? "ok" : "warn"}">${icon(connected ? "check" : "plug")}${esc(t(connected ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}</span>`);
+      ${connectionChip(S.connected)}`);
   }
 
   function render() {
@@ -334,9 +439,10 @@
       <div class="toolbar wu-nav">
         <div class="toolbar-left">${S.step > 0 ? `<button class="button secondary" data-action="${act("back")}">${esc(t("groupWarmUp.back"))}</button>` : ""}</div>
         <div class="toolbar-right">${last
-          ? `<button class="button primary" data-action="${act("start")}" ${S.connected ? "" : "disabled"}>${icon("play")}${esc(t("groupWarmUp.start"))}</button>`
+          ? `<button class="button primary" data-action="${act("start")}">${icon("play")}${esc(t("groupWarmUp.start"))}</button>`
           : `<button class="button primary" data-action="${act("next")}">${esc(t("groupWarmUp.next"))}${icon("arrow")}</button>`}</div>
-      </div>`;
+      </div>
+      ${last ? errorHtml("connect") : ""}`;
   }
 
   function stepBody() {
@@ -349,7 +455,7 @@
     const rows = S.accounts.length
       ? S.accounts.map((account) => `<label class="wu-account ${S.selected.has(account.id) ? "selected" : ""}">
           <input type="checkbox" data-action="${act("toggle-account")}" data-account-id="${esc(account.id)}" ${S.selected.has(account.id) ? "checked" : ""}>
-          <span class="wu-account-main"><strong>${esc(account.name || account.sessionId || account.id)}</strong><small>${esc(account.sessionId || account.id)}</small></span>
+          <span class="wu-account-main"><strong>${esc(account.name || account.id)}</strong></span>
           ${account.isDefault ? `<span class="badge default">${esc(t("groupWarmUp.default"))}</span>` : ""}
           <span class="wu-flag ${account.open ? "ok" : ""}">${esc(t(account.open ? "groupWarmUp.open" : "groupWarmUp.closed"))}</span>
         </label>`).join("")
@@ -363,6 +469,7 @@
         <div class="toolbar-right text-xs subtle">${esc(t("groupWarmUp.selected", { count: ui.num(S.selected.size) }))}</div>
       </div>
       <div class="wu-account-list">${rows}</div>
+      ${errorHtml("accounts")}
       ${S.connected ? "" : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("groupWarmUp.connectHint"))}</span></div>`}
       <div class="notice mt-12">${icon("info")}<span>${esc(t("groupWarmUp.openHint"))}</span></div>`;
   }
@@ -373,6 +480,7 @@
         <label for="${PREFIX}-message">${esc(t("groupWarmUp.messageLabel"))}</label>
         <textarea id="${PREFIX}-message" class="wu-textarea" spellcheck="false" placeholder="${esc(t("groupWarmUp.messagePlaceholder"))}">${esc(S.message)}</textarea>
       </div>
+      ${errorHtml("message")}
       <div class="toolbar wu-inline-toolbar">
         <div class="toolbar-left">
           <button class="button ghost small" data-action="${act("load-dataset")}">${icon("spark")}${esc(t("groupWarmUp.loadDataset"))}</button>
@@ -383,7 +491,7 @@
   }
 
   function pauseStep() {
-    const field = (id, key, value) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="86400" step="1" value="${esc(value)}"></div>`;
+    const field = (id, key, value) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}"></div>`;
     return `<div class="wu-step-head"><span class="wu-step-num">3</span><div><h2>${esc(t("groupWarmUp.pauseTitle"))}</h2><p>${esc(t("groupWarmUp.pauseBody"))}</p></div></div>
       <div class="field-grid">
         ${field(PREFIX + "-wait-from", "groupWarmUp.waitFrom", S.waitFrom)}
@@ -391,24 +499,50 @@
         ${field(PREFIX + "-pause-from", "groupWarmUp.pauseFrom", S.pauseFrom)}
         ${field(PREFIX + "-pause-to", "groupWarmUp.pauseTo", S.pauseTo)}
       </div>
+      ${errorHtml("pause")}
       <div class="notice mt-12">${icon("info")}<span>${esc(t("groupWarmUp.pauseHint"))}</span></div>`;
+  }
+
+  function statusInfo(snap) {
+    const active = !!(snap.running || snap.starting || S.launching);
+    const paused = !!snap.paused;
+    const connectionPaused = !!snap.connectionPaused;
+    const connected = snap.connected !== false;
+    if (S.launching || snap.starting) return { key: "groupWarmUp.startingBadge", tone: "run", active, paused, connectionPaused, connected };
+    if (paused && connectionPaused && !connected) return { key: "groupWarmUp.waitingConnection", tone: "warn", active, paused, connectionPaused, connected };
+    if (paused) return { key: "groupWarmUp.paused", tone: "hold", active, paused, connectionPaused, connected };
+    if (active) return { key: "groupWarmUp.running", tone: "run", active, paused, connectionPaused, connected };
+    return { key: "groupWarmUp.stopped", tone: "done", active, paused, connectionPaused, connected };
+  }
+
+  function connectionNotice(info) {
+    if (!info.active) {
+      if (info.connectionPaused && info.connected) return `<div class="notice mt-12">${icon("check")}<span>${esc(t("groupWarmUp.reconnectedHint"))}</span></div>`;
+      return "";
+    }
+    if (!info.connected) {
+      return `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t(info.paused ? "groupWarmUp.disconnectedPaused" : "groupWarmUp.disconnectedHint"))}</span></div>`;
+    }
+    if (info.paused && info.connectionPaused) {
+      return `<div class="notice mt-12">${icon("check")}<span>${esc(t("groupWarmUp.reconnectedHint"))}</span></div>`;
+    }
+    return "";
   }
 
   function runInner() {
     const snap = S.snapshot || {};
-    const active = !!(snap.running || snap.starting || S.launching);
-    const paused = !!snap.paused;
-    const statusKey = S.launching || snap.starting ? "groupWarmUp.startingBadge" : paused ? "groupWarmUp.paused" : active ? "groupWarmUp.running" : "groupWarmUp.stopped";
+    const info = statusInfo(snap);
     const group = snap.group && snap.group.name ? `<div class="wu-run-group">${icon("contacts")}${esc(t("groupWarmUp.group"))}: ${esc(snap.group.name)}</div>` : "";
     const stat = (key, value, iconName, raw) => `<div class="stat"><div class="stat-top"><span>${esc(t(key))}</span><span class="stat-icon">${icon(iconName)}</span></div><div class="stat-value">${raw ? esc(value) : ui.num(value)}</div></div>`;
     return `<div class="wu-run-head">
-        <div><h2>${esc(t("groupWarmUp.runTitle"))}<span class="badge ${active ? "default" : ""}">${esc(t(statusKey))}</span></h2><p>${esc(t("groupWarmUp.runBody"))}</p></div>
+        <div><h2>${esc(t("groupWarmUp.runTitle"))}<span class="badge wu-badge ${info.tone}">${esc(t(info.key))}</span></h2><p>${esc(t("groupWarmUp.runBody"))}</p></div>
         <div class="toolbar-right">
-          <button class="button secondary" data-action="${act("pause")}" ${active ? "" : "disabled"}>${icon(paused ? "play" : "pause")}${esc(t(paused ? "groupWarmUp.resume" : "groupWarmUp.pause"))}</button>
-          <button class="button danger" data-action="${act("stop")}" ${active ? "" : "disabled"}>${icon("x")}${esc(t("groupWarmUp.stop"))}</button>
+          <button class="button secondary" data-action="${act("pause")}" ${info.active ? "" : "disabled"}>${icon(info.paused ? "play" : "pause")}${esc(t(info.paused ? "groupWarmUp.resume" : "groupWarmUp.pause"))}</button>
+          <button class="button danger" data-action="${act("stop")}" ${info.active ? "" : "disabled"}>${icon("x")}${esc(t("groupWarmUp.stop"))}</button>
         </div>
       </div>
       ${group}
+      ${connectionNotice(info)}
       <div class="stat-grid wu-stats">
         ${stat("groupWarmUp.sent", snap.sent, "message")}
         ${stat("groupWarmUp.failed", snap.failed, "alert")}
@@ -422,7 +556,7 @@
   function currentHtml(snap) {
     const current = snap.current || {};
     if (!current.from && !current.message) return "";
-    return `<div class="wu-current"><span class="wu-current-dot"></span><div><strong>${esc(current.from || "?")} → ${esc(current.to || "?")}</strong><p>${esc(current.message || "")}</p></div></div>`;
+    return `<div class="wu-current"><span class="wu-current-dot"></span><div><div class="wu-current-label">${esc(t("groupWarmUp.currentActivity"))}</div><strong>${esc(current.from || "?")} → ${esc(current.to || "?")}</strong><p>${esc(current.message || "")}</p></div></div>`;
   }
 
   const KIND_KEYS = { sent: "groupWarmUp.log.sent", error: "groupWarmUp.log.error", paused: "groupWarmUp.log.paused", resumed: "groupWarmUp.log.resumed", stopped: "groupWarmUp.log.stopped", done: "groupWarmUp.log.done", info: "groupWarmUp.log.info" };
@@ -436,7 +570,8 @@
           <span class="wu-log-text">${esc(logText(entry))}</span>
         </div>`).join("")
       : `<div class="empty-inline" style="padding:14px">${esc(t("groupWarmUp.logEmpty"))}</div>`;
-    return `<div class="wu-log-head"><strong>${esc(t("groupWarmUp.log"))}</strong><span class="text-xs subtle">${esc(t("groupWarmUp.logCount", { count: ui.num(entries.length) }))}</span></div>
+    const capped = entries.length >= LOG_LIMIT ? `<span class="text-xs subtle">${esc(t("groupWarmUp.logCapped", { count: ui.num(LOG_LIMIT) }))}</span>` : "";
+    return `<div class="wu-log-head"><strong>${esc(t("groupWarmUp.log"))}</strong><span class="text-xs subtle">${esc(t("groupWarmUp.logCount", { count: ui.num(entries.length) }))}${capped ? " · " + capped : ""}</span></div>
       <div class="wu-log">${rows}</div>`;
   }
 
@@ -454,6 +589,7 @@
 
   function startPolling() {
     if (S.pollTimer) return;
+    S.pollFailures = 0;
     S.pollTimer = setInterval(poll, 1500);
   }
 
@@ -465,33 +601,39 @@
   }
 
   function poll() {
-    if (!document.getElementById(PAGE_ID)) {
+    if (!mounted()) {
       stopPolling();
       return;
     }
     bridge.send("warm-up.state", { isGroup: IS_GROUP }, 15000).then((snap) => {
+      S.pollFailures = 0;
       applySnapshot(snap);
+      updateHeaderChip();
       const active = !!(snap.running || snap.starting || S.launching);
-      if (S.watchConnection && snap.connected) {
-        S.watchConnection = false;
-        refresh();
-        return;
-      }
       if (active) {
         S.wasActive = true;
         updateRunCard();
         return;
       }
-      if (!S.watchConnection) {
-        stopPolling();
-        if (S.wasActive) {
-          S.wasActive = false;
-          ui.render();
-        } else {
-          updateRunCard();
+      if (S.watchConnection && Date.now() < S.watchUntil) {
+        if (snap.connected) {
+          S.watchConnection = false;
+          refresh();
         }
+        return;
       }
-    }).catch(() => stopPolling());
+      S.watchConnection = false;
+      stopPolling();
+      if (S.wasActive) {
+        S.wasActive = false;
+        if (mounted()) ui.render();
+      } else {
+        updateRunCard();
+      }
+    }).catch(() => {
+      S.pollFailures += 1;
+      if (S.pollFailures >= 5) stopPolling();
+    });
   }
 
   function load() {
@@ -508,7 +650,8 @@
       applySnapshot(snap);
       pruneSelection();
       S.ready = true;
-      ui.render();
+      if (!S.connected) watchForConnection(15000);
+      if (mounted()) ui.render();
     }).catch((error) => ui.toast(error.message || t("toast.error"), "error")).finally(() => {
       S.loading = false;
     });
@@ -525,12 +668,13 @@
       S.connected = !!data.connected || !!snap.connected;
       applySnapshot(snap);
       pruneSelection();
-      ui.render();
+      if (!S.connected) watchForConnection(15000);
+      if (mounted()) ui.render();
     }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
   }
 
   function connect() {
-    S.watchConnection = true;
+    watchForConnection(10 * 60 * 1000);
     bridge.send("open-whatsapp", {}).catch((error) => {
       S.watchConnection = false;
       ui.toast(error.message || t("toast.error"), "error");
@@ -538,16 +682,25 @@
     startPolling();
   }
 
+  function watchForConnection(ms) {
+    S.watchConnection = true;
+    S.watchUntil = Date.now() + ms;
+    startPolling();
+  }
+
   function start() {
     saveStep();
-    if (!validateStep()) return;
+    if (!validateAll()) return;
     if (!S.connected) {
+      setError("connect", t("groupWarmUp.notConnectedInline"));
       ui.toast(t("groupWarmUp.notConnectedToast"), "warning");
       return;
     }
+    setError("connect", "");
     const ids = Array.from(S.selected);
     S.launching = true;
-    ui.render();
+    S.wasActive = true;
+    if (mounted()) ui.render();
     startPolling();
     bridge.send("warm-up.start", {
       isGroup: IS_GROUP,
@@ -561,19 +714,23 @@
     }, 600000).then((snap) => {
       S.launching = false;
       applySnapshot(snap);
-      ui.render();
+      if (mounted()) ui.render();
     }).catch((error) => {
       S.launching = false;
+      S.wasActive = false;
       stopPolling();
       ui.toast(error.message || t("toast.error"), "error");
-      ui.render();
+      if (mounted()) ui.render();
     });
   }
 
   function pause() {
+    const wasPaused = !!(S.snapshot && S.snapshot.paused);
     bridge.send("warm-up.pause", {}, 15000).then((snap) => {
       applySnapshot(snap);
+      updateHeaderChip();
       updateRunCard();
+      if (wasPaused && snap.paused) ui.toast(t("groupWarmUp.resumeBlocked"), "warning");
     }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
   }
 
@@ -582,7 +739,7 @@
       applySnapshot(snap);
       stopPolling();
       S.wasActive = false;
-      ui.render();
+      if (mounted()) ui.render();
     }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
   }
 
@@ -592,30 +749,40 @@
       box.addEventListener("input", () => {
         S.message = box.value;
         S.messageEdited = true;
+        setError("message", "");
       });
     }
+    ["wait-from", "wait-to", "pause-from", "pause-to"].forEach((name) => {
+      const input = document.getElementById(PREFIX + "-" + name);
+      if (input) input.addEventListener("input", () => setError("pause", ""));
+    });
     if (!S.ready) {
       load();
       return;
     }
     const snap = S.snapshot;
-    if ((snap && (snap.running || snap.starting)) || S.launching) startPolling();
+    if ((snap && (snap.running || snap.starting)) || S.launching || S.watchConnection) {
+      startPolling();
+    }
   }
 
   const actions = {};
   actions[act("goto")] = function (element) {
     saveStep();
+    clearErrors();
     S.step = stepFrom(element);
     ui.render();
   };
   actions[act("next")] = function () {
     saveStep();
     if (!validateStep()) return;
+    clearErrors();
     S.step = Math.min(STEPS.length - 1, S.step + 1);
     ui.render();
   };
   actions[act("back")] = function () {
     saveStep();
+    clearErrors();
     S.step = Math.max(0, S.step - 1);
     ui.render();
   };
@@ -624,14 +791,17 @@
     if (!id) return;
     if (S.selected.has(id)) S.selected.delete(id);
     else S.selected.add(id);
+    setError("accounts", "");
     ui.render();
   };
   actions[act("select-all")] = function () {
     S.accounts.forEach((account) => S.selected.add(account.id));
+    setError("accounts", "");
     ui.render();
   };
   actions[act("select-none")] = function () {
     S.selected.clear();
+    setError("accounts", "");
     ui.render();
   };
   actions[act("refresh")] = refresh;
@@ -641,12 +811,14 @@
     if (snap.defaultMessage) {
       S.message = snap.defaultMessage;
       S.messageEdited = false;
+      setError("message", "");
       ui.render();
     }
   };
   actions[act("clear-message")] = function () {
     S.message = "";
     S.messageEdited = true;
+    setError("message", "");
     ui.render();
   };
   actions[act("start")] = start;

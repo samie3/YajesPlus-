@@ -10,7 +10,7 @@ namespace HelloWhats;
 
 public class EmailExtractor
 {
-	public static List<string> visitedUrls;
+	public static HashSet<string> visitedUrls;
 
 	private static string FindCorrectEmail(List<string[]> Items)
 	{
@@ -29,8 +29,9 @@ public class EmailExtractor
 		string[] ContactPageUrls = new string[8] { "contact", "contactus", "contacty", "kontakt", "conta", "contacts", "cont", "contact_us" };
 		if (visitedUrls == null)
 		{
-			visitedUrls = new List<string>();
+			visitedUrls = new HashSet<string>();
 		}
+		visitedUrls.Clear();
 		string str = "";
 		int num = 5000;
 		bool flag = false;
@@ -76,7 +77,7 @@ public class EmailExtractor
 					{
 						str3 = ((str3[0] != '/') ? ("http://" + Url.TrimEnd('/').Replace("http://", "") + "/" + str3) : ("http://" + Url.TrimEnd('/') + str3));
 					}
-					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && visitedUrls.Where((string x) => x == str3).Count() == 0)
+					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && !visitedUrls.Contains(str3))
 					{
 						hTML = HTTPScraper.ClearString(await HTTPScraper.GetPageAsync(str3));
 						Debug.WriteLine(str3);
@@ -105,8 +106,9 @@ public class EmailExtractor
 	{
 		if (visitedUrls == null)
 		{
-			visitedUrls = new List<string>();
+			visitedUrls = new HashSet<string>();
 		}
+		visitedUrls.Clear();
 		string result = "";
 		int num = 5000;
 		bool flag = false;
@@ -151,7 +153,7 @@ public class EmailExtractor
 					{
 						str3 = ((str3[0] != '/') ? ("http://" + Url.TrimEnd('/').Replace("http://", "") + "/" + str3) : ("http://" + Url.TrimEnd('/') + str3));
 					}
-					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && visitedUrls.Where((string x) => x == str3).Count() == 0)
+					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && !visitedUrls.Contains(str3))
 					{
 						hTML = HTTPScraper.ClearString(HTTPScraper.GetPage(str3));
 						Debug.WriteLine(str3);

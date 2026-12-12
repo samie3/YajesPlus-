@@ -136,7 +136,17 @@ public partial class WaSenderForm
 					await PollResultsWaitReady(view, token);
 					pollResultsProgress = 30;
 					pollResultsMessage = PollResultsText("Reading polls from your chats…", "جارٍ قراءة التصويتات من محادثاتك…");
-					List<PollReportModel> reports = await PollResultsTimeout(WPPHelper.GetPollResults(view), 180, PollResultsText("Reading poll results timed out. Keep WhatsApp open and try again.", "انتهت مهلة قراءة نتائج التصويت. أبقِ واتساب مفتوحًا وأعد المحاولة."));
+					List<PollReportModel> reports;
+					try
+					{
+						reports = await PollResultsTimeout(WPPHelper.GetPollResults(view), 180, PollResultsText("Reading poll results timed out. Keep WhatsApp open and try again.", "انتهت مهلة قراءة نتائج التصويت. أبقِ واتساب مفتوحًا وأعد المحاولة."));
+					}
+					catch (Exception ex) when (!(ex is TimeoutException) && !(ex is OperationCanceledException) && !token.IsCancellationRequested)
+					{
+						pollResultsMessage = PollResultsText("Reading polls failed. Retrying once…", "فشلت قراءة التصويتات. جارٍ إعادة المحاولة مرة واحدة…");
+						await Task.Delay(1500, token);
+						reports = await PollResultsTimeout(WPPHelper.GetPollResults(view), 180, PollResultsText("Reading poll results timed out. Keep WhatsApp open and try again.", "انتهت مهلة قراءة نتائج التصويت. أبقِ واتساب مفتوحًا وأعد المحاولة."));
+					}
 					token.ThrowIfCancellationRequested();
 					pollResultsReports.Clear();
 					if (reports != null)
@@ -228,7 +238,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = PollResultsText("Save poll results", "حفظ نتائج التصويت"),
 				Filter = PollResultsText("HTML report (*.html)|*.html", "تقرير HTML (*.html)|*.html"),
@@ -236,7 +246,7 @@ public partial class WaSenderForm
 				DefaultExt = "html",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "" } };
@@ -287,7 +297,7 @@ public partial class WaSenderForm
 			progress,
 			message = pollResultsMessage,
 			rtl = Strings.IsRTL(),
-			scanned = pollResultsReports.Count > 0,
+			scanned = pollResultsReports.Count > 0 || pollResultsPhase == "done",
 			polls = pollResultsReports.Select((report, index) => new
 			{
 				id = PollResultsId(index),
@@ -370,53 +380,93 @@ public partial class WaSenderForm
 		{
 			return "";
 		}
-		return id.Replace("@c.us", "");
+		string value = id.Trim();
+		int at = value.IndexOf('@');
+		if (at >= 0)
+		{
+			value = value.Substring(0, at);
+		}
+		int colon = value.IndexOf(':');
+		if (colon >= 0)
+		{
+			value = value.Substring(0, colon);
+		}
+		return value;
 	}
 
 	private string PollResultsBuildHtml()
 	{
 		bool rtl = Strings.IsRTL();
 		StringBuilder html = new StringBuilder();
-		html.Append("<!DOCTYPE html><html").Append(rtl ? " dir=\"rtl\"" : "").Append("><head><meta charset=\"utf-8\"><title>");
+		html.Append("<!DOCTYPE html><html").Append(rtl ? " dir=\"rtl\" lang=\"ar\"" : " dir=\"ltr\" lang=\"en\"").Append("><head><meta charset=\"utf-8\"><title>");
 		html.Append(PollResultsHtmlEncode(Strings.GetPollResults));
-		html.Append("</title></head><body>");
-		html.Append(rtl ? "<table dir='rtl' style='width:100%;border:1px solid black;text-align:right;' border='1'>" : "<table style='width:100%;border:1px solid black;' border='1'>");
-		html.Append("<thead><tr>");
-		html.Append("<th style='border:1px solid black;'>").Append(PollResultsHtmlEncode(Strings.PollName)).Append("</th>");
-		html.Append("<th style='border:1px solid black;'>").Append(PollResultsHtmlEncode(Strings.PollOptions)).Append("</th>");
-		html.Append("<th style='border:1px solid black;'>").Append(PollResultsHtmlEncode(Strings.NonReactedNumbers)).Append("</th>");
+		html.Append("</title><style>");
+		html.Append("body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;margin:18px;color:#111;}");
+		html.Append("h2{font-size:17px;margin:0 0 12px;}");
+		html.Append("table{width:100%;border-collapse:collapse;margin-bottom:14px;}");
+		html.Append("th,td{border:1px solid #999;padding:6px 8px;vertical-align:top;}");
+		html.Append("th{background:#f2f2f2;font-weight:600;}");
+		html.Append("html[dir='rtl'] th,html[dir='rtl'] td{text-align:right;}");
+		html.Append("html[dir='ltr'] th,html[dir='ltr'] td{text-align:left;}");
+		html.Append("table.inner{margin-bottom:0;}");
+		html.Append("td.option{width:45%;}");
+		html.Append(".num{direction:ltr;unicode-bidi:isolate;display:inline-block;}");
+		html.Append("</style></head><body>");
+		html.Append("<h2>").Append(PollResultsHtmlEncode(Strings.GetPollResults)).Append("</h2>");
+		html.Append("<table><thead><tr>");
+		html.Append("<th>").Append(PollResultsHtmlEncode(Strings.PollName)).Append("</th>");
+		html.Append("<th>").Append(PollResultsHtmlEncode(Strings.PollOptions)).Append("</th>");
+		html.Append("<th>").Append(PollResultsHtmlEncode(Strings.NonReactedNumbers)).Append("</th>");
 		html.Append("</tr></thead><tbody>");
 		foreach (PollReportModel report in pollResultsReports)
 		{
-			html.Append("<tr><td style='border:1px solid black;vertical-align:top;'>").Append(PollResultsHtmlEncode(report.PollName ?? "")).Append("</td>");
-			html.Append("<td style='border:1px solid black;'>");
-			html.Append("<table border='1' style='width:100%;border:1px solid black;'><thead><tr>");
-			html.Append("<th style='border:1px solid black;'>").Append(PollResultsHtmlEncode(Strings.Option)).Append("</th>");
-			html.Append("<th style='border:1px solid black;'>").Append(PollResultsHtmlEncode(Strings.VotedNumbers)).Append("</th>");
+			if (report == null)
+			{
+				continue;
+			}
+			html.Append("<tr><td>").Append(PollResultsHtmlEncode(report.PollName ?? "")).Append("</td>");
+			html.Append("<td>");
+			html.Append("<table class='inner'><thead><tr>");
+			html.Append("<th>").Append(PollResultsHtmlEncode(Strings.Option)).Append("</th>");
+			html.Append("<th>").Append(PollResultsHtmlEncode(Strings.VotedNumbers)).Append("</th>");
 			html.Append("</tr></thead><tbody>");
 			if (report.options != null)
 			{
 				foreach (PollOptionsReturnModel option in report.options)
 				{
-					html.Append("<tr><td style='width:50%;border:1px solid black;'>").Append(PollResultsHtmlEncode(option.name ?? "")).Append("</td>");
-					html.Append("<td style='border:1px solid black;'>");
+					if (option == null)
+					{
+						continue;
+					}
+					html.Append("<tr><td class='option'>").Append(PollResultsHtmlEncode(option.name ?? "")).Append("</td>");
+					html.Append("<td>");
 					if (option.selectedVotesList != null)
 					{
 						foreach (SelectedVotesReturlModel vote in option.selectedVotesList)
 						{
-							html.Append(PollResultsHtmlEncode(PollResultsCleanId(vote.sender))).Append("<br>");
+							string sender = vote == null ? "" : PollResultsCleanId(vote.sender);
+							if (string.IsNullOrWhiteSpace(sender))
+							{
+								continue;
+							}
+							html.Append("<span class='num'>").Append(PollResultsHtmlEncode(sender)).Append("</span><br>");
 						}
 					}
 					html.Append("</td></tr>");
 				}
 			}
 			html.Append("</tbody></table></td>");
-			html.Append("<td style='border:1px solid black;vertical-align:top;'>");
+			html.Append("<td>");
 			if (report.unreactedList != null)
 			{
 				foreach (SelectedVotesReturnModel item in report.unreactedList)
 				{
-					html.Append(PollResultsHtmlEncode(PollResultsCleanId(item.chatId))).Append("<br>");
+					string chatId = item == null ? "" : PollResultsCleanId(item.chatId);
+					if (string.IsNullOrWhiteSpace(chatId))
+					{
+						continue;
+					}
+					html.Append("<span class='num'>").Append(PollResultsHtmlEncode(chatId)).Append("</span><br>");
 				}
 			}
 			html.Append("</td></tr>");

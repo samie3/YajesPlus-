@@ -14,7 +14,9 @@ public sealed class WebShell : UserControl
 {
 	private const string HostName = "yajes.local";
 
-	private readonly WebView2 webView = new WebView2();
+	private WebView2 webView = new WebView2();
+
+	private DateTime lastCrashRestart = DateTime.MinValue;
 
 	private readonly Panel loading = new Panel();
 
@@ -112,7 +114,7 @@ public sealed class WebShell : UserControl
 			await webView.EnsureCoreWebView2Async(environment);
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
-				ShowFallback("The workspace could not be loaded.", "WebView2 did not finish starting.");
+				ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
 				return;
 			}
 			CoreWebView2 core = webView.CoreWebView2;
@@ -126,6 +128,7 @@ public sealed class WebShell : UserControl
 			core.WebMessageReceived += CoreWebMessageReceived;
 			core.NavigationStarting += CoreNavigationStarting;
 			core.NewWindowRequested += CoreNewWindowRequested;
+			core.ProcessFailed += CoreProcessFailed;
 			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
 			initialized = true;
 			core.Navigate("https://" + HostName + "/index.html");
@@ -133,7 +136,7 @@ public sealed class WebShell : UserControl
 		catch (Exception ex)
 		{
 			Utils.LogError("WebShell", ex);
-			ShowFallback("The workspace could not be loaded.", ex.Message);
+			ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
 		}
 		finally
 		{
@@ -170,6 +173,11 @@ public sealed class WebShell : UserControl
 
 	private void CoreWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
 	{
+		if (e.Source == null || !e.Source.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		{
+			Utils.LogError("WebShell.Origin", new InvalidOperationException("Rejected web message from " + (e.Source ?? "(null)")));
+			return;
+		}
 		string json = e.WebMessageAsJson;
 		if (string.IsNullOrWhiteSpace(json))
 		{
@@ -185,24 +193,98 @@ public sealed class WebShell : UserControl
 			return;
 		}
 		e.Cancel = true;
+		OpenExternal(e.Uri);
+	}
+
+	private void CoreNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+	{
+		e.Handled = true;
+		OpenExternal(e.Uri);
+	}
+
+	private static void OpenExternal(string uri)
+	{
+		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target) || (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
+		{
+			return;
+		}
 		try
 		{
-			Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
+			Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
 		}
 		catch (Exception)
 		{
 		}
 	}
 
-	private void CoreNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+	private void CoreProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
 	{
-		e.Handled = true;
 		try
 		{
-			Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
+			Utils.LogError("WebShell.ProcessFailed", new InvalidOperationException("WebView2 process failed: " + e.ProcessFailedKind));
+			if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+			{
+				if ((DateTime.UtcNow - lastCrashRestart).TotalSeconds < 15.0)
+				{
+					return;
+				}
+				lastCrashRestart = DateTime.UtcNow;
+				BeginInvoke((MethodInvoker)RecreateWebView);
+				return;
+			}
+			if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+			{
+				return;
+			}
+			BeginInvoke((MethodInvoker)delegate
+			{
+				try
+				{
+					webView.Reload();
+				}
+				catch (Exception ex)
+				{
+					Utils.LogError("WebShell.ProcessFailed.Reload", ex);
+					ShowFallback("The workspace stopped responding.", "It was restarted. If this keeps happening, reopen Yajes Plus.");
+				}
+			});
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
+			Utils.LogError("WebShell.ProcessFailed", ex);
+		}
+	}
+
+	private void RecreateWebView()
+	{
+		if (IsDisposed || Disposing)
+		{
+			return;
+		}
+		try
+		{
+			Controls.Remove(webView);
+			webView.Dispose();
+			webView = new WebView2
+			{
+				Dock = DockStyle.Fill,
+				DefaultBackgroundColor = Color.FromArgb(245, 246, 248),
+				Visible = false
+			};
+			webView.NavigationCompleted += WebViewNavigationCompleted;
+			webView.CoreWebView2InitializationCompleted += WebViewInitializationCompleted;
+			Controls.Add(webView);
+			initialized = false;
+			initializing = false;
+			fallback.Visible = false;
+			loading.Visible = true;
+			loading.BringToFront();
+			_ = InitializeAsync();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell.Recreate", ex);
+			ShowFallback("The workspace could not be reopened.", "Please close and reopen Yajes Plus.");
 		}
 	}
 
@@ -211,7 +293,7 @@ public sealed class WebShell : UserControl
 		if (!e.IsSuccess)
 		{
 			Utils.LogError("WebShell.Init", e.InitializationException);
-			ShowFallback("The workspace could not be loaded.", e.InitializationException?.Message ?? "");
+			ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
 		}
 	}
 

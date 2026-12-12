@@ -247,7 +247,8 @@ public class GetPollResults : MaterialForm
 				}
 				else
 				{
-					MessageBox.Show(ex2.Message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					Utils.LogError("GetPollResults", ex2);
+					MessageBox.Show(Strings.IsRTL() ? "تعذر بدء المتصفح. يرجى إغلاق نوافذ المتصفح الأخرى والمحاولة مرة أخرى." : "The browser could not start. Please close other browser windows and try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 				}
 			}
 		}
@@ -277,7 +278,8 @@ public class GetPollResults : MaterialForm
 			}
 			else
 			{
-				MessageBox.Show(ex3.Message);
+				Utils.LogError("GetPollResults", ex3);
+				MessageBox.Show(Strings.IsRTL() ? "تعذر فتح واتساب. يرجى المحاولة مرة أخرى." : "WhatsApp could not be opened. Please try again.");
 			}
 		}
 	}
@@ -380,7 +382,8 @@ public class GetPollResults : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show((ex.Message + ex.InnerException != null) ? ex.InnerException.Message : "", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.LogError("GetPollResults", ex);
+				MessageBox.Show(Strings.IsRTL() ? "تعذرت قراءة نتائج الاستطلاع. يرجى المحاولة مرة أخرى." : "The poll results could not be read. Please try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 			}
 		}
 		string text = "";
@@ -488,7 +491,8 @@ public class GetPollResults : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show((ex.Message + ex.InnerException != null) ? ex.InnerException.Message : "", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.LogError("GetPollResults", ex);
+				MessageBox.Show(Strings.IsRTL() ? "تعذرت قراءة نتائج الاستطلاع. يرجى المحاولة مرة أخرى." : "The poll results could not be read. Please try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 			}
 		}
 		string text = "";

@@ -434,7 +434,8 @@ public class GetGroupMember : MaterialForm
 			}
 			else
 			{
-				MessageBox.Show(ex3.Message);
+				Utils.LogError("GetGroupMember", ex3);
+				MessageBox.Show(Strings.IsRTL() ? "تعذر فتح واتساب. يرجى المحاولة مرة أخرى." : "WhatsApp could not be opened. Please try again.");
 			}
 		}
 	}
@@ -540,7 +541,8 @@ public class GetGroupMember : MaterialForm
 			}
 			catch (Exception ex2)
 			{
-				MessageBox.Show(ex2.Message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.LogError("GetGroupMember", ex2);
+				MessageBox.Show(Strings.IsRTL() ? "تعذر حفظ الملف. اختر موقعًا آخر وحاول مرة أخرى." : "The file could not be saved. Choose another location and try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 			}
 		}
 	}

@@ -23,17 +23,24 @@ public partial class WaSenderForm
 		}
 		ContactParseResult parsed = ContactTextParser.Parse(text, existing, 100000);
 		int added = 0;
-		foreach (ParsedContact contact in parsed.Contacts)
+		SuspendMainRefresh();
+		try
 		{
-			int index = gridTargets.Rows.Add();
-			gridTargets.Rows[index].Cells[0].Value = contact.Number;
-			if (gridTargets.Columns.Count > 1)
+			foreach (ParsedContact contact in parsed.Contacts)
 			{
-				gridTargets.Rows[index].Cells[1].Value = contact.Name;
+				int index = gridTargets.Rows.Add();
+				gridTargets.Rows[index].Cells[0].Value = contact.Number;
+				if (gridTargets.Columns.Count > 1)
+				{
+					gridTargets.Rows[index].Cells[1].Value = contact.Name;
+				}
+				added++;
 			}
-			added++;
 		}
-		RefreshMainScreens();
+		finally
+		{
+			ResumeMainRefresh();
+		}
 		PushWebState();
 		return new WebCommandResult
 		{

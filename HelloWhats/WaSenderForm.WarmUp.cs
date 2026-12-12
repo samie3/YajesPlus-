@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
@@ -38,6 +39,12 @@ public partial class WaSenderForm
 		public WebView2 View { get; set; }
 	}
 
+	private const int WarmUpMinSeconds = 0;
+
+	private const int WarmUpMaxSeconds = 600;
+
+	private const int WarmUpLogLimit = 200;
+
 	private static readonly bool warmUpCommandsRegistered = RegisterToolCommands("warm-up.", (form, type, payload) => form.ExecuteWarmUpCommand(type, payload));
 
 	private readonly List<WarmUpLogEntry> warmUpLog = new List<WarmUpLogEntry>();
@@ -53,6 +60,10 @@ public partial class WaSenderForm
 	private bool warmUpStarting;
 
 	private bool warmUpPaused;
+
+	private bool warmUpConnectionPaused;
+
+	private bool warmUpReconnectNotified;
 
 	private bool warmUpGroupMode;
 
@@ -90,6 +101,8 @@ public partial class WaSenderForm
 
 	private string warmUpDefaultMessage;
 
+	private CancellationTokenSource warmUpCts;
+
 	private static string WarmUpText(string en, string ar)
 	{
 		return Strings.IsRTL() ? ar : en;
@@ -100,9 +113,11 @@ public partial class WaSenderForm
 		switch (type)
 		{
 		case "warm-up.state":
+			RefreshConnectionQuietly();
 			return new WebCommandResult { Data = WarmUpSnapshot(payload.Value<bool?>("isGroup") ?? false) };
 		case "warm-up.accounts":
-			return new WebCommandResult { Data = new { accounts = WarmUpAccountsForWeb(), connected = webConnection == "connected" } };
+			RefreshConnectionQuietly();
+			return new WebCommandResult { Data = new { accounts = WarmUpAccountsForWeb(), connected = webConnection == "connected", connection = webConnection } };
 		case "warm-up.start":
 			return WarmUpStart(payload);
 		case "warm-up.pause":
@@ -111,6 +126,17 @@ public partial class WaSenderForm
 			return WarmUpStop();
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
+		}
+	}
+
+	private void RefreshConnectionQuietly()
+	{
+		try
+		{
+			RefreshWebConnection();
+		}
+		catch (Exception)
+		{
 		}
 	}
 
@@ -139,20 +165,22 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException(WarmUpText("Write at least one conversation line.", "اكتب سطر محادثة واحدًا على الأقل."));
 		}
-		int pauseFrom = WarmUpClamp(payload.Value<int?>("pauseFrom") ?? 0, 0, 86400);
-		int pauseTo = WarmUpClamp(payload.Value<int?>("pauseTo") ?? 0, 0, 86400);
-		int waitFrom = WarmUpClamp(payload.Value<int?>("waitFrom") ?? 5, 0, 86400);
-		int waitTo = WarmUpClamp(payload.Value<int?>("waitTo") ?? 10, 0, 86400);
-		if (pauseTo < pauseFrom)
-		{
-			pauseTo = pauseFrom;
-		}
+		int waitFrom = WarmUpRangeValue(payload, "waitFrom", 5);
+		int waitTo = WarmUpRangeValue(payload, "waitTo", 10);
+		int pauseFrom = WarmUpRangeValue(payload, "pauseFrom", 0);
+		int pauseTo = WarmUpRangeValue(payload, "pauseTo", 0);
 		if (waitTo < waitFrom)
 		{
 			waitTo = waitFrom;
 		}
+		if (pauseTo < pauseFrom)
+		{
+			pauseTo = pauseFrom;
+		}
 		string groupId = payload.Value<string>("groupId") ?? "";
 		int generation = ++warmUpGeneration;
+		warmUpCts = new CancellationTokenSource();
+		CancellationToken token = warmUpCts.Token;
 		warmUpLog.Clear();
 		warmUpParticipants.Clear();
 		warmUpMessages.Clear();
@@ -160,6 +188,8 @@ public partial class WaSenderForm
 		warmUpStarting = true;
 		warmUpRunning = false;
 		warmUpPaused = false;
+		warmUpConnectionPaused = false;
+		warmUpReconnectNotified = false;
 		warmUpGroupMode = isGroup;
 		warmUpMethod = WarmUpClamp(payload.Value<int?>("method") ?? 1, 1, 2);
 		warmUpPauseFrom = pauseFrom;
@@ -183,16 +213,19 @@ public partial class WaSenderForm
 			{
 				try
 				{
-					await WarmUpPrepareAsync(ids, isGroup, groupId, generation);
-					if (generation != warmUpGeneration)
+					await WarmUpPrepareAsync(ids, isGroup, groupId, generation, token);
+					if (generation != warmUpGeneration || token.IsCancellationRequested)
 					{
 						return WarmUpSnapshot(isGroup);
 					}
 					warmUpStarting = false;
 					warmUpRunning = true;
-					warmUpStartedAt = DateTime.Now;
 					WarmUpLog("info", "", "", WarmUpText("Warm-up started.", "بدأت التهيئة."));
-					_ = WarmUpLoopAsync(generation);
+					_ = WarmUpLoopAsync(generation, token);
+					return WarmUpSnapshot(isGroup);
+				}
+				catch (OperationCanceledException)
+				{
 					return WarmUpSnapshot(isGroup);
 				}
 				catch (Exception ex)
@@ -202,6 +235,13 @@ public partial class WaSenderForm
 						warmUpStarting = false;
 						warmUpRunning = false;
 						WarmUpLog("error", "", "", ex.Message);
+						try
+						{
+							warmUpCts?.Cancel();
+						}
+						catch (Exception)
+						{
+						}
 					}
 					throw;
 				}
@@ -216,7 +256,21 @@ public partial class WaSenderForm
 			throw new InvalidOperationException(WarmUpText("No warm-up is running.", "لا توجد تهيئة قيد التشغيل."));
 		}
 		bool? requested = payload.Value<bool?>("paused");
-		warmUpPaused = requested ?? !warmUpPaused;
+		bool next = requested ?? !warmUpPaused;
+		if (!next && webConnection != "connected")
+		{
+			warmUpPaused = true;
+			warmUpConnectionPaused = true;
+			warmUpReconnectNotified = false;
+			WarmUpLog("info", "", "", WarmUpText("WhatsApp is still disconnected. Warm-up stays paused.", "واتساب ما زال غير متصل. تبقى التهيئة متوقفة مؤقتًا."));
+			return new WebCommandResult { Data = WarmUpSnapshot(warmUpGroupMode) };
+		}
+		warmUpPaused = next;
+		if (!next)
+		{
+			warmUpConnectionPaused = false;
+			warmUpReconnectNotified = false;
+		}
 		WarmUpLog(warmUpPaused ? "paused" : "resumed", "", "", warmUpPaused ? WarmUpText("Warm-up paused.", "تم إيقاف التهيئة مؤقتًا.") : WarmUpText("Warm-up resumed.", "تم استئناف التهيئة."));
 		return new WebCommandResult { Data = WarmUpSnapshot(warmUpGroupMode) };
 	}
@@ -231,7 +285,19 @@ public partial class WaSenderForm
 		warmUpRunning = false;
 		warmUpStarting = false;
 		warmUpPaused = false;
+		warmUpConnectionPaused = false;
+		warmUpReconnectNotified = false;
 		warmUpGeneration++;
+		if (warmUpCts != null)
+		{
+			try
+			{
+				warmUpCts.Cancel();
+			}
+			catch (Exception)
+			{
+			}
+		}
 		warmUpCurrentFrom = "";
 		warmUpCurrentTo = "";
 		warmUpCurrentMessage = "";
@@ -242,12 +308,20 @@ public partial class WaSenderForm
 		return new WebCommandResult { Data = WarmUpSnapshot(warmUpGroupMode) };
 	}
 
-	private async Task WarmUpPrepareAsync(List<string> ids, bool isGroup, string groupId, int generation)
+	private async Task WarmUpPrepareAsync(List<string> ids, bool isGroup, string groupId, int generation, CancellationToken token)
 	{
 		WaSenderBrowser browser = Utils.waSenderBrowser;
 		if (browser == null || browser.IsDisposed)
 		{
 			throw new InvalidOperationException(WarmUpText("Open the WhatsApp browser first, then connect your accounts.", "افتح متصفح واتساب أولًا ثم اربط حساباتك."));
+		}
+		if (webConnection != "connected")
+		{
+			for (int attempt = 0; attempt < 6 && webConnection != "connected"; attempt++)
+			{
+				RefreshConnectionQuietly();
+				await Task.Delay(500, token);
+			}
 		}
 		if (webConnection != "connected")
 		{
@@ -296,26 +370,28 @@ public partial class WaSenderForm
 		}
 		foreach (WarmUpParticipant participant in prepared)
 		{
+			token.ThrowIfCancellationRequested();
 			if (generation != warmUpGeneration)
 			{
 				return;
 			}
-			await WarmUpReadyViewAsync(participant, generation);
+			await WarmUpReadyViewAsync(participant, generation, token);
 			await WarmUpEnsureInjectedAsync(participant.View);
 		}
 		if (isGroup)
 		{
-			await WarmUpPrepareGroupAsync(prepared, groupId);
+			await WarmUpPrepareGroupAsync(prepared, groupId, token);
 		}
 		else
 		{
 			foreach (WarmUpParticipant participant in prepared)
 			{
+				token.ThrowIfCancellationRequested();
 				if (generation != warmUpGeneration)
 				{
 					return;
 				}
-				string number = await WarmUpTimeout(WPPHelper.getMyUserId(participant.View), 60, WarmUpText("Reading the account number timed out.", "انتهت مهلة قراءة رقم الحساب."));
+				string number = await WarmUpTimeout(WPPHelper.getMyUserId(participant.View), 60, WarmUpText("Reading the account number timed out.", "انتهت مهلة قراءة رقم الحساب."), token);
 				if (string.IsNullOrWhiteSpace(number))
 				{
 					throw new InvalidOperationException(WarmUpText("This account is not signed in: ", "هذا الحساب غير مسجل الدخول: ") + participant.Name);
@@ -324,6 +400,7 @@ public partial class WaSenderForm
 			}
 			WarmUpShuffle(prepared);
 		}
+		token.ThrowIfCancellationRequested();
 		if (generation != warmUpGeneration)
 		{
 			return;
@@ -332,14 +409,15 @@ public partial class WaSenderForm
 		warmUpParticipants.AddRange(prepared);
 	}
 
-	private async Task WarmUpPrepareGroupAsync(List<WarmUpParticipant> prepared, string groupId)
+	private async Task WarmUpPrepareGroupAsync(List<WarmUpParticipant> prepared, string groupId, CancellationToken token)
 	{
 		HashSet<string> common = null;
 		Dictionary<string, WAPI_GroupModel> catalog = new Dictionary<string, WAPI_GroupModel>(StringComparer.OrdinalIgnoreCase);
 		List<string> order = new List<string>();
 		foreach (WarmUpParticipant participant in prepared)
 		{
-			List<WAPI_GroupModel> groups = await WarmUpTimeout(WPPHelper.getMyGroupsShort(participant.View), 90, WarmUpText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."));
+			token.ThrowIfCancellationRequested();
+			List<WAPI_GroupModel> groups = await WarmUpTimeout(WPPHelper.getMyGroupsShort(participant.View), 90, WarmUpText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."), token);
 			if (groups == null)
 			{
 				groups = new List<WAPI_GroupModel>();
@@ -398,7 +476,7 @@ public partial class WaSenderForm
 		await Task.Delay(500);
 	}
 
-	private async Task WarmUpReadyViewAsync(WarmUpParticipant participant, int generation)
+	private async Task WarmUpReadyViewAsync(WarmUpParticipant participant, int generation, CancellationToken token)
 	{
 		TabPage tab = WarmUpFindTabPage(participant.View);
 		TabControl owner = tab == null ? null : tab.Parent as TabControl;
@@ -411,14 +489,20 @@ public partial class WaSenderForm
 		{
 			main.EnsureInitialized();
 		}
-		DateTime end = DateTime.Now.AddSeconds(25);
-		while (participant.View != null && !participant.View.IsDisposed && participant.View.CoreWebView2 == null && DateTime.Now < end && generation == warmUpGeneration)
+		try
 		{
-			await Task.Delay(250);
+			DateTime end = DateTime.Now.AddSeconds(25);
+			while (participant.View != null && !participant.View.IsDisposed && participant.View.CoreWebView2 == null && DateTime.Now < end && generation == warmUpGeneration)
+			{
+				await Task.Delay(250, token);
+			}
 		}
-		if (owner != null && previous != null && previous != tab && !previous.IsDisposed)
+		finally
 		{
-			owner.SelectedTab = previous;
+			if (owner != null && previous != null && previous != tab && !previous.IsDisposed)
+			{
+				owner.SelectedTab = previous;
+			}
 		}
 		if (participant.View == null || participant.View.IsDisposed || participant.View.CoreWebView2 == null)
 		{
@@ -426,7 +510,7 @@ public partial class WaSenderForm
 		}
 	}
 
-	private async Task WarmUpActivateAsync(WarmUpParticipant participant)
+	private async Task WarmUpActivateAsync(WarmUpParticipant participant, CancellationToken token)
 	{
 		TabPage tab = WarmUpFindTabPage(participant.View);
 		if (tab == null || !(tab.Parent is TabControl owner) || owner.SelectedTab == tab)
@@ -434,7 +518,7 @@ public partial class WaSenderForm
 			return;
 		}
 		owner.SelectedTab = tab;
-		await Task.Delay(250);
+		await Task.Delay(250, token);
 	}
 
 	private static TabPage WarmUpFindTabPage(Control control)
@@ -451,25 +535,50 @@ public partial class WaSenderForm
 		return null;
 	}
 
-	private static async Task<T> WarmUpTimeout<T>(Task<T> task, int seconds, string message)
+	private static async Task<T> WarmUpTimeout<T>(Task<T> task, int seconds, string message, CancellationToken token)
 	{
-		Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds)));
+		Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds), token));
 		if (completed != task)
 		{
+			_ = task.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+			token.ThrowIfCancellationRequested();
 			throw new TimeoutException(message);
 		}
 		return await task;
 	}
 
-	private async Task WarmUpLoopAsync(int generation)
+	private static async Task WarmUpAwaitOrCancel(Task task, CancellationToken token)
+	{
+		if (!token.CanBeCanceled)
+		{
+			await task;
+			return;
+		}
+		TaskCompletionSource<bool> cancelled = new TaskCompletionSource<bool>();
+		using (token.Register(delegate { cancelled.TrySetResult(true); }))
+		{
+			Task completed = await Task.WhenAny(task, cancelled.Task);
+			if (completed != task)
+			{
+				_ = task.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+				throw new OperationCanceledException(token);
+			}
+		}
+		await task;
+	}
+
+	private async Task WarmUpLoopAsync(int generation, CancellationToken token)
 	{
 		try
 		{
 			while (warmUpRunning && generation == warmUpGeneration)
 			{
-				if (warmUpPaused)
+				if (!await WarmUpWaitWhilePausedAsync(generation, token))
 				{
-					await Task.Delay(300);
+					break;
+				}
+				if (!await WarmUpConnectionReadyAsync(generation, token))
+				{
 					continue;
 				}
 				List<WarmUpParticipant> participants = warmUpParticipants.ToList();
@@ -481,12 +590,16 @@ public partial class WaSenderForm
 					}
 					foreach (WarmUpParticipant from in participants)
 					{
-						if (!await WarmUpWaitWhilePausedAsync(generation))
+						if (!await WarmUpWaitWhilePausedAsync(generation, token))
 						{
 							break;
 						}
-						await WarmUpSendGroupAsync(from, generation);
-						await WarmUpDelayAsync(WarmUpNextWait(), generation);
+						if (!await WarmUpConnectionReadyAsync(generation, token))
+						{
+							break;
+						}
+						await WarmUpSendGroupAsync(from, generation, token);
+						await WarmUpDelayAsync(WarmUpNextWait(), token);
 					}
 				}
 				else if (warmUpMethod == 2)
@@ -499,18 +612,26 @@ public partial class WaSenderForm
 					{
 						for (int j = i + 1; j < participants.Count && warmUpRunning; j++)
 						{
-							if (!await WarmUpWaitWhilePausedAsync(generation))
+							if (!await WarmUpWaitWhilePausedAsync(generation, token))
 							{
 								break;
 							}
-							await WarmUpSendAsync(participants[i], participants[j], generation);
-							await WarmUpDelayAsync(WarmUpNextWait(), generation);
-							if (!await WarmUpWaitWhilePausedAsync(generation))
+							if (!await WarmUpConnectionReadyAsync(generation, token))
 							{
 								break;
 							}
-							await WarmUpSendAsync(participants[j], participants[i], generation);
-							await WarmUpDelayAsync(WarmUpNextWait(), generation);
+							await WarmUpSendAsync(participants[i], participants[j], generation, token);
+							await WarmUpDelayAsync(WarmUpNextWait(), token);
+							if (!await WarmUpWaitWhilePausedAsync(generation, token))
+							{
+								break;
+							}
+							if (!await WarmUpConnectionReadyAsync(generation, token))
+							{
+								break;
+							}
+							await WarmUpSendAsync(participants[j], participants[i], generation, token);
+							await WarmUpDelayAsync(WarmUpNextWait(), token);
 						}
 					}
 				}
@@ -522,15 +643,23 @@ public partial class WaSenderForm
 					}
 					for (int k = 0; k < participants.Count && warmUpRunning; k++)
 					{
-						if (!await WarmUpWaitWhilePausedAsync(generation))
+						if (!await WarmUpWaitWhilePausedAsync(generation, token))
+						{
+							break;
+						}
+						if (!await WarmUpConnectionReadyAsync(generation, token))
 						{
 							break;
 						}
 						WarmUpParticipant from2 = participants[k];
 						WarmUpParticipant to = participants[(k + 1) % participants.Count];
-						await WarmUpSendAsync(from2, to, generation);
-						await WarmUpDelayAsync(WarmUpNextWait(), generation);
+						await WarmUpSendAsync(from2, to, generation, token);
+						await WarmUpDelayAsync(WarmUpNextWait(), token);
 					}
+				}
+				if (warmUpPaused)
+				{
+					continue;
 				}
 				if (!warmUpRunning || generation != warmUpGeneration)
 				{
@@ -539,9 +668,12 @@ public partial class WaSenderForm
 				warmUpRounds++;
 				if (warmUpPauseTo > 0)
 				{
-					await WarmUpDelayAsync(WarmUpNextPause(), generation);
+					await WarmUpDelayAsync(WarmUpNextPause(), token);
 				}
 			}
+		}
+		catch (OperationCanceledException)
+		{
 		}
 		catch (Exception ex)
 		{
@@ -555,6 +687,8 @@ public partial class WaSenderForm
 				warmUpElapsedSeconds = (int)Math.Max(0, (DateTime.Now - warmUpStartedAt).TotalSeconds);
 				warmUpRunning = false;
 				warmUpPaused = false;
+				warmUpConnectionPaused = false;
+				warmUpReconnectNotified = false;
 				warmUpCurrentFrom = "";
 				warmUpCurrentTo = "";
 				warmUpCurrentMessage = "";
@@ -563,75 +697,160 @@ public partial class WaSenderForm
 		}
 	}
 
-	private async Task<bool> WarmUpWaitWhilePausedAsync(int generation)
+	private async Task<bool> WarmUpConnectionReadyAsync(int generation, CancellationToken token)
+	{
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			if (webConnection == "connected")
+			{
+				return true;
+			}
+			await Task.Delay(1000, token);
+		}
+		if (generation != warmUpGeneration)
+		{
+			return false;
+		}
+		if (!warmUpPaused)
+		{
+			warmUpPaused = true;
+			warmUpConnectionPaused = true;
+			warmUpReconnectNotified = false;
+			WarmUpLog("paused", "", "", WarmUpText("WhatsApp disconnected. Warm-up paused automatically.", "انقطع الاتصال بواتساب. تم إيقاف التهيئة مؤقتًا تلقائيًا."));
+		}
+		else if (!warmUpConnectionPaused)
+		{
+			warmUpConnectionPaused = true;
+			warmUpReconnectNotified = false;
+		}
+		return false;
+	}
+
+	private async Task<bool> WarmUpWaitWhilePausedAsync(int generation, CancellationToken token)
 	{
 		while (warmUpRunning && generation == warmUpGeneration && warmUpPaused)
 		{
-			await Task.Delay(300);
+			if (warmUpConnectionPaused && !warmUpReconnectNotified && webConnection == "connected")
+			{
+				warmUpReconnectNotified = true;
+				WarmUpLog("info", "", "", WarmUpText("WhatsApp reconnected. Press Resume to continue.", "تمت إعادة الاتصال بواتساب. اضغط استئناف للمتابعة."));
+			}
+			await Task.Delay(400, token);
 		}
 		return warmUpRunning && generation == warmUpGeneration;
 	}
 
-	private async Task WarmUpDelayAsync(int seconds, int generation)
+	private static async Task WarmUpDelayAsync(int seconds, CancellationToken token)
 	{
-		DateTime end = DateTime.Now.AddSeconds(Math.Max(0, seconds));
-		while (warmUpRunning && generation == warmUpGeneration && DateTime.Now < end)
+		int milliseconds = Math.Max(0, seconds) * 1000;
+		if (milliseconds <= 0)
 		{
-			await Task.Delay(250);
+			token.ThrowIfCancellationRequested();
+			return;
 		}
+		await Task.Delay(milliseconds, token);
 	}
 
-	private async Task WarmUpSendAsync(WarmUpParticipant from, WarmUpParticipant to, int generation)
+	private string WarmUpGuardSkipReason(string number)
 	{
+		if (SendGuardIsPaused())
+		{
+			string pausedReason = SendGuardReason(number);
+			return pausedReason.Length > 0 ? pausedReason : WarmUpText("Sending is paused in the Safety Center.", "الإرسال متوقف في مركز الأمان.");
+		}
+		if (SendGuardIsBlocked(number))
+		{
+			string blockedReason = SendGuardReason(number);
+			return blockedReason.Length > 0 ? blockedReason : WarmUpText("This number is in cooldown.", "هذا الرقم ضمن فترة التهدئة.");
+		}
+		if (SendGuardDailyCapReached())
+		{
+			return WarmUpText("Daily send cap reached. Warm-up send skipped.", "تم بلوغ الحد اليومي للإرسال. تم تجاوز إرسال التهيئة.");
+		}
+		return "";
+	}
+
+	private async Task WarmUpSendAsync(WarmUpParticipant from, WarmUpParticipant to, int generation, CancellationToken token)
+	{
+		token.ThrowIfCancellationRequested();
+		string guardReason = WarmUpGuardSkipReason(to.Number);
+		if (guardReason.Length > 0)
+		{
+			if (generation == warmUpGeneration)
+			{
+				WarmUpLog("info", from.Name, to.Name, guardReason);
+			}
+			return;
+		}
 		string message = WarmUpPickMessage();
 		int delayMs = WarmUpNextDelayMs();
-		await WarmUpActivateAsync(from);
+		await WarmUpActivateAsync(from, token);
+		token.ThrowIfCancellationRequested();
 		warmUpCurrentFrom = from.Name;
 		warmUpCurrentTo = to.Name;
 		warmUpCurrentMessage = message;
 		try
 		{
-			await WPPHelper.SendMessageFull(from.View, to.Number, delayMs, message);
+			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFull(from.View, to.Number, delayMs, message), token);
 			if (generation == warmUpGeneration)
 			{
 				warmUpSent++;
+				WarmUpLog("sent", from.Name, to.Name, message);
 			}
-			WarmUpLog("sent", from.Name, to.Name, message);
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
 		}
 		catch (Exception ex)
 		{
 			if (generation == warmUpGeneration)
 			{
 				warmUpFailed++;
+				WarmUpLog("error", from.Name, to.Name, ex.Message);
 			}
-			WarmUpLog("error", from.Name, to.Name, ex.Message);
 		}
 	}
 
-	private async Task WarmUpSendGroupAsync(WarmUpParticipant from, int generation)
+	private async Task WarmUpSendGroupAsync(WarmUpParticipant from, int generation, CancellationToken token)
 	{
+		token.ThrowIfCancellationRequested();
+		string guardReason = WarmUpGuardSkipReason(warmUpGroupId);
+		if (guardReason.Length > 0)
+		{
+			if (generation == warmUpGeneration)
+			{
+				WarmUpLog("info", from.Name, warmUpGroupName, guardReason);
+			}
+			return;
+		}
 		string message = WarmUpPickMessage();
 		int delayMs = WarmUpNextDelayMs();
-		await WarmUpActivateAsync(from);
+		await WarmUpActivateAsync(from, token);
+		token.ThrowIfCancellationRequested();
 		warmUpCurrentFrom = from.Name;
 		warmUpCurrentTo = warmUpGroupName;
 		warmUpCurrentMessage = message;
 		try
 		{
-			await WPPHelper.SendMessageFullGroupRT(from.View, warmUpGroupId, delayMs, message, "");
+			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFullGroupRT(from.View, warmUpGroupId, delayMs, message, ""), token);
 			if (generation == warmUpGeneration)
 			{
 				warmUpSent++;
+				WarmUpLog("sent", from.Name, warmUpGroupName, message);
 			}
-			WarmUpLog("sent", from.Name, warmUpGroupName, message);
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
 		}
 		catch (Exception ex)
 		{
 			if (generation == warmUpGeneration)
 			{
 				warmUpFailed++;
+				WarmUpLog("error", from.Name, warmUpGroupName, ex.Message);
 			}
-			WarmUpLog("error", from.Name, warmUpGroupName, ex.Message);
 		}
 	}
 
@@ -686,9 +905,9 @@ public partial class WaSenderForm
 			To = to ?? "",
 			Message = message ?? ""
 		});
-		if (warmUpLog.Count > 200)
+		if (warmUpLog.Count > WarmUpLogLimit)
 		{
-			warmUpLog.RemoveRange(0, warmUpLog.Count - 200);
+			warmUpLog.RemoveRange(0, warmUpLog.Count - WarmUpLogLimit);
 		}
 	}
 
@@ -703,6 +922,8 @@ public partial class WaSenderForm
 			running = warmUpRunning,
 			starting = warmUpStarting,
 			paused = warmUpPaused,
+			connectionPaused = warmUpConnectionPaused,
+			connection = webConnection,
 			isGroup = active ? warmUpGroupMode : isGroup,
 			connected = webConnection == "connected",
 			method = warmUpMethod,
@@ -875,6 +1096,29 @@ public partial class WaSenderForm
 			add(part);
 		}
 		return ids;
+	}
+
+	private static int WarmUpRangeValue(JObject payload, string name, int fallback)
+	{
+		JToken token = payload[name];
+		if (token == null || token.Type == JTokenType.Null)
+		{
+			return fallback;
+		}
+		int value;
+		try
+		{
+			value = token.Value<int>();
+		}
+		catch (Exception)
+		{
+			throw new InvalidOperationException(WarmUpText("Enter whole numbers between 0 and 600 seconds.", "أدخل أرقامًا صحيحة بين 0 و600 ثانية."));
+		}
+		if (value < WarmUpMinSeconds || value > WarmUpMaxSeconds)
+		{
+			throw new InvalidOperationException(WarmUpText("Enter whole numbers between 0 and 600 seconds.", "أدخل أرقامًا صحيحة بين 0 و600 ثانية."));
+		}
+		return value;
 	}
 
 	private static int WarmUpClamp(int value, int min, int max)

@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -70,12 +72,33 @@ public class AutomationCommon
 
 	public static string GenerateReport(WASenderGroupTransModel wASenderSingleTransModel)
 	{
-		string text = File.ReadAllText("bootstrap.min.css");
+		try
+		{
+			return GenerateGroupReport(wASenderSingleTransModel);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AutomationCommon.GenerateReport", ex);
+			return "";
+		}
+	}
+
+	private static string GenerateGroupReport(WASenderGroupTransModel wASenderSingleTransModel)
+	{
+		string text = "";
+		try
+		{
+			text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bootstrap.min.css"));
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AutomationCommon.GenerateReport", ex);
+		}
 		string text2 = "<head> <meta charset=\"UTF-8\"></head> <style>";
 		text2 += text;
 		text2 += "</style>";
 		text2 += "<body><div class=\"container\"><center><h1>";
-		text2 += wASenderSingleTransModel.CampaignName;
+		text2 += WebUtility.HtmlEncode(wASenderSingleTransModel.CampaignName ?? "");
 		text2 += " </h1></center>";
 		int num = 0;
 		if (wASenderSingleTransModel.messages != null)
@@ -100,7 +123,7 @@ public class AutomationCommon
 					text2 = text2 + "      " + Strings.Message + " " + num;
 					text2 += "  </div>";
 					text2 += "  <div class='panel-body'>";
-					text2 += text3;
+					text2 += WebUtility.HtmlEncode(text3);
 					text2 += "  </div>";
 					text2 = text2 ?? "";
 					text2 = text2 ?? "";
@@ -128,7 +151,7 @@ public class AutomationCommon
 		{
 			text2 += "<tr>";
 			text2 += "<td>";
-			text2 += group.Name;
+			text2 += WebUtility.HtmlEncode(group.Name ?? "");
 			text2 += "</td>";
 			text2 += "<td>";
 			text2 = ((group.sendStatusModel.sendStatusEnum != SendStatusEnum.Success) ? (text2 + "<img src=\"" + failImage + "\"> " + Strings.Failed + " - " + group.sendStatusModel.sendStatusEnum) : (text2 + "<img src=\"" + successImage + "\"> " + Strings.Success));
@@ -151,12 +174,33 @@ public class AutomationCommon
 
 	public static string GenerateReport(WASenderSingleTransModel wASenderSingleTransModel)
 	{
-		string text = File.ReadAllText("bootstrap.min.css");
+		try
+		{
+			return GenerateSingleReport(wASenderSingleTransModel);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AutomationCommon.GenerateReport", ex);
+			return "";
+		}
+	}
+
+	private static string GenerateSingleReport(WASenderSingleTransModel wASenderSingleTransModel)
+	{
+		string text = "";
+		try
+		{
+			text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bootstrap.min.css"));
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AutomationCommon.GenerateReport", ex);
+		}
 		string text2 = "<style>";
 		text2 += text;
 		text2 += "</style>";
 		text2 += "<body><div class=\"container\"><center><h1>";
-		text2 += wASenderSingleTransModel.CampaignName;
+		text2 += WebUtility.HtmlEncode(wASenderSingleTransModel.CampaignName ?? "");
 		text2 += " </h1></center>";
 		int num = 0;
 		foreach (MesageModel message in wASenderSingleTransModel.messages)
@@ -179,7 +223,7 @@ public class AutomationCommon
 				text2 = text2 + Strings.Message + "       " + num;
 				text2 += "  </div>";
 				text2 += "  <div class='panel-body'>";
-				text2 += text3;
+				text2 += WebUtility.HtmlEncode(text3);
 				text2 += "  </div>";
 				text2 = text2 ?? "";
 				text2 = text2 ?? "";
@@ -206,7 +250,7 @@ public class AutomationCommon
 		{
 			text2 += "<tr>";
 			text2 += "<td>";
-			text2 += contact.number;
+			text2 += WebUtility.HtmlEncode(contact.number ?? "");
 			text2 += "</td>";
 			text2 += "<td>";
 			text2 = ((contact.sendStatusModel.sendStatusEnum != SendStatusEnum.Success) ? (text2 + "<img src=\"" + failImage + "\"> " + Strings.Failed + " - " + contact.sendStatusModel.sendStatusEnum) : (text2 + "<img src=\"" + successImage + "\"> " + Strings.Success + (contact.isFriendly ? (" - " + Strings.FriendlyNumber) : "")));

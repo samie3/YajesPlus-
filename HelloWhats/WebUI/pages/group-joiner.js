@@ -17,7 +17,7 @@
     "groupJoiner.clear": "Clear",
     "groupJoiner.pasteTitle": "Paste group links",
     "groupJoiner.pastePlaceholder": "One invite link per line, e.g. https://chat.whatsapp.com/...",
-    "groupJoiner.pasteHint": "Links can be mixed with text. Duplicates are skipped.",
+    "groupJoiner.pasteHint": "Links can be mixed with text. They are cleaned automatically and duplicates are skipped.",
     "groupJoiner.add": "Add links",
     "groupJoiner.noLinks": "No links added yet.",
     "groupJoiner.colNo": "#",
@@ -63,6 +63,10 @@
     "groupJoiner.added": "Added {count} links.",
     "groupJoiner.duplicates": "{count} duplicates skipped.",
     "groupJoiner.invalidDelays": "Check the delay values: the end value must be greater than or equal to the start value.",
+    "groupJoiner.invalidEvery": "Pause after every N groups must be between 1 and 86400.",
+    "groupJoiner.invalidDelay": "Delays must be whole numbers between 0 and 86400 seconds.",
+    "groupJoiner.digitsHint": "Arabic and English numbers are both accepted.",
+    "groupJoiner.waitingReconnect": "WhatsApp disconnected. Waiting for it to reconnect…",
     "groupJoiner.started": "Joining started.",
     "groupJoiner.resumed": "Joining resumed.",
     "groupJoiner.pausedToast": "Joining paused.",
@@ -85,7 +89,7 @@
     "groupJoiner.clear": "مسح",
     "groupJoiner.pasteTitle": "الصق روابط المجموعات",
     "groupJoiner.pastePlaceholder": "رابط دعوة واحد في كل سطر، مثل https://chat.whatsapp.com/...",
-    "groupJoiner.pasteHint": "يمكن خلط الروابط مع نص. تُتجاهل الروابط المكررة.",
+    "groupJoiner.pasteHint": "يمكن خلط الروابط مع نص. تُنظَّف الروابط تلقائيًا وتُتجاهل المكررة.",
     "groupJoiner.add": "إضافة الروابط",
     "groupJoiner.noLinks": "لم تُضف أي روابط بعد.",
     "groupJoiner.colNo": "#",
@@ -131,6 +135,10 @@
     "groupJoiner.added": "تمت إضافة {count} رابطًا.",
     "groupJoiner.duplicates": "تم تجاهل {count} رابطًا مكررًا.",
     "groupJoiner.invalidDelays": "تحقق من قيم التأخير: يجب أن تكون القيمة النهائية أكبر من أو تساوي قيمة البداية.",
+    "groupJoiner.invalidEvery": "التوقف بعد كل عدد من المجموعات يجب أن يكون بين 1 و86400.",
+    "groupJoiner.invalidDelay": "يجب أن تكون قيم التأخير أرقامًا صحيحة بين 0 و86400 ثانية.",
+    "groupJoiner.digitsHint": "تُقبل الأرقام العربية والإنجليزية.",
+    "groupJoiner.waitingReconnect": "انقطع اتصال واتساب. في انتظار إعادة الاتصال…",
     "groupJoiner.started": "بدأ الانضمام.",
     "groupJoiner.resumed": "تم استئناف الانضمام.",
     "groupJoiner.pausedToast": "تم الإيقاف المؤقت.",
@@ -156,6 +164,22 @@
     return ui.t(key, vars);
   }
 
+  function gjNormalizeDigits(value) {
+    return String(value == null ? "" : value)
+      .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+      .replace(/\u066B/g, ".")
+      .replace(/[\u200E\u200F\u061C]/g, "")
+      .replace(/[\u202A-\u202E]/g, "");
+  }
+
+  function gjNumber(value) {
+    const text = gjNormalizeDigits(value).trim().replace(/(\d)[,\u066C](?=\d{3}\b)/g, "$1");
+    if (!text || !/^-?\d+$/.test(text)) return null;
+    const number = parseInt(text, 10);
+    return isFinite(number) ? number : null;
+  }
+
   function ensureStyle() {
     if (document.getElementById("group-joiner-style")) return;
     const style = document.createElement("style");
@@ -175,7 +199,8 @@
       "@media (max-width: 700px) { .gj-delays { grid-template-columns: 1fr; } }",
       ".gj-delay-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }",
       ".gj-delay-row input { width: 84px; }",
-      ".gj-delay-row span { color: var(--muted); font-size: 12px; }"
+      ".gj-delay-row span { color: var(--muted); font-size: 12px; }",
+      ".gj-reason { margin-top: 3px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); font-size: 10.5px; }"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -184,6 +209,9 @@
     return state.snapshot || {
       running: false,
       paused: false,
+      pausedManual: false,
+      waitingForConnection: false,
+      pauseReason: "",
       stopping: false,
       current: "",
       error: "",
@@ -235,8 +263,8 @@
         <thead><tr><th>${esc(t("groupJoiner.colNo"))}</th><th>${esc(t("groupJoiner.colLink"))}</th><th>${esc(t("groupJoiner.colStatus"))}</th></tr></thead>
         <tbody>${visible.map((item) => `<tr>
           <td class="muted">${num(item.index)}</td>
-          <td class="mono">${esc(item.link)}</td>
-          <td>${statusBadge(item.status)}</td>
+          <td class="mono" dir="ltr">${esc(item.link)}</td>
+          <td>${statusBadge(item.status)}${item.reason ? `<div class="gj-reason" title="${esc(item.reason)}">${esc(item.reason)}</div>` : ""}</td>
         </tr>`).join("")}</tbody>
       </table>
       ${footer}
@@ -264,36 +292,41 @@
 
   function delaysCard() {
     const d = state.delays;
+    const input = (id, key, value) => `<input id="${id}" type="text" inputmode="numeric" dir="ltr" data-gj-delay="${key}" value="${esc(value)}">`;
     return `<div class="section-head" style="margin-top:0">
         <div><h2>${esc(t("groupJoiner.delaysTitle"))}</h2><p>${esc(t("groupJoiner.delaysHint"))}</p></div>
       </div>
       <div class="gj-delays">
         <label class="field"><span>${esc(t("groupJoiner.delayEvery"))}</span>
-          <div class="gj-delay-row"><input id="gj-delay-every" type="number" min="1" max="86400" data-gj-delay="pauseEvery" value="${d.pauseEvery}"><span>${esc(t("groupJoiner.groups"))}</span></div>
+          <div class="gj-delay-row">${input("gj-delay-every", "pauseEvery", d.pauseEvery)}<span>${esc(t("groupJoiner.groups"))}</span></div>
         </label>
         <label class="field"><span>${esc(t("groupJoiner.delayPauseFrom"))}</span>
           <div class="gj-delay-row">
-            <input id="gj-delay-pause-from" type="number" min="0" max="86400" data-gj-delay="pauseFrom" value="${d.pauseFrom}">
+            ${input("gj-delay-pause-from", "pauseFrom", d.pauseFrom)}
             <span>${esc(t("groupJoiner.to"))}</span>
-            <input id="gj-delay-pause-to" type="number" min="0" max="86400" data-gj-delay="pauseTo" value="${d.pauseTo}">
+            ${input("gj-delay-pause-to", "pauseTo", d.pauseTo)}
             <span>${esc(t("groupJoiner.secondsAfterEvery"))}</span>
           </div>
         </label>
         <label class="field"><span>${esc(t("groupJoiner.waitFrom"))}</span>
           <div class="gj-delay-row">
-            <input id="gj-delay-wait-from" type="number" min="0" max="86400" data-gj-delay="waitFrom" value="${d.waitFrom}">
+            ${input("gj-delay-wait-from", "waitFrom", d.waitFrom)}
             <span>${esc(t("groupJoiner.waitTo"))}</span>
-            <input id="gj-delay-wait-to" type="number" min="0" max="86400" data-gj-delay="waitTo" value="${d.waitTo}">
+            ${input("gj-delay-wait-to", "waitTo", d.waitTo)}
             <span>${esc(t("groupJoiner.secondsBetween"))}</span>
           </div>
         </label>
-      </div>`;
+      </div>
+      <p class="text-xs subtle mt-8">${esc(t("groupJoiner.digitsHint"))}</p>`;
   }
 
   function runCard() {
     const s = snapshot();
     const percent = Math.max(0, Math.min(100, Number(s.percent) || 0));
     const statusText = s.stopping ? t("groupJoiner.stopping") : t(statusKey(s));
+    const waiting = !!(s.running && s.waitingForConnection);
+    const pausedManual = !!(s.running && s.pausedManual);
+    const reason = s.pauseReason || (waiting ? t("groupJoiner.waitingReconnect") : "");
     return `<div class="card pad">
       <div class="section-head" style="margin-top:0">
         <div><h2>${esc(t("groupJoiner.runTitle"))}</h2><p>${esc(t("groupJoiner.runHint"))}</p></div>
@@ -305,11 +338,12 @@
       </div>
       <div class="gj-bar"><span style="width:${percent}%"></span></div>
       ${s.current ? `<p class="paste-hint mono mt-8">${esc(s.current)}</p>` : ""}
+      ${reason ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(reason)}</span></div>` : ""}
       ${s.error ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(s.error)}</span></div>` : ""}
       <div class="toolbar mt-12">
         <div class="toolbar-left">
-          <button class="button primary" id="gj-start" data-action="group-joiner-start" ${s.running && !s.paused ? "disabled" : ""}>${icon("play")}${esc(t(s.paused ? "groupJoiner.resume" : "groupJoiner.start"))}</button>
-          <button class="button secondary" id="gj-pause" data-action="group-joiner-pause" ${s.running && !s.paused ? "" : "disabled"}>${icon("pause")}${esc(t("groupJoiner.pause"))}</button>
+          <button class="button primary" id="gj-start" data-action="group-joiner-start" ${s.running && !pausedManual ? "disabled" : ""}>${icon("play")}${esc(t(pausedManual ? "groupJoiner.resume" : "groupJoiner.start"))}</button>
+          <button class="button secondary" id="gj-pause" data-action="group-joiner-pause" ${s.running && !pausedManual && !waiting ? "" : "disabled"}>${icon("pause")}${esc(t("groupJoiner.pause"))}</button>
           <button class="button danger" id="gj-stop" data-action="group-joiner-stop" ${s.running ? "" : "disabled"}>${icon("x")}${esc(t("groupJoiner.stop"))}</button>
         </div>
       </div>
@@ -328,7 +362,7 @@
             <tbody>${rows.map((line) => `<tr>
               <td class="muted">${esc(line.time)}</td>
               <td class="muted">${num(line.number)}</td>
-              <td class="mono">${esc(line.link)}</td>
+              <td class="mono" dir="ltr">${esc(line.link)}</td>
               <td>${statusBadge(line.status)}</td>
               <td class="muted">${esc(line.reason || "—")}</td>
             </tr>`).join("")}</tbody>
@@ -414,7 +448,7 @@
       const key = input.getAttribute("data-gj-delay");
       if (state.delays[key] != null) input.value = String(state.delays[key]);
       input.addEventListener("input", () => {
-        state.delays[key] = Math.max(0, Math.min(86400, Math.round(Number(input.value) || 0)));
+        state.delays[key] = input.value;
       });
     });
     ui.bridge.send("group-joiner.state", {}, 30000)
@@ -460,17 +494,26 @@
   }
 
   function startJoining() {
-    const read = (id) => {
+    const read = (id, min) => {
       const element = document.getElementById(id);
-      return element ? Math.max(0, Math.min(86400, Math.round(Number(element.value) || 0))) : 0;
+      const value = gjNumber(element ? element.value : "");
+      if (value === null || value < min || value > 86400) return null;
+      return value;
     };
-    const delays = {
-      pauseEvery: Math.max(1, read("gj-delay-every")),
-      pauseFrom: read("gj-delay-pause-from"),
-      pauseTo: read("gj-delay-pause-to"),
-      waitFrom: read("gj-delay-wait-from"),
-      waitTo: read("gj-delay-wait-to")
-    };
+    const pauseEvery = read("gj-delay-every", 1);
+    if (pauseEvery === null) {
+      ui.toast(t("groupJoiner.invalidEvery"), "warning");
+      return;
+    }
+    const pauseFrom = read("gj-delay-pause-from", 0);
+    const pauseTo = read("gj-delay-pause-to", 0);
+    const waitFrom = read("gj-delay-wait-from", 0);
+    const waitTo = read("gj-delay-wait-to", 0);
+    if (pauseFrom === null || pauseTo === null || waitFrom === null || waitTo === null) {
+      ui.toast(t("groupJoiner.invalidDelay"), "warning");
+      return;
+    }
+    const delays = { pauseEvery, pauseFrom, pauseTo, waitFrom, waitTo };
     if (delays.pauseTo < delays.pauseFrom || delays.waitTo < delays.waitFrom) {
       ui.toast(t("groupJoiner.invalidDelays"), "warning");
       return;

@@ -288,7 +288,7 @@ public class OldClassic : UserControl
 			}
 			else
 			{
-				Utils.showError(ex2.Message);
+				Utils.showError(Strings.IsRTL() ? "تعذر بدء المتصفح. يرجى المحاولة مرة أخرى." : "The browser could not start. Please try again.");
 			}
 		}
 	}
@@ -369,7 +369,7 @@ public class OldClassic : UserControl
 				}
 				else
 				{
-					Utils.showError(ex2.Message);
+					Utils.showError(Strings.IsRTL() ? "تعذر بدء المتصفح. يرجى المحاولة مرة أخرى." : "The browser could not start. Please try again.");
 				}
 			}
 		}

@@ -68,7 +68,8 @@ public class AddAccount : MyMaterialPopOp
 		}
 		catch (Exception ex)
 		{
-			MaterialMessageBox.Show("Error - " + ex.Message, UseRichTextBox: false);
+			Utils.LogError("AddAccount", ex);
+			MaterialMessageBox.Show(Strings.IsRTL() ? "تعذرت إضافة الحساب. يرجى المحاولة مرة أخرى." : "The account could not be added. Please try again.", UseRichTextBox: false);
 		}
 	}
 

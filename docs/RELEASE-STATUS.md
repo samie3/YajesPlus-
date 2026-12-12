@@ -1,4 +1,16 @@
-# Yajes Plus 1.0.1 - release status
+# Yajes Plus - release status
+
+## 1.0.3 (current)
+- MSI: `D:\autos\bot\rebrand\Release\YajesPlus-1.0.3.msi` - 164,897,369 bytes
+- Zip: `D:\autos\bot\rebrand\Release\YajesPlus-1.0.3.zip` - 193,459,735 bytes
+- SHA-256:
+  - `FBA99811EC3D2B6A9C7D39D6C7B1E4909D76A9F962420ECD5D461FF81B365345  YajesPlus-1.0.3.msi`
+  - `2D3AFC6A37AC628CB5D176B3A2EDC398B0EF183E24947C8D73643FA7EF7D59EC  YajesPlus-1.0.3.zip`
+- Details: `Release\VERIFICATION-1.0.3.md`.
+- Install hygiene: every rebuilt MSI gets a new product code, so install only the final MSI of a version (or bump the version for the next release). Duplicate 1.0.3 registrations were removed on 2026-12-10 and the installed copy now matches the shipped build byte for byte.
+- Highlights: 36,756-contact load 100 s -> 2.6 s; inbox poll 568 ms; per-account WebView2 isolation fixed (Add account opens a real new QR); AI Reply reduced to one API key with automatic provider/model detection; recent chats fixed; jargon removed; exports no longer block on save dialogs.
+
+## 1.0.1
 
 ## Artifacts (latest)
 - MSI: `D:\autos\bot\rebrand\Release\YajesPlus-1.0.1.msi` - 342,824,889 bytes
@@ -164,3 +176,22 @@ Still open:
 - 178 legacy warnings triaged by family (unused members/locals, unawaited async, binding redirect); not fixed individually because each legacy file needs its own regression test.
 - No clean-machine/second Windows profile test.
 - WhatsApp live flows need a QR scan by the user.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

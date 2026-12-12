@@ -718,9 +718,14 @@ public partial class WaSenderForm : MaterialForm
 				string text = Path.Combine(Application.StartupPath, "ScheduleChecker.exe");
 				if (File.Exists(text))
 				{
-					Process.Start(text);
+					Process.Start(new ProcessStartInfo(text)
+					{
+						WindowStyle = ProcessWindowStyle.Hidden,
+						UseShellExecute = true
+					});
 				}
 			}
+			HideScheduleCheckerWindow();
 		}
 		catch (Exception)
 		{
@@ -755,7 +760,17 @@ public partial class WaSenderForm : MaterialForm
 				using (Bitmap bitmap = new Bitmap(text))
 				{
 					IntPtr hicon = bitmap.GetHicon();
-					base.Icon = Icon.FromHandle(hicon);
+					try
+					{
+						using (Icon tmp = Icon.FromHandle(hicon))
+						{
+							base.Icon = (Icon)tmp.Clone();
+						}
+					}
+					finally
+					{
+						DestroyIcon(hicon);
+					}
 					return;
 				}
 			}
@@ -793,52 +808,112 @@ public partial class WaSenderForm : MaterialForm
 
 	private void browser1_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser1.Document.Body.MouseDown += Body_MouseDown1;
+		HtmlElement body = _browser1.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown1;
+		body.MouseDown += Body_MouseDown1;
 	}
 
 	private void browser2_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser2.Document.Body.MouseDown += Body_MouseDown2;
+		HtmlElement body = _browser2.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown2;
+		body.MouseDown += Body_MouseDown2;
 	}
 
 	private void browser3_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser3.Document.Body.MouseDown += Body_MouseDown3;
+		HtmlElement body = _browser3.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown3;
+		body.MouseDown += Body_MouseDown3;
 	}
 
 	private void browser4_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser4.Document.Body.MouseDown += Body_MouseDown4;
+		HtmlElement body = _browser4.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown4;
+		body.MouseDown += Body_MouseDown4;
 	}
 
 	private void browser5_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser5.Document.Body.MouseDown += Body_MouseDown5;
+		HtmlElement body = _browser5.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown5;
+		body.MouseDown += Body_MouseDown5;
 	}
 
 	private void browser6_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser6.Document.Body.MouseDown += Body_MouseDown6;
+		HtmlElement body = _browser6.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown6;
+		body.MouseDown += Body_MouseDown6;
 	}
 
 	private void browser7_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser7.Document.Body.MouseDown += Body_MouseDown7;
+		HtmlElement body = _browser7.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown7;
+		body.MouseDown += Body_MouseDown7;
 	}
 
 	private void browser8_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser8.Document.Body.MouseDown += Body_MouseDown8;
+		HtmlElement body = _browser8.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown8;
+		body.MouseDown += Body_MouseDown8;
 	}
 
 	private void browser9_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser9.Document.Body.MouseDown += Body_MouseDown9;
+		HtmlElement body = _browser9.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown9;
+		body.MouseDown += Body_MouseDown9;
 	}
 
 	private void browser10_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
 	{
-		_browser10.Document.Body.MouseDown += Body_MouseDown10;
+		HtmlElement body = _browser10.Document?.Body;
+		if (body == null)
+		{
+			return;
+		}
+		body.MouseDown -= Body_MouseDown10;
+		body.MouseDown += Body_MouseDown10;
 	}
 
 	private void Body_MouseDown1(object sender, HtmlElementEventArgs e)
@@ -1107,11 +1182,6 @@ public partial class WaSenderForm : MaterialForm
 		{
 			runSchedule();
 		}
-		checkForInternalUpdate();
-		if (Strings.Blink_Version_Number_after_new_Version_available)
-		{
-			Blink();
-		}
 	}
 
 	private void ShowPGBar(string msg = "")
@@ -1127,82 +1197,6 @@ public partial class WaSenderForm : MaterialForm
 	private void hidePGBar()
 	{
 		pgbar.Close();
-	}
-
-	private async void checkForInternalUpdate()
-	{
-		_ = 2;
-		try
-		{
-			await Task.Delay(1000);
-			ServicePointManager.Expect100Continue = true;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-			Uri address = new Uri("https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/internalupdateversion.txt");
-			WebClient webClient = new WebClient();
-			string stream = await webClient.DownloadStringTaskAsync(address);
-			if (generalSettingsModel.internalUpdateVersion == 0)
-			{
-				generalSettingsModel.internalUpdateVersion = Strings.CurrentInternalUpdateVersion;
-			}
-			if (generalSettingsModel.internalUpdateVersion >= Convert.ToInt32(stream))
-			{
-				return;
-			}
-			try
-			{
-				ShowPGBar(Strings.Takinganinternalupdates + ", " + Strings.PleaseWait);
-				string UpdateFIle = Config.GetTempFolderPath() + "\\" + Guid.NewGuid().ToString() + ".zip";
-				string extractPath = Config.WAPIFolderFolder();
-				WebClient webClient2 = new WebClient();
-				Uri address2 = new Uri("http://shivjagar.in/update.zip");
-				await webClient2.DownloadFileTaskAsync(address2, UpdateFIle);
-				ZipArchive val = ZipFile.Open(UpdateFIle, (ZipArchiveMode)0);
-				DirectoryInfo directoryInfo = Directory.CreateDirectory(extractPath);
-				string fullName = directoryInfo.FullName;
-				foreach (ZipArchiveEntry entry in val.Entries)
-				{
-					string fullPath = Path.GetFullPath(Path.Combine(fullName, entry.FullName));
-					if (!fullPath.StartsWith(fullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-					{
-						throw new IOException("Trying to extract file outside of destination directory. See this link for more info: https://snyk.io/research/zip-slip-vulnerability");
-					}
-					if (entry.Name == "")
-					{
-						Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-					}
-					else
-					{
-						entry.ExtractToFile(fullPath, overwrite: true);
-					}
-				}
-				val.Dispose();
-				File.Delete(UpdateFIle);
-			}
-			catch (Exception)
-			{
-			}
-			try
-			{
-				generalSettingsModel = Config.GetSettings() ?? generalSettingsModel;
-				generalSettingsModel.internalUpdateVersion = Convert.ToInt32(stream);
-				string contents = JsonConvert.SerializeObject(generalSettingsModel, Formatting.Indented);
-				string generalSettingsFilePath = Config.GetGeneralSettingsFilePath();
-				if (!File.Exists(generalSettingsFilePath))
-				{
-					File.Create(generalSettingsFilePath).Close();
-				}
-				File.WriteAllText(generalSettingsFilePath, contents);
-				MaterialSnackBar materialSnackBar = new MaterialSnackBar("Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d", Strings.OK, UseAccentColor: true);
-				materialSnackBar.Show(this);
-			}
-			catch (Exception)
-			{
-			}
-			hidePGBar();
-		}
-		catch (Exception)
-		{
-		}
 	}
 
 	public void runSceduleById(string _ScheduleId)
@@ -1228,63 +1222,15 @@ public partial class WaSenderForm : MaterialForm
 					}
 				}
 			}
-			Task.Delay(1000).ContinueWith(delegate
-			{
-				bar();
-			});
 			RunSingle runSingle = new RunSingle(wASenderSingleTransModel, this, schedulesModel, forceScheduleRun);
-			runSingle.Show();
+			OpenTool(runSingle, runSingle.Text);
 		}
 		if (schedulesModel.Type == "GROUP")
 		{
 			wASenderGroupTransModel = JsonConvert.DeserializeObject<WASenderGroupTransModel>(schedulesModel.JsonString);
-			Task.Delay(1000).ContinueWith(delegate
-			{
-				bar();
-			});
 			RunGroup runGroup = new RunGroup(wASenderGroupTransModel, this, schedulesModel, forceScheduleRun);
-			runGroup.Show();
+			OpenTool(runGroup, runGroup.Text);
 		}
-	}
-
-	private async void Blink()
-	{
-		_ = 2;
-		try
-		{
-			await Task.Delay(1000);
-			ServicePointManager.Expect100Continue = true;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-			Uri address = new Uri("https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/productv.txt");
-			WebClient webClient = new WebClient();
-			string version = Utils.Base64Decode(await webClient.DownloadStringTaskAsync(address));
-			Version version2 = new Version(version);
-			Version version3 = new Version(Strings.SoftwareVersion);
-			if (version2 > version3)
-			{
-				ToolTip toolTip = new ToolTip();
-				toolTip.ToolTipIcon = ToolTipIcon.Info;
-				toolTip.IsBalloon = true;
-				toolTip.ShowAlways = true;
-				toolTip.SetToolTip(label1, Strings.NewVersionAvailable + Environment.NewLine + Strings.Pleaseuselatestversionforseamless);
-				while (true)
-				{
-					await Task.Delay(500);
-					label1.BackColor = ((label1.BackColor == Color.Red) ? Color.Transparent : Color.Red);
-				}
-			}
-		}
-		catch (Exception)
-		{
-		}
-	}
-
-	private void bar()
-	{
-		BeginInvoke((MethodInvoker)delegate
-		{
-			Hide();
-		});
 	}
 
 	private static void SetBrowserEmulationMode()
@@ -1323,7 +1269,7 @@ public partial class WaSenderForm : MaterialForm
 		catch (Exception ex)
 		{
 			Utils.LogError("Tools", ex);
-			Utils.showAlert("This tool could not open: " + ex.Message, Alert.enmType.Error);
+			Utils.showAlert(Strings.IsRTL() ? "تعذر فتح الأداة. يرجى المحاولة مرة أخرى." : "This tool could not open. Please try again.", Alert.enmType.Error);
 		}
 	}
 
@@ -1392,10 +1338,28 @@ public partial class WaSenderForm : MaterialForm
 		case "WhatsAppWarmerGroup":
 			OpenWebPage("group-warm-up");
 			break;
+		case "AIReply":
+			OpenWebPage("ai-reply");
+			break;
+		case "BroadcastStudio":
+			OpenWebPage("broadcast");
+			break;
+		case "SavedNumbers":
+			OpenWebPage("saved-numbers");
+			break;
+		case "GoogleContactsSync":
+			OpenWebPage("google-sync");
+			break;
+		case "MessageTemplates":
+			OpenWebPage("templates");
+			break;
+		case "SafetyCenter":
+			OpenWebPage("safety");
+			break;
 		}
 	}
 
-	private void OpenTool(Form form, string title)
+	internal void OpenTool(Form form, string title)
 	{
 		if (webShell != null)
 		{
@@ -1749,7 +1713,7 @@ public partial class WaSenderForm : MaterialForm
 
 	private void btnUploadExcel_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "xlsx";
 		openFileDialog.Filter = "Excel Files|*.xlsx;";
@@ -1792,73 +1756,90 @@ public partial class WaSenderForm : MaterialForm
 					}
 				}
 			}
-			for (int j = 1; j < excelWorksheet.Dimension.Rows; j++)
+			SuspendMainRefresh();
+			try
 			{
-				try
+				for (int j = 1; j < excelWorksheet.Dimension.Rows; j++)
 				{
-					gridTargets.Rows.Add();
-					string text2 = excelWorksheet.Cells[j + 1, 1].Value.ToString();
 					try
 					{
-						text2 = text2.Replace("+", "");
-						text2 = text2.Replace(" ", "");
-						text2 = text2.Replace(" ", "");
-						long num2 = Convert.ToInt64(text2);
-					}
-					catch (Exception)
-					{
-					}
-					string value = "";
-					try
-					{
-						value = excelWorksheet.Cells[j + 1, 2].Value.ToString();
-					}
-					catch (Exception)
-					{
-					}
-					gridTargets.Rows[num].Cells[0].Value = text2;
-					gridTargets.Rows[num].Cells[1].Value = value;
-					try
-					{
-						if (columns > 1)
+						gridTargets.Rows.Add();
+						string text2 = excelWorksheet.Cells[j + 1, 1].Value.ToString();
+						try
 						{
-							for (int k = 2; k <= columns; k++)
+							text2 = text2.Replace("+", "");
+							text2 = text2.Replace(" ", "");
+							text2 = text2.Replace(" ", "");
+							long num2 = Convert.ToInt64(text2);
+						}
+						catch (Exception)
+						{
+						}
+						string value = "";
+						try
+						{
+							value = excelWorksheet.Cells[j + 1, 2].Value.ToString();
+						}
+						catch (Exception)
+						{
+						}
+						gridTargets.Rows[num].Cells[0].Value = text2;
+						gridTargets.Rows[num].Cells[1].Value = value;
+						try
+						{
+							if (columns > 1)
 							{
-								try
+								for (int k = 2; k <= columns; k++)
 								{
-									string value2 = excelWorksheet.Cells[j + 1, k].Value.ToString();
-									gridTargets.Rows[num].Cells[k - 1].Value = value2;
-								}
-								catch (Exception)
-								{
+									try
+									{
+										string value2 = excelWorksheet.Cells[j + 1, k].Value.ToString();
+										gridTargets.Rows[num].Cells[k - 1].Value = value2;
+									}
+									catch (Exception)
+									{
+									}
 								}
 							}
+						}
+						catch (Exception)
+						{
 						}
 					}
 					catch (Exception)
 					{
+						string text3 = "";
 					}
+					num++;
 				}
-				catch (Exception)
-				{
-					string text3 = "";
-				}
-				num++;
+			}
+			finally
+			{
+				ResumeMainRefresh();
 			}
 		}
 		catch (Exception ex7)
 		{
-			Utils.showAlert(ex7.Message, Alert.enmType.Error);
+			Utils.LogError("WaSenderForm", ex7);
+			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
 		}
 	}
 
 	private void setCounter()
 	{
+		if (mainRefreshSuspended)
+		{
+			return;
+		}
 		lblCount.Text = (gridTargets.Rows.Count - 1).ToString();
 	}
 
 	private void setCounterGroup()
 	{
+		if (mainRefreshSuspended)
+		{
+			return;
+		}
 		lblCountGroup.Text = (gridTargetsGroup.Rows.Count - 1).ToString();
 	}
 
@@ -1993,11 +1974,11 @@ public partial class WaSenderForm : MaterialForm
 			wASenderGroupTransModel.groupList.Add(groupModel);
 		}
 		wASenderGroupTransModel.settings = new SingleSettingModel();
-		wASenderGroupTransModel.settings.delayAfterMessages = Convert.ToInt32(txtdelayAfterMessagesGroup.Text);
-		wASenderGroupTransModel.settings.delayAfterMessagesFrom = Convert.ToInt32(txtdelayAfterMessagesFromGroup.Text);
-		wASenderGroupTransModel.settings.delayAfterMessagesTo = Convert.ToInt32(txtdelayAfterMessagesToGroup.Text);
-		wASenderGroupTransModel.settings.delayAfterEveryMessageFrom = Convert.ToInt32(txtdelayAfterEveryMessageFromGroup.Text);
-		wASenderGroupTransModel.settings.delayAfterEveryMessageTo = Convert.ToInt32(txtdelayAfterEveryMessageToGroup.Text);
+		wASenderGroupTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessagesGroup.Text, out int delayAfterMessagesGroup) ? delayAfterMessagesGroup : 1;
+		wASenderGroupTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFromGroup.Text, out int delayAfterMessagesFromGroup) ? delayAfterMessagesFromGroup : 0;
+		wASenderGroupTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesToGroup.Text, out int delayAfterMessagesToGroup) ? delayAfterMessagesToGroup : 0;
+		wASenderGroupTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFromGroup.Text, out int delayAfterEveryMessageFromGroup) ? delayAfterEveryMessageFromGroup : 0;
+		wASenderGroupTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageToGroup.Text, out int delayAfterEveryMessageToGroup) ? delayAfterEveryMessageToGroup : 0;
 		wASenderGroupTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderGroupTransModel.settings).Errors;
 		wASenderGroupTransModel.messages = new List<MesageModel>();
 		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOneGroup, dataGridView6, pollModelList6));
@@ -2009,7 +1990,7 @@ public partial class WaSenderForm : MaterialForm
 		if (showValidationErrorIfAnyGroup() && !isValidateOnly)
 		{
 			GroupLauncher groupLauncher = new GroupLauncher(wASenderGroupTransModel, this, schedulesModel);
-			groupLauncher.ShowDialog();
+			OpenTool(groupLauncher, groupLauncher.Text);
 		}
 		dataGridView1.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
 		dataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
@@ -2066,11 +2047,11 @@ public partial class WaSenderForm : MaterialForm
 			wASenderSingleTransModel.contactList.Add(contactModel);
 		}
 		wASenderSingleTransModel.settings = new SingleSettingModel();
-		wASenderSingleTransModel.settings.delayAfterMessages = Convert.ToInt32(txtdelayAfterMessages.Text);
-		wASenderSingleTransModel.settings.delayAfterMessagesFrom = Convert.ToInt32(txtdelayAfterMessagesFrom.Text);
-		wASenderSingleTransModel.settings.delayAfterMessagesTo = Convert.ToInt32(txtdelayAfterMessagesTo.Text);
-		wASenderSingleTransModel.settings.delayAfterEveryMessageFrom = Convert.ToInt32(txtdelayAfterEveryMessageFrom.Text);
-		wASenderSingleTransModel.settings.delayAfterEveryMessageTo = Convert.ToInt32(txtdelayAfterEveryMessageTo.Text);
+		wASenderSingleTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessages.Text, out int delayAfterMessages) ? delayAfterMessages : 1;
+		wASenderSingleTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFrom.Text, out int delayAfterMessagesFrom) ? delayAfterMessagesFrom : 0;
+		wASenderSingleTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesTo.Text, out int delayAfterMessagesTo) ? delayAfterMessagesTo : 0;
+		wASenderSingleTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFrom.Text, out int delayAfterEveryMessageFrom) ? delayAfterEveryMessageFrom : 0;
+		wASenderSingleTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageTo.Text, out int delayAfterEveryMessageTo) ? delayAfterEveryMessageTo : 0;
 		wASenderSingleTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderSingleTransModel.settings).Errors;
 		wASenderSingleTransModel.messages = new List<MesageModel>();
 		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOne, dataGridView1, pollModelList1, buttonsModelList1));
@@ -2091,7 +2072,7 @@ public partial class WaSenderForm : MaterialForm
 		if (showValidationErrorIfAny() && !onlySave)
 		{
 			SingleLauncher singleLauncher = new SingleLauncher(wASenderSingleTransModel, this, schedulesModel);
-			singleLauncher.ShowDialog();
+			OpenTool(singleLauncher, singleLauncher.Text);
 		}
 	}
 
@@ -2273,7 +2254,7 @@ public partial class WaSenderForm : MaterialForm
 
 	private void btnUploadExcelGroup_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "xlsx";
 		openFileDialog.Filter = "Excel Files|*.xlsx;";
@@ -2317,7 +2298,8 @@ public partial class WaSenderForm : MaterialForm
 		}
 		catch (Exception ex2)
 		{
-			Utils.showAlert(ex2.Message, Alert.enmType.Error);
+			Utils.LogError("WaSenderForm", ex2);
+			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
 		}
 	}
 
@@ -3421,7 +3403,7 @@ public partial class WaSenderForm : MaterialForm
 				}
 			}
 		}
-		if (_tmpwASenderGroupTransModel.messages[3] != null && _tmpwASenderGroupTransModel.messages[2].polls != null && _tmpwASenderGroupTransModel.messages[3].polls.Count() > 0)
+		if (_tmpwASenderGroupTransModel.messages[3] != null && _tmpwASenderGroupTransModel.messages[3].polls != null && _tmpwASenderGroupTransModel.messages[3].polls.Count() > 0)
 		{
 			foreach (PollModel poll4 in _tmpwASenderGroupTransModel.messages[3].polls)
 			{
@@ -3452,7 +3434,7 @@ public partial class WaSenderForm : MaterialForm
 
 	private void OpenCampaign()
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "json";
 		openFileDialog.Filter = "JSON Files|*.json;";
@@ -3757,6 +3739,50 @@ public partial class WaSenderForm : MaterialForm
 		scheduleAdded(forceRetart: true);
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool DestroyIcon(IntPtr handle);
+
+	private static void HideScheduleCheckerWindow(Process started = null)
+	{
+		Task.Run(delegate
+		{
+			if (started != null)
+			{
+				try
+				{
+					started.WaitForInputIdle(5000);
+				}
+				catch (Exception)
+				{
+				}
+			}
+			else
+			{
+				Thread.Sleep(500);
+			}
+			try
+			{
+				foreach (Process process in Process.GetProcessesByName("ScheduleChecker"))
+				{
+					using (process)
+					{
+						IntPtr handle = process.MainWindowHandle;
+						if (handle != IntPtr.Zero)
+						{
+							ShowWindow(handle, 0);
+						}
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+		});
+	}
+
 	private void runScheduleChecker()
 	{
 		string directoryName = Path.GetDirectoryName(Application.ExecutablePath);
@@ -3780,11 +3806,12 @@ public partial class WaSenderForm : MaterialForm
 		{
 			StartInfo = new ProcessStartInfo(directoryName + "\\ScheduleChecker.exe", arguments)
 			{
-				WindowStyle = ProcessWindowStyle.Normal,
+				WindowStyle = ProcessWindowStyle.Hidden,
 				WorkingDirectory = directoryName
 			}
 		};
 		process.Start();
+		HideScheduleCheckerWindow(process);
 	}
 
 	public void scheduleAdded(bool forceRetart = false)

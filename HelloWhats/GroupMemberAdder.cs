@@ -257,7 +257,8 @@ public class GroupMemberAdder : MaterialForm
 					}
 					else
 					{
-						MessageBox.Show(ex2.Message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.LogError("GroupMemberAdder", ex2);
+						MessageBox.Show(Strings.IsRTL() ? "تعذر بدء المتصفح. يرجى إغلاق نوافذ المتصفح الأخرى والمحاولة مرة أخرى." : "The browser could not start. Please close other browser windows and try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 					}
 				}
 			}
@@ -288,7 +289,7 @@ public class GroupMemberAdder : MaterialForm
 
 	private void materialButton1_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "xlsx";
 		openFileDialog.Filter = "Excel Files|*.xlsx;";
@@ -330,7 +331,7 @@ public class GroupMemberAdder : MaterialForm
 		{
 			logger.WriteLog(ex2.Message);
 			logger.WriteLog(ex2.StackTrace);
-			Utils.showAlert(ex2.Message, Alert.enmType.Error);
+			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
 		}
 	}
 

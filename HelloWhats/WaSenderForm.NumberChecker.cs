@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
 using WASender;
-using WASender.Models;
 
 namespace HelloWhats;
 
@@ -20,9 +21,22 @@ public partial class WaSenderForm
 	{
 		public string Number { get; set; } = "";
 
+		public string Normalized { get; set; } = "";
+
 		public string Status { get; set; } = "pending";
 
 		public bool Business { get; set; }
+
+		public string Detail { get; set; } = "";
+	}
+
+	private sealed class NumberCheckerCheckResult
+	{
+		public bool Available { get; set; }
+
+		public bool Business { get; set; }
+
+		public bool Unverified { get; set; }
 
 		public string Detail { get; set; } = "";
 	}
@@ -42,6 +56,10 @@ public partial class WaSenderForm
 	private bool numberCheckerRunning;
 
 	private bool numberCheckerStopping;
+
+	private bool numberCheckerPaused;
+
+	private string numberCheckerPauseReason = "";
 
 	private int numberCheckerDelay = 5;
 
@@ -105,6 +123,7 @@ public partial class WaSenderForm
 				.Select(entry => (object)new
 				{
 					number = entry.Number,
+					normalized = string.IsNullOrEmpty(entry.Normalized) ? NumberCheckerNormalize(entry.Number) : entry.Normalized,
 					status = entry.Status,
 					business = entry.Business,
 					detail = entry.Detail
@@ -114,6 +133,9 @@ public partial class WaSenderForm
 			{
 				running = numberCheckerRunning,
 				stopping = numberCheckerRunning && numberCheckerStopping,
+				paused = numberCheckerRunning && numberCheckerPaused,
+				pauseReason = numberCheckerPauseReason,
+				connected = webConnection == "connected",
 				delay = numberCheckerDelay,
 				total = numberCheckerEntries.Count,
 				checkedCount = checkedCount,
@@ -129,7 +151,7 @@ public partial class WaSenderForm
 	private WebCommandResult NumberCheckerImport()
 	{
 		string path;
-		using (OpenFileDialog dialog = new OpenFileDialog
+		using (OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
 		{
 			Title = NumberCheckerText("Import numbers from Excel", "استيراد الأرقام من Excel"),
 			Filter = NumberCheckerText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -137,7 +159,7 @@ public partial class WaSenderForm
 			CheckFileExists = true,
 			Multiselect = false,
 			RestoreDirectory = true
-		})
+		}))
 		{
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
@@ -215,19 +237,133 @@ public partial class WaSenderForm
 		return digits >= 5;
 	}
 
+	private static string NumberCheckerDigitsOnly(string value)
+	{
+		StringBuilder builder = new StringBuilder((value ?? "").Length);
+		foreach (char character in value ?? "")
+		{
+			if (character >= '0' && character <= '9')
+			{
+				builder.Append(character);
+			}
+			else if (character >= '\u0660' && character <= '\u0669')
+			{
+				builder.Append((char)('0' + (character - '\u0660')));
+			}
+			else if (character >= '\u06F0' && character <= '\u06F9')
+			{
+				builder.Append((char)('0' + (character - '\u06F0')));
+			}
+		}
+		return builder.ToString();
+	}
+
+	private static string NumberCheckerNormalizeSaudiPhone(string digits)
+	{
+		if (string.IsNullOrEmpty(digits))
+		{
+			return digits;
+		}
+		if (digits.StartsWith("00", StringComparison.Ordinal))
+		{
+			digits = digits.Substring(2);
+		}
+		if (digits.StartsWith("966", StringComparison.Ordinal))
+		{
+			string rest = digits.Substring(3);
+			if (rest.StartsWith("0", StringComparison.Ordinal))
+			{
+				rest = rest.Substring(1);
+			}
+			return rest.Length == 0 ? "966" : "966" + rest;
+		}
+		if (digits.StartsWith("05", StringComparison.Ordinal) && digits.Length == 10)
+		{
+			return "966" + digits.Substring(1);
+		}
+		if (digits.StartsWith("5", StringComparison.Ordinal) && digits.Length == 9)
+		{
+			return "966" + digits;
+		}
+		if (digits.StartsWith("01", StringComparison.Ordinal) && digits.Length == 10)
+		{
+			return "966" + digits.Substring(1);
+		}
+		return digits;
+	}
+
+	/// <summary>
+	/// Cleans a number and turns Saudi local formats into international ones:
+	/// 05xxxxxxxx, 5xxxxxxxx and +966/00966 forms all become 9665xxxxxxxx.
+	/// A trailing @c.us, @lid, @uid or @g.us suffix is kept.
+	/// </summary>
+	private static string NumberCheckerNormalize(string raw)
+	{
+		string value = (raw ?? "").Trim();
+		if (value.Length == 0)
+		{
+			return "";
+		}
+		string suffix = "";
+		int at = value.LastIndexOf('@');
+		if (at >= 0)
+		{
+			suffix = value.Substring(at).Trim().ToLowerInvariant();
+			value = value.Substring(0, at);
+			if (suffix == "@uid")
+			{
+				suffix = "@lid";
+			}
+		}
+		string digits = NumberCheckerDigitsOnly(value);
+		if (digits.Length == 0)
+		{
+			return (value.Trim() + suffix).Trim();
+		}
+		bool phoneLike = suffix.Length == 0 || suffix == "@c.us";
+		string normalized = phoneLike ? NumberCheckerNormalizeSaudiPhone(digits) : digits;
+		return normalized + suffix;
+	}
+
+	private static string NumberCheckerJid(string normalized)
+	{
+		string value = (normalized ?? "").Trim();
+		if (value.Length == 0)
+		{
+			return "";
+		}
+		if (value.IndexOf('@') >= 0)
+		{
+			return value;
+		}
+		string digits = NumberCheckerDigitsOnly(value);
+		if (digits.Length >= 18)
+		{
+			return value + "@g.us";
+		}
+		if (digits.Length == 15)
+		{
+			return value + "@lid";
+		}
+		return value + "@c.us";
+	}
+
+	private static string NumberCheckerShorten(string value, int max)
+	{
+		string text = (value ?? "").Trim();
+		return text.Length > max ? text.Substring(0, max) : text;
+	}
+
 	private WebCommandResult NumberCheckerPaste(JObject payload)
 	{
 		string text = payload.Value<string>("text") ?? "";
 		List<string> parts = new List<string>();
-		foreach (string line in text.Split('\n'))
+		foreach (string piece in text.Split(new[] { '\r', '\n', ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries))
 		{
-			foreach (string piece in line.Split(','))
+			string value = piece.Trim();
+			if (value.Length > 0)
 			{
-				string value = piece.Replace("\r", "").Replace("\t", "").Replace("+", "").Replace(" ", "").Trim();
-				if (value.Length > 0)
-				{
-					parts.Add(value);
-				}
+				parts.Add(value);
 			}
 		}
 		int added = 0;
@@ -248,13 +384,18 @@ public partial class WaSenderForm
 		{
 			return false;
 		}
+		string normalized = NumberCheckerNormalize(number);
+		if (normalized.Length == 0)
+		{
+			return false;
+		}
 		lock (numberCheckerLock)
 		{
 			if (numberCheckerEntries.Count >= NumberCheckerMaxEntries)
 			{
 				return false;
 			}
-			numberCheckerEntries.Add(new NumberCheckerEntry { Number = number });
+			numberCheckerEntries.Add(new NumberCheckerEntry { Number = number, Normalized = normalized });
 			return true;
 		}
 	}
@@ -279,6 +420,10 @@ public partial class WaSenderForm
 		{
 			foreach (NumberCheckerEntry entry in numberCheckerEntries)
 			{
+				if (string.IsNullOrEmpty(entry.Normalized))
+				{
+					entry.Normalized = NumberCheckerNormalize(entry.Number);
+				}
 				entry.Status = "pending";
 				entry.Business = false;
 				entry.Detail = "";
@@ -286,6 +431,8 @@ public partial class WaSenderForm
 			numberCheckerDelay = delay;
 			numberCheckerLastError = "";
 			numberCheckerStopping = false;
+			numberCheckerPaused = false;
+			numberCheckerPauseReason = "";
 			numberCheckerCancel = cancel;
 			numberCheckerRunning = true;
 		}
@@ -329,39 +476,66 @@ public partial class WaSenderForm
 			}
 			numberCheckerEntries.Clear();
 			numberCheckerLastError = "";
+			numberCheckerPaused = false;
+			numberCheckerPauseReason = "";
 		}
 		return new WebCommandResult { Data = NumberCheckerSnapshot() };
 	}
 
 	private WebCommandResult NumberCheckerExport(JObject payload)
 	{
-		List<NumberCheckerEntry> rows;
+		string filter = (payload.Value<string>("filter") ?? "all").Trim().ToLowerInvariant();
+		if (filter != "available" && filter != "unavailable")
+		{
+			filter = "all";
+		}
+		List<NumberCheckerEntry> all;
 		lock (numberCheckerLock)
 		{
-			rows = numberCheckerEntries.Select(entry => new NumberCheckerEntry
+			all = numberCheckerEntries.Select(entry => new NumberCheckerEntry
 			{
 				Number = entry.Number,
+				Normalized = string.IsNullOrEmpty(entry.Normalized) ? NumberCheckerNormalize(entry.Number) : entry.Normalized,
 				Status = entry.Status,
 				Business = entry.Business,
 				Detail = entry.Detail
 			}).ToList();
 		}
-		if (rows.Count == 0)
+		if (all.Count == 0)
 		{
 			throw new InvalidOperationException(NumberCheckerText("Add numbers before exporting.", "أضف أرقامًا قبل التصدير."));
+		}
+		List<NumberCheckerEntry> rows;
+		if (filter == "available")
+		{
+			rows = all.Where(entry => entry.Status == "available").ToList();
+		}
+		else if (filter == "unavailable")
+		{
+			rows = all.Where(entry => entry.Status == "unavailable").ToList();
+		}
+		else
+		{
+			rows = all;
+		}
+		if (rows.Count == 0)
+		{
+			throw new InvalidOperationException(filter == "available"
+				? NumberCheckerText("There are no available numbers to export yet.", "لا توجد أرقام متاحة للتصدير بعد.")
+				: NumberCheckerText("There are no unavailable numbers to export yet.", "لا توجد أرقام غير متاحة للتصدير بعد."));
 		}
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = NumberCheckerText("Export number checker results", "تصدير نتائج فاحص الأرقام"),
 				Filter = NumberCheckerText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-				FileName = "NumberChecker-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".xlsx",
+				FileName = "NumberChecker-" + (filter == "all" ? "" : filter + "-") + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".xlsx",
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", exported = 0 } };
@@ -382,15 +556,28 @@ public partial class WaSenderForm
 		{
 			ExcelWorksheet sheet = package.Workbook.Worksheets.Add("Numbers");
 			sheet.Cells[1, 1].Value = Strings.Number;
-			sheet.Cells[1, 2].Value = Strings.Status;
+			sheet.Cells[1, 2].Value = NumberCheckerText("Normalized number", "الرقم الموحّد");
+			sheet.Cells[1, 3].Value = Strings.Status;
+			sheet.Cells[1, 4].Value = NumberCheckerText("Business", "نشاط تجاري");
+			sheet.Cells[1, 5].Value = NumberCheckerText("Detail", "التفاصيل");
 			for (int index = 0; index < rows.Count; index++)
 			{
 				sheet.Cells[index + 2, 1].Value = rows[index].Number;
-				sheet.Cells[index + 2, 2].Value = NumberCheckerStatusLabel(rows[index].Status);
+				sheet.Cells[index + 2, 2].Value = rows[index].Normalized;
+				sheet.Cells[index + 2, 3].Value = NumberCheckerStatusLabel(rows[index].Status);
+				sheet.Cells[index + 2, 4].Value = rows[index].Business ? NumberCheckerText("Yes", "نعم") : NumberCheckerText("No", "لا");
+				sheet.Cells[index + 2, 5].Value = rows[index].Detail;
 			}
+			sheet.Cells[1, 1, 1, 5].Style.Font.Bold = true;
+			sheet.Cells[1, 1, rows.Count + 1, 2].Style.Numberformat.Format = "@";
+			sheet.Column(1).Width = 22;
+			sheet.Column(2).Width = 22;
+			sheet.Column(3).Width = 14;
+			sheet.Column(4).Width = 10;
+			sheet.Column(5).Width = 40;
 			package.SaveAs(new FileInfo(path));
 		}
-		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = rows.Count } };
+		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = rows.Count, filter = filter } };
 	}
 
 	private static string NumberCheckerStatusLabel(string status)
@@ -398,17 +585,17 @@ public partial class WaSenderForm
 		switch (status)
 		{
 		case "available":
-			return "Available";
+			return NumberCheckerText("Available", "متاح");
 		case "unavailable":
-			return "Not available";
+			return NumberCheckerText("Not available", "غير متاح");
 		case "checking":
-			return "Checking";
+			return NumberCheckerText("Checking", "جارٍ الفحص");
 		case "invalid":
-			return "Invalid";
+			return NumberCheckerText("Invalid", "غير صالح");
 		case "error":
-			return "Error";
+			return NumberCheckerText("Error", "خطأ");
 		default:
-			return "Pending";
+			return NumberCheckerText("Pending", "بالانتظار");
 		}
 	}
 
@@ -431,19 +618,291 @@ public partial class WaSenderForm
 		return view;
 	}
 
+	private async Task<string> NumberCheckerProbeConnectionAsync(WebView2 view)
+	{
+		try
+		{
+			string script = "(function(){try{" +
+				"if(document.body&&document.body.contains(document.getElementById('side')))return 'connected';" +
+				"if(document.querySelector('#pane-side')||document.querySelector('[data-testid=\"chat-list\"]')||document.querySelector('[aria-label=\"Chat list\"]'))return 'connected';" +
+				"if(document.querySelector('canvas[aria-label*=\"Scan\"]')||document.querySelector('canvas[aria-label*=\"scan\"]')||document.querySelector('div[data-testid=\"qrcode\"]')||document.querySelector('[data-ref]'))return 'qr';" +
+				"return 'connecting';}catch(e){return 'connecting';}})()";
+			string raw = await view.ExecuteScriptAsync(script);
+			string result = raw;
+			try
+			{
+				result = JsonConvert.DeserializeObject<string>(raw) ?? raw;
+			}
+			catch (Exception)
+			{
+			}
+			result = (result ?? "").Trim().ToLowerInvariant();
+			return result == "connected" || result == "qr" ? result : "connecting";
+		}
+		catch (Exception)
+		{
+			return "connecting";
+		}
+	}
+
+	private async Task<bool> NumberCheckerWaitForConnectionAsync(WebView2 view, CancellationToken token, bool verify = false)
+	{
+		if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+		{
+			throw new InvalidOperationException(NumberCheckerText("The WhatsApp window is closed. Open WhatsApp and try again.", "أُغلق مربع واتساب. افتح واتساب وأعد المحاولة."));
+		}
+		if (verify && webConnection == "connected")
+		{
+			string probe = await NumberCheckerProbeConnectionAsync(view);
+			if (probe != "connected")
+			{
+				SetWebConnection(probe);
+			}
+		}
+		if (webConnection == "connected")
+		{
+			lock (numberCheckerLock)
+			{
+				numberCheckerPaused = false;
+				numberCheckerPauseReason = "";
+			}
+			return true;
+		}
+		lock (numberCheckerLock)
+		{
+			numberCheckerPaused = true;
+			numberCheckerPauseReason = NumberCheckerText("WhatsApp is disconnected. Waiting for it to reconnect...", "واتساب غير متصل. بانتظار إعادة الاتصال...");
+		}
+		int ticks = 0;
+		while (!token.IsCancellationRequested)
+		{
+			if (view.IsDisposed || view.CoreWebView2 == null)
+			{
+				throw new InvalidOperationException(NumberCheckerText("The WhatsApp window is closed. Open WhatsApp and try again.", "أُغلق مربع واتساب. افتح واتساب وأعد المحاولة."));
+			}
+			if (webConnection == "connected")
+			{
+				break;
+			}
+			ticks++;
+			if (ticks % 3 == 0)
+			{
+				string probe = await NumberCheckerProbeConnectionAsync(view);
+				if (probe == "connected")
+				{
+					SetWebConnection("connected");
+					break;
+				}
+			}
+			try
+			{
+				await Task.Delay(1000, token);
+			}
+			catch (OperationCanceledException)
+			{
+				lock (numberCheckerLock)
+				{
+					numberCheckerPaused = false;
+					numberCheckerPauseReason = "";
+				}
+				return false;
+			}
+		}
+		lock (numberCheckerLock)
+		{
+			numberCheckerPaused = false;
+			numberCheckerPauseReason = "";
+		}
+		return !token.IsCancellationRequested;
+	}
+
+	private async Task<NumberCheckerCheckResult> NumberCheckerCheckNumberAsync(WebView2 view, string number, CancellationToken token)
+	{
+		string jid = NumberCheckerJid(number);
+		if (jid.Length == 0)
+		{
+			return null;
+		}
+		if (jid.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase))
+		{
+			return new NumberCheckerCheckResult { Available = true, Detail = NumberCheckerText("Group link", "رابط مجموعة") };
+		}
+		int validation = 3;
+		try
+		{
+			Task<int> validateTask = WPPHelper.validateNumberThreeInt(view, number);
+			Task delayTask = Task.Delay(TimeSpan.FromSeconds(45), token);
+			if (await Task.WhenAny(validateTask, delayTask) == validateTask)
+			{
+				validation = await validateTask;
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception)
+		{
+			validation = 3;
+		}
+		if (validation == 1)
+		{
+			return new NumberCheckerCheckResult { Available = true };
+		}
+		if (validation == 0)
+		{
+			return new NumberCheckerCheckResult { Available = false };
+		}
+		bool? chatExists = await NumberCheckerChatExistsAsync(view, number, token);
+		if (chatExists.HasValue)
+		{
+			return new NumberCheckerCheckResult { Available = chatExists.Value };
+		}
+		return new NumberCheckerCheckResult
+		{
+			Unverified = true,
+			Detail = NumberCheckerText("Could not verify - retry", "تعذر التحقق - أعد المحاولة")
+		};
+	}
+
+	private async Task<bool?> NumberCheckerChatExistsAsync(WebView2 view, string number, CancellationToken token)
+	{
+		try
+		{
+			Task<bool> chatTask = WPPHelper.getChatSync(view, number);
+			Task delayTask = Task.Delay(TimeSpan.FromSeconds(45), token);
+			if (await Task.WhenAny(chatTask, delayTask) != chatTask)
+			{
+				return null;
+			}
+			return await chatTask;
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	private async Task<bool> NumberCheckerCheckEntryAsync(WebView2 view, NumberCheckerEntry entry, CancellationToken token)
+	{
+		string lastDetail = NumberCheckerText("No response from WhatsApp.", "لا يوجد رد من واتساب.");
+		bool needInjectionCheck = false;
+		for (int attempt = 1; attempt <= 2; attempt++)
+		{
+			if (!await NumberCheckerWaitForConnectionAsync(view, token, attempt > 1))
+			{
+				return false;
+			}
+			if (attempt > 1 && needInjectionCheck)
+			{
+				try
+				{
+					if (!await WPPHelper.isWPPinjected(view))
+					{
+						await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
+						await Task.Delay(1000, token);
+					}
+				}
+				catch (OperationCanceledException)
+				{
+					return false;
+				}
+				catch (Exception)
+				{
+				}
+			}
+			try
+			{
+				NumberCheckerCheckResult result = await NumberCheckerCheckNumberAsync(view, entry.Normalized, token);
+				if (result != null && !result.Unverified)
+				{
+					lock (numberCheckerLock)
+					{
+						entry.Status = result.Available ? "available" : "unavailable";
+						entry.Business = result.Business;
+						entry.Detail = result.Detail ?? "";
+					}
+					return true;
+				}
+				if (result != null)
+				{
+					lastDetail = string.IsNullOrEmpty(result.Detail)
+						? NumberCheckerText("Could not verify - retry", "تعذر التحقق - أعد المحاولة")
+						: result.Detail;
+				}
+				else
+				{
+					needInjectionCheck = true;
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				return false;
+			}
+			catch (Exception ex)
+			{
+				needInjectionCheck = true;
+				lastDetail = NumberCheckerShorten(ex.Message, 300);
+			}
+			if (attempt < 2)
+			{
+				lock (numberCheckerLock)
+				{
+					entry.Detail = lastDetail;
+				}
+				try
+				{
+					await Task.Delay(1000, token);
+				}
+				catch (OperationCanceledException)
+				{
+					return false;
+				}
+			}
+		}
+		lock (numberCheckerLock)
+		{
+			entry.Status = "error";
+			entry.Detail = lastDetail;
+		}
+		return true;
+	}
+
 	private async Task NumberCheckerRunAsync(WebView2 view, int delay, CancellationToken token)
 	{
 		string lastError = "";
 		try
 		{
-			if (!await WPPHelper.isWPPinjected(view))
+			if (!await NumberCheckerWaitForConnectionAsync(view, token))
 			{
-				await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
-				await Task.Delay(1000, token);
+				return;
 			}
-			int consecutiveErrors = 0;
+			try
+			{
+				if (!await WPPHelper.isWPPinjected(view))
+				{
+					await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
+					await Task.Delay(1000, token);
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				return;
+			}
+			catch (Exception)
+			{
+				// The per-number retry re-injects once WhatsApp is connected again.
+			}
 			while (!token.IsCancellationRequested)
 			{
+				if (!await NumberCheckerWaitForConnectionAsync(view, token))
+				{
+					break;
+				}
 				NumberCheckerEntry entry;
 				lock (numberCheckerLock)
 				{
@@ -452,10 +911,15 @@ public partial class WaSenderForm
 					{
 						break;
 					}
+					if (string.IsNullOrEmpty(entry.Normalized))
+					{
+						entry.Normalized = NumberCheckerNormalize(entry.Number);
+					}
 					entry.Status = "checking";
+					entry.Business = false;
+					entry.Detail = "";
 				}
-				string number = (entry.Number ?? "").SanitizeNumber();
-				if (string.IsNullOrWhiteSpace(number) || !number.Any(char.IsDigit))
+				if (string.IsNullOrWhiteSpace(entry.Normalized) || !entry.Normalized.Any(char.IsDigit))
 				{
 					lock (numberCheckerLock)
 					{
@@ -464,61 +928,9 @@ public partial class WaSenderForm
 					}
 					continue;
 				}
-				try
+				if (!await NumberCheckerCheckEntryAsync(view, entry, token))
 				{
-					ContactModel contact = new ContactModel
-					{
-						number = number,
-						sendStatusModel = new SendStatusModel { isDone = false }
-					};
-					List<ContactModel> batch = new List<ContactModel> { contact };
-					var results = await WPPHelper.validateNumber3(batch, 0, 0, view);
-					var result = results != null ? results.FirstOrDefault() : null;
-					if (result == null)
-					{
-						lock (numberCheckerLock)
-						{
-							entry.Status = "error";
-							entry.Detail = NumberCheckerText("No response from WhatsApp.", "لا يوجد رد من واتساب.");
-						}
-						consecutiveErrors++;
-					}
-					else
-					{
-						bool available = result.numberExists
-							|| result.status == 999
-							|| (!string.IsNullOrEmpty(result.id) && result.id.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase));
-						lock (numberCheckerLock)
-						{
-							entry.Status = available ? "available" : "unavailable";
-							entry.Business = result.isBusiness;
-							entry.Detail = "";
-						}
-						consecutiveErrors = 0;
-					}
-					if (consecutiveErrors >= 3)
-					{
-						lastError = NumberCheckerText("WhatsApp stopped responding. Open WhatsApp and try again.", "توقف واتساب عن الاستجابة. افتح واتساب وأعد المحاولة.");
-						break;
-					}
-				}
-				catch (Exception ex)
-				{
-					if (token.IsCancellationRequested)
-					{
-						break;
-					}
-					consecutiveErrors++;
-					lock (numberCheckerLock)
-					{
-						entry.Status = "error";
-						entry.Detail = (ex.Message ?? "").Length > 300 ? ex.Message.Substring(0, 300) : (ex.Message ?? "");
-					}
-					if (consecutiveErrors >= 3)
-					{
-						lastError = ex.Message ?? "";
-						break;
-					}
+					break;
 				}
 				if (token.IsCancellationRequested)
 				{
@@ -553,10 +965,13 @@ public partial class WaSenderForm
 					if (entry.Status == "checking")
 					{
 						entry.Status = "pending";
+						entry.Detail = "";
 					}
 				}
 				numberCheckerRunning = false;
 				numberCheckerStopping = false;
+				numberCheckerPaused = false;
+				numberCheckerPauseReason = "";
 				numberCheckerCancel = null;
 				numberCheckerLastError = lastError;
 			}

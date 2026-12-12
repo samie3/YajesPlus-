@@ -20,7 +20,30 @@ public class Strings
 
 	public static string AppName = Config.AppName;
 
-	public static readonly Icon AppIcon = Resources.LogoWA;
+	public static readonly Icon AppIcon = LoadAppIcon();
+
+	private static Icon LoadAppIcon()
+	{
+		try
+		{
+			string path = Path.Combine(Application.StartupPath, "app.ico");
+			if (File.Exists(path))
+			{
+				return new Icon(path);
+			}
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+		}
+		catch (Exception)
+		{
+		}
+		return Resources.LogoWA;
+	}
 
 	public static string selectedLanguage = getLanguage(LanguagesEnum.English);
 
@@ -1338,6 +1361,8 @@ public class Strings
 
 	public static List<LanguageModel> dict;
 
+	private static Dictionary<string, string> languageValues;
+
 	public static string SoftwareVersion = "5.0.7";
 
 	public static readonly int CurrentInternalUpdateVersion = 4;
@@ -1385,6 +1410,7 @@ public class Strings
 		selectedLanguage = NormalizeLanguage(languageName);
 		languageJson = "";
 		dict = null;
+		languageValues = null;
 		LoadLanguageJson();
 		if (dict == null)
 		{
@@ -1432,15 +1458,37 @@ public class Strings
 		if (dict == null)
 		{
 			dict = JsonConvert.DeserializeObject<List<LanguageModel>>(languageJson);
+			languageValues = null;
 		}
-		try
-		{
-			return dict.Where((LanguageModel x) => x.name.Trim() == name.Trim()).FirstOrDefault().value;
-		}
-		catch (Exception)
+		if (name == null)
 		{
 			return "";
 		}
+		if (languageValues == null)
+		{
+			Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
+			if (dict != null)
+			{
+				foreach (LanguageModel item in dict)
+				{
+					if (item == null || item.name == null)
+					{
+						continue;
+					}
+					string key = item.name.Trim();
+					if (!values.ContainsKey(key))
+					{
+						values[key] = item.value;
+					}
+				}
+			}
+			languageValues = values;
+		}
+		if (languageValues.TryGetValue(name.Trim(), out string value))
+		{
+			return value;
+		}
+		return "";
 	}
 
 	private static void LoadLanguageJson()

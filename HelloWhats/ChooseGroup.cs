@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
-using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using MaterialSkin;
 using MaterialSkin.Controls;
@@ -91,7 +91,7 @@ public class ChooseGroup : MyMaterialPopOp
 	private void init(List<WAPI_GroupModel> _wAPI_GroupModel)
 	{
 		generalSettingsModel = Config.GetSettings();
-		if (Utils.Driver != null && generalSettingsModel.browserType == 1)
+		if (generalSettingsModel.browserType == 1)
 		{
 			Utils.SetDriver();
 			driver = Utils.Driver;
@@ -171,48 +171,64 @@ public class ChooseGroup : MyMaterialPopOp
 	private async void materialButton2_Click(object sender, EventArgs e)
 	{
 		materialButton2.Enabled = false;
-		if (generalSettingsModel.browserType == 1)
+		try
 		{
-			if (Config.SendingType == 1)
+			if (generalSettingsModel.browserType == 1)
 			{
-				if (!WAPIHelper.IsWAPIInjected(driver))
+				if (Config.SendingType == 1)
 				{
-					ProjectCommon.injectWapi(driver);
+					if (!WAPIHelper.IsWAPIInjected(driver))
+					{
+						await ProjectCommon.injectWapi(driver);
+					}
+					if (searchCommunity)
+					{
+						wAPI_GroupModel = WAPIHelper.getMyCommunities(driver);
+					}
+					else
+					{
+						wAPI_GroupModel = await WAPIHelper.getMyGroups(driver);
+					}
+					init(wAPI_GroupModel);
+				}
+			}
+			else if (generalSettingsModel.browserType == 2)
+			{
+				WebView2 wv = Utils.GetActiveWebView(browser);
+				if (wv == null)
+				{
+					return;
+				}
+				if (!(await WPPHelper.isWPPinjected(wv)))
+				{
+					await ProjectCommon.injectWapi(wv, Config.GetSysFolderPath());
+					await Task.Delay(1000);
 				}
 				if (searchCommunity)
 				{
-					wAPI_GroupModel = WAPIHelper.getMyCommunities(driver);
+					wAPI_GroupModel = await WPPHelper.getMyCommunities(wv);
 				}
 				else
 				{
-					wAPI_GroupModel = await WAPIHelper.getMyGroups(driver);
+					wAPI_GroupModel = await WPPHelper.getMyGroups(wv);
 				}
 				init(wAPI_GroupModel);
 			}
+			if (groupMemberAdder != null)
+			{
+				groupMemberAdder.wAPI_GroupModel = wAPI_GroupModel;
+			}
 		}
-		else if (generalSettingsModel.browserType == 2)
+		catch (Exception ex)
 		{
-			WebView2 wv = Utils.GetActiveWebView(browser);
-			if (!(await WPPHelper.isWPPinjected(wv)))
-			{
-				await ProjectCommon.injectWapi(wv, Config.GetSysFolderPath());
-				Thread.Sleep(1000);
-			}
-			if (searchCommunity)
-			{
-				wAPI_GroupModel = await WPPHelper.getMyCommunities(wv);
-			}
-			else
-			{
-				wAPI_GroupModel = await WPPHelper.getMyGroups(wv);
-			}
-			init(wAPI_GroupModel);
+			Utils.LogError("ChooseGroup.Refresh", ex);
+			MaterialSnackBar materialSnackBar = new MaterialSnackBar(Strings.IsRTL() ? "تعذر تحديث قائمة المجموعات. يرجى المحاولة مرة أخرى." : "The group list could not be refreshed. Please try again.", Strings.OK, UseAccentColor: true);
+			materialSnackBar.Show(this);
 		}
-		if (groupMemberAdder != null)
+		finally
 		{
-			groupMemberAdder.wAPI_GroupModel = wAPI_GroupModel;
+			materialButton2.Enabled = true;
 		}
-		materialButton2.Enabled = true;
 	}
 
 	private void ChooseGroup_Load(object sender, EventArgs e)

@@ -63,7 +63,8 @@ public class BlockList : MyMaterialPopOp
 		}
 		catch (Exception ex)
 		{
-			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar("Not Done \ud83d\udc4e\ud83d\udc4e" + ex.Message, Strings.OK, UseAccentColor: true);
+			Utils.LogError("BlockList", ex);
+			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar(Strings.IsRTL() ? "تعذر حفظ قائمة الحظر. يرجى المحاولة مرة أخرى." : "The block list could not be saved. Please try again.", Strings.OK, UseAccentColor: true);
 			materialSnackBar2.Show(this);
 		}
 	}

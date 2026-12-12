@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using HelloWhats.Alerts;
@@ -17,10 +19,19 @@ internal static class Program
 
 	private static readonly string LogPath = Path.Combine(DataFolder, "yajesplus_crash.log");
 
+	private static Mutex singleInstanceMutex;
+
 	[STAThread]
 	private static void Main(string[] args)
 	{
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
+		bool createdNew;
+		singleInstanceMutex = new Mutex(true, "YajesPlus.SingleInstance", out createdNew);
+		if (!createdNew)
+		{
+			ActivateExistingInstance();
+			return;
+		}
 		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(DataFolder, "WebView2"));
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
@@ -58,13 +69,47 @@ internal static class Program
 		catch (Exception ex)
 		{
 			LogCrash(ex);
-			MessageBox.Show("Error: " + ex.Message + "\n\nFull details: " + LogPath,
+			MessageBox.Show(Strings.IsRTL() ? "تعذر تشغيل Yajes Plus. التفاصيل محفوظة في: " + LogPath : "Yajes Plus could not start. Details were saved to: " + LogPath,
 				"Yajes Plus Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		}
+	}
+
+	[DllImport("user32.dll")]
+	private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+	[DllImport("user32.dll")]
+	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+	private static void ActivateExistingInstance()
+	{
+		try
+		{
+			using (Process current = Process.GetCurrentProcess())
+			{
+				foreach (Process process in Process.GetProcessesByName(current.ProcessName))
+				{
+					using (process)
+					{
+						if (process.Id == current.Id || process.MainWindowHandle == IntPtr.Zero)
+						{
+							continue;
+						}
+						ShowWindow(process.MainWindowHandle, 9);
+						SetForegroundWindow(process.MainWindowHandle);
+						break;
+					}
+				}
+			}
+		}
+		catch (Exception)
+		{
 		}
 	}
 
 	private static void PrepareDataFolders()
 	{
+		MigrateDataFolder();
+		TightenDataFolderPermissions();
 		Func<string>[] folderGetters =
 		{
 			WASender.Config.GetSysFolderPath,
@@ -88,6 +133,62 @@ internal static class Program
 			catch
 			{
 			}
+		}
+	}
+
+	private static void TightenDataFolderPermissions()
+	{
+		try
+		{
+			string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "YajesPlus");
+			Directory.CreateDirectory(folder);
+			System.Security.AccessControl.DirectorySecurity security = Directory.GetAccessControl(folder);
+			security.SetAccessRuleProtection(true, false);
+			foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.NTAccount)))
+			{
+				security.RemoveAccessRule(rule);
+			}
+			System.Security.AccessControl.InheritanceFlags inherit = System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit;
+			security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User, System.Security.AccessControl.FileSystemRights.FullControl, inherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+			security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null), System.Security.AccessControl.FileSystemRights.FullControl, inherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+			security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null), System.Security.AccessControl.FileSystemRights.FullControl, inherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+			Directory.SetAccessControl(folder, security);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("DataFolder.Acl", ex);
+		}
+	}
+
+	private static void MigrateDataFolder()
+	{
+		string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+		string targetName = "YajesPlus";
+		string targetPath = Path.Combine(common, targetName);
+		string currentName = WASender.Config.GetDataFolderName();
+		if (string.Equals(currentName, targetName, StringComparison.OrdinalIgnoreCase))
+		{
+			return;
+		}
+		if (Directory.Exists(targetPath))
+		{
+			WASender.Config.SetDataFolderName(targetName);
+			return;
+		}
+		string currentPath = Path.Combine(common, currentName);
+		if (!Directory.Exists(currentPath))
+		{
+			WASender.Config.SetDataFolderName(targetName);
+			return;
+		}
+		try
+		{
+			Directory.Move(currentPath, targetPath);
+			WASender.Config.SetDataFolderName(targetName);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("DataFolder.Migrate", ex);
 		}
 	}
 

@@ -12,11 +12,8 @@
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <button class="brand-mark" data-action="toggle-sidebar" aria-label="Collapse navigation">
-          <svg viewBox="0 0 32 32" width="20" height="20" fill="none" aria-hidden="true">
-            <path d="M8 8.5 16 17l8-8.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M16 17v7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
+        <button class="brand-mark" data-route="home" aria-label="Yajes Plus home">
+          <img src="logo.svg" alt="" width="22" height="22">
         </button>
         <div class="brand-copy">
           <strong>Yajes Plus</strong>
@@ -35,18 +32,22 @@
           <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span></button>
           <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span></button>
           <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
+          <button class="nav-item" data-route="ai-reply"><span class="icon" data-icon="spark"></span><span data-i18n="nav.ai">AI Reply</span></button>
+        </div>
+        <div class="nav-group" id="nav-favorites" hidden>
+          <div class="nav-label" data-i18n="nav.favorites">Favorites</div>
+          <div id="nav-favorites-items"></div>
         </div>
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.toolbox">Toolbox</div>
-          <button class="nav-item" data-route="tools"><span class="icon" data-icon="tools"></span><span data-i18n="nav.tools">Tools</span><span class="nav-badge subtle">21</span></button>
+          <button class="nav-item" data-route="tools"><span class="icon" data-icon="tools"></span><span data-i18n="nav.tools">Tools</span><span class="nav-badge subtle">27</span></button>
           <button class="nav-item" data-route="accounts"><span class="icon" data-icon="accounts"></span><span data-i18n="nav.accounts">Accounts</span></button>
-          <button class="nav-item" data-route="activity"><span class="icon" data-icon="activity"></span><span data-i18n="nav.activity">Activity</span></button>
           <button class="nav-item" data-route="settings"><span class="icon" data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
         </div>
       </nav>
 
       <div class="sidebar-footer">
-        <button class="connection-card" id="connection-card" data-action="connect">
+        <button class="connection-card" id="connection-card" data-action="open-accounts">
           <span class="connection-dot" id="connection-dot"></span>
           <span class="connection-copy">
             <strong id="connection-title">WhatsApp</strong>
@@ -55,9 +56,17 @@
           <span class="icon" data-icon="chevron"></span>
         </button>
         <div class="profile-row">
-          <div class="avatar">Y</div>
-          <div class="profile-copy"><strong data-i18n="app.workspace">Yajes workspace</strong><small id="version-label">v1.0.0</small></div>
-          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="more"></span></button>
+          <button type="button" class="profile-trigger" id="profile-trigger" data-action="toggle-profile-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu" title="Profile">
+            <span class="avatar"><img src="logo.svg" alt="" width="26" height="26"></span>
+            <span class="profile-copy"><strong data-i18n="app.workspace">Yajes workspace</strong><small id="version-label">v1.0.3</small></span>
+          </button>
+          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
+          <div class="profile-menu" id="profile-menu" role="menu" aria-label="Account menu" hidden>
+            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-profile"><span class="icon" data-icon="accounts"></span><span data-i18n="profile.profile">Profile</span></button>
+            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-settings"><span class="icon" data-icon="settings"></span><span data-i18n="profile.settings">Settings</span></button>
+            <div class="profile-menu-sep" role="separator"></div>
+            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-accounts"><span class="icon" data-icon="layers"></span><span data-i18n="profile.accounts">Manage accounts</span></button>
+          </div>
         </div>
       </div>
     </aside>
@@ -66,7 +75,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
-          <div class="breadcrumb"><span data-i18n="app.name">Yajes Plus</span><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
+          <div class="breadcrumb"><button type="button" class="crumb-home" data-route="home" data-i18n="app.name">Yajes Plus</button><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
         </div>
         <div class="topbar-actions">
           <button class="search-trigger" data-action="search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
@@ -76,6 +85,11 @@
             <button data-lang="ar" class="lang-button">ع</button>
           </div>
           <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
+          <div class="window-controls" aria-label="Window controls">
+            <button class="window-button" data-action="window-minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            <button class="window-button" data-action="window-toggle-maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+            <button class="window-button close" data-action="window-close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          </div>
         </div>
       </header>
 
@@ -112,5 +126,12 @@
   <script src="pages/group-warm-up.js"></script>
   <script src="pages/web-contacts.js"></script>
   <script src="pages/social-finder.js"></script>
+  <script src="pages/ai-reply.js"></script>
+  <script src="pages/broadcast.js"></script>
+  <script src="pages/saved-numbers.js"></script>
+  <script src="pages/google-sync.js"></script>
+  <script src="pages/templates.js"></script>
+  <script src="pages/safety.js"></script>
 </body>
 </html>
+

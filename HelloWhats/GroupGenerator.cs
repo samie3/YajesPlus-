@@ -242,7 +242,8 @@ public class GroupGenerator : MyMaterialPopOp
 					}
 					else
 					{
-						MessageBox.Show(ex2.Message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.LogError("GroupGenerator", ex2);
+						MessageBox.Show(Strings.IsRTL() ? "تعذر بدء المتصفح. يرجى إغلاق نوافذ المتصفح الأخرى والمحاولة مرة أخرى." : "The browser could not start. Please close other browser windows and try again.", Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 					}
 				}
 			}

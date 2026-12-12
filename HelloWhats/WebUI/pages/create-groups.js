@@ -67,12 +67,19 @@
     "createGroups.connected": "WhatsApp is connected",
     "createGroups.qrBody": "Scan the QR code in the WhatsApp window, then press Connect WhatsApp.",
     "createGroups.validationBefore": "Enter the text before the number.",
-    "createGroups.validationStep": "Number step must be 1 or more.",
+    "createGroups.validationStep": "Number step must be between 1 and 1000000.",
     "createGroups.validationNumbers": "Enter the number to add to each group.",
-    "createGroups.validationCount": "How many groups must be between 1 and 1000.",
-    "createGroups.validationPauseEvery": "Pause after every N groups must be at least 1.",
-    "createGroups.validationPause": "Pause seconds must be 0 or more.",
-    "createGroups.validationWait": "Wait seconds must be 0 or more.",
+    "createGroups.validationCount": "How many groups must be between 1 and 10000.",
+    "createGroups.validationPauseEvery": "Pause after every N groups must be between 1 and 86400.",
+    "createGroups.validationPause": "Pause seconds must be whole numbers between 0 and 86400.",
+    "createGroups.validationWait": "Wait seconds must be whole numbers between 0 and 86400.",
+    "createGroups.validationOrder": "The end value must be greater than or equal to the start value.",
+    "createGroups.validationNameControl": "The group name cannot contain line breaks.",
+    "createGroups.validationNameLength": "Group names must be 100 characters or fewer.",
+    "createGroups.previewCount": "Count must be between 1 and 10000.",
+    "createGroups.digitsHint": "Arabic and English numbers are both accepted.",
+    "createGroups.status.paused": "Paused",
+    "createGroups.retried": "Retried",
     "createGroups.startedToast": "Creating {count} groups…",
     "createGroups.finishedToast": "Run finished: {success} created, {failed} failed.",
     "createGroups.stoppedToast": "Run stopped",
@@ -132,12 +139,19 @@
     "createGroups.connected": "واتساب متصل",
     "createGroups.qrBody": "امسح رمز QR في نافذة واتساب ثم اضغط ربط واتساب.",
     "createGroups.validationBefore": "أدخل النص قبل الرقم.",
-    "createGroups.validationStep": "خطوة الرقم يجب أن تكون 1 أو أكثر.",
+    "createGroups.validationStep": "خطوة الرقم يجب أن تكون بين 1 و1000000.",
     "createGroups.validationNumbers": "أدخل الرقم المراد إضافته لكل مجموعة.",
-    "createGroups.validationCount": "عدد المجموعات يجب أن يكون بين 1 و1000.",
-    "createGroups.validationPauseEvery": "التوقف بعد كل عدد من المجموعات يجب أن يكون 1 على الأقل.",
-    "createGroups.validationPause": "ثواني التوقف يجب أن تكون 0 أو أكثر.",
-    "createGroups.validationWait": "ثواني الانتظار يجب أن تكون 0 أو أكثر.",
+    "createGroups.validationCount": "عدد المجموعات يجب أن يكون بين 1 و10000.",
+    "createGroups.validationPauseEvery": "التوقف بعد كل عدد من المجموعات يجب أن يكون بين 1 و86400.",
+    "createGroups.validationPause": "ثواني التوقف يجب أن تكون أرقامًا صحيحة بين 0 و86400.",
+    "createGroups.validationWait": "ثواني الانتظار يجب أن تكون أرقامًا صحيحة بين 0 و86400.",
+    "createGroups.validationOrder": "يجب أن تكون القيمة النهائية أكبر من أو تساوي قيمة البداية.",
+    "createGroups.validationNameControl": "لا يمكن أن يحتوي اسم المجموعة على أسطر جديدة.",
+    "createGroups.validationNameLength": "يجب أن تكون أسماء المجموعات 100 حرف أو أقل.",
+    "createGroups.previewCount": "العدد يجب أن يكون بين 1 و10000.",
+    "createGroups.digitsHint": "تُقبل الأرقام العربية والإنجليزية.",
+    "createGroups.status.paused": "متوقف مؤقتًا",
+    "createGroups.retried": "أُعيدت المحاولة",
     "createGroups.startedToast": "جارٍ إنشاء {count} مجموعة…",
     "createGroups.finishedToast": "انتهى التشغيل: تم إنشاء {success} وفشل {failed}.",
     "createGroups.stoppedToast": "تم إيقاف التشغيل",
@@ -152,9 +166,12 @@
     ".cg-step-head h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }",
     ".cg-step-head p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }",
     ".cg-preview { margin-top: 12px; padding: 9px 11px; border: 1px dashed var(--line-strong); border-radius: 9px; color: var(--muted); font-size: 11.5px; word-break: break-word; }",
+    ".cg-preview-warn { display: block; margin-top: 4px; color: var(--warning); }",
+    ".cg-attempt { margin-inline-start: 6px; padding: 1px 6px; border-radius: 99px; background: var(--warning-soft); color: var(--warning); font-size: 9.5px; font-weight: 600; }",
     ".cg-run-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }",
     ".cg-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--surface-strong); color: var(--muted); white-space: nowrap; }",
     ".cg-status-running { background: var(--brand-soft); color: var(--brand-ink); }",
+    ".cg-status-paused { background: var(--warning-soft); color: var(--warning); }",
     ".cg-status-stopping { background: var(--warning-soft); color: var(--warning); }",
     ".cg-status-finished { background: var(--success-soft); color: var(--success); }",
     ".cg-status-failed { background: var(--danger-soft); color: var(--danger); }",
@@ -219,6 +236,67 @@
     "cg-wait-to": "waitTo"
   };
 
+  var CG_STORE_KEY = "yajes.createGroups.v1";
+
+  function cgNormalizeDigits(value) {
+    return String(value == null ? "" : value)
+      .replace(/[\u0660-\u0669]/g, function (digit) { return String(digit.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (digit) { return String(digit.charCodeAt(0) - 0x06F0); })
+      .replace(/\u066B/g, ".")
+      .replace(/[\u200E\u200F\u061C]/g, "")
+      .replace(/[\u202A-\u202E]/g, "");
+  }
+
+  function cgNormalizeNumbersList(value) {
+    return cgNormalizeDigits(value).replace(/\u066C/g, "").trim();
+  }
+
+  function cgNumber(value) {
+    var text = cgNormalizeDigits(value).trim()
+      .replace(/(\d)[,\u066C](?=\d{3}\b)/g, "$1");
+    if (!text || !/^-?\d+$/.test(text)) return null;
+    var number = parseInt(text, 10);
+    return isFinite(number) ? number : null;
+  }
+
+  function cgSaveState() {
+    try {
+      var snap = cg.snapshot ? {
+        status: cg.snapshot.status,
+        running: false,
+        paused: false,
+        stopping: false,
+        connection: cg.snapshot.connection,
+        total: cg.snapshot.total,
+        done: cg.snapshot.done,
+        success: cg.snapshot.success,
+        failed: cg.snapshot.failed,
+        error: cg.snapshot.error,
+        pauseReason: cg.snapshot.pauseReason,
+        log: (cg.snapshot.log || []).slice(-200)
+      } : null;
+      sessionStorage.setItem(CG_STORE_KEY, JSON.stringify({ form: cg.form, snapshot: snap }));
+    } catch (error) {
+    }
+  }
+
+  function cgRestoreState() {
+    try {
+      var raw = sessionStorage.getItem(CG_STORE_KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (saved && saved.form) {
+        Object.keys(cg.form).forEach(function (key) {
+          if (saved.form[key] != null) cg.form[key] = String(saved.form[key]);
+        });
+      }
+      if (saved && saved.snapshot) cg.snapshot = saved.snapshot;
+    } catch (error) {
+    }
+  }
+
+  cgRestoreState();
+
   function cgIsConnected() {
     var snap = cg.snapshot || {};
     if (snap.connection) return snap.connection === "connected";
@@ -256,17 +334,35 @@
   function cgPreview() {
     var before = cg.form.before || "";
     var after = cg.form.after || "";
-    var step = parseInt(cg.form.step, 10) || 1;
-    var count = parseInt(cg.form.count, 10) || 0;
-    if (!before && !after) return esc(t("createGroups.previewEmpty"));
+    var step = cgNumber(cg.form.step);
+    var count = cgNumber(cg.form.count);
+    if (!before.trim()) return esc(t("createGroups.previewEmpty"));
+    var warnings = [];
+    if (step === null || step < 1 || step > 1000000) {
+      step = 1;
+      warnings.push(t("createGroups.validationStep"));
+    }
+    var countOk = count !== null && count >= 1 && count <= 10000;
+    if (!countOk) warnings.push(t("createGroups.previewCount"));
+    var limit = countOk ? Math.min(3, count) : 3;
     var names = [];
-    var limit = Math.min(3, Math.max(1, count));
     for (var i = 1; i <= limit; i++) names.push(before + step * i + after);
-    return esc(t("createGroups.preview", { names: names.join(", ") }));
+    var lastNumber = step * (countOk ? count : limit);
+    if ((before + lastNumber + after).length > 100) warnings.push(t("createGroups.validationNameLength"));
+    if (/[\u0000-\u001F\u007F]/.test(before + after)) warnings.push(t("createGroups.validationNameControl"));
+    var html = esc(t("createGroups.preview", { names: names.join(", ") }));
+    if (warnings.length) {
+      html += '<span class="cg-preview-warn">' + warnings.map(esc).join("<br>") + "</span>";
+    }
+    return html;
   }
 
   function cgField(id, label, value, type, extra) {
     return '<label class="field"><span>' + esc(label) + '</span><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(value) + '" autocomplete="off" ' + (extra || "") + "></label>";
+  }
+
+  function cgNumField(id, label, value, extra) {
+    return cgField(id, label, value, "text", 'inputmode="numeric" dir="ltr" ' + (extra || ""));
   }
 
   function cgNamesCard() {
@@ -274,12 +370,13 @@
       '<div class="cg-step-head"><span class="cg-step">1</span><div><h2>' + esc(t("createGroups.namesTitle")) + "</h2><p>" + esc(t("createGroups.namesBody")) + "</p></div></div>" +
       '<div class="field-grid">' +
       cgField("cg-before", t("createGroups.before"), cg.form.before, "text", 'placeholder="' + esc(t("createGroups.beforeHint")) + '"') +
-      cgField("cg-step", t("createGroups.step") + " — " + t("createGroups.stepHint"), cg.form.step, "number", 'min="1" max="1000000" step="1"') +
+      cgNumField("cg-step", t("createGroups.step") + " — " + t("createGroups.stepHint"), cg.form.step) +
       cgField("cg-after", t("createGroups.after"), cg.form.after, "text") +
-      cgField("cg-numbers", t("createGroups.numbers"), cg.form.numbersPerGroup, "text") +
-      cgField("cg-count", t("createGroups.count"), cg.form.count, "number", 'min="1" max="1000" step="1"') +
+      cgField("cg-numbers", t("createGroups.numbers"), cg.form.numbersPerGroup, "text", 'dir="ltr"') +
+      cgNumField("cg-count", t("createGroups.count"), cg.form.count) +
       "</div>" +
       '<div class="cg-preview" id="cg-preview">' + cgPreview() + "</div>" +
+      '<p class="text-xs subtle mt-8">' + esc(t("createGroups.digitsHint")) + "</p>" +
       "</div>";
   }
 
@@ -287,11 +384,11 @@
     return '<div class="card pad">' +
       '<div class="cg-step-head"><span class="cg-step">2</span><div><h2>' + esc(t("createGroups.waitsTitle")) + "</h2><p>" + esc(t("createGroups.waitsBody")) + "</p></div></div>" +
       '<div class="field-grid">' +
-      cgField("cg-pause-every", t("createGroups.pauseEvery"), cg.form.pauseEvery, "number", 'min="1" max="86400" step="1"') +
-      cgField("cg-pause-from", t("createGroups.pauseFrom"), cg.form.pauseFrom, "number", 'min="0" max="86400" step="1"') +
-      cgField("cg-pause-to", t("createGroups.pauseTo"), cg.form.pauseTo, "number", 'min="0" max="86400" step="1"') +
-      cgField("cg-wait-from", t("createGroups.waitFrom"), cg.form.waitFrom, "number", 'min="0" max="86400" step="1"') +
-      cgField("cg-wait-to", t("createGroups.waitTo"), cg.form.waitTo, "number", 'min="0" max="86400" step="1"') +
+      cgNumField("cg-pause-every", t("createGroups.pauseEvery"), cg.form.pauseEvery) +
+      cgNumField("cg-pause-from", t("createGroups.pauseFrom"), cg.form.pauseFrom) +
+      cgNumField("cg-pause-to", t("createGroups.pauseTo"), cg.form.pauseTo) +
+      cgNumField("cg-wait-from", t("createGroups.waitFrom"), cg.form.waitFrom) +
+      cgNumField("cg-wait-to", t("createGroups.waitTo"), cg.form.waitTo) +
       "</div>" +
       "</div>";
   }
@@ -314,6 +411,7 @@
       '<span class="cg-fail">' + icon("x") + num(snap.failed || 0) + "</span>" +
       (snap.stopping ? '<span class="subtle">' + esc(t("createGroups.stoppingHint")) + "</span>" : "") +
       "</div>" +
+      (snap.paused && snap.pauseReason ? '<div class="notice warning mt-12">' + icon("alert") + "<span>" + esc(snap.pauseReason) + "</span></div>" : "") +
       (snap.error ? '<div class="notice warning mt-12">' + icon("alert") + "<span>" + esc(snap.error) + "</span></div>" : "") +
       "</div>";
   }
@@ -334,6 +432,7 @@
         '<td class="mono">' + esc(entry.index) + "</td>" +
         "<td>" + esc(entry.name) + "</td>" +
         '<td><span class="cg-entry ' + (ok ? "ok" : "fail") + '">' + icon(ok ? "check" : "x") + esc(t(ok ? "createGroups.statusSuccess" : "createGroups.statusFailed")) + "</span>" +
+        (Number(entry.attempts) > 1 ? '<span class="cg-attempt">' + esc(t("createGroups.retried")) + "</span>" : "") +
         (entry.detail ? '<div class="cg-detail" title="' + esc(entry.detail) + '">' + esc(entry.detail) + "</div>" : "") +
         "</td>" +
         '<td class="mono muted">' + esc(entry.time) + "</td>" +
@@ -375,6 +474,7 @@
     var previous = cg.snapshot;
     if (data.state) cg.snapshot = data.state;
     cgPaint();
+    cgSaveState();
     if (previous && previous.running && cg.snapshot && !cg.snapshot.running) {
       if (cg.snapshot.status === "finished") {
         toast(t("createGroups.finishedToast", { success: num(cg.snapshot.success), failed: num(cg.snapshot.failed) }), cg.snapshot.failed ? "warning" : "success");
@@ -388,7 +488,10 @@
   }
 
   function cgRefresh() {
-    if (cg.fetching) return Promise.resolve();
+    if (cg.fetching) {
+      if (cg.snapshot && cg.snapshot.running) cgEnsurePoll();
+      return Promise.resolve();
+    }
     cg.fetching = true;
     return bridge.send("create-groups.state", {}, 30000).then(function (data) {
       cgApply(data);
@@ -420,9 +523,8 @@
   }
 
   function cgInt(key, min, max, messageKey) {
-    var raw = String(cg.form[key] || "").trim();
-    var value = Number(raw);
-    if (!raw || !isFinite(value) || Math.floor(value) !== value || value < min || value > max) {
+    var value = cgNumber(cg.form[key]);
+    if (value === null || value < min || value > max) {
       toast(t(messageKey), "warning");
       return null;
     }
@@ -431,19 +533,28 @@
 
   function cgReadForm() {
     var before = cg.form.before || "";
+    var after = cg.form.after || "";
     if (!before.trim()) {
       toast(t("createGroups.validationBefore"), "warning");
       return null;
     }
+    if (/[\u0000-\u001F\u007F]/.test(before + after)) {
+      toast(t("createGroups.validationNameControl"), "warning");
+      return null;
+    }
     var step = cgInt("step", 1, 1000000, "createGroups.validationStep");
     if (step === null) return null;
-    var numbers = cg.form.numbersPerGroup || "";
-    if (!numbers.trim()) {
+    var numbers = cgNormalizeNumbersList(cg.form.numbersPerGroup || "");
+    if (!numbers) {
       toast(t("createGroups.validationNumbers"), "warning");
       return null;
     }
-    var count = cgInt("count", 1, 1000, "createGroups.validationCount");
+    var count = cgInt("count", 1, 10000, "createGroups.validationCount");
     if (count === null) return null;
+    if ((before + step * count + after).length > 100) {
+      toast(t("createGroups.validationNameLength"), "warning");
+      return null;
+    }
     var pauseEvery = cgInt("pauseEvery", 1, 86400, "createGroups.validationPauseEvery");
     if (pauseEvery === null) return null;
     var pauseFrom = cgInt("pauseFrom", 0, 86400, "createGroups.validationPause");
@@ -454,10 +565,14 @@
     if (waitFrom === null) return null;
     var waitTo = cgInt("waitTo", 0, 86400, "createGroups.validationWait");
     if (waitTo === null) return null;
+    if (pauseTo < pauseFrom || waitTo < waitFrom) {
+      toast(t("createGroups.validationOrder"), "warning");
+      return null;
+    }
     return {
       before: before,
       step: step,
-      after: cg.form.after || "",
+      after: after,
       numbersPerGroup: numbers,
       count: count,
       pauseEvery: pauseEvery,
@@ -536,6 +651,7 @@
       var preview = document.getElementById("cg-preview");
       if (preview) preview.innerHTML = cgPreview();
     }
+    cgSaveState();
   }
 
   window.YAJES.registerToolPage("create-groups", {

@@ -87,10 +87,11 @@ public partial class WaSenderForm
 					}
 					catch (Exception ex)
 					{
+						Utils.LogError("GroupMembersExtract", ex);
 						errors.Add(new
 						{
 							group = string.IsNullOrWhiteSpace(group.GroupName) ? group.GroupId : group.GroupName,
-							message = ex.Message
+							message = GroupMembersText("Could not read this group's members.", "تعذر قراءة أعضاء هذه المجموعة.")
 						});
 					}
 				}
@@ -139,7 +140,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = GroupMembersText("Save group members", "حفظ أعضاء المجموعة"),
 				Filter = GroupMembersText("Excel file (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -147,7 +148,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "" } };

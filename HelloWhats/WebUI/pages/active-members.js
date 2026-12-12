@@ -61,7 +61,16 @@
     "activeMembers.selectGroup": "Select",
     "activeMembers.selected": "Selected",
     "activeMembers.exportHint": "One row per contact with the number of messages.",
-    "activeMembers.clearBlocked": "Stop the running extraction before clearing."
+    "activeMembers.clearBlocked": "Stop the running extraction before clearing.",
+    "activeMembers.pausedTitle": "WhatsApp disconnected",
+    "activeMembers.pausedBody": "The extraction is paused. Reconnect WhatsApp and it continues automatically.",
+    "activeMembers.progressGroup": "Group: {name}",
+    "activeMembers.sortMessages": "Sort by messages",
+    "activeMembers.groupRunning": "Reading…",
+    "activeMembers.groupPaused": "Paused",
+    "activeMembers.groupFailed": "Failed",
+    "activeMembers.groupStopped": "Stopped",
+    "activeMembers.groupDone": "{count} active"
   });
 
   window.YAJES.i18n.add("ar", {
@@ -122,16 +131,29 @@
     "activeMembers.selectGroup": "اختيار",
     "activeMembers.selected": "محددة",
     "activeMembers.exportHint": "صف واحد لكل جهة اتصال مع عدد الرسائل.",
-    "activeMembers.clearBlocked": "أوقف الاستخراج الجاري قبل المسح."
+    "activeMembers.clearBlocked": "أوقف الاستخراج الجاري قبل المسح.",
+    "activeMembers.pausedTitle": "انقطع اتصال واتساب",
+    "activeMembers.pausedBody": "تم إيقاف الاستخراج مؤقتًا. أعد ربط واتساب وسيكمل تلقائيًا.",
+    "activeMembers.progressGroup": "المجموعة: {name}",
+    "activeMembers.sortMessages": "ترتيب حسب عدد الرسائل",
+    "activeMembers.groupRunning": "جارٍ القراءة…",
+    "activeMembers.groupPaused": "متوقف مؤقتًا",
+    "activeMembers.groupFailed": "فشل",
+    "activeMembers.groupStopped": "متوقف",
+    "activeMembers.groupDone": "{count} نشط"
   });
 
   const am = {
     loaded: false,
     busy: false,
+    paused: false,
+    stage: "",
+    progress: 0,
     status: "idle",
     message: "",
     connected: false,
     groups: [],
+    groupProgress: [],
     selected: "",
     query: "",
     members: [],
@@ -139,7 +161,8 @@
     totalEntries: 0,
     truncated: false,
     exportedPath: "",
-    elapsed: 0
+    elapsed: 0,
+    sortDir: "desc"
   };
 
   let pollTimer = null;
@@ -153,7 +176,10 @@
     if (!data || typeof data !== "object") return;
     if (typeof data.status === "string") am.status = data.status;
     if (typeof data.message === "string") am.message = data.message;
+    if (typeof data.stage === "string") am.stage = data.stage;
     am.busy = !!data.busy;
+    am.paused = !!data.paused;
+    am.progress = Number(data.progress) || 0;
     am.connected = !!data.connected;
     am.elapsed = Number(data.elapsedSeconds) || 0;
     am.totalMembers = Number(data.totalMembers) || 0;
@@ -161,6 +187,7 @@
     am.truncated = !!data.truncated;
     am.exportedPath = data.exportedPath || "";
     if (Array.isArray(data.groups)) am.groups = data.groups;
+    if (Array.isArray(data.groupProgress)) am.groupProgress = data.groupProgress;
     if (Array.isArray(data.members)) am.members = data.members;
     if (data.selected && data.selected.id) am.selected = data.selected.id;
     else if (data.selected === null) am.selected = "";
@@ -179,20 +206,31 @@
   }
 
   function progressBlock() {
+    if (am.paused || am.status === "paused") {
+      return `<div class="am-notice warning">
+        ${ui.icon("alert")}
+        <div class="am-progress-copy"><strong>${ui.esc(ui.t("activeMembers.pausedTitle"))}</strong><span>${ui.esc(am.message || ui.t("activeMembers.pausedBody"))}</span></div>
+        <button class="button secondary" data-action="active-members-connect">${ui.icon("wifi")}${ui.esc(ui.t("activeMembers.reconnect"))}</button>
+        ${am.busy ? `<button class="button danger" data-action="active-members-stop">${ui.icon("x")}${ui.esc(ui.t("activeMembers.stop"))}</button>` : ""}
+      </div>`;
+    }
     if (am.busy) {
       const loading = am.status === "loading-groups";
       const stopping = am.status === "stopping";
       const title = loading ? ui.t("activeMembers.loadingGroups") : (stopping ? ui.t("activeMembers.stopping") : ui.t("activeMembers.extracting"));
       const body = am.message || ui.t("activeMembers.extractingBody");
       const group = selectedGroup();
+      const pct = Math.max(0, Math.min(100, Number(am.progress) || 0));
+      const indeterminate = !loading && (am.stage === "reading" || am.stage === "retrying" || am.stage === "connecting");
       const meta = loading ? "" : `<div class="am-meta">
         <span>${ui.icon("clock")}${ui.esc(ui.t("activeMembers.elapsed", { time: formatElapsed(am.elapsed) }))}</span>
-        ${group ? `<span>${ui.esc(ui.t("activeMembers.selectedGroup", { name: group.name || group.id }))}</span>` : ""}
+        ${group ? `<span>${ui.esc(ui.t("activeMembers.progressGroup", { name: group.name || group.id }))}</span>` : ""}
       </div>`;
+      const bar = loading ? "" : `<div class="am-bar${indeterminate ? " indeterminate" : ""}"><span style="width:${pct}%"></span></div>`;
       const stop = loading ? "" : `<button class="button danger" data-action="active-members-stop" ${stopping ? "disabled" : ""}>${ui.icon("x")}${ui.esc(ui.t("activeMembers.stop"))}</button>`;
       return `<div class="card pad am-progress" style="margin-bottom:16px">
         ${ui.icon("refresh")}
-        <div class="am-progress-copy"><strong>${ui.esc(title)}</strong><p>${ui.esc(body)}</p>${meta}</div>
+        <div class="am-progress-copy"><strong>${ui.esc(title)}</strong><p>${ui.esc(body)}</p>${bar}${meta}</div>
         ${stop}
       </div>`;
     }
@@ -213,6 +251,24 @@
     });
   }
 
+  function groupProgressFor(id) {
+    return (am.groupProgress || []).filter(function (item) { return item && item.id === id; })[0] || null;
+  }
+
+  function groupProgressText(progress) {
+    if (progress.state === "running") return ui.t("activeMembers.groupRunning");
+    if (progress.state === "paused") return ui.t("activeMembers.groupPaused");
+    if (progress.state === "failed") return ui.t("activeMembers.groupFailed");
+    if (progress.state === "stopped") return ui.t("activeMembers.groupStopped");
+    return ui.t("activeMembers.groupDone", { count: ui.num(progress.members) });
+  }
+
+  function groupProgressBadge(progress) {
+    if (!progress) return "";
+    const kind = progress.state === "done" ? "default" : (progress.state === "failed" ? "danger" : "proxy");
+    return `<span class="badge ${kind}">${ui.esc(groupProgressText(progress))}</span>`;
+  }
+
   function groupRows() {
     if (!am.groups.length) {
       return `<div class="empty-inline">${ui.esc(ui.t("activeMembers.noGroups"))}</div>`;
@@ -225,19 +281,32 @@
       const selected = am.selected === group.id;
       return `<button type="button" class="am-group ${selected ? "selected" : ""}" data-action="active-members-select" data-id="${ui.esc(group.id)}">
         <span class="am-group-name">${ui.esc(group.name || group.id)}</span>
-        <span class="am-group-id">${ui.esc(group.id)}</span>
+        ${groupProgressBadge(groupProgressFor(group.id))}
         <span class="badge ${selected ? "default" : "proxy"}">${ui.esc(ui.t(selected ? "activeMembers.selected" : "activeMembers.selectGroup"))}</span>
       </button>`;
     }).join("");
+  }
+
+  function sortedMembers() {
+    const list = (am.members || []).slice();
+    if (!list.length) return list;
+    if (!list.some(function (member) { return member && typeof member.messages !== "undefined"; })) return list;
+    list.sort(function (left, right) {
+      const a = Number(left.messages) || 0;
+      const b = Number(right.messages) || 0;
+      return am.sortDir === "asc" ? a - b : b - a;
+    });
+    return list;
   }
 
   function resultsBlock() {
     if (!am.members.length) {
       return `<div class="card">${ui.emptyState("contacts", ui.t("activeMembers.noResults"), ui.t("activeMembers.noResultsBody"), "")}</div>`;
     }
-    const rows = am.members.map(function (member) {
-      return `<tr><td class="mono">${ui.esc(member.number || "—")}</td><td>${ui.num(member.messages)}</td></tr>`;
+    const rows = sortedMembers().map(function (member) {
+      return `<tr><td><span class="mono am-num" dir="ltr">${ui.esc(member.number || "—")}</span></td><td>${ui.num(member.messages)}</td></tr>`;
     }).join("");
+    const arrow = am.sortDir === "asc" ? "▲" : "▼";
     return `<div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <div class="stat"><div class="stat-top"><span>${ui.esc(ui.t("activeMembers.members"))}</span><span class="stat-icon">${ui.icon("contacts")}</span></div><div class="stat-value">${ui.num(am.totalMembers)}</div><div class="stat-foot">${ui.esc(ui.t("activeMembers.membersFoot"))}</div></div>
       <div class="stat"><div class="stat-top"><span>${ui.esc(ui.t("activeMembers.entries"))}</span><span class="stat-icon">${ui.icon("message")}</span></div><div class="stat-value">${ui.num(am.totalEntries)}</div><div class="stat-foot">${ui.esc(ui.t("activeMembers.entriesFoot"))}</div></div>
@@ -250,7 +319,14 @@
       </div>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>${ui.esc(ui.t("activeMembers.contact"))}</th><th style="width:28%">${ui.esc(ui.t("activeMembers.totalMessages"))}</th></tr></thead>
+      <thead><tr>
+        <th>${ui.esc(ui.t("activeMembers.contact"))}</th>
+        <th style="width:28%" aria-sort="${am.sortDir === "asc" ? "ascending" : "descending"}">
+          <button type="button" class="am-sort" data-action="active-members-sort" title="${ui.esc(ui.t("activeMembers.sortMessages"))}">
+            <span>${ui.esc(ui.t("activeMembers.totalMessages"))}</span><span class="am-sort-arrow" aria-hidden="true">${arrow}</span>
+          </button>
+        </th>
+      </tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <p class="paste-hint">${ui.esc(ui.t("activeMembers.exportHint"))}</p>
@@ -264,13 +340,13 @@
     return `<div class="page">
       ${ui.header("activeMembers.title", "activeMembers.subtitle", `
         <button class="button ghost" data-route="tools">${ui.icon("arrow")}${ui.esc(ui.t("activeMembers.back"))}</button>
-        <button class="button secondary" data-action="active-members-connect" ${am.busy ? "disabled" : ""}>${ui.icon(connected ? "check" : "wifi")}${ui.esc(ui.t(connected ? "activeMembers.reconnect" : "activeMembers.connect"))}</button>`)}
+        <button class="button secondary" data-action="active-members-connect" ${(am.busy && !am.paused) ? "disabled" : ""}>${ui.icon(connected ? "check" : "wifi")}${ui.esc(ui.t(connected ? "activeMembers.reconnect" : "activeMembers.connect"))}</button>`)}
       <div class="am-steps">
         <div class="card pad">
           <div class="am-step-head"><span class="am-step">1</span><div><h2>${ui.esc(ui.t("activeMembers.connectionTitle"))}</h2><p>${ui.esc(ui.t("activeMembers.connectionBody"))}</p></div></div>
           <div class="toolbar" style="margin:0">
             <div class="toolbar-left"><span class="badge ${connected ? "default" : "proxy"}">${ui.icon(connected ? "check" : "plug")}${ui.esc(ui.t(connected ? "activeMembers.connected" : "activeMembers.notConnected"))}</span></div>
-            <div class="toolbar-right"><button class="button secondary" data-action="active-members-connect" ${am.busy ? "disabled" : ""}>${ui.icon("wifi")}${ui.esc(ui.t(connected ? "activeMembers.reconnect" : "activeMembers.connect"))}</button></div>
+            <div class="toolbar-right"><button class="button secondary" data-action="active-members-connect" ${(am.busy && !am.paused) ? "disabled" : ""}>${ui.icon("wifi")}${ui.esc(ui.t(connected ? "activeMembers.reconnect" : "activeMembers.connect"))}</button></div>
           </div>
         </div>
         <div class="card pad">
@@ -317,14 +393,16 @@
 
   function startPolling() {
     if (pollTimer) return;
-    pollTimer = setInterval(function () {
+    const timer = setInterval(function () {
       ui.bridge.send("active-members.state", { light: true }, 8000).then(function (data) {
+        if (pollTimer !== timer) return;
         applySnapshot(data);
         refreshProgress();
         refreshResults();
         if (!am.busy) stopPolling();
       }).catch(function () { });
     }, 1200);
+    pollTimer = timer;
   }
 
   function stopPolling() {
@@ -344,7 +422,7 @@
   }
 
   function connect() {
-    if (am.busy || connecting) return;
+    if (connecting || (am.busy && !am.paused)) return;
     connecting = true;
     let switched = false;
     ui.toast(ui.t("activeMembers.connectingHint"), "info");
@@ -397,6 +475,9 @@
     }
     if (am.busy) return;
     am.busy = true;
+    am.paused = false;
+    am.stage = "connecting";
+    am.progress = 5;
     am.status = "extracting";
     am.message = ui.t("activeMembers.extractingBody");
     am.members = [];
@@ -407,7 +488,7 @@
     am.elapsed = 0;
     if (onPage()) ui.render();
     startPolling();
-    ui.bridge.send("active-members.extract", { id: am.selected }, 1860000).then(function (data) {
+    ui.bridge.send("active-members.extract", { id: am.selected }, 3660000).then(function (data) {
       applySnapshot(data);
       if (am.status === "done") {
         ui.toast(ui.t("activeMembers.extractedToast", { count: ui.num(am.totalMembers) }), am.totalMembers ? "success" : "info");
@@ -493,7 +574,7 @@
       .am-group:hover { border-color: var(--brand); }
       .am-group.selected { border-color: var(--brand); background: var(--brand-soft); }
       .am-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-      .am-group-id { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .am-group-id { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
       .am-progress { display: flex; gap: 12px; align-items: center; }
       .am-progress > .icon { animation: am-spin 1.2s linear infinite; flex: none; }
       @keyframes am-spin { to { transform: rotate(360deg); } }
@@ -501,8 +582,18 @@
       .am-progress-copy p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
       .am-meta { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 6px; }
       .am-meta .icon { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 3px; }
-      .am-notice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--surface-soft); margin-bottom: 16px; font-size: 13px; }
-      @media (prefers-reduced-motion: reduce) { .am-progress > .icon { animation: none; } }
+      .am-notice { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--surface-soft); margin-bottom: 16px; font-size: 13px; }
+      .am-notice.warning { background: var(--warning-soft); border: 1px solid #fedf89; color: #7a2e0e; }
+      .am-notice .am-progress-copy span { display: block; font-size: 12.5px; }
+      .am-bar { height: 8px; border-radius: 99px; background: var(--surface-soft); overflow: hidden; margin-top: 10px; }
+      .am-bar > span { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width .4s ease; position: relative; overflow: hidden; }
+      .am-bar.indeterminate > span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: am-shimmer 1.4s linear infinite; }
+      @keyframes am-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+      .am-sort { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+      .am-sort:hover { color: var(--brand-ink); }
+      .am-sort-arrow { font-size: 10px; color: var(--muted); }
+      .am-num { direction: ltr; unicode-bidi: isolate; }
+      @media (prefers-reduced-motion: reduce) { .am-progress > .icon { animation: none; } .am-bar > span { transition: none; } .am-bar.indeterminate > span::after { animation: none; } }
     `;
     document.head.appendChild(style);
   }
@@ -517,6 +608,10 @@
       "active-members-select": function (element) { selectGroup(element.getAttribute("data-id") || ""); },
       "active-members-extract": function () { extract(); },
       "active-members-stop": function () { stop(); },
+      "active-members-sort": function () {
+        am.sortDir = am.sortDir === "asc" ? "desc" : "asc";
+        refreshResults();
+      },
       "active-members-clear": function () { clearResults(); },
       "active-members-export": function () { exportExcel(); }
     }

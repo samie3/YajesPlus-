@@ -450,7 +450,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = WebContactsText(emails ? "Export email addresses" : "Export phone numbers", emails ? "تصدير عناوين البريد" : "تصدير أرقام الهاتف"),
 				Filter = WebContactsText("Excel file (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -458,7 +458,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "" } };

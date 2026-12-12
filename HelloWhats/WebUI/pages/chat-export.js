@@ -5,7 +5,7 @@
   var ui = YAJES.ui;
   var ROUTE = "chat-export";
   var PAGE_SIZE = 50;
-  var STAGES = ["connecting", "injecting", "waiting", "fetching", "done", "stopped", "connected"];
+  var STAGES = ["connecting", "injecting", "waiting", "paused", "fetching", "done", "stopped", "connected"];
 
   YAJES.i18n.add("en", {
     "chatExport.title": "Chat List Export",
@@ -37,6 +37,7 @@
     "chatExport.stage.connecting": "Preparing the WhatsApp session…",
     "chatExport.stage.injecting": "Starting the WhatsApp engine…",
     "chatExport.stage.waiting": "Waiting for WhatsApp to be ready…",
+    "chatExport.stage.paused": "WhatsApp disconnected - waiting for it to reconnect…",
     "chatExport.stage.fetching": "Reading chats from WhatsApp…",
     "chatExport.stage.done": "Finished",
     "chatExport.stage.stopped": "Stopped",
@@ -70,7 +71,13 @@
     "chatExport.allChats": "All chats",
     "chatExport.filteredBy": "Filtered by {label}",
     "chatExport.notConnectedAction": "Open WhatsApp and connect first.",
-    "chatExport.busyAction": "Wait for the current extraction to finish."
+    "chatExport.busyAction": "Wait for the current extraction to finish.",
+    "chatExport.connectionLost": "Lost the connection to WhatsApp. Reconnect and try again.",
+    "chatExport.selectAll": "Select all",
+    "chatExport.selectNone": "Select none",
+    "chatExport.selected": "{count} selected",
+    "chatExport.exportHint": "Only checked rows are exported. Leave everything unchecked to export all rows.",
+    "chatExport.toggleRow": "Include this row in the export"
   });
 
   YAJES.i18n.add("ar", {
@@ -103,6 +110,7 @@
     "chatExport.stage.connecting": "جارٍ تهيئة جلسة واتساب…",
     "chatExport.stage.injecting": "جارٍ تشغيل محرك واتساب…",
     "chatExport.stage.waiting": "في انتظار جاهزية واتساب…",
+    "chatExport.stage.paused": "انقطع اتصال واتساب، في انتظار إعادة الاتصال…",
     "chatExport.stage.fetching": "جارٍ قراءة المحادثات من واتساب…",
     "chatExport.stage.done": "انتهى",
     "chatExport.stage.stopped": "تم الإيقاف",
@@ -136,7 +144,13 @@
     "chatExport.allChats": "كل المحادثات",
     "chatExport.filteredBy": "مصفّاة حسب {label}",
     "chatExport.notConnectedAction": "افتح واتساب واتصل أولًا.",
-    "chatExport.busyAction": "انتظر انتهاء الاستخراج الحالي."
+    "chatExport.busyAction": "انتظر انتهاء الاستخراج الحالي.",
+    "chatExport.connectionLost": "انقطع الاتصال بواتساب. أعد الاتصال ثم حاول مرة أخرى.",
+    "chatExport.selectAll": "تحديد الكل",
+    "chatExport.selectNone": "إلغاء التحديد",
+    "chatExport.selected": "المحدد: {count}",
+    "chatExport.exportHint": "تُصدَّر الصفوف المحددة فقط. اترك الكل غير محدد لتصدير كل الصفوف.",
+    "chatExport.toggleRow": "تضمين هذا الصف في التصدير"
   });
 
   injectStyle();
@@ -154,12 +168,14 @@
     labelsTried: false,
     selectedLabel: "",
     resultLabel: "",
+    selected: {},
     query: "",
     page: 0,
     elapsed: 0
   };
 
   var pollTimer = null;
+  var pollFails = 0;
 
   function injectStyle() {
     if (document.getElementById("chat-export-style")) return;
@@ -171,7 +187,12 @@
       ".ce-progress-meta { margin:2px 0 0; color:var(--muted); font-size:11.5px; }",
       ".ce-label-row { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; margin-top:12px; }",
       ".ce-label-row .field { min-width:220px; }",
-      ".ce-label-note { margin:0; color:var(--muted); font-size:11.5px; }"
+      ".ce-label-note { margin:0; color:var(--muted); font-size:11.5px; }",
+      ".ce-num { direction:ltr; unicode-bidi:isolate; text-align:start; }",
+      ".ce-select { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px; }",
+      ".ce-check { width:40px; }",
+      ".ce-check input { width:16px; height:16px; cursor:pointer; }",
+      ".ce-export-hint { margin:0; color:var(--muted); font-size:11.5px; margin-inline-start:auto; }"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -201,9 +222,11 @@
 
   function startPoll() {
     if (pollTimer) return;
+    pollFails = 0;
     pollTimer = setInterval(function () {
       if (hashRoute() !== ROUTE) { stopPoll(); return; }
       ui.bridge.send("chat-export.state", {}, 15000).then(function (data) {
+        pollFails = 0;
         if (!data) return;
         state.busy = !!data.busy;
         state.stage = data.stage || "";
@@ -211,7 +234,14 @@
         state.connected = !!data.connected;
         if (state.busy) updateProgress();
         else { stopPoll(); applySnapshot(data); }
-      }).catch(function () { stopPoll(); });
+      }).catch(function () {
+        pollFails += 1;
+        if (pollFails < 2) return;
+        stopPoll();
+        state.busy = false;
+        ui.toast(ui.t("chatExport.connectionLost"), "warning");
+        refresh();
+      });
     }, 1200);
   }
 
@@ -236,8 +266,26 @@
     state.labels = Array.isArray(data.labels) ? data.labels : state.labels;
     state.resultLabel = data.label || "";
     state.elapsed = Number(data.elapsed) || 0;
+    pruneSelection();
     if (!state.busy) stopPoll();
     refresh();
+  }
+
+  function pruneSelection() {
+    Object.keys(state.selected).forEach(function (key) {
+      var index = Number(key);
+      if (!(index >= 0 && index < state.rows.length)) delete state.selected[key];
+    });
+  }
+
+  function selectedIndexes() {
+    return Object.keys(state.selected).map(Number).filter(function (index) {
+      return state.selected[index] && index >= 0 && index < state.rows.length;
+    }).sort(function (a, b) { return a - b; });
+  }
+
+  function selectedCount() {
+    return selectedIndexes().length;
   }
 
   function loadState() {
@@ -302,6 +350,7 @@
     state.busy = true;
     state.stage = "connecting";
     state.rows = [];
+    state.selected = {};
     state.page = 0;
     state.elapsed = 0;
     refresh();
@@ -345,7 +394,7 @@
 
   function exportRows() {
     if (!state.rows.length) { ui.toast(ui.t("chatExport.exportEmpty"), "warning"); return; }
-    ui.bridge.send("chat-export.export", {}, 600000).then(function (data) {
+    ui.bridge.send("chat-export.export", { indexes: selectedIndexes() }, 600000).then(function (data) {
       if (!data || data.cancelled || !data.path) return;
       ui.toast(ui.t("chatExport.exported", { count: ui.num(data.exported), path: data.path }), "success");
     }).catch(function (error) {
@@ -423,7 +472,7 @@
     }).filter(function (item) {
       if (!query) return true;
       var row = item.row;
-      return [row.number, row.name, row.labels].some(function (value) {
+      return [row.number, row.rawNumber, row.name, row.labels].some(function (value) {
         return String(value == null ? "" : value).toLowerCase().indexOf(query) >= 0;
       });
     });
@@ -445,8 +494,8 @@
     var labeled = state.rows.filter(function (row) { return !!(row.labels && String(row.labels).trim()); }).length;
     var body = slice.map(function (item) {
       var row = item.row;
-      return '<tr><td class="muted">' + ui.num(item.index + 1) + '</td>' +
-        '<td class="mono">' + ui.esc(row.number || "") + '</td>' +
+      return '<tr>' + rowCheckbox(item.index) + '<td class="muted">' + ui.num(item.index + 1) + '</td>' +
+        '<td class="mono ce-num" dir="ltr">' + ui.esc(row.number || "") + '</td>' +
         '<td>' + ui.esc(row.name || "—") + '</td>' +
         '<td>' + ui.esc(row.labels || "—") + '</td></tr>';
     }).join("");
@@ -457,14 +506,28 @@
       stat("message", ui.t("chatExport.statChats"), ui.num(state.rows.length), ui.t("chatExport.statChatsFoot")) +
       stat("star", ui.t("chatExport.statLabeled"), ui.num(labeled), ui.t("chatExport.statLabeledFoot")) +
       stat("search", ui.t("chatExport.statShowing"), ui.num(filtered.length), ui.t("chatExport.statShowingFoot")) +
-      '</div>' + labelLine +
-      '<div class="table-wrap"><table><thead><tr><th style="width:56px">#</th><th>' + ui.esc(ui.t("chatExport.headerNumber")) + '</th><th>' + ui.esc(ui.t("chatExport.headerName")) + '</th><th>' + ui.esc(ui.t("chatExport.headerLabels")) + '</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '</div>' + labelLine + selectionBar(filtered) +
+      '<div class="table-wrap"><table><thead><tr><th class="ce-check"></th><th style="width:56px">#</th><th>' + ui.esc(ui.t("chatExport.headerNumber")) + '</th><th>' + ui.esc(ui.t("chatExport.headerName")) + '</th><th>' + ui.esc(ui.t("chatExport.headerLabels")) + '</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="table-footer"><span>' + ui.esc(ui.t("chatExport.showingRows", { from: ui.num(start + 1), to: ui.num(start + slice.length), total: ui.num(filtered.length) })) + '</span>' +
       '<div class="pager">' +
       '<button class="button ghost small" data-action="chat-export-page" data-page="' + (pageIndex - 1) + '" ' + (pageIndex <= 0 ? "disabled" : "") + '>' + ui.esc(ui.t("chatExport.prev")) + '</button>' +
       '<span class="text-xs subtle">' + ui.esc(ui.t("chatExport.page", { page: ui.num(pageIndex + 1), pages: ui.num(pages) })) + '</span>' +
       '<button class="button ghost small" data-action="chat-export-page" data-page="' + (pageIndex + 1) + '" ' + (pageIndex >= pages - 1 ? "disabled" : "") + '>' + ui.esc(ui.t("chatExport.next")) + '</button>' +
       '</div></div></div>';
+  }
+
+  function rowCheckbox(index) {
+    return '<td class="ce-check"><input type="checkbox" data-action="chat-export-toggle" data-index="' + index + '"' + (state.selected[index] ? " checked" : "") + ' aria-label="' + ui.esc(ui.t("chatExport.toggleRow")) + '"></td>';
+  }
+
+  function selectionBar(filtered) {
+    var allSelected = filtered.length > 0 && filtered.every(function (item) { return !!state.selected[item.index]; });
+    return '<div class="ce-select">' +
+      '<button class="button ghost small" data-action="chat-export-select-all" ' + (allSelected ? "disabled" : "") + '>' + ui.icon("check") + ui.esc(ui.t("chatExport.selectAll")) + '</button>' +
+      '<button class="button ghost small" data-action="chat-export-select-none" ' + (selectedCount() ? "" : "disabled") + '>' + ui.icon("x") + ui.esc(ui.t("chatExport.selectNone")) + '</button>' +
+      '<span class="text-xs subtle">' + ui.esc(ui.t("chatExport.selected", { count: ui.num(selectedCount()) })) + '</span>' +
+      '<p class="ce-export-hint">' + ui.esc(ui.t("chatExport.exportHint")) + '</p>' +
+      '</div>';
   }
 
   function stat(iconName, label, value, foot) {
@@ -523,6 +586,21 @@
       },
       "chat-export-page": function (element) {
         state.page = Math.max(0, Number(element.getAttribute("data-page")) || 0);
+        refreshResults();
+      },
+      "chat-export-toggle": function (element) {
+        var index = Number(element.getAttribute("data-index"));
+        if (!(index >= 0 && index < state.rows.length)) return;
+        if (state.selected[index]) delete state.selected[index];
+        else state.selected[index] = true;
+        refreshResults();
+      },
+      "chat-export-select-all": function () {
+        filteredRows().forEach(function (item) { state.selected[item.index] = true; });
+        refreshResults();
+      },
+      "chat-export-select-none": function () {
+        state.selected = {};
         refreshResults();
       }
     }

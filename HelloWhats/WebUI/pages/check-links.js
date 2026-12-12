@@ -19,7 +19,7 @@
     "checkLinks.notConnectedBody": "Connect WhatsApp from the browser window first.",
     "checkLinks.openWhatsApp": "Open WhatsApp",
     "checkLinks.inputTitle": "Group links",
-    "checkLinks.inputBody": "Paste invite links or import an Excel file (first column).",
+    "checkLinks.inputBody": "Paste invite links or import an Excel file (first column). Links are normalized and duplicates are skipped.",
     "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
     "checkLinks.paste": "Paste",
     "checkLinks.upload": "Upload Excel",
@@ -34,6 +34,7 @@
     "checkLinks.progressEmpty": "Add group links to begin.",
     "checkLinks.progress": "{done} of {total} checked",
     "checkLinks.running": "Running…",
+    "checkLinks.paused": "Paused — waiting for WhatsApp to reconnect",
     "checkLinks.current": "Checking link {current} of {total}",
     "checkLinks.resultsTitle": "Results",
     "checkLinks.resultsBody": "Verified groups appear here as the check runs.",
@@ -52,14 +53,22 @@
     "checkLinks.columnSend": "Can send",
     "checkLinks.columnAnnouncement": "Announcement",
     "checkLinks.columnDescription": "Description",
+    "checkLinks.columnClassification": "Classification",
+    "checkLinks.columnAttempts": "Attempts",
     "checkLinks.statusPending": "Pending",
     "checkLinks.statusValid": "Valid",
     "checkLinks.statusInvalid": "Invalid",
+    "checkLinks.kindValid": "Valid / joinable",
+    "checkLinks.kindFull": "Group full",
+    "checkLinks.kindInvalid": "Invalid / revoked",
+    "checkLinks.kindApproval": "Needs admin approval",
+    "checkLinks.kindTimeout": "Timed out",
+    "checkLinks.kindError": "Error",
     "checkLinks.sendYes": "Available",
     "checkLinks.sendNo": "Not available",
     "checkLinks.yes": "Yes",
     "checkLinks.no": "No",
-    "checkLinks.imported": "Added {added} links ({duplicates} duplicates skipped).",
+    "checkLinks.imported": "Added {added} links ({duplicates} duplicates, {invalid} invalid skipped).",
     "checkLinks.importedNone": "Nothing new was added.",
     "checkLinks.needText": "Paste or type group links first.",
     "checkLinks.needLinks": "Add group links first.",
@@ -77,8 +86,13 @@
     "checkLinks.statCheckedFoot": "Links verified",
     "checkLinks.statValid": "Valid",
     "checkLinks.statValidFoot": "Can receive messages",
-    "checkLinks.statInvalid": "Invalid",
-    "checkLinks.statInvalidFoot": "Rejected or unreachable"
+    "checkLinks.statInvalid": "Needs review",
+    "checkLinks.statInvalidFoot": "Full, approval, revoked or timed out",
+    "checkLinks.breakdownApproval": "{count} need admin approval",
+    "checkLinks.breakdownFull": "{count} full",
+    "checkLinks.breakdownInvalid": "{count} invalid",
+    "checkLinks.breakdownTimeout": "{count} timed out",
+    "checkLinks.breakdownError": "{count} errors"
   });
 
   window.YAJES.i18n.add("ar", {
@@ -91,7 +105,7 @@
     "checkLinks.notConnectedBody": "اربط واتساب من نافذة المتصفح أولًا.",
     "checkLinks.openWhatsApp": "فتح واتساب",
     "checkLinks.inputTitle": "روابط المجموعات",
-    "checkLinks.inputBody": "الصق روابط الدعوة أو استورد ملف Excel (العمود الأول).",
+    "checkLinks.inputBody": "الصق روابط الدعوة أو استورد ملف Excel (العمود الأول). تُوحَّد الروابط وتُتخطى المكررة.",
     "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
     "checkLinks.paste": "لصق",
     "checkLinks.upload": "رفع Excel",
@@ -106,6 +120,7 @@
     "checkLinks.progressEmpty": "أضف روابط المجموعات للبدء.",
     "checkLinks.progress": "تم فحص {done} من {total}",
     "checkLinks.running": "جارٍ التشغيل…",
+    "checkLinks.paused": "متوقف مؤقتًا — بانتظار إعادة اتصال واتساب",
     "checkLinks.current": "جارٍ فحص الرابط {current} من {total}",
     "checkLinks.resultsTitle": "النتائج",
     "checkLinks.resultsBody": "تظهر المجموعات التي تم فحصها هنا أثناء التشغيل.",
@@ -124,14 +139,22 @@
     "checkLinks.columnSend": "يمكن الإرسال",
     "checkLinks.columnAnnouncement": "إعلان",
     "checkLinks.columnDescription": "الوصف",
+    "checkLinks.columnClassification": "التصنيف",
+    "checkLinks.columnAttempts": "المحاولات",
     "checkLinks.statusPending": "بانتظار",
     "checkLinks.statusValid": "صالح",
     "checkLinks.statusInvalid": "غير صالح",
+    "checkLinks.kindValid": "صالحة / قابلة للانضمام",
+    "checkLinks.kindFull": "المجموعة ممتلئة",
+    "checkLinks.kindInvalid": "غير صالحة / ملغاة",
+    "checkLinks.kindApproval": "تحتاج موافقة المشرف",
+    "checkLinks.kindTimeout": "انتهت المهلة",
+    "checkLinks.kindError": "خطأ",
     "checkLinks.sendYes": "متاح",
     "checkLinks.sendNo": "غير متاح",
     "checkLinks.yes": "نعم",
     "checkLinks.no": "لا",
-    "checkLinks.imported": "تمت إضافة {added} رابطًا (تم تخطي {duplicates} مكررًا).",
+    "checkLinks.imported": "تمت إضافة {added} رابطًا (تم تخطي {duplicates} مكررًا و{invalid} غير صالح).",
     "checkLinks.importedNone": "لم تتم إضافة أي شيء جديد.",
     "checkLinks.needText": "الصق روابط المجموعات أو اكتبها أولًا.",
     "checkLinks.needLinks": "أضف روابط المجموعات أولًا.",
@@ -149,8 +172,13 @@
     "checkLinks.statCheckedFoot": "روابط تم التحقق منها",
     "checkLinks.statValid": "صالحة",
     "checkLinks.statValidFoot": "يمكن الإرسال إليها",
-    "checkLinks.statInvalid": "غير صالحة",
-    "checkLinks.statInvalidFoot": "مرفوضة أو غير متاحة"
+    "checkLinks.statInvalid": "تحتاج مراجعة",
+    "checkLinks.statInvalidFoot": "ممتلئة أو بانتظار موافقة أو ملغاة أو انتهت مهلتها",
+    "checkLinks.breakdownApproval": "{count} تحتاج موافقة المشرف",
+    "checkLinks.breakdownFull": "{count} ممتلئة",
+    "checkLinks.breakdownInvalid": "{count} غير صالحة",
+    "checkLinks.breakdownTimeout": "{count} انتهت مهلتها",
+    "checkLinks.breakdownError": "{count} أخطاء"
   });
 
   const STYLE_ID = "check-links-page-style";
@@ -164,6 +192,13 @@
     .check-links-progress-row strong { font-size: 12px; min-width: 40px; text-align: end; }
     .check-links-progress-meta { margin-top: 7px; color: var(--muted); font-size: 11px; }
     .check-links-error { margin-top: 8px; color: var(--danger); font-size: 11.5px; }
+    .check-links-paused { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 7px 9px; border-radius: 8px; background: var(--warning-soft); color: var(--warning); font-size: 11.5px; }
+    .check-links-paused .icon { width: 13px; height: 13px; }
+    .check-links-breakdown { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .check-links-breakdown span { padding: 2px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 10.5px; }
+    .check-links-table .badge.ok { background: var(--success-soft); color: var(--success); }
+    .check-links-table .badge.warn { background: var(--warning-soft); color: var(--warning); }
+    .check-links-table .badge.info { background: var(--brand-soft); color: var(--brand-ink); }
     .check-links-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; }
     .check-links-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
     .check-links-table td:nth-child(2) { font-size: 11.5px; }
@@ -188,6 +223,7 @@
   let stopRequested = false;
   let pollTimer = null;
   let pollBusy = false;
+  let draft = "";
 
   function loadPrefs() {
     try {
@@ -216,23 +252,32 @@
 
   function emptySnapshot() {
     return {
-      rows: [], running: false, done: 0, valid: 0, invalid: 0, total: 0, percent: 0, current: 0, error: "",
+      rows: [], running: false, paused: false, done: 0, valid: 0, full: 0, approval: 0, invalid: 0, timeout: 0, errors: 0, failed: 0, total: 0, percent: 0, current: 0, error: "", notice: "",
       delay: { every: 1, from: 1, to: 3 }
     };
   }
 
   function applyState(data) {
     if (!data || typeof data !== "object") return;
+    const done = Number(data.done) || 0;
+    const valid = Number(data.valid) || 0;
     snapshot = {
       rows: Array.isArray(data.rows) ? data.rows : [],
       running: !!data.running,
-      done: Number(data.done) || 0,
-      valid: Number(data.valid) || 0,
+      paused: !!data.paused,
+      done: done,
+      valid: valid,
+      full: Number(data.full) || 0,
+      approval: Number(data.approval) || 0,
       invalid: Number(data.invalid) || 0,
+      timeout: Number(data.timeout) || 0,
+      errors: Number(data.errors) || 0,
+      failed: data.failed === undefined || data.failed === null ? Math.max(0, done - valid) : Number(data.failed) || 0,
       total: Number(data.total) || 0,
       percent: Number(data.percent) || 0,
       current: Number(data.current) || 0,
       error: data.error || "",
+      notice: data.notice || "",
       delay: data.delay ? {
         every: clampInt(data.delay.every, 1, 1000, 1),
         from: clampInt(data.delay.from, 0, 86400, 0),
@@ -248,7 +293,7 @@
       stat("layers", t("checkLinks.statTotal"), snapshot.total, t("checkLinks.statTotalFoot")),
       stat("check", t("checkLinks.statChecked"), snapshot.done, t("checkLinks.statCheckedFoot")),
       stat("contacts", t("checkLinks.statValid"), snapshot.valid, t("checkLinks.statValidFoot")),
-      stat("alert", t("checkLinks.statInvalid"), snapshot.invalid, t("checkLinks.statInvalidFoot"))
+      stat("alert", t("checkLinks.statInvalid"), snapshot.failed, t("checkLinks.statInvalidFoot"))
     ].join("");
   }
 
@@ -258,6 +303,23 @@
       <div class="stat-value">${esc(num(value))}</div>
       <div class="stat-foot">${esc(foot)}</div>
     </div>`;
+  }
+
+  function breakdownHtml() {
+    const items = [
+      ["approval", "checkLinks.breakdownApproval"],
+      ["full", "checkLinks.breakdownFull"],
+      ["invalid", "checkLinks.breakdownInvalid"],
+      ["timeout", "checkLinks.breakdownTimeout"],
+      ["errors", "checkLinks.breakdownError"]
+    ];
+    const parts = [];
+    items.forEach(function (item) {
+      const count = Number(snapshot[item[0]]) || 0;
+      if (count > 0) parts.push(t(item[1], { count: num(count) }));
+    });
+    if (!parts.length) return "";
+    return `<div class="check-links-breakdown">${parts.map((part) => `<span>${esc(part)}</span>`).join("")}</div>`;
   }
 
   function progressHtml() {
@@ -271,22 +333,46 @@
       </div>
       <div class="check-links-progress-meta">${esc(t("checkLinks.progress", { done: num(snapshot.done), total: num(snapshot.total) }))}${snapshot.running ? " · " + esc(t("checkLinks.running")) : ""}</div>
       ${snapshot.running && snapshot.current ? `<div class="check-links-progress-meta subtle">${esc(t("checkLinks.current", { current: num(snapshot.current), total: num(snapshot.total) }))}</div>` : ""}
-      ${snapshot.error ? `<div class="check-links-error">${esc(snapshot.error)}</div>` : ""}`;
+      ${breakdownHtml()}
+      ${snapshot.paused ? `<div class="check-links-paused">${icon("pause")}<span>${esc(snapshot.notice || t("checkLinks.paused"))}</span></div>` : ""}
+      ${snapshot.error && !snapshot.paused ? `<div class="check-links-error">${esc(snapshot.error)}</div>` : ""}`;
+  }
+
+  function kindOf(row) {
+    if (row.kind) return row.kind;
+    if (!row.done) return "pending";
+    if (row.canSend) return "valid";
+    const status = String(row.status || "");
+    if (/full/i.test(status)) return "full";
+    if (/approval|approve|request/i.test(status)) return "approval";
+    if (/timeout|timed/i.test(status)) return "timeout";
+    if (/invalid|revoked|bad-request|not.?found|gone|404|410/i.test(status)) return "invalid";
+    return "error";
   }
 
   function statusBadge(row) {
     if (!row.done) return `<span class="badge proxy">${esc(t("checkLinks.statusPending"))}</span>`;
-    const status = String(row.status || "");
-    if (row.canSend || /^valid$/i.test(status)) return `<span class="badge default">${esc(t("checkLinks.statusValid"))}</span>`;
-    if (/^invalid$/i.test(status)) return `<span class="badge danger">${esc(t("checkLinks.statusInvalid"))}</span>`;
-    return `<span class="badge proxy" title="${esc(status)}">${esc(status || t("checkLinks.statusInvalid"))}</span>`;
+    const meta = {
+      valid: ["ok", "checkLinks.kindValid"],
+      full: ["warn", "checkLinks.kindFull"],
+      approval: ["info", "checkLinks.kindApproval"],
+      invalid: ["danger", "checkLinks.kindInvalid"],
+      timeout: ["warn", "checkLinks.kindTimeout"],
+      error: ["danger", "checkLinks.kindError"]
+    }[kindOf(row)] || ["danger", "checkLinks.kindError"];
+    const parts = [];
+    if (row.status) parts.push(row.status);
+    if (Number(row.attempts) > 1) parts.push(t("checkLinks.columnAttempts") + ": " + num(row.attempts));
+    const title = parts.length ? ` title="${esc(parts.join(" · "))}"` : "";
+    return `<span class="badge ${meta[0]}"${title}>${esc(t(meta[1]))}</span>`;
   }
 
   function sendBadge(row) {
     if (!row.done) return `<span class="subtle">—</span>`;
-    return row.canSend
-      ? `<span class="badge default">${esc(t("checkLinks.sendYes"))}</span>`
-      : `<span class="badge danger">${esc(t("checkLinks.sendNo"))}</span>`;
+    if (row.canSend) return `<span class="badge ok">${esc(t("checkLinks.sendYes"))}</span>`;
+    const kind = kindOf(row);
+    const cls = kind === "invalid" || kind === "error" ? "danger" : "warn";
+    return `<span class="badge ${cls}">${esc(t("checkLinks.sendNo"))}</span>`;
   }
 
   function resultsHtml() {
@@ -307,7 +393,7 @@
     return `<div class="table-wrap">
       <table class="check-links-table">
         <colgroup>
-          <col style="width:42px"><col style="width:26%"><col style="width:88px"><col style="width:18%">
+          <col style="width:42px"><col style="width:26%"><col style="width:110px"><col style="width:18%">
           <col style="width:74px"><col style="width:96px"><col style="width:100px"><col>
         </colgroup>
         <thead><tr>
@@ -392,10 +478,14 @@
     bridge.send("check-links.import", payload, 600000).then((data) => {
       if (data && data.cancelled) return;
       if (data && data.state) applyState(data.state);
-      if (input) input.value = "";
+      if (input) {
+        input.value = "";
+        draft = "";
+      }
       const added = Number(data && data.added) || 0;
       const duplicates = Number(data && data.duplicates) || 0;
-      ui.toast(added ? t("checkLinks.imported", { added: num(added), duplicates: num(duplicates) }) : t("checkLinks.importedNone"), added ? "success" : "info");
+      const invalid = Number(data && data.invalid) || 0;
+      ui.toast(added ? t("checkLinks.imported", { added: num(added), duplicates: num(duplicates), invalid: num(invalid) }) : t("checkLinks.importedNone"), added ? "success" : "info");
     }).catch((error) => {
       ui.toast(error.message || t("toast.error"), "error");
     }).finally(() => {
@@ -497,6 +587,7 @@
       navigator.clipboard.readText().then((text) => {
         if (text) {
           input.value = input.value ? input.value.replace(/\s*$/, "") + "\n" + text : text;
+          draft = input.value;
         }
         input.focus();
       }).catch(() => {
@@ -507,6 +598,20 @@
       input.focus();
       ui.toast(t("checkLinks.pasteHint"), "info");
     }
+  }
+
+  function bindInputs() {
+    const input = document.getElementById("check-links-input");
+    if (input) {
+      input.value = draft;
+      input.addEventListener("input", () => { draft = input.value; });
+    }
+    const every = document.getElementById("check-links-every");
+    const from = document.getElementById("check-links-from");
+    const to = document.getElementById("check-links-to");
+    if (every) every.addEventListener("change", () => { prefs.every = clampInt(every.value, 1, 1000, 1); savePrefs(); });
+    if (from) from.addEventListener("change", () => { prefs.from = clampInt(from.value, 0, 86400, 1); savePrefs(); });
+    if (to) to.addEventListener("change", () => { prefs.to = clampInt(to.value, 0, 86400, 3); savePrefs(); });
   }
 
   window.YAJES.registerToolPage("check-links", {
@@ -524,7 +629,7 @@
             <div class="section-head" style="margin-top:0">
               <div><h2>${esc(t("checkLinks.inputTitle"))}</h2><p>${esc(t("checkLinks.inputBody"))}</p></div>
             </div>
-            <textarea id="check-links-input" class="check-links-input" placeholder="${esc(t("checkLinks.inputPlaceholder"))}" spellcheck="false"></textarea>
+            <textarea id="check-links-input" class="check-links-input" placeholder="${esc(t("checkLinks.inputPlaceholder"))}" spellcheck="false">${esc(draft)}</textarea>
             <div class="toolbar mt-12" style="margin-bottom:0">
               <div class="toolbar-left">
                 <button class="button secondary" data-action="check-links-paste">${icon("paste")}${esc(t("checkLinks.paste"))}</button>
@@ -565,6 +670,7 @@
       </div>`;
     },
     bind: function () {
+      bindInputs();
       if (!loaded && !loading) loadState(false);
       if (snapshot.running) ensurePoll();
     },

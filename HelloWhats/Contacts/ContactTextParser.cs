@@ -110,22 +110,7 @@ public static class ContactTextParser
 
 	public static string NormalizeNumber(string value)
 	{
-		string input = (value ?? "").Trim();
-		if (input.Length == 0)
-		{
-			return "";
-		}
-		bool plus = input.StartsWith("+", StringComparison.Ordinal);
-		string digits = new string(input.Where(char.IsDigit).ToArray());
-		if (digits.StartsWith("00", StringComparison.Ordinal) && digits.Length > 8)
-		{
-			digits = digits.Substring(2);
-		}
-		if (digits.Length < 6 || digits.Length > 20)
-		{
-			return "";
-		}
-		return plus ? "+" + digits : digits;
+		return PhoneRules.NormalizeNumber(value);
 	}
 
 	public static string NormalizeKey(string value)

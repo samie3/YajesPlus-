@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using HelloWhats.Contacts;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
@@ -23,6 +24,8 @@ public partial class WaSenderForm
 		public string Status;
 
 		public string Message;
+
+		public bool Disconnected;
 	}
 
 	private static readonly bool addMembersCommandsRegistered = RegisterToolCommands("add-members.", (form, type, payload) => form.ExecuteAddMembersCommand(type, payload));
@@ -53,6 +56,16 @@ public partial class WaSenderForm
 
 	private bool addMembersPaused;
 
+	private bool addMembersAutoPaused;
+
+	private bool addMembersAutoResume = true;
+
+	private const int AddMembersStepTimeoutSeconds = 20;
+
+	private const int AddMembersNumberTimeoutSeconds = 150;
+
+	private const int AddMembersRetryDelayMs = 1500;
+
 	private int addMembersProcessed;
 
 	private int addMembersAdded;
@@ -76,12 +89,16 @@ public partial class WaSenderForm
 			return new WebCommandResult { Data = AddMembersSnapshot() };
 		case "add-members.import":
 			return AddMembersImport();
+		case "add-members.paste":
+			return AddMembersPaste(payload);
 		case "add-members.groups":
 			return AddMembersLoadGroups();
 		case "add-members.start":
 			return AddMembersStart(payload);
 		case "add-members.pause":
 			return AddMembersPause();
+		case "add-members.auto-resume":
+			return AddMembersSetAutoResume(payload);
 		case "add-members.stop":
 			return AddMembersStop();
 		case "add-members.clear":
@@ -101,6 +118,8 @@ public partial class WaSenderForm
 			{
 				running = addMembersRunning,
 				paused = addMembersPaused,
+				autoPaused = addMembersAutoPaused,
+				autoResume = addMembersAutoResume,
 				status = addMembersStatus,
 				groupId = addMembersGroupId,
 				groupName = addMembersGroupName,
@@ -112,8 +131,10 @@ public partial class WaSenderForm
 				already = addMembersAlready,
 				invalid = addMembersInvalid,
 				failed = addMembersFailed,
+				skipped = addMembersAlready + addMembersInvalid,
 				lastError = addMembersLastError,
 				numbers = addMembersNumbers.Take(200).ToList(),
+				logTotal = addMembersLog.Count,
 				log = addMembersLog.Skip(Math.Max(0, addMembersLog.Count - 200)).Select(entry => new
 				{
 					number = entry.Number,
@@ -133,7 +154,7 @@ public partial class WaSenderForm
 				throw new InvalidOperationException(AddMembersText("Stop the run before importing numbers.", "أوقف التشغيل قبل استيراد الأرقام."));
 			}
 		}
-		using OpenFileDialog dialog = new OpenFileDialog
+		using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
 		{
 			Title = AddMembersText("Select the Excel file with phone numbers", "اختر ملف Excel الذي يحتوي أرقام الهاتف"),
 			DefaultExt = "xlsx",
@@ -141,7 +162,7 @@ public partial class WaSenderForm
 			Multiselect = false,
 			CheckFileExists = true,
 			RestoreDirectory = true
-		};
+		});
 		if (dialog.ShowDialog(this) != DialogResult.OK)
 		{
 			return new WebCommandResult { Data = new { cancelled = true, snapshot = AddMembersSnapshot() } };
@@ -154,6 +175,7 @@ public partial class WaSenderForm
 		int read = 0;
 		int added = 0;
 		int duplicates = 0;
+		int invalid = 0;
 		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
 		using (ExcelPackage package = new ExcelPackage(new FileInfo(path)))
 		{
@@ -174,13 +196,18 @@ public partial class WaSenderForm
 					continue;
 				}
 				read++;
-				if (AddMembersAddNumber(value))
+				string result = AddMembersAddNumber(value);
+				if (result == "added")
 				{
 					added++;
 				}
-				else
+				else if (result == "duplicate")
 				{
 					duplicates++;
+				}
+				else
+				{
+					invalid++;
 				}
 			}
 		}
@@ -193,6 +220,7 @@ public partial class WaSenderForm
 				read,
 				added,
 				duplicates,
+				invalid,
 				snapshot = AddMembersSnapshot()
 			}
 		};
@@ -206,40 +234,217 @@ public partial class WaSenderForm
 		}
 		if (value is double d)
 		{
-			return ((long)d).ToString();
+			return ((long)d).ToString(System.Globalization.CultureInfo.InvariantCulture);
 		}
 		if (value is decimal m)
 		{
-			return ((long)m).ToString();
+			return ((long)m).ToString(System.Globalization.CultureInfo.InvariantCulture);
 		}
 		if (value is float f)
 		{
-			return ((long)f).ToString();
+			return ((long)f).ToString(System.Globalization.CultureInfo.InvariantCulture);
 		}
-		return (Convert.ToString(value) ?? "").Trim();
+		string text = (Convert.ToString(value) ?? "").Trim();
+		if (text.IndexOf('E') >= 0 || text.IndexOf('e') >= 0)
+		{
+			// Excel sometimes hands phone numbers back as scientific notation text.
+			if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double scientific))
+			{
+				return ((long)scientific).ToString(System.Globalization.CultureInfo.InvariantCulture);
+			}
+		}
+		return text;
 	}
 
-	private bool AddMembersAddNumber(string number)
+	private string AddMembersAddNumber(string number)
 	{
-		number = (number ?? "").Trim();
-		if (number.Length == 0)
+		string normalized = AddMembersNormalizeNumber(number);
+		if (normalized.Length == 0)
 		{
-			return false;
+			return "invalid";
 		}
-		string key = ContactTextParser.NormalizeKey(number);
-		if (key.Length == 0)
-		{
-			key = number.ToLowerInvariant();
-		}
+		string key = AddMembersNumberKey(normalized);
 		lock (addMembersLock)
 		{
 			if (!addMembersNumberKeys.Add(key))
 			{
-				return false;
+				return "duplicate";
 			}
-			addMembersNumbers.Add(number);
+			addMembersNumbers.Add(normalized);
 		}
-		return true;
+		return "added";
+	}
+
+	// Normalizes a phone number for display and de-duplication. Saudi numbers are
+	// converted to the international 9665... form, while @lid/@c.us suffixes survive.
+	private static string AddMembersNormalizeNumber(string number)
+	{
+		string value = (number ?? "").Trim();
+		if (value.Length == 0)
+		{
+			return "";
+		}
+		StringBuilder builder = new StringBuilder(value.Length);
+		foreach (char character in value)
+		{
+			if (character >= '\u0660' && character <= '\u0669')
+			{
+				builder.Append((char)('0' + (character - '\u0660')));
+			}
+			else if (character >= '\u06F0' && character <= '\u06F9')
+			{
+				builder.Append((char)('0' + (character - '\u06F0')));
+			}
+			else
+			{
+				builder.Append(character);
+			}
+		}
+		value = builder.ToString();
+		string suffix = "";
+		int at = value.IndexOf('@');
+		if (at >= 0)
+		{
+			suffix = value.Substring(at).Trim().ToLowerInvariant();
+			value = value.Substring(0, at);
+		}
+		string digits = new string(value.Where(char.IsDigit).ToArray());
+		if (digits.Length == 0)
+		{
+			return "";
+		}
+		if (digits.StartsWith("00", StringComparison.Ordinal) && digits.Length > 8)
+		{
+			digits = digits.Substring(2);
+		}
+		// Real LID ids are long numeric ids, so the Saudi rules below leave them untouched;
+		// a phone-shaped value keeps its @lid/@c.us suffix either way.
+		digits = AddMembersNormalizeSaudiDigits(digits);
+		return digits + suffix;
+	}
+
+	private static string AddMembersNormalizeSaudiDigits(string digits)
+	{
+		if (string.IsNullOrEmpty(digits))
+		{
+			return digits;
+		}
+		if (digits.StartsWith("966", StringComparison.Ordinal))
+		{
+			string rest = digits.Substring(3).TrimStart('0');
+			return rest.Length == 0 ? digits : "966" + rest;
+		}
+		if (digits.Length == 10 && digits[0] == '0' && (digits[1] == '5' || digits[1] == '1'))
+		{
+			// Saudi local form: 05xxxxxxxx (mobile) or 01xxxxxxxx (landline).
+			return "966" + digits.Substring(1);
+		}
+		if (digits.Length == 9 && digits[0] == '5')
+		{
+			// Saudi mobile without the leading zero or country code.
+			return "966" + digits;
+		}
+		return digits;
+	}
+
+	private static string AddMembersNumberKey(string normalized)
+	{
+		string digits = new string((normalized ?? "").Where(char.IsDigit).ToArray());
+		if (digits.StartsWith("00", StringComparison.Ordinal) && digits.Length > 8)
+		{
+			digits = digits.Substring(2);
+		}
+		if ((normalized ?? "").EndsWith("@lid", StringComparison.OrdinalIgnoreCase))
+		{
+			return "lid:" + digits;
+		}
+		return digits.Length == 0 ? (normalized ?? "").ToLowerInvariant() : digits;
+	}
+
+	private WebCommandResult AddMembersPaste(JObject payload)
+	{
+		lock (addMembersLock)
+		{
+			if (addMembersRunning)
+			{
+				throw new InvalidOperationException(AddMembersText("Stop the run before importing numbers.", "أوقف التشغيل قبل استيراد الأرقام."));
+			}
+		}
+		List<string> candidates = AddMembersSplitPastedNumbers(payload == null ? null : payload.Value<string>("text"));
+		int added = 0;
+		int duplicates = 0;
+		int invalid = 0;
+		foreach (string candidate in candidates)
+		{
+			string result = AddMembersAddNumber(candidate);
+			if (result == "added")
+			{
+				added++;
+			}
+			else if (result == "duplicate")
+			{
+				duplicates++;
+			}
+			else
+			{
+				invalid++;
+			}
+		}
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				read = candidates.Count,
+				added,
+				duplicates,
+				invalid,
+				snapshot = AddMembersSnapshot()
+			}
+		};
+	}
+
+	private static List<string> AddMembersSplitPastedNumbers(string text)
+	{
+		List<string> result = new List<string>();
+		string[] lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+		foreach (string rawLine in lines)
+		{
+			string line = rawLine.Trim();
+			if (line.Length == 0)
+			{
+				continue;
+			}
+			if (line.IndexOfAny(new[] { ',', ';', '\t' }) >= 0)
+			{
+				foreach (string part in line.Split(new[] { ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+				{
+					string item = part.Trim();
+					if (item.Length > 0)
+					{
+						result.Add(item);
+					}
+				}
+				continue;
+			}
+			string[] chunks = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+			int digitCount = line.Count(char.IsDigit);
+			if (chunks.Length == 1 || (digitCount >= 8 && digitCount <= 15))
+			{
+				// Spaces/dashes inside one number (e.g. "+966 55 123 4567").
+				result.Add(line);
+			}
+			else
+			{
+				foreach (string chunk in chunks)
+				{
+					if (chunk.Any(char.IsDigit))
+					{
+						result.Add(chunk);
+					}
+				}
+			}
+		}
+		return result;
 	}
 
 	private WebCommandResult AddMembersLoadGroups()
@@ -300,6 +505,7 @@ public partial class WaSenderForm
 		AddMembersRange(payload["delay"], 4, 8, out int delayFrom, out int delayTo);
 		AddMembersCheckEvery(payload["checkEvery"], out int checkEvery, out int pauseFrom, out int pauseTo);
 		bool invite = payload.Value<bool?>("invite") ?? true;
+		bool autoResume = payload.Value<bool?>("autoResume") ?? true;
 		WebView2 view = AddMembersRequireView();
 		CancellationTokenSource cancellation = new CancellationTokenSource();
 		int runId;
@@ -318,6 +524,8 @@ public partial class WaSenderForm
 			addMembersLog.Clear();
 			addMembersRunning = true;
 			addMembersPaused = false;
+			addMembersAutoPaused = false;
+			addMembersAutoResume = autoResume;
 			addMembersStatus = "running";
 			addMembersLastError = "";
 		}
@@ -331,25 +539,100 @@ public partial class WaSenderForm
 		string finalStatus = "finished";
 		try
 		{
-			await AddMembersEnsureInjected(view);
-			await AddMembersWait(WPPHelper.isListReady(view), 60, AddMembersText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
+			try
+			{
+				await AddMembersEnsureInjected(view);
+				await AddMembersWait(WPPHelper.isListReady(view), 60, AddMembersText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (Exception ex) when (!token.IsCancellationRequested && (AddMembersIsDisconnect(ex) || !AddMembersConnected()))
+			{
+				// Hand over to the reconnect loop instead of failing the whole run.
+				AddMembersEnterDisconnected(runId);
+			}
 			int counter = 0;
-			for (int index = 0; index < numbers.Count; index++)
+			int index = 0;
+			while (index < numbers.Count)
 			{
 				token.ThrowIfCancellationRequested();
-				while (AddMembersIsPaused(runId))
-				{
-					await Task.Delay(250, token);
-				}
+				bool afterDisconnect = await AddMembersWaitWhilePaused(runId, token);
 				token.ThrowIfCancellationRequested();
+				if (afterDisconnect)
+				{
+					if (!AddMembersConnected())
+					{
+						AddMembersEnterDisconnected(runId);
+						continue;
+					}
+					view = AddMembersTryGetView();
+					if (view == null)
+					{
+						AddMembersEnterDisconnected(runId);
+						continue;
+					}
+					try
+					{
+						await AddMembersEnsureInjected(view);
+						await AddMembersWait(WPPHelper.isListReady(view), 60, AddMembersText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
+					}
+					catch (OperationCanceledException)
+					{
+						throw;
+					}
+					catch (Exception ex) when (!token.IsCancellationRequested && (AddMembersIsDisconnect(ex) || !AddMembersConnected()))
+					{
+						AddMembersEnterDisconnected(runId);
+						continue;
+					}
+				}
 				if (view.IsDisposed)
 				{
-					throw new InvalidOperationException(AddMembersText("The WhatsApp browser was closed. Reconnect and try again.", "تم إغلاق متصفح واتساب. أعد الاتصال ثم حاول مجددًا."));
+					view = AddMembersTryGetView();
+					if (view == null)
+					{
+						AddMembersEnterDisconnected(runId);
+						continue;
+					}
 				}
-				AddMembersLogEntry entry = await AddMembersProcessNumber(view, numbers[index], groupId, invite);
+				if (!AddMembersConnected())
+				{
+					AddMembersEnterDisconnected(runId);
+					continue;
+				}
+				AddMembersLogEntry entry;
+				Task<AddMembersLogEntry> work = AddMembersProcessNumber(view, numbers[index], groupId, invite, token);
+				try
+				{
+					entry = await AddMembersTimeout(
+						work,
+						AddMembersNumberTimeoutSeconds,
+						AddMembersText("This number timed out. It was skipped.", "انتهت مهلة هذا الرقم. تم تخطيه."),
+						token);
+				}
+				catch (OperationCanceledException)
+				{
+					throw;
+				}
+				catch (TimeoutException ex)
+				{
+					entry = new AddMembersLogEntry { Number = numbers[index], Status = "failed", Message = ex.Message };
+					// Let the abandoned WebView call settle briefly so it cannot overlap the next number.
+					await Task.WhenAny(work, Task.Delay(3000, token));
+					_ = work.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+				}
+				if (entry.Disconnected || (entry.Status != "added" && !AddMembersConnected()))
+				{
+					// Never count a number as skipped while WhatsApp is offline: it is retried after reconnect.
+					AddMembersEnterDisconnected(runId);
+					continue;
+				}
 				AddMembersRecord(entry, runId);
+				index++;
 				counter++;
-				if (index < numbers.Count - 1)
+				if (index < numbers.Count)
 				{
 					await Task.Delay(AddMembersDelayMs(delayFrom, delayTo), token);
 					if (checkEvery > 0 && counter >= checkEvery)
@@ -383,6 +666,7 @@ public partial class WaSenderForm
 				{
 					addMembersRunning = false;
 					addMembersPaused = false;
+					addMembersAutoPaused = false;
 					addMembersStatus = finalStatus;
 				}
 				if (addMembersCancellation == cancellation)
@@ -394,33 +678,196 @@ public partial class WaSenderForm
 		}
 	}
 
-	private static async Task<AddMembersLogEntry> AddMembersProcessNumber(WebView2 view, string raw, string groupId, bool invite)
+	private static async Task<AddMembersLogEntry> AddMembersProcessNumber(WebView2 view, string raw, string groupId, bool invite, CancellationToken token)
 	{
 		string number = NormalizeGroupMemberNumber(raw);
 		try
 		{
 			if (!string.IsNullOrEmpty(number) && number.EndsWith("@lid", StringComparison.OrdinalIgnoreCase))
 			{
-				number = await WPPHelper.ResolveLidToNumber(view, number);
+				number = await AddMembersRetry(() => WPPHelper.ResolveLidToNumber(view, number), token);
 			}
 			if (string.IsNullOrWhiteSpace(number))
 			{
 				return new AddMembersLogEntry { Number = raw, Status = "invalid", Message = "ContactNotFound" };
 			}
-			if (await WPPHelper.validateNumberThreeInt(view, number) != 1)
+			if (await AddMembersRetry(() => WPPHelper.validateNumberThreeInt(view, number), token) != 1)
 			{
 				return new AddMembersLogEntry { Number = number, Status = "invalid", Message = "ContactNotFound" };
 			}
-			if (await WPPHelper.checkNumberPreswentInGroup(view, number, groupId))
+			if (await AddMembersRetry(() => WPPHelper.checkNumberPreswentInGroup(view, number, groupId), token))
 			{
 				return new AddMembersLogEntry { Number = number, Status = "already", Message = "Already_Present_In_Group" };
 			}
-			string message = WPPHelper.addParticipants(view, groupId, number, invite, "Follow this link to join my WhatsApp group:");
+			string message = await AddMembersRetry(() => Task.Run<string>(() => WPPHelper.addParticipants(view, groupId, number, invite, "Follow this link to join my WhatsApp group:")), token);
 			return new AddMembersLogEntry { Number = number, Status = "added", Message = message ?? "" };
+		}
+		catch (OperationCanceledException) when (token.IsCancellationRequested)
+		{
+			throw;
 		}
 		catch (Exception ex)
 		{
-			return new AddMembersLogEntry { Number = string.IsNullOrWhiteSpace(number) ? raw : number, Status = "failed", Message = ex.Message };
+			return new AddMembersLogEntry
+			{
+				Number = string.IsNullOrWhiteSpace(number) ? raw : number,
+				Status = "failed",
+				Message = ex.Message,
+				Disconnected = AddMembersIsDisconnect(ex)
+			};
+		}
+	}
+
+	private static async Task<T> AddMembersRetry<T>(Func<Task<T>> action, CancellationToken token)
+	{
+		try
+		{
+			return await AddMembersTimeout(action(), AddMembersStepTimeoutSeconds, AddMembersText("WhatsApp did not respond in time.", "لم يستجب واتساب في الوقت المحدد."), token);
+		}
+		catch (Exception ex) when (!token.IsCancellationRequested && AddMembersIsTransient(ex))
+		{
+			await Task.Delay(AddMembersRetryDelayMs, token);
+			return await AddMembersTimeout(action(), AddMembersStepTimeoutSeconds, AddMembersText("WhatsApp did not respond in time.", "لم يستجب واتساب في الوقت المحدد."), token);
+		}
+	}
+
+	private static bool AddMembersIsTransient(Exception ex)
+	{
+		if (ex == null)
+		{
+			return false;
+		}
+		if (ex is TimeoutException)
+		{
+			return true;
+		}
+		if (ex is TaskCanceledException)
+		{
+			// A WebView call can cancel itself; the run token being cancelled is handled by the caller.
+			return true;
+		}
+		if (ex is COMException)
+		{
+			return true;
+		}
+		if (ex is ObjectDisposedException)
+		{
+			return false;
+		}
+		string message = ex.Message ?? "";
+		return message.IndexOf("WebView", StringComparison.OrdinalIgnoreCase) >= 0
+			|| message.IndexOf("script", StringComparison.OrdinalIgnoreCase) >= 0
+			|| message.IndexOf("JavaScript", StringComparison.OrdinalIgnoreCase) >= 0
+			|| message.IndexOf("0x800", StringComparison.OrdinalIgnoreCase) >= 0
+			|| message.IndexOf("COM", StringComparison.OrdinalIgnoreCase) >= 0;
+	}
+
+	private static bool AddMembersIsDisconnect(Exception ex)
+	{
+		if (ex == null)
+		{
+			return false;
+		}
+		if (ex is ObjectDisposedException)
+		{
+			return true;
+		}
+		string message = (ex.Message ?? "").ToLowerInvariant();
+		return (message.Contains("webview") && (message.Contains("disposed") || message.Contains("closed")))
+			|| (message.Contains("browser") && (message.Contains("closed") || message.Contains("disposed") || message.Contains("process")))
+			|| message.Contains("disconnected")
+			|| message.Contains("not connected")
+			|| message.Contains("target closed");
+	}
+
+	private bool AddMembersConnected()
+	{
+		return string.Equals(webConnection, "connected", StringComparison.Ordinal);
+	}
+
+	private WebView2 AddMembersTryGetView()
+	{
+		WaSenderBrowser browser = Utils.waSenderBrowser;
+		if (browser == null || browser.IsDisposed)
+		{
+			return null;
+		}
+		try
+		{
+			WebView2 view = Utils.GetActiveWebView(browser);
+			return view != null && !view.IsDisposed && view.CoreWebView2 != null ? view : null;
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	private WebCommandResult AddMembersSetAutoResume(JObject payload)
+	{
+		bool enabled = payload.Value<bool?>("enabled") ?? true;
+		lock (addMembersLock)
+		{
+			addMembersAutoResume = enabled;
+		}
+		return new WebCommandResult { Data = AddMembersSnapshot() };
+	}
+
+	private void AddMembersEnterDisconnected(int runId)
+	{
+		lock (addMembersLock)
+		{
+			if (runId != addMembersRunId || !addMembersRunning)
+			{
+				return;
+			}
+			addMembersPaused = true;
+			addMembersAutoPaused = true;
+			addMembersStatus = "disconnected";
+			addMembersLastError = addMembersAutoResume
+				? AddMembersText("WhatsApp disconnected. The run is paused and will resume automatically after reconnecting.", "انقطع اتصال واتساب. تم إيقاف العملية مؤقتًا وستستأنف تلقائيًا بعد إعادة الاتصال.")
+				: AddMembersText("WhatsApp disconnected. Reconnect, then press Resume.", "انقطع اتصال واتساب. أعد الاتصال ثم اضغط متابعة.");
+		}
+	}
+
+	private async Task<bool> AddMembersWaitWhilePaused(int runId, CancellationToken token)
+	{
+		bool sawAutoPause = false;
+		while (true)
+		{
+			bool paused;
+			bool autoPaused;
+			bool autoResume;
+			lock (addMembersLock)
+			{
+				if (runId != addMembersRunId || !addMembersRunning)
+				{
+					return sawAutoPause;
+				}
+				paused = addMembersPaused;
+				autoPaused = addMembersAutoPaused;
+				autoResume = addMembersAutoResume;
+			}
+			if (!paused)
+			{
+				return sawAutoPause;
+			}
+			sawAutoPause = sawAutoPause || autoPaused;
+			if (autoPaused && autoResume && AddMembersConnected() && AddMembersTryGetView() != null)
+			{
+				lock (addMembersLock)
+				{
+					if (runId == addMembersRunId && addMembersAutoPaused && addMembersPaused)
+					{
+						addMembersPaused = false;
+						addMembersAutoPaused = false;
+						addMembersStatus = "running";
+						addMembersLastError = "";
+					}
+				}
+				return true;
+			}
+			await Task.Delay(1000, token);
 		}
 	}
 
@@ -470,7 +917,12 @@ public partial class WaSenderForm
 			}
 			// One command toggles between pause and resume; the page shows the current label.
 			addMembersPaused = !addMembersPaused;
+			addMembersAutoPaused = false;
 			addMembersStatus = addMembersPaused ? "paused" : "running";
+			if (!addMembersPaused)
+			{
+				addMembersLastError = "";
+			}
 		}
 		return new WebCommandResult { Data = AddMembersSnapshot() };
 	}
@@ -485,6 +937,7 @@ public partial class WaSenderForm
 				return new WebCommandResult { Data = AddMembersSnapshot() };
 			}
 			addMembersPaused = false;
+			addMembersAutoPaused = false;
 			addMembersStatus = "stopping";
 			cancellation = addMembersCancellation;
 		}
@@ -519,31 +972,24 @@ public partial class WaSenderForm
 			addMembersGroupName = "";
 			addMembersStatus = "idle";
 			addMembersLastError = "";
+			addMembersAutoPaused = false;
+			addMembersAutoResume = true;
 		}
 		return new WebCommandResult { Data = AddMembersSnapshot() };
 	}
 
-	private bool AddMembersIsPaused(int runId)
-	{
-		lock (addMembersLock)
-		{
-			return runId == addMembersRunId && addMembersRunning && addMembersPaused;
-		}
-	}
-
 	private WebView2 AddMembersRequireView()
 	{
-		WaSenderBrowser browser = Utils.waSenderBrowser;
-		if (browser == null || browser.IsDisposed)
+		if (Utils.waSenderBrowser == null || Utils.waSenderBrowser.IsDisposed)
 		{
 			throw new InvalidOperationException(AddMembersText("Open WhatsApp first, then keep it connected.", "افتح واتساب أولًا واتركه متصلًا."));
 		}
-		WebView2 view = Utils.GetActiveWebView(browser);
-		if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+		WebView2 view = AddMembersTryGetView();
+		if (view == null)
 		{
 			throw new InvalidOperationException(AddMembersText("WhatsApp is still starting. Try again in a moment.", "واتساب ما زال يبدأ. أعد المحاولة بعد لحظات."));
 		}
-		if (webConnection != "connected")
+		if (!AddMembersConnected())
 		{
 			throw new InvalidOperationException(AddMembersText("Connect WhatsApp before using this tool.", "اربط واتساب قبل استخدام هذه الأداة."));
 		}
@@ -617,9 +1063,17 @@ public partial class WaSenderForm
 
 	private static async Task<T> AddMembersTimeout<T>(Task<T> task, int seconds, string message)
 	{
-		Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds)));
+		return await AddMembersTimeout(task, seconds, message, CancellationToken.None);
+	}
+
+	private static async Task<T> AddMembersTimeout<T>(Task<T> task, int seconds, string message, CancellationToken token)
+	{
+		Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds), token));
 		if (completed != task)
 		{
+			// The abandoned task may fault later; observe it so it cannot crash the process.
+			_ = task.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+			token.ThrowIfCancellationRequested();
 			throw new TimeoutException(message);
 		}
 		return await task;
@@ -630,6 +1084,7 @@ public partial class WaSenderForm
 		Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds), token));
 		if (completed != task)
 		{
+			_ = task.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 			token.ThrowIfCancellationRequested();
 			throw new TimeoutException(message);
 		}

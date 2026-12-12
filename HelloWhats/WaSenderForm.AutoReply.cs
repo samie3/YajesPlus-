@@ -35,6 +35,8 @@ public partial class WaSenderForm
 			return AutoReplySave(payload ?? new JObject());
 		case "auto-reply.toggle":
 			return AutoReplyToggle(payload ?? new JObject());
+		case "auto-reply.toggle-all":
+			return AutoReplyToggleAll(payload ?? new JObject());
 		case "auto-reply.delete":
 			return AutoReplyDelete(payload ?? new JObject());
 		default:
@@ -72,7 +74,7 @@ public partial class WaSenderForm
 		{
 			Directory.CreateDirectory(directory);
 		}
-		File.WriteAllText(path, JsonConvert.SerializeObject(rules, Formatting.Indented));
+		Utils.WriteAllTextAtomic(path, JsonConvert.SerializeObject(rules, Formatting.Indented));
 	}
 
 	private static int AutoReplyIndex(JObject payload, int count)
@@ -229,6 +231,44 @@ public partial class WaSenderForm
 		}
 	}
 
+	private WebCommandResult AutoReplyToggleAll(JObject payload)
+	{
+		lock (autoReplyRulesLock)
+		{
+			List<RuleTransactionModel> rules = LoadAutoReplyRules();
+			List<RuleTransactionModel> entries = rules.Where(rule => rule != null).ToList();
+			if (entries.Count == 0)
+			{
+				return new WebCommandResult
+				{
+					Data = new
+					{
+						active = false,
+						count = 0,
+						activeCount = 0,
+						total = 0
+					}
+				};
+			}
+			bool active = payload.Value<bool?>("active") ?? !entries.All(rule => rule.IsActive);
+			foreach (RuleTransactionModel rule in entries)
+			{
+				rule.IsActive = active;
+			}
+			SaveAutoReplyRules(rules);
+			return new WebCommandResult
+			{
+				Data = new
+				{
+					active,
+					count = entries.Count,
+					activeCount = active ? entries.Count : 0,
+					total = entries.Count
+				}
+			};
+		}
+	}
+
 	private WebCommandResult AutoReplyDelete(JObject payload)
 	{
 		lock (autoReplyRulesLock)
@@ -246,5 +286,136 @@ public partial class WaSenderForm
 				}
 			};
 		}
+	}
+
+	internal static List<RuleTransactionModel> AutoReplyRulesSnapshot()
+	{
+		lock (autoReplyRulesLock)
+		{
+			return LoadAutoReplyRules();
+		}
+	}
+
+	internal static string AutoReplyRuleMessage(RuleTransactionModel rule)
+	{
+		if (rule?.messages == null)
+		{
+			return "";
+		}
+		foreach (MessageModel message in rule.messages)
+		{
+			if (message != null && !string.IsNullOrWhiteSpace(message.LongMessage))
+			{
+				return message.LongMessage;
+			}
+		}
+		return "";
+	}
+
+	internal static bool AutoReplyRuleHasAttachments(RuleTransactionModel rule)
+	{
+		return rule?.messages != null && rule.messages.Any(message => message != null && message.Files != null && message.Files.Count > 0);
+	}
+
+	internal static RuleTransactionModel AutoReplyMatchRule(List<RuleTransactionModel> rules, string body)
+	{
+		if (rules == null || rules.Count == 0)
+		{
+			return null;
+		}
+		string text = body ?? "";
+		List<RuleTransactionModel> active = rules.Where(rule => rule != null && rule.IsActive).ToList();
+		if (active.Count == 0)
+		{
+			return null;
+		}
+		RuleTransactionModel match = AutoReplyLastMatch(active, rule => !rule.IsFallBack
+			&& rule.operatorsEnum == OperatorsEnum.StartFrom
+			&& !string.IsNullOrWhiteSpace(rule.userInput)
+			&& text.StartsWith(rule.userInput, StringComparison.OrdinalIgnoreCase));
+		if (match != null)
+		{
+			return match;
+		}
+		match = AutoReplyLastMatch(active, rule => !rule.IsFallBack
+			&& rule.operatorsEnum == OperatorsEnum.EndsWith
+			&& !string.IsNullOrWhiteSpace(rule.userInput)
+			&& text.EndsWith(rule.userInput, StringComparison.OrdinalIgnoreCase));
+		if (match != null)
+		{
+			return match;
+		}
+		match = AutoReplyLastMatch(active, rule => !rule.IsFallBack
+			&& rule.operatorsEnum == OperatorsEnum.Exact
+			&& string.Equals(text, rule.userInput ?? "", StringComparison.OrdinalIgnoreCase));
+		if (match != null)
+		{
+			return match;
+		}
+		match = AutoReplyLastMatch(active, rule => !rule.IsFallBack
+			&& rule.operatorsEnum == OperatorsEnum.Contains
+			&& AutoReplyContainsAll(text, rule.userInput));
+		if (match != null)
+		{
+			return match;
+		}
+		string[] words = text.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+		match = AutoReplyLastMatch(active, rule => !rule.IsFallBack
+			&& rule.operatorsEnum == OperatorsEnum.Contains
+			&& words.Any(word => string.Equals(word, (rule.userInput ?? "").Trim(), StringComparison.OrdinalIgnoreCase)));
+		if (match != null)
+		{
+			return match;
+		}
+		List<RuleTransactionModel> fallbacks = active.Where(rule => rule.IsFallBack).ToList();
+		return fallbacks.Count == 0 ? null : fallbacks[new Random().Next(fallbacks.Count)];
+	}
+
+	private static RuleTransactionModel AutoReplyLastMatch(List<RuleTransactionModel> rules, Func<RuleTransactionModel, bool> predicate)
+	{
+		RuleTransactionModel result = null;
+		foreach (RuleTransactionModel rule in rules)
+		{
+			if (predicate(rule))
+			{
+				result = rule;
+			}
+		}
+		return result;
+	}
+
+	private static bool AutoReplyContainsAll(string text, string ruleText)
+	{
+		if (string.IsNullOrWhiteSpace(ruleText))
+		{
+			return false;
+		}
+		string source = text.ToLowerInvariant();
+		foreach (string term in ruleText.Split(','))
+		{
+			string cleaned = term.Trim().ToLowerInvariant();
+			if (cleaned.Length == 0)
+			{
+				continue;
+			}
+			bool all = true;
+			foreach (string word in cleaned.Split(' '))
+			{
+				if (word.Length == 0)
+				{
+					continue;
+				}
+				if (source.IndexOf(word, StringComparison.Ordinal) < 0)
+				{
+					all = false;
+					break;
+				}
+			}
+			if (all)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }

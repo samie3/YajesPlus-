@@ -2,8 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Windows.Forms;
 using Models;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using WASender;
 
@@ -66,6 +70,14 @@ public partial class WaSenderForm
 			return SchedulesList();
 		case "schedules.report":
 			return SchedulesReport(payload ?? new JObject());
+		case "schedules.savereport":
+			return SchedulesSaveReport(payload ?? new JObject());
+		case "schedules.deletereport":
+			return SchedulesDeleteReport(payload ?? new JObject());
+		case "schedules.settings":
+			return SchedulesSettings();
+		case "schedules.savesettings":
+			return SchedulesSaveSettings(payload ?? new JObject());
 		case "schedules.delete":
 			return SchedulesDelete(payload ?? new JObject());
 		case "schedules.startnow":
@@ -87,6 +99,7 @@ public partial class WaSenderForm
 			Data = new
 			{
 				checkerRunning = IsScheduleCheckerRunning(),
+				keepReports = KeepScheduleReportHistory(),
 				schedules = schedules.Where(schedule => schedule != null).Select(schedule => new
 				{
 					id = schedule.Id,
@@ -95,7 +108,7 @@ public partial class WaSenderForm
 					status = schedule.status ?? "",
 					date = ScheduleDateText(schedule.scheduleDatetime),
 					dateValue = ScheduleDateInput(schedule.scheduleDatetime),
-					hasResult = !string.IsNullOrEmpty(schedule.result)
+					hasResult = !string.IsNullOrWhiteSpace(schedule.result)
 				}).ToList()
 			}
 		};
@@ -112,13 +125,112 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException(SchedulesText("Only completed schedules have a report.", "التقرير متاح فقط للجداول المكتملة."));
 		}
+		string result = NormalizeScheduleReportHtml(schedule.result ?? "");
 		return new WebCommandResult
 		{
 			Data = new
 			{
 				id = schedule.Id,
 				name = schedule.ScheduleName ?? "",
-				result = schedule.result ?? ""
+				hasReport = !string.IsNullOrWhiteSpace(result),
+				result
+			}
+		};
+	}
+
+	private WebCommandResult SchedulesSaveReport(JObject payload)
+	{
+		SchedulesModel schedule = FindSchedule(payload.Value<string>("id") ?? "");
+		if (schedule == null)
+		{
+			throw new InvalidOperationException(SchedulesText("That schedule no longer exists. Refresh the list.", "لم يعد هذا الجدول موجودًا. حدّث القائمة."));
+		}
+		string html = NormalizeScheduleReportHtml(schedule.result ?? "");
+		if (string.IsNullOrWhiteSpace(html))
+		{
+			throw new InvalidOperationException(SchedulesText("No report was saved for this schedule.", "لم يتم حفظ تقرير لهذا الجدول."));
+		}
+		using (SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog()))
+		{
+			dialog.Title = SchedulesText("Save schedule report", "حفظ تقرير الجدول");
+			dialog.Filter = SchedulesText("HTML report (*.html)|*.html", "تقرير HTML (*.html)|*.html");
+			dialog.DefaultExt = "html";
+			dialog.AddExtension = true;
+			dialog.OverwritePrompt = true;
+			dialog.RestoreDirectory = true;
+			dialog.FileName = ScheduleReportFileName(schedule);
+			if (dialog.ShowDialog(this) != DialogResult.OK)
+			{
+				return new WebCommandResult { Data = new { saved = false } };
+			}
+			byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(html);
+			using (FileStream stream = File.Create(dialog.FileName))
+			{
+				stream.Write(bytes, 0, bytes.Length);
+			}
+			return new WebCommandResult { Data = new { saved = true, path = dialog.FileName } };
+		}
+	}
+
+	private WebCommandResult SchedulesDeleteReport(JObject payload)
+	{
+		SchedulesModel schedule = FindSchedule(payload.Value<string>("id") ?? "");
+		if (schedule == null)
+		{
+			throw new InvalidOperationException(SchedulesText("That schedule no longer exists. Refresh the list.", "لم يعد هذا الجدول موجودًا. حدّث القائمة."));
+		}
+		if (!string.Equals(schedule.status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+		{
+			throw new InvalidOperationException(SchedulesText("Only completed schedules have a report.", "التقرير متاح فقط للجداول المكتملة."));
+		}
+		new SqLiteBaseRepository().UpdateScheduleCompleted(schedule.Id, schedule.JsonString ?? "", "");
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				id = schedule.Id,
+				deleted = true
+			}
+		};
+	}
+
+	private WebCommandResult SchedulesSettings()
+	{
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				keepReports = KeepScheduleReportHistory()
+			}
+		};
+	}
+
+	private WebCommandResult SchedulesSaveSettings(JObject payload)
+	{
+		bool keep = payload.Value<bool?>("keepReports") ?? true;
+		int cleared = 0;
+		if (!keep && (payload.Value<bool?>("deleteExisting") ?? false))
+		{
+			SqLiteBaseRepository repository = new SqLiteBaseRepository();
+			foreach (SchedulesModel schedule in LoadSchedules())
+			{
+				if (schedule == null || string.IsNullOrEmpty(schedule.result) || !string.Equals(schedule.status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+				{
+					continue;
+				}
+				repository.UpdateScheduleCompleted(schedule.Id, schedule.JsonString ?? "", "");
+				cleared++;
+			}
+		}
+		JObject settings = LoadSchedulesSettings();
+		settings["keepReports"] = keep;
+		SaveSchedulesSettings(settings);
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				keepReports = keep,
+				cleared
 			}
 		};
 	}
@@ -257,5 +369,173 @@ public partial class WaSenderForm
 				throw new InvalidOperationException(SchedulesText("Keep at least 10 minutes between schedules. ", "احتفظ بفاصل 10 دقائق على الأقل بين الجداول. ") + (other.ScheduleName ?? "") + " - " + ScheduleDateText(other.scheduleDatetime));
 			}
 		}
+	}
+
+	private const string SchedulesSettingsFileName = "schedules-settings.json";
+
+	private static string ScheduleSettingsFilePath()
+	{
+		string folder = null;
+		try
+		{
+			folder = Path.GetDirectoryName(Config.GetGeneralSettingsFilePath());
+		}
+		catch (Exception)
+		{
+		}
+		if (string.IsNullOrWhiteSpace(folder))
+		{
+			try
+			{
+				folder = Config.GetSysFolderPath();
+			}
+			catch (Exception)
+			{
+			}
+		}
+		if (string.IsNullOrWhiteSpace(folder))
+		{
+			folder = Config.GetTempFolderPath();
+		}
+		return Path.Combine(folder, SchedulesSettingsFileName);
+	}
+
+	private static JObject LoadSchedulesSettings()
+	{
+		try
+		{
+			string path = ScheduleSettingsFilePath();
+			if (File.Exists(path))
+			{
+				return JObject.Parse(File.ReadAllText(path));
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return new JObject();
+	}
+
+	private static void SaveSchedulesSettings(JObject settings)
+	{
+		string path = ScheduleSettingsFilePath();
+		string folder = Path.GetDirectoryName(path);
+		if (!string.IsNullOrWhiteSpace(folder) && !Directory.Exists(folder))
+		{
+			Directory.CreateDirectory(folder);
+		}
+		Utils.WriteAllTextAtomic(path, (settings ?? new JObject()).ToString(Formatting.Indented), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+	}
+
+	internal static bool KeepScheduleReportHistory()
+	{
+		bool? keep = LoadSchedulesSettings().Value<bool?>("keepReports");
+		return !keep.HasValue || keep.Value;
+	}
+
+	private static string ScheduleReportFileName(SchedulesModel schedule)
+	{
+		string name = (schedule.ScheduleName ?? "").Trim();
+		foreach (char invalid in Path.GetInvalidFileNameChars())
+		{
+			name = name.Replace(invalid, '-');
+		}
+		name = name.Trim('-', '.', ' ');
+		if (string.IsNullOrWhiteSpace(name))
+		{
+			name = "schedule-report";
+		}
+		if (name.Length > 60)
+		{
+			name = name.Substring(0, 60).Trim();
+		}
+		string date = schedule.scheduleDatetime.ToString("yyyy-MM-dd HH-mm", CultureInfo.InvariantCulture);
+		return name + " - " + date + ".html";
+	}
+
+	private static bool ScheduleReportIsArabic(string html)
+	{
+		foreach (char value in html)
+		{
+			if ((value >= '\u0600' && value <= '\u06FF') || (value >= '\u0750' && value <= '\u077F') || (value >= '\u08A0' && value <= '\u08FF') || (value >= '\uFB50' && value <= '\uFDFF') || (value >= '\uFE70' && value <= '\uFEFF'))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static bool ScheduleReportHasCharset(string html)
+	{
+		int index = 0;
+		while ((index = html.IndexOf("<meta", index, StringComparison.OrdinalIgnoreCase)) >= 0)
+		{
+			int end = html.IndexOf('>', index);
+			if (end < 0)
+			{
+				return false;
+			}
+			if (html.IndexOf("charset", index, end - index, StringComparison.OrdinalIgnoreCase) >= 0)
+			{
+				return true;
+			}
+			index = end + 1;
+		}
+		return false;
+	}
+
+	private static string NormalizeScheduleReportHtml(string html)
+	{
+		string result = (html ?? "").TrimStart('\uFEFF');
+		if (result.Length == 0)
+		{
+			return "";
+		}
+		bool rtl = ScheduleReportIsArabic(result);
+		bool hasCharset = ScheduleReportHasCharset(result);
+		int htmlIndex = result.IndexOf("<html", StringComparison.OrdinalIgnoreCase);
+		if (htmlIndex < 0)
+		{
+			return "<!DOCTYPE html><html" + (rtl ? " dir=\"rtl\" lang=\"ar\"" : "") + ">" + (hasCharset ? "" : "<meta charset=\"utf-8\">") + result;
+		}
+		if (!hasCharset)
+		{
+			int headIndex = result.IndexOf("<head", StringComparison.OrdinalIgnoreCase);
+			if (headIndex >= 0)
+			{
+				int headEnd = result.IndexOf('>', headIndex);
+				if (headEnd >= 0)
+				{
+					result = result.Insert(headEnd + 1, "<meta charset=\"utf-8\">");
+				}
+			}
+			else
+			{
+				int htmlEnd = result.IndexOf('>', htmlIndex);
+				if (htmlEnd >= 0)
+				{
+					result = result.Insert(htmlEnd + 1, "<head><meta charset=\"utf-8\"></head>");
+				}
+			}
+		}
+		if (rtl)
+		{
+			int htmlEnd = result.IndexOf('>', htmlIndex);
+			if (htmlEnd >= 0)
+			{
+				string tag = result.Substring(htmlIndex, htmlEnd - htmlIndex + 1);
+				string updated = tag;
+				if (updated.IndexOf("dir=", StringComparison.OrdinalIgnoreCase) < 0)
+				{
+					updated = updated.Insert(updated.Length - 1, " dir=\"rtl\"");
+				}
+				if (updated.IndexOf("lang=", StringComparison.OrdinalIgnoreCase) < 0)
+				{
+					updated = updated.Insert(updated.Length - 1, " lang=\"ar\"");
+				}
+				result = result.Substring(0, htmlIndex) + updated + result.Substring(htmlEnd + 1);
+			}
+		}
+		return result;
 	}
 }

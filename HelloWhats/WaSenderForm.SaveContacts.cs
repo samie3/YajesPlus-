@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -99,7 +100,7 @@ public partial class WaSenderForm
 				try
 				{
 					CancellationToken token = saveContactsCancel.Token;
-					if (webConnection != "connected" && !saveContactsReady)
+					if (webConnection != "connected" && !saveContactsReady && (Utils.waSenderBrowser == null || Utils.waSenderBrowser.IsDisposed))
 					{
 						throw new InvalidOperationException(SaveContactsText("Connect WhatsApp first, then try again.", "اربط واتساب أولًا ثم أعد المحاولة."));
 					}
@@ -111,20 +112,20 @@ public partial class WaSenderForm
 					if (!await WPPHelper.isWPPinjected(view))
 					{
 						await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
-						await Task.Delay(1000);
+						await Task.Delay(1000, token);
 					}
 					token.ThrowIfCancellationRequested();
 					saveContactsStage = "waiting";
-					await SaveContactsTimeout(WPPHelper.isListReady(view), 60, SaveContactsText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
+					await SaveContactsFetchWithRetry(view, () => WPPHelper.isListReady(view), 60, SaveContactsText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
 					token.ThrowIfCancellationRequested();
 					saveContactsStage = "fetching";
 					if (kind == "groups")
 					{
-						List<WAPI_GroupModel> groups = await SaveContactsTimeout(WPPHelper.getMyGroups(view), 120, SaveContactsText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."), token);
+						List<WAPI_GroupModel> groups = await SaveContactsFetchWithRetry(view, () => WPPHelper.getMyGroups(view), 120, SaveContactsText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."), token);
 						if (groups != null && groups.Count == 0)
 						{
-							await Task.Delay(1000);
-							groups = await SaveContactsTimeout(WPPHelper.getMyGroups(view), 120, SaveContactsText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."), token);
+							await Task.Delay(1000, token);
+							groups = await SaveContactsFetchWithRetry(view, () => WPPHelper.getMyGroups(view), 120, SaveContactsText("Loading groups timed out.", "انتهت مهلة تحميل المجموعات."), token);
 						}
 						saveContactsGroupRows.Clear();
 						if (groups != null)
@@ -134,7 +135,7 @@ public partial class WaSenderForm
 					}
 					else
 					{
-						List<WAPI_ContactModel> contacts = await SaveContactsTimeout(WPPHelper.getMyContacts(view), 120, SaveContactsText("Loading contacts timed out.", "انتهت مهلة تحميل جهات الاتصال."), token);
+						List<WAPI_ContactModel> contacts = await SaveContactsFetchWithRetry(view, () => WPPHelper.getMyContacts(view), 120, SaveContactsText("Loading contacts timed out.", "انتهت مهلة تحميل جهات الاتصال."), token);
 						saveContactsContactRows.Clear();
 						if (contacts != null)
 						{
@@ -196,15 +197,21 @@ public partial class WaSenderForm
 			throw new InvalidOperationException(SaveContactsText("Wait for the current extraction to finish before exporting.", "انتظر انتهاء الاستخراج الحالي قبل التصدير."));
 		}
 		bool groups = saveContactsKind == "groups";
-		int count = groups ? saveContactsGroupRows.Count : saveContactsContactRows.Count;
-		if (count == 0)
+		int total = groups ? saveContactsGroupRows.Count : saveContactsContactRows.Count;
+		if (total == 0)
 		{
 			throw new InvalidOperationException(SaveContactsText("Save contacts or groups before exporting.", "احفظ جهات الاتصال أو المجموعات قبل التصدير."));
+		}
+		HashSet<int> selected = SaveContactsSelectedIndexes(payload, total);
+		int exportCount = selected == null ? total : selected.Count;
+		if (exportCount == 0)
+		{
+			throw new InvalidOperationException(SaveContactsText("Choose at least one row to export.", "اختر صفًا واحدًا على الأقل للتصدير."));
 		}
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = SaveContactsText("Save the list as Excel", "حفظ القائمة بصيغة Excel"),
 				Filter = SaveContactsText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -212,7 +219,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", exported = 0, kind = saveContactsKind } };
@@ -232,6 +239,7 @@ public partial class WaSenderForm
 		using (ExcelPackage package = new ExcelPackage())
 		{
 			ExcelWorksheet sheet = package.Workbook.Worksheets.Add(groups ? "Groups" : "Contacts");
+			int row = 1;
 			if (groups)
 			{
 				sheet.Cells[1, 1].Value = "Group name";
@@ -240,11 +248,16 @@ public partial class WaSenderForm
 				sheet.Cells[1, 4].Value = "Group link";
 				for (int index = 0; index < saveContactsGroupRows.Count; index++)
 				{
+					if (selected != null && !selected.Contains(index))
+					{
+						continue;
+					}
 					WAPI_GroupModel group = saveContactsGroupRows[index];
-					sheet.Cells[index + 2, 1].Value = group.GroupName;
-					sheet.Cells[index + 2, 2].Value = group.GroupId;
-					sheet.Cells[index + 2, 3].Value = group.CanSend;
-					sheet.Cells[index + 2, 4].Value = group.GroupLink;
+					row++;
+					sheet.Cells[row, 1].Value = group.GroupName;
+					sheet.Cells[row, 2].Value = group.GroupId;
+					sheet.Cells[row, 3].Value = group.CanSend;
+					sheet.Cells[row, 4].Value = group.GroupLink;
 				}
 			}
 			else
@@ -255,16 +268,24 @@ public partial class WaSenderForm
 				sheet.Cells[1, 4].Value = "Country Short Code";
 				for (int index = 0; index < saveContactsContactRows.Count; index++)
 				{
+					if (selected != null && !selected.Contains(index))
+					{
+						continue;
+					}
 					WAPI_ContactModel contact = saveContactsContactRows[index];
-					sheet.Cells[index + 2, 1].Value = contact.number;
-					sheet.Cells[index + 2, 2].Value = contact.Name;
-					sheet.Cells[index + 2, 3].Value = contact.Labels;
-					sheet.Cells[index + 2, 4].Value = contact.countryShortCode;
+					row++;
+					ExcelRange numberCell = sheet.Cells[row, 1];
+					numberCell.Value = SaveContactsNormalizeNumber(contact.number);
+					numberCell.Style.Numberformat.Format = "@";
+					numberCell.Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Left;
+					sheet.Cells[row, 2].Value = contact.Name;
+					sheet.Cells[row, 3].Value = contact.Labels;
+					sheet.Cells[row, 4].Value = contact.countryShortCode;
 				}
 			}
 			package.SaveAs(new FileInfo(path));
 		}
-		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = count, kind = saveContactsKind } };
+		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = exportCount, kind = saveContactsKind } };
 	}
 
 	private object SaveContactsSnapshot()
@@ -285,7 +306,8 @@ public partial class WaSenderForm
 		{
 			rows = saveContactsContactRows.Select(contact => new
 			{
-				number = contact.number,
+				number = SaveContactsNormalizeNumber(contact.number),
+				rawNumber = contact.number ?? "",
 				name = contact.Name,
 				labels = contact.Labels,
 				country = contact.countryShortCode
@@ -345,12 +367,23 @@ public partial class WaSenderForm
 		for (int attempt = 0; attempt < 120; attempt++)
 		{
 			token.ThrowIfCancellationRequested();
-			WebView2 view = Utils.GetActiveWebView(browser);
+			if (browser.IsDisposed)
+			{
+				throw new InvalidOperationException(SaveContactsBrowserClosedMessage());
+			}
+			WebView2 view = null;
+			try
+			{
+				view = Utils.GetActiveWebView(browser);
+			}
+			catch (Exception)
+			{
+			}
 			if (view != null && !view.IsDisposed && view.CoreWebView2 != null)
 			{
 				return view;
 			}
-			await Task.Delay(500);
+			await Task.Delay(500, token);
 		}
 		throw new TimeoutException(SaveContactsText("WhatsApp is still starting. Try again in a moment.", "واتساب ما زال يبدأ. أعد المحاولة بعد لحظات."));
 	}
@@ -364,6 +397,10 @@ public partial class WaSenderForm
 			{
 				return;
 			}
+			if (view.IsDisposed || view.CoreWebView2 == null)
+			{
+				throw new InvalidOperationException(SaveContactsBrowserClosedMessage());
+			}
 			try
 			{
 				if (await WPPHelper.isWaInited(view))
@@ -374,7 +411,7 @@ public partial class WaSenderForm
 			catch (Exception)
 			{
 			}
-			await Task.Delay(1000);
+			await Task.Delay(1000, token);
 		}
 		throw new TimeoutException(SaveContactsText("WhatsApp did not finish connecting. Scan the QR code in the WhatsApp browser, then try again.", "لم يكتمل اتصال واتساب. امسح رمز QR في متصفح واتساب ثم أعد المحاولة."));
 	}
@@ -390,5 +427,172 @@ public partial class WaSenderForm
 			throw new TimeoutException(message);
 		}
 		return await task;
+	}
+
+	private async Task<T> SaveContactsFetchWithRetry<T>(WebView2 view, Func<Task<T>> fetch, int seconds, string timeoutMessage, CancellationToken token)
+	{
+		for (int attempt = 0; attempt < 2; attempt++)
+		{
+			await SaveContactsWaitForConnection(view, token);
+			saveContactsStage = "fetching";
+			try
+			{
+				return await SaveContactsTimeout(fetch(), seconds, timeoutMessage, token);
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (Exception exception)
+			{
+				if (attempt == 0)
+				{
+					saveContactsStage = "paused";
+					await SaveContactsWaitForConnection(view, token);
+					continue;
+				}
+				throw new InvalidOperationException(SaveContactsText("WhatsApp disconnected or stopped responding while reading. Reconnect it, then try again.", "انقطع اتصال واتساب أو توقف عن الاستجابة أثناء القراءة. أعد الاتصال ثم حاول مرة أخرى."), exception);
+			}
+		}
+		throw new InvalidOperationException(SaveContactsText("WhatsApp disconnected. Reconnect it, then try again.", "انقطع اتصال واتساب. أعد الاتصال ثم حاول مرة أخرى."));
+	}
+
+	private async Task SaveContactsWaitForConnection(WebView2 view, CancellationToken token)
+	{
+		for (int attempt = 0; attempt < 180; attempt++)
+		{
+			token.ThrowIfCancellationRequested();
+			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+			{
+				saveContactsReady = false;
+				throw new InvalidOperationException(SaveContactsBrowserClosedMessage());
+			}
+			bool connected;
+			try
+			{
+				connected = await SaveContactsTimeout(WPPHelper.isWaInited(view), 15, SaveContactsText("Checking WhatsApp took too long.", "استغرق التحقق من واتساب وقتًا طويلًا."), token);
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (Exception)
+			{
+				connected = webConnection == "connected";
+			}
+			if (connected)
+			{
+				return;
+			}
+			saveContactsStage = "paused";
+			await Task.Delay(1000, token);
+		}
+		saveContactsReady = false;
+		throw new InvalidOperationException(SaveContactsText("WhatsApp stayed disconnected. Reconnect it, then try again.", "بقي واتساب غير متصل. أعد الاتصال ثم حاول مرة أخرى."));
+	}
+
+	private static string SaveContactsBrowserClosedMessage()
+	{
+		return SaveContactsText("The WhatsApp browser was closed. Open WhatsApp again, then connect.", "أُغلق متصفح واتساب. افتح واتساب مرة أخرى ثم اتصل.");
+	}
+
+	private static HashSet<int> SaveContactsSelectedIndexes(JObject payload, int count)
+	{
+		JArray indexes = payload == null ? null : payload["indexes"] as JArray;
+		if (indexes == null || indexes.Count == 0)
+		{
+			return null;
+		}
+		HashSet<int> selected = new HashSet<int>();
+		foreach (JToken token in indexes)
+		{
+			int index;
+			if (int.TryParse(Convert.ToString(token), out index) && index >= 0 && index < count)
+			{
+				selected.Add(index);
+			}
+		}
+		return selected;
+	}
+
+	private static string SaveContactsNormalizeNumber(string value)
+	{
+		string text = SaveContactsStripDirectionMarks(value);
+		if (text.Length == 0 || text.IndexOf('@') >= 0)
+		{
+			return text;
+		}
+		bool international = false;
+		StringBuilder digits = new StringBuilder(text.Length);
+		foreach (char raw in text)
+		{
+			char c = raw;
+			if (c >= '\u0660' && c <= '\u0669')
+			{
+				c = (char)('0' + (c - '\u0660'));
+			}
+			else if (c >= '\u06F0' && c <= '\u06F9')
+			{
+				c = (char)('0' + (c - '\u06F0'));
+			}
+			if (c >= '0' && c <= '9')
+			{
+				digits.Append(c);
+			}
+			else if (c == '+')
+			{
+				international = true;
+			}
+		}
+		string number = digits.ToString();
+		if (number.Length == 0)
+		{
+			return text;
+		}
+		if (number.StartsWith("00", StringComparison.Ordinal))
+		{
+			number = number.Substring(2);
+			international = true;
+		}
+		if (number.Length == 10 && number.StartsWith("05", StringComparison.Ordinal))
+		{
+			number = "966" + number.Substring(1);
+			international = true;
+		}
+		if (number.StartsWith("9660", StringComparison.Ordinal))
+		{
+			number = "966" + number.Substring(4);
+		}
+		if (number.StartsWith("966", StringComparison.Ordinal))
+		{
+			international = true;
+		}
+		if (number.Length == 0)
+		{
+			return text;
+		}
+		if (international && number.Length >= 7 && number.Length <= 15)
+		{
+			return "+" + number;
+		}
+		return number;
+	}
+
+	private static string SaveContactsStripDirectionMarks(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return "";
+		}
+		StringBuilder clean = new StringBuilder(value.Length);
+		foreach (char c in value)
+		{
+			if (c == '\u200E' || c == '\u200F' || c == '\u061C' || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069'))
+			{
+				continue;
+			}
+			clean.Append(c);
+		}
+		return clean.ToString().Trim();
 	}
 }

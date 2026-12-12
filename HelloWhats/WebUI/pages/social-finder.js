@@ -14,18 +14,20 @@
 
   window.YAJES.i18n.add("en", {
     "socialFinder.title": "Social Media Finder",
-    "socialFinder.subtitle": "Search the web for social profiles and contact details, then export what you find.",
+    "socialFinder.subtitle": "Search Google, Bing or DuckDuckGo for social profiles and contact details, with a Saudi focus, then export what you find.",
     "socialFinder.back": "Back to tools",
     "socialFinder.keywords": "Keywords",
-    "socialFinder.keywordsHint": "One keyword per line. Lines are combined with AND.",
+    "socialFinder.keywordsHint": "One keyword per line. Each keyword is searched as-is, with السعودية, and with the location.",
     "socialFinder.mobile": "Mobile country codes (optional)",
-    "socialFinder.mobileHint": "One code per line, for example +1 or +44.",
+    "socialFinder.mobileHint": "One code per line, for example +966 or +971. Codes are matched as alternatives.",
     "socialFinder.location": "Location (optional)",
-    "socialFinder.locationPlaceholder": "For example: Dubai",
+    "socialFinder.locationPlaceholder": "جدة Jeddah",
     "socialFinder.source": "Source website",
     "socialFinder.sourceGoogle": "Google Search",
+    "socialFinder.platforms": "Social platforms (optional)",
+    "socialFinder.platformsHint": "Adds site: filters. Leave all unchecked to search the whole web.",
     "socialFinder.emails": "Email domains",
-    "socialFinder.emailsHint": "One domain per line, for example @gmail.com.",
+    "socialFinder.emailsHint": "One domain per line, for example @gmail.com. Domains are matched as alternatives.",
     "socialFinder.pause": "Pause between pages (seconds)",
     "socialFinder.pauseFrom": "From",
     "socialFinder.pauseTo": "To",
@@ -39,13 +41,22 @@
     "socialFinder.statusStopping": "Stopping...",
     "socialFinder.statusStopped": "Stopped",
     "socialFinder.statusFinished": "Finished",
-    "socialFinder.statusBlocked": "Blocked by Google",
+    "socialFinder.statusBlocked": "Blocked by the search engine",
     "socialFinder.statusError": "Error",
     "socialFinder.statusFootIdle": "Fill in the keywords and start a search.",
     "socialFinder.statusFootRunning": "Keep this page open while pages are read.",
     "socialFinder.statusFootDone": "Review the results below or export them.",
+    "socialFinder.statusFootBlocked": "The search engine blocked some queries. Results collected so far are kept.",
+    "socialFinder.engine": "Engine",
+    "socialFinder.engineUnknown": "Search engine",
+    "socialFinder.engineGoogleSa": "Google Saudi",
+    "socialFinder.engineGoogle": "Google",
+    "socialFinder.engineBing": "Bing",
+    "socialFinder.engineDuckDuckGo": "DuckDuckGo",
+    "socialFinder.retrying": "Blocked. Retrying with {engine} in {seconds}s ({attempt} of {max})...",
+    "socialFinder.engineSwitched": "Switched to {engine}",
     "socialFinder.pages": "Pages searched",
-    "socialFinder.pagesFoot": "Google result pages read so far.",
+    "socialFinder.pagesFoot": "Search result pages read so far.",
     "socialFinder.found": "Results",
     "socialFinder.foundFoot": "Titles with an email or a mobile number.",
     "socialFinder.resultsTitle": "Results",
@@ -67,23 +78,29 @@
     "socialFinder.clearBody": "This removes all collected results and the current search settings.",
     "socialFinder.stopFirst": "Stop the search before clearing.",
     "socialFinder.openFirst": "The search page could not be opened. Check your internet connection.",
-    "socialFinder.hint": "Each line is quoted and joined with AND. The chosen website is added as a site: filter."
+    "socialFinder.hint": "Keywords are quoted. Variants and site: filters are combined with AND.",
+    "socialFinder.preview": "Query preview",
+    "socialFinder.previewEmpty": "Add a keyword to see the queries that will run.",
+    "socialFinder.previewCount": "{count} queries will run, one after another.",
+    "socialFinder.queryProgress": "Query {current} of {total}"
   });
 
   window.YAJES.i18n.add("ar", {
     "socialFinder.title": "باحث وسائل التواصل الاجتماعي",
-    "socialFinder.subtitle": "ابحث في الويب عن الملفات الشخصية وبيانات الاتصال ثم صدّر ما تجده.",
+    "socialFinder.subtitle": "ابحث في Google أو Bing أو DuckDuckGo عن الملفات الشخصية وبيانات الاتصال مع تركيز على السعودية، ثم صدّر ما تجده.",
     "socialFinder.back": "العودة إلى الأدوات",
     "socialFinder.keywords": "الكلمات المفتاحية",
-    "socialFinder.keywordsHint": "كلمة واحدة في كل سطر. تُدمج الأسطر بشرط AND.",
+    "socialFinder.keywordsHint": "كلمة واحدة في كل سطر. يُبحث عن كل كلمة كما هي، ومع السعودية، ومع الموقع.",
     "socialFinder.mobile": "رموز دول الجوال (اختياري)",
-    "socialFinder.mobileHint": "رمز واحد في كل سطر، مثل +1 أو +44.",
+    "socialFinder.mobileHint": "رمز واحد في كل سطر، مثل +966 أو +971. تُطابق الرموز كبدائل.",
     "socialFinder.location": "الموقع (اختياري)",
-    "socialFinder.locationPlaceholder": "مثل: دبي",
+    "socialFinder.locationPlaceholder": "جدة Jeddah",
     "socialFinder.source": "الموقع المصدر",
     "socialFinder.sourceGoogle": "بحث Google",
+    "socialFinder.platforms": "منصات التواصل (اختياري)",
+    "socialFinder.platformsHint": "يضيف مرشحات site:. عند عدم اختيار أي منصة يُبحث في الويب كله.",
     "socialFinder.emails": "نطاقات البريد الإلكتروني",
-    "socialFinder.emailsHint": "نطاق واحد في كل سطر، مثل @gmail.com.",
+    "socialFinder.emailsHint": "نطاق واحد في كل سطر، مثل @gmail.com. تُطابق النطاقات كبدائل.",
     "socialFinder.pause": "التوقف بين الصفحات (بالثواني)",
     "socialFinder.pauseFrom": "من",
     "socialFinder.pauseTo": "إلى",
@@ -97,13 +114,22 @@
     "socialFinder.statusStopping": "جارٍ الإيقاف...",
     "socialFinder.statusStopped": "متوقف",
     "socialFinder.statusFinished": "مكتمل",
-    "socialFinder.statusBlocked": "محجوب من Google",
+    "socialFinder.statusBlocked": "محجوب من محرك البحث",
     "socialFinder.statusError": "خطأ",
     "socialFinder.statusFootIdle": "أدخل الكلمات المفتاحية وابدأ البحث.",
     "socialFinder.statusFootRunning": "أبقِ هذه الصفحة مفتوحة أثناء قراءة الصفحات.",
     "socialFinder.statusFootDone": "راجع النتائج أدناه أو صدّرها.",
+    "socialFinder.statusFootBlocked": "حجب محرك البحث بعض الاستعلامات. تُحفظ النتائج المجمّعة حتى الآن.",
+    "socialFinder.engine": "المحرك",
+    "socialFinder.engineUnknown": "محرك البحث",
+    "socialFinder.engineGoogleSa": "جوجل السعودية",
+    "socialFinder.engineGoogle": "جوجل",
+    "socialFinder.engineBing": "Bing",
+    "socialFinder.engineDuckDuckGo": "DuckDuckGo",
+    "socialFinder.retrying": "تم الحجب. إعادة المحاولة باستخدام {engine} بعد {seconds} ثانية ({attempt} من {max})...",
+    "socialFinder.engineSwitched": "تم التبديل إلى {engine}",
     "socialFinder.pages": "الصفحات المقروءة",
-    "socialFinder.pagesFoot": "عدد صفحات نتائج Google التي قُرئت حتى الآن.",
+    "socialFinder.pagesFoot": "صفحات نتائج البحث التي قُرئت حتى الآن.",
     "socialFinder.found": "النتائج",
     "socialFinder.foundFoot": "عناوين تحمل بريدًا إلكترونيًا أو رقم جوال.",
     "socialFinder.resultsTitle": "النتائج",
@@ -125,7 +151,11 @@
     "socialFinder.clearBody": "سيؤدي هذا إلى حذف كل النتائج المجمّعة وإعدادات البحث الحالية.",
     "socialFinder.stopFirst": "أوقف البحث قبل المسح.",
     "socialFinder.openFirst": "تعذر فتح صفحة البحث. تحقق من اتصال الإنترنت.",
-    "socialFinder.hint": "يُوضع كل سطر بين علامتي اقتباس ويُدمج بشرط AND. يُضاف الموقع المختار كمرشح site:."
+    "socialFinder.hint": "تُوضع الكلمات بين علامتي اقتباس. تُدمج الصيغ ومرشحات site: بشرط AND.",
+    "socialFinder.preview": "معاينة الاستعلامات",
+    "socialFinder.previewEmpty": "أضف كلمة مفتاحية لعرض الاستعلامات التي ستُنفذ.",
+    "socialFinder.previewCount": "سيتم تنفيذ {count} استعلامًا واحدًا بعد الآخر.",
+    "socialFinder.queryProgress": "الاستعلام {current} من {total}"
   });
 
   var STYLE_ID = "social-finder-style";
@@ -140,6 +170,18 @@
     ".sf-span-2 { grid-column: 1 / -1; }",
     ".sf-pause { display: flex; align-items: flex-end; gap: 8px; }",
     ".sf-pause .field { flex: 1; }",
+    ".sf-sites { display: flex; flex-wrap: wrap; gap: 8px; }",
+    ".sf-site { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; }",
+    ".sf-site input { margin: 0; accent-color: var(--brand); }",
+    ".sf-site input:checked + span { color: var(--brand-ink); font-weight: 600; }",
+    ".sf-site:has(input:checked) { border-color: #9ed5c9; background: var(--brand-soft); }",
+    ".sf-preview { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface-soft); max-height: 230px; overflow: auto; }",
+    ".sf-preview-head { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 6px; }",
+    ".sf-preview-empty { margin: 0; color: var(--muted); font-size: 12px; }",
+    ".sf-query { display: flex; gap: 7px; padding: 5px 6px; border-radius: 6px; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Consolas, \"Courier New\", monospace; unicode-bidi: plaintext; text-align: start; word-break: break-word; }",
+    ".sf-query + .sf-query { border-top: 1px solid var(--line); border-radius: 0; }",
+    ".sf-query.active { background: var(--brand-soft); color: var(--brand-ink); }",
+    ".sf-query-index { color: var(--muted); flex: 0 0 auto; }",
     ".sf-runbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }",
     ".sf-run-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }",
     ".sf-run-actions { display: flex; gap: 8px; flex-wrap: wrap; }",
@@ -166,17 +208,29 @@
     { value: "youtube.com", label: "YouTube" }
   ];
 
+  var PLATFORMS = [
+    { value: "instagram.com", label: "Instagram" },
+    { value: "twitter.com", label: "X / Twitter" },
+    { value: "facebook.com", label: "Facebook" },
+    { value: "tiktok.com", label: "TikTok" },
+    { value: "snapchat.com", label: "Snapchat" },
+    { value: "linkedin.com", label: "LinkedIn" }
+  ];
+
   var DEFAULTS = {
-    emails: "@gmail.com\n@yahoo.com",
+    mobile: "+966",
+    location: "جدة",
+    emails: "@gmail.com\n@yahoo.com\n@hotmail.com\n@outlook.sa\n@icloud.com",
     pauseFrom: 7,
     pauseTo: 14
   };
 
   var form = {
     keywords: "",
-    mobile: "",
-    location: "",
+    mobile: DEFAULTS.mobile,
+    location: DEFAULTS.location,
     source: "",
+    sites: [],
     emails: DEFAULTS.emails,
     pauseFrom: DEFAULTS.pauseFrom,
     pauseTo: DEFAULTS.pauseTo
@@ -192,7 +246,17 @@
     pages: 0,
     count: 0,
     truncated: false,
-    results: []
+    results: [],
+    queries: [],
+    queryIndex: 0,
+    queryCount: 0,
+    currentQuery: "",
+    engine: "",
+    engineKey: "",
+    retrying: false,
+    retryIn: 0,
+    retryAttempt: 0,
+    retryMax: 3
   };
 
   var pollTimer = null;
@@ -200,6 +264,7 @@
   function applyState(data) {
     if (!data) return;
     var firstLoad = !state.loaded;
+    var previousEngineKey = state.engineKey;
     state.loaded = true;
     state.running = !!data.running;
     state.status = data.status || (state.running ? "running" : "idle");
@@ -208,6 +273,19 @@
     state.count = Number(data.count) || 0;
     state.truncated = !!data.truncated;
     state.results = Array.isArray(data.results) ? data.results : [];
+    state.queries = Array.isArray(data.queries) ? data.queries : [];
+    state.queryIndex = Math.max(0, Number(data.queryIndex) || 0);
+    state.queryCount = Number(data.queryCount) || state.queries.length;
+    state.currentQuery = data.currentQuery || "";
+    state.engine = data.engine || "";
+    state.engineKey = data.engineKey || "";
+    state.retrying = !!data.retrying;
+    state.retryIn = Number(data.retryIn) || 0;
+    state.retryAttempt = Number(data.retryAttempt) || 0;
+    state.retryMax = Number(data.retryMax) || 3;
+    if (!firstLoad && state.engineKey && previousEngineKey && state.engineKey !== previousEngineKey) {
+      toast(t("socialFinder.engineSwitched", { engine: engineLabel(state.engineKey) }), "info");
+    }
     if (firstLoad && data.config && typeof data.config === "object" && Object.keys(data.config).length) {
       fillForm(data.config);
     }
@@ -215,9 +293,10 @@
 
   function fillForm(config) {
     form.keywords = config.keywords || "";
-    form.mobile = config.mobile || "";
-    form.location = config.location || "";
+    form.mobile = config.mobile != null ? config.mobile : DEFAULTS.mobile;
+    form.location = config.location != null ? config.location : DEFAULTS.location;
     form.source = config.source || "";
+    form.sites = Array.isArray(config.sites) ? config.sites.slice() : [];
     form.emails = config.emails || DEFAULTS.emails;
     form.pauseFrom = config.pauseFrom != null ? config.pauseFrom : DEFAULTS.pauseFrom;
     form.pauseTo = config.pauseTo != null ? config.pauseTo : DEFAULTS.pauseTo;
@@ -225,9 +304,10 @@
 
   function resetForm() {
     form.keywords = "";
-    form.mobile = "";
-    form.location = "";
+    form.mobile = DEFAULTS.mobile;
+    form.location = DEFAULTS.location;
     form.source = "";
+    form.sites = [];
     form.emails = DEFAULTS.emails;
     form.pauseFrom = DEFAULTS.pauseFrom;
     form.pauseTo = DEFAULTS.pauseTo;
@@ -237,6 +317,11 @@
     document.querySelectorAll("[data-sf-field]").forEach(function (element) {
       form[element.getAttribute("data-sf-field")] = element.value;
     });
+    var sites = [];
+    document.querySelectorAll("[data-sf-site]").forEach(function (element) {
+      if (element.checked) sites.push(element.getAttribute("data-sf-site"));
+    });
+    form.sites = sites;
   }
 
   function statusText() {
@@ -252,9 +337,45 @@
     return t(key);
   }
 
+  function engineLabel(key) {
+    var map = {
+      "google-sa": "socialFinder.engineGoogleSa",
+      "google": "socialFinder.engineGoogle",
+      "bing": "socialFinder.engineBing",
+      "duckduckgo": "socialFinder.engineDuckDuckGo"
+    };
+    if (!key) return t("socialFinder.engineUnknown");
+    return t(map[key] || "socialFinder.engineUnknown");
+  }
+
+  function engineBadge() {
+    if (!state.engineKey) return "";
+    return "<span class=\"badge proxy\">" + esc(t("socialFinder.engine")) + ": " + esc(engineLabel(state.engineKey)) + "</span>";
+  }
+
+  function retryText() {
+    return t("socialFinder.retrying", {
+      engine: engineLabel(state.engineKey),
+      seconds: num(state.retryIn),
+      attempt: num(state.retryAttempt),
+      max: num(state.retryMax)
+    });
+  }
+
   function statusFoot() {
-    if (state.running || state.status === "stopping") return t("socialFinder.statusFootRunning");
-    if (state.status === "finished" || state.status === "stopped" || state.status === "blocked") return t("socialFinder.statusFootDone");
+    if (state.retrying) return retryText();
+    if (state.running || state.status === "stopping") {
+      var text = t("socialFinder.statusFootRunning");
+      if (state.running && state.queryCount > 1) {
+        text += " · " + t("socialFinder.queryProgress", {
+          current: num(Math.min(state.queryIndex + 1, state.queryCount)),
+          total: num(state.queryCount)
+        });
+      }
+      return text;
+    }
+    if (state.status === "blocked") return t("socialFinder.statusFootBlocked");
+    if (state.status === "finished" || state.status === "stopped") return t("socialFinder.statusFootDone");
     return t("socialFinder.statusFootIdle");
   }
 
@@ -269,6 +390,132 @@
       var label = source.key ? t(source.key) : source.label;
       return "<option value=\"" + esc(source.value) + "\"" + (form.source === source.value ? " selected" : "") + ">" + esc(label) + "</option>";
     }).join("");
+  }
+
+  function platformOptions() {
+    return PLATFORMS.map(function (platform) {
+      var checked = form.sites.indexOf(platform.value) >= 0 ? " checked" : "";
+      return "<label class=\"sf-site\"><input type=\"checkbox\" data-sf-site=\"" + esc(platform.value) + "\"" + checked + "><span>" + esc(platform.label) + "</span></label>";
+    }).join("");
+  }
+
+  // Mirrors the query builder in WaSenderForm.SocialFinder.cs.
+  function cleanTerm(value) {
+    return String(value == null ? "" : value).replace(/[\r\n"]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function keywordLines(text) {
+    return String(text || "").split(/\r?\n/).map(cleanTerm).filter(function (line) {
+      return line.length > 0;
+    });
+  }
+
+  function normalizeSite(value) {
+    var site = String(value || "").trim().toLowerCase();
+    if (!site) return "";
+    var scheme = site.indexOf("://");
+    if (scheme >= 0) site = site.slice(scheme + 3);
+    var slash = site.indexOf("/");
+    if (slash >= 0) site = site.slice(0, slash);
+    var at = site.lastIndexOf("@");
+    if (at >= 0) site = site.slice(at + 1);
+    if (site.indexOf("www.") === 0) site = site.slice(4);
+    return /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(site) ? site : "";
+  }
+
+  function expandSite(site) {
+    if (site === "twitter.com") return [site, "x.com"];
+    if (site === "x.com") return [site, "twitter.com"];
+    return [site];
+  }
+
+  function selectedSites() {
+    var sites = [];
+    function add(value) {
+      var site = normalizeSite(value);
+      if (site && sites.indexOf(site) < 0) sites.push(site);
+    }
+    (form.sites || []).forEach(add);
+    add(form.source);
+    return sites;
+  }
+
+  function siteFilter() {
+    var parts = [];
+    selectedSites().forEach(function (site) {
+      expandSite(site).forEach(function (expanded) {
+        var part = "site:" + expanded;
+        if (parts.indexOf(part) < 0) parts.push(part);
+      });
+    });
+    if (!parts.length) return "";
+    return parts.length === 1 ? parts[0] : "(" + parts.join(" OR ") + ")";
+  }
+
+  function quotedTerms(text) {
+    var terms = [];
+    keywordLines(text).forEach(function (line) {
+      var quoted = "\"" + line + "\"";
+      if (terms.indexOf(quoted) < 0) terms.push(quoted);
+    });
+    return terms;
+  }
+
+  function orGroup(terms) {
+    if (!terms.length) return "";
+    return terms.length === 1 ? terms[0] : "(" + terms.join(" OR ") + ")";
+  }
+
+  function contactFilter() {
+    var groups = [];
+    var mobile = orGroup(quotedTerms(form.mobile));
+    if (mobile) groups.push(mobile);
+    var emails = orGroup(quotedTerms(form.emails));
+    if (emails) groups.push(emails);
+    return groups.join(" ");
+  }
+
+  function buildQueries() {
+    var queries = [];
+    var place = cleanTerm(form.location);
+    var site = siteFilter();
+    var contact = contactFilter();
+    keywordLines(form.keywords).forEach(function (keyword) {
+      var quoted = "\"" + keyword + "\"";
+      var variants = [quoted];
+      if (keyword.toLowerCase().indexOf("السعودية") < 0) variants.push(quoted + " السعودية");
+      if (place && keyword.toLowerCase().indexOf(place.toLowerCase()) < 0) variants.push(quoted + " " + place);
+      variants.forEach(function (variant) {
+        var query = variant;
+        if (site) query += " " + site;
+        if (contact) query += " " + contact;
+        query = query.replace(/\s+/g, " ").trim();
+        if (query && queries.indexOf(query) < 0) queries.push(query);
+      });
+    });
+    return queries;
+  }
+
+  function previewQueries() {
+    if (state.running && state.queries.length) return state.queries;
+    return buildQueries();
+  }
+
+  function previewBody() {
+    var queries = previewQueries();
+    if (!queries.length) {
+      return "<p class=\"sf-preview-empty\">" + esc(t("socialFinder.previewEmpty")) + "</p>";
+    }
+    var rows = queries.map(function (query, index) {
+      var active = state.running && index === state.queryIndex;
+      return "<div class=\"sf-query" + (active ? " active" : "") + "\"><span class=\"sf-query-index\">" + num(index + 1) + ".</span><span>" + esc(query) + "</span></div>";
+    }).join("");
+    return "<div class=\"sf-preview-head\"><span>" + esc(t("socialFinder.previewCount", { count: num(queries.length) })) + "</span></div>" + rows;
+  }
+
+  function refreshPreview() {
+    var box = document.getElementById("sf-preview");
+    if (box) box.innerHTML = previewBody();
   }
 
   function resultsTable() {
@@ -298,6 +545,9 @@
     var disabled = running || busy ? " disabled" : "";
     var stopDisabled = running ? "" : " disabled";
     var hasResults = state.count > 0;
+    var retryBlock = state.retrying
+      ? "<div class=\"notice mb-16\">" + icon("refresh") + "<span>" + esc(retryText()) + "</span></div>"
+      : "";
     var errorBlock = state.error
       ? "<div class=\"notice warning mb-16\">" + icon("alert") + "<span>" + esc(state.error) + "</span></div>"
       : "";
@@ -307,24 +557,27 @@
         "<button class=\"button primary\" data-action=\"social-finder-export\"" + (hasResults && !running ? "" : " disabled") + ">" + icon("download") + esc(t("socialFinder.export")) + "</button>") +
       "<div class=\"card pad mb-16\">" +
         "<div class=\"sf-grid\">" +
-          "<label class=\"field sf-span-2\"><span>" + esc(t("socialFinder.keywords")) + "</span><textarea data-sf-field=\"keywords\" spellcheck=\"false\" placeholder=\"web developer\n+1\" dir=\"ltr\">" + esc(form.keywords) + "</textarea></label>" +
-          "<label class=\"field\"><span>" + esc(t("socialFinder.mobile")) + "</span><textarea data-sf-field=\"mobile\" spellcheck=\"false\" placeholder=\"+1\n+44\" dir=\"ltr\">" + esc(form.mobile) + "</textarea></label>" +
+          "<label class=\"field sf-span-2\"><span>" + esc(t("socialFinder.keywords")) + "</span><textarea data-sf-field=\"keywords\" spellcheck=\"false\" placeholder=\"مطعم&#10;web developer\" dir=\"ltr\">" + esc(form.keywords) + "</textarea></label>" +
+          "<label class=\"field\"><span>" + esc(t("socialFinder.mobile")) + "</span><textarea data-sf-field=\"mobile\" spellcheck=\"false\" placeholder=\"+966\n+971\" dir=\"ltr\">" + esc(form.mobile) + "</textarea></label>" +
           "<label class=\"field\"><span>" + esc(t("socialFinder.emails")) + "</span><textarea data-sf-field=\"emails\" spellcheck=\"false\" placeholder=\"@gmail.com\" dir=\"ltr\">" + esc(form.emails) + "</textarea></label>" +
           "<label class=\"field\"><span>" + esc(t("socialFinder.location")) + "</span><input type=\"text\" data-sf-field=\"location\" value=\"" + esc(form.location) + "\" placeholder=\"" + esc(t("socialFinder.locationPlaceholder")) + "\" maxlength=\"120\" autocomplete=\"off\"></label>" +
           "<label class=\"field\"><span>" + esc(t("socialFinder.source")) + "</span><select data-sf-field=\"source\">" + sourceOptions() + "</select></label>" +
+          "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.platforms")) + "</span><div class=\"sf-sites\">" + platformOptions() + "</div><span class=\"text-xs subtle\">" + esc(t("socialFinder.platformsHint")) + "</span></div>" +
           "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.pause")) + "</span><div class=\"sf-pause\">" +
             "<label class=\"field\"><span>" + esc(t("socialFinder.pauseFrom")) + "</span><input type=\"number\" data-sf-field=\"pauseFrom\" value=\"" + esc(form.pauseFrom) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
             "<label class=\"field\"><span>" + esc(t("socialFinder.pauseTo")) + "</span><input type=\"number\" data-sf-field=\"pauseTo\" value=\"" + esc(form.pauseTo) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
           "</div></div>" +
+          "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.preview")) + "</span><div class=\"sf-preview\" id=\"sf-preview\">" + previewBody() + "</div></div>" +
         "</div>" +
         "<div class=\"sf-runbar\">" +
-          "<div class=\"sf-run-status\">" + statusBadge() + "<span>" + esc(statusFoot()) + "</span>" + (running ? "<span class=\"spinner\"></span>" : "") + "</div>" +
+          "<div class=\"sf-run-status\">" + statusBadge() + engineBadge() + "<span>" + esc(statusFoot()) + "</span>" + (running ? "<span class=\"spinner\"></span>" : "") + "</div>" +
           "<div class=\"sf-run-actions\">" +
             "<button class=\"button primary\" data-action=\"social-finder-start\"" + disabled + ">" + icon("play") + esc(t("socialFinder.start")) + "</button>" +
             "<button class=\"button danger\" data-action=\"social-finder-stop\"" + stopDisabled + ">" + icon("x") + esc(t("socialFinder.stop")) + "</button>" +
           "</div>" +
         "</div>" +
       "</div>" +
+      retryBlock +
       errorBlock +
       "<div class=\"stat-grid\" style=\"grid-template-columns:repeat(3,minmax(0,1fr))\">" +
         "<div class=\"stat\"><div class=\"stat-top\"><span>" + esc(t("socialFinder.status")) + "</span><span class=\"stat-icon\">" + icon("activity") + "</span></div><div class=\"stat-value sf-status-value\">" + esc(statusText()) + "</div><div class=\"stat-foot\">" + esc(statusFoot()) + "</div></div>" +
@@ -390,6 +643,7 @@
       mobile: form.mobile,
       location: form.location,
       source: form.source,
+      sites: form.sites,
       emails: form.emails,
       pauseFrom: pauseFrom,
       pauseTo: pauseTo
@@ -461,9 +715,19 @@
       document.querySelectorAll("[data-sf-field]").forEach(function (element) {
         var handler = function () {
           form[element.getAttribute("data-sf-field")] = element.value;
+          refreshPreview();
         };
         element.addEventListener("input", handler);
         element.addEventListener("change", handler);
+      });
+      document.querySelectorAll("[data-sf-site]").forEach(function (element) {
+        element.addEventListener("change", function () {
+          var value = element.getAttribute("data-sf-site");
+          var index = form.sites.indexOf(value);
+          if (element.checked && index < 0) form.sites.push(value);
+          if (!element.checked && index >= 0) form.sites.splice(index, 1);
+          refreshPreview();
+        });
       });
       if (!state.loaded) {
         refreshState();

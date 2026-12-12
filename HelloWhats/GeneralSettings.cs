@@ -28,8 +28,6 @@ public class GeneralSettings : MyMaterialPopOp
 
 	private GeneralSettingsModel generalSettingsModel;
 
-	private Progressbar pgbar;
-
 	private IContainer components;
 
 	private Panel materialCard1;
@@ -139,7 +137,7 @@ public class GeneralSettings : MyMaterialPopOp
 		materialButton4.Text = "Clear app cache files";
 		lblChromeFolder.Text = "Chrome folder (optional)";
 		materialButton7.Text = Strings.AboutLicence;
-		materialButton10.Text = "Update Chrome driver";
+		materialButton10.Text = "Chrome driver";
 		materialCheckbox2.Text = "Turn off link previews in messages";
 		materialCheckbox3.Text = "Skip numbers that are not on WhatsApp (checked first)";
 		materialLabel1.Text = "Browser to use";
@@ -176,14 +174,21 @@ public class GeneralSettings : MyMaterialPopOp
 		materialComboBox3.DisplayMember = "Value";
 		materialComboBox3.ValueMember = "Key";
 		string generalSettingsFilePath = Config.GetGeneralSettingsFilePath();
+		generalSettingsModel = new GeneralSettingsModel();
 		if (File.Exists(generalSettingsFilePath))
 		{
-			string value = File.ReadAllText(generalSettingsFilePath);
-			generalSettingsModel = JsonConvert.DeserializeObject<GeneralSettingsModel>(value);
-			if (generalSettingsModel == null)
+			try
 			{
-				generalSettingsModel = new GeneralSettingsModel();
-				generalSettingsModel.filterNumbersBeforeSendingMessage = false;
+				string value = File.ReadAllText(generalSettingsFilePath);
+				GeneralSettingsModel parsedSettings = JsonConvert.DeserializeObject<GeneralSettingsModel>(value);
+				if (parsedSettings != null)
+				{
+					generalSettingsModel = parsedSettings;
+				}
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("GeneralSettings", ex);
 			}
 			if (generalSettingsModel.ChromeProfilePath != null && generalSettingsModel.ChromeProfilePath != "")
 			{
@@ -241,7 +246,14 @@ public class GeneralSettings : MyMaterialPopOp
 			return;
 		}
 		generalSettingsModel.crowlingMethod = Convert.ToInt32(materialComboBox2.SelectedValue);
-		generalSettingsModel.scollDelay = Convert.ToInt32(materialMaskedTextBox1.Text);
+		int scollDelay;
+		if (!int.TryParse(materialMaskedTextBox1.Text, out scollDelay) || scollDelay < 1)
+		{
+			MaterialSnackBar materialSnackBar = new MaterialSnackBar(Strings.IsRTL() ? "أدخل رقمًا صحيحًا لوقت الانتظار بين التمرير." : "Enter a valid number for the wait between scrolls.", Strings.OK, UseAccentColor: true);
+			materialSnackBar.Show(this);
+			return;
+		}
+		generalSettingsModel.scollDelay = Math.Min(60, scollDelay);
 		generalSettingsModel.filterNumbersBeforeSendingMessage = materialCheckbox3.Checked;
 		generalSettingsModel.ChromeProfilePath = ((txtChromePath.Text == null) ? "" : txtChromePath.Text);
 		generalSettingsModel.browserType = Convert.ToInt32(materialComboBox1.SelectedValue);
@@ -337,7 +349,8 @@ public class GeneralSettings : MyMaterialPopOp
 		}
 		catch (Exception ex)
 		{
-			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar("Not Done \ud83d\udc4e\ud83d\udc4e -" + ex.Message, Strings.OK, UseAccentColor: true);
+			Utils.LogError("GeneralSettings", ex);
+			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar(Strings.IsRTL() ? "تعذر حذف بيانات المتصفح. أغلق المتصفح وحاول مرة أخرى." : "The browser data could not be cleared. Close the browser and try again.", Strings.OK, UseAccentColor: true);
 			materialSnackBar2.Show(this);
 		}
 	}
@@ -353,53 +366,16 @@ public class GeneralSettings : MyMaterialPopOp
 		}
 		catch (Exception ex)
 		{
-			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar("Not Done \ud83d\udc4e\ud83d\udc4e -" + ex.Message, Strings.OK, UseAccentColor: true);
+			Utils.LogError("GeneralSettings", ex);
+			MaterialSnackBar materialSnackBar2 = new MaterialSnackBar(Strings.IsRTL() ? "تعذر حذف بيانات المتصفح. أغلق المتصفح وحاول مرة أخرى." : "The browser data could not be cleared. Close the browser and try again.", Strings.OK, UseAccentColor: true);
 			materialSnackBar2.Show(this);
 		}
 	}
 
 	private void materialButton6_Click(object sender, EventArgs e)
 	{
-		try
-		{
-			string text = Config.GetTempFolderPath() + "\\" + Guid.NewGuid().ToString() + ".zip";
-			string path = Config.WAPIFolderFolder();
-			WebClient webClient = new WebClient();
-			webClient.DownloadFile("http://shivjagar.in/newupdate/update.zip", text);
-			ZipArchive val = ZipFile.Open(text, (ZipArchiveMode)0);
-			DirectoryInfo directoryInfo = Directory.CreateDirectory(path);
-			string fullName = directoryInfo.FullName;
-			foreach (ZipArchiveEntry entry in val.Entries)
-			{
-				string fullPath = Path.GetFullPath(Path.Combine(fullName, entry.FullName));
-				if (!fullPath.StartsWith(fullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-				{
-					throw new IOException("Trying to extract file outside of destination directory. See this link for more info: https://snyk.io/research/zip-slip-vulnerability");
-				}
-				if (entry.Name == "")
-				{
-					Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-					continue;
-				}
-				entry.ExtractToFile(fullPath, overwrite: true);
-				try
-				{
-					string text2 = File.ReadAllText(fullPath);
-					File.WriteAllText(fullPath, text2 + Environment.NewLine);
-				}
-				catch (Exception)
-				{
-				}
-			}
-			val.Dispose();
-			File.Delete(text);
-			MaterialSnackBar materialSnackBar = new MaterialSnackBar("Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d", Strings.OK, UseAccentColor: true);
-			materialSnackBar.Show(this);
-		}
-		catch (Exception ex2)
-		{
-			MessageBox.Show("Not Done \ud83d\udc4e\ud83d\udc4e -" + ex2.Message);
-		}
+		MaterialSnackBar materialSnackBar = new MaterialSnackBar("Updates are delivered with the Yajes Plus installer. Install the latest Yajes Plus setup to update.", Strings.OK, UseAccentColor: true);
+		materialSnackBar.Show(this);
 	}
 
 	public void ProductDeActivated()
@@ -419,170 +395,27 @@ public class GeneralSettings : MyMaterialPopOp
 
 	public chromeDriverresultModel EdgeDriverUpdate()
 	{
-		chromeDriverresultModel chromeDriverresultModel2 = new chromeDriverresultModel();
-		try
+		return new chromeDriverresultModel
 		{
-			string text = string.Empty;
-			using (RegistryKey registryKey = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Microsoft\\Edge\\BLBeacon"))
-			{
-				if (registryKey != null)
-				{
-					text = registryKey.GetValue("version").ToString();
-				}
-			}
-			string fileName = Config.GetChromeDriverFolder() + "\\msedgedriver.exe";
-			if (!string.IsNullOrEmpty(text))
-			{
-				string text2 = text;
-				text2 = text2.Split('.')[0];
-				WebClient webClient = new WebClient();
-				webClient.DownloadFile("http://shivjagar.in/edgedriver/" + text2 + ".exe", fileName);
-				chromeDriverresultModel2.isDone = true;
-				chromeDriverresultModel2.message = "Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d";
-			}
-			else
-			{
-				string message = "It seems that you do not have Google Chrome installed in your Program Files in C Drive. This software requires the latest version of Google Chrome installed.";
-				chromeDriverresultModel2.isDone = false;
-				chromeDriverresultModel2.message = message;
-			}
-		}
-		catch (Exception ex)
-		{
-			try
-			{
-				string empty = string.Empty;
-				using (RegistryKey registryKey2 = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Microsoft\\Edge\\BLBeacon"))
-				{
-					if (registryKey2 != null)
-					{
-						empty = registryKey2.GetValue("version").ToString();
-					}
-				}
-				bool flag = false;
-				string fileName2 = Config.GetChromeDriverFolder() + "\\msedgedriver.exe";
-				FileInfo fileInfo = new FileInfo(fileName2);
-				string text3 = Convert.ToString(Registry.GetValue("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe", null, null));
-				if (!string.IsNullOrEmpty(text3))
-				{
-					ServicePointManager.Expect100Continue = true;
-					ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-					string fileVersion = FileVersionInfo.GetVersionInfo(text3).FileVersion;
-					fileVersion = fileVersion.Split('.')[0];
-					WebClient webClient2 = new WebClient();
-					webClient2.DownloadFile("https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/ms" + fileVersion + ".exe", fileName2);
-					chromeDriverresultModel2.isDone = true;
-					chromeDriverresultModel2.message = "Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d";
-				}
-				else
-				{
-					string message2 = "It seems that you do not have Google Chrome installed in your Program Files in C Drive. This software requires the latest version of Google Chrome installed.";
-					chromeDriverresultModel2.isDone = false;
-					chromeDriverresultModel2.message = message2;
-				}
-			}
-			catch (Exception)
-			{
-				chromeDriverresultModel2.isDone = false;
-				chromeDriverresultModel2.message = ex.Message;
-			}
-		}
-		return chromeDriverresultModel2;
+			isDone = false,
+			message = "Driver updates are not downloaded. The browser driver ships with Yajes Plus. Reinstall Yajes Plus if the browser fails to open."
+		};
 	}
 
-	public async Task<chromeDriverresultModel> ChromeDriverUpdate()
+	public Task<chromeDriverresultModel> ChromeDriverUpdate()
 	{
-		chromeDriverresultModel _chromeDriverresultModel = new chromeDriverresultModel();
-		bool useSecondMethod = false;
-		try
+		return Task.FromResult(new chromeDriverresultModel
 		{
-			string fileName = Config.GetChromeDriverFolder() + "\\chromedriver.exe";
-			new FileInfo(fileName);
-			string text = Convert.ToString(Registry.GetValue("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe", null, null));
-			if (!string.IsNullOrEmpty(text))
-			{
-				ServicePointManager.Expect100Continue = true;
-				ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-				string fileVersion = FileVersionInfo.GetVersionInfo(text).FileVersion;
-				fileVersion = fileVersion.Split('.')[0];
-				Uri address = new Uri("https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/" + fileVersion + ".exe");
-				WebClient webClient = new WebClient();
-				await webClient.DownloadFileTaskAsync(address, fileName);
-				_chromeDriverresultModel.isDone = true;
-				_chromeDriverresultModel.message = "Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d";
-			}
-			else
-			{
-				string chromeVersiontxt = Interaction.InputBox("What Is Your Chrome Version ?", "Chrome Version");
-				try
-				{
-					ServicePointManager.Expect100Continue = true;
-					ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-					int num = Convert.ToInt32(chromeVersiontxt);
-					WebClient webClient2 = new WebClient();
-					Uri address2 = new Uri("https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/" + num + ".exe");
-					await webClient2.DownloadFileTaskAsync(address2, fileName);
-					_chromeDriverresultModel.isDone = true;
-					_chromeDriverresultModel.message = "Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d";
-				}
-				catch (Exception)
-				{
-					_chromeDriverresultModel.isDone = false;
-					_chromeDriverresultModel.message = "Not Done \ud83d\udc4e\ud83d\udc4e ! Version  " + chromeVersiontxt.ToString() + " Not found !";
-				}
-			}
-		}
-		catch (Exception)
-		{
-			useSecondMethod = true;
-		}
-		if (useSecondMethod)
-		{
-			try
-			{
-				string fileName2 = Config.GetChromeDriverFolder() + "\\chromedriver.exe";
-				new FileInfo(fileName2);
-				string text2 = Convert.ToString(Registry.GetValue("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe", null, null));
-				if (!string.IsNullOrEmpty(text2))
-				{
-					string fileVersion2 = FileVersionInfo.GetVersionInfo(text2).FileVersion;
-					fileVersion2 = fileVersion2.Split('.')[0];
-					WebClient webClient3 = new WebClient();
-					await webClient3.DownloadFileTaskAsync("http://shivjagar.in/driver/" + fileVersion2 + ".exe", fileName2);
-					_chromeDriverresultModel.isDone = true;
-					_chromeDriverresultModel.message = "Done \ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d";
-				}
-				else
-				{
-					string message = "It seems that you do not have Google Chrome installed in your Program Files in C Drive. This software requires the latest version of Google Chrome installed.";
-					_chromeDriverresultModel.isDone = false;
-					_chromeDriverresultModel.message = message;
-				}
-			}
-			catch (Exception ex3)
-			{
-				_chromeDriverresultModel.isDone = false;
-				_chromeDriverresultModel.message = ex3.Message;
-			}
-		}
-		return _chromeDriverresultModel;
+			isDone = false,
+			message = "Driver updates are not downloaded. The browser driver ships with Yajes Plus. Reinstall Yajes Plus if the browser fails to open."
+		});
 	}
 
 	private async void materialButton10_Click(object sender, EventArgs e)
 	{
-		try
-		{
-			ClearCHromeSessions();
-			pgbar = new Progressbar();
-			pgbar.Show();
-			chromeDriverresultModel chromeDriverresultModel2 = await ChromeDriverUpdate();
-			pgbar.Hide();
-			MaterialSnackBar materialSnackBar = new MaterialSnackBar(chromeDriverresultModel2.message, Strings.OK, UseAccentColor: true);
-			materialSnackBar.Show(this);
-		}
-		catch (Exception)
-		{
-		}
+		chromeDriverresultModel chromeDriverresultModel2 = await ChromeDriverUpdate();
+		MaterialSnackBar materialSnackBar = new MaterialSnackBar(chromeDriverresultModel2.message, Strings.OK, UseAccentColor: true);
+		materialSnackBar.Show(this);
 	}
 
 	private void btnCancel_Click(object sender, EventArgs e)
@@ -660,7 +493,7 @@ public class GeneralSettings : MyMaterialPopOp
 		this.lblChromeFolder = SettingsStyle.FieldLabel("Chrome folder (optional)", 16, 86, 676);
 		this.txtChromePath = SettingsStyle.Input(16, 112, 676);
 		this.cardBrowserDriver = Theme.CreateCard(708, 90);
-		this.materialButton10 = SettingsStyle.SecondaryButton("Update Chrome driver", 16, 16, 220);
+		this.materialButton10 = SettingsStyle.SecondaryButton("Chrome driver", 16, 16, 220);
 		this.materialCard3 = Theme.CreateCard(708, 84);
 		this.materialCheckbox3 = SettingsStyle.CheckOption("Skip numbers that are not on WhatsApp (checked first)", 16, 16, 676);
 		this.materialCheckbox2 = SettingsStyle.CheckOption("Turn off link previews in messages", 16, 44, 676);
@@ -698,7 +531,7 @@ public class GeneralSettings : MyMaterialPopOp
 		this.materialCard1.Controls.Add(SettingsStyle.Help("Only fill this in if Chrome is installed in a custom folder.", 16, 146, 676));
 		this.cardBrowserDriver.Location = new System.Drawing.Point(24, 278);
 		this.cardBrowserDriver.Controls.Add(this.materialButton10);
-		this.cardBrowserDriver.Controls.Add(SettingsStyle.Help("Use this if the browser fails to open. It downloads the driver that matches your Chrome.", 16, 58, 676));
+		this.cardBrowserDriver.Controls.Add(SettingsStyle.Help("Use this if the browser fails to open. The driver ships with Yajes Plus, so nothing is downloaded.", 16, 58, 676));
 		this.materialCard3.Location = new System.Drawing.Point(24, 84);
 		this.materialCard3.Controls.Add(this.materialCheckbox3);
 		this.materialCard3.Controls.Add(this.materialCheckbox2);

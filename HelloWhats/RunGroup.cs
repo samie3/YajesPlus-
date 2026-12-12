@@ -22,6 +22,7 @@ using HelloWhats.Alerts;
 using HelloWhats.Models;
 using WASender.Models;
 using HelloWhats.Properties;
+using HelloWhats.UI;
 using WASender.enums;
 using WASender;
 
@@ -222,11 +223,11 @@ public class RunGroup : MaterialForm
 				{
 					if (generalSettingsModel.browserType == 2)
 					{
-						MessageBox.Show(Strings.MSEdgeDriversarenotDownloadedProperly, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.showError(Strings.MSEdgeDriversarenotDownloadedProperly);
 					}
 					if (generalSettingsModel.browserType == 1)
 					{
-						MessageBox.Show(Strings.ChromeDriversarenotDownloadedProperly, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.showError(Strings.ChromeDriversarenotDownloadedProperly);
 					}
 				}
 			}
@@ -245,13 +246,22 @@ public class RunGroup : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				DialogResult dialogResult = MessageBox.Show("Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings", "Error ", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Hand);
-				if (dialogResult == DialogResult.Yes)
+				string text6 = "Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings";
+				Action action = delegate
 				{
 					Hide();
 					waSenderForm.Show();
 					GeneralSettings generalSettings = new GeneralSettings();
 					generalSettings.ShowDialog();
+				};
+				ToastHost host = ToastHost.Current;
+				if (host != null && !host.IsDisposed)
+				{
+					host.Confirm(text6, Strings.Yes, action);
+				}
+				else
+				{
+					Utils.showError(text6);
 				}
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
@@ -771,6 +781,17 @@ public class RunGroup : MaterialForm
 				worker.ReportProgress(percentProgress);
 				continue;
 			}
+			if (waSenderForm != null && (waSenderForm.SendGuardIsPaused() || waSenderForm.SendGuardIsBlocked(item.GroupId)))
+			{
+				item.sendStatusModel.isDone = true;
+				item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
+				logger.WriteLog("Skipped group " + item.Name + ": " + waSenderForm.SendGuardReason(item.GroupId));
+				counter++;
+				totalCounter++;
+				int numGuard = wASenderGroupTransModel.groupList.Count();
+				worker.ReportProgress(totalCounter * 100 / numGuard);
+				continue;
+			}
 			if (wASenderGroupTransModel.IsRotateMessages)
 			{
 				Random random = new Random();
@@ -781,6 +802,7 @@ public class RunGroup : MaterialForm
 				{
 					SendMessagetoGroup(mesageModel, item, wv, isFirstMessage);
 					isFirstMessage = false;
+					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
 				}
 				catch (Exception)
 				{
@@ -812,6 +834,7 @@ public class RunGroup : MaterialForm
 				{
 					SendMessagetoGroup(item2, item, wv, isFirstMessage);
 					isFirstMessage = false;
+					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
 				}
 				catch (Exception)
 				{
@@ -854,7 +877,7 @@ public class RunGroup : MaterialForm
 			using (FileStream fileStream = File.Create(text4))
 			{
 				byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(text2);
-				fileStream.Write(bytes, 0, text2.Length);
+				fileStream.Write(bytes, 0, bytes.Length);
 			}
 			Process.Start(text4);
 		}
@@ -1012,19 +1035,19 @@ public class RunGroup : MaterialForm
 		pgbar.Close();
 		if (e.Cancelled)
 		{
-			MessageBox.Show("Operation was canceled");
+			Utils.showError("Operation was canceled");
 			return;
 		}
 		if (e.Error != null)
 		{
-			MessageBox.Show("Operation was canceled");
+			Utils.showError("Operation was canceled");
 			return;
 		}
 		try
 		{
 			if (!(bool)e.Result)
 			{
-				MessageBox.Show(Strings.ProductIsNotActivated, Strings.ProductIsNotActivated, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.showError(Strings.ProductIsNotActivated);
 			}
 		}
 		catch (Exception)

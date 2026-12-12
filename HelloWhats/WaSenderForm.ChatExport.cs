@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -104,7 +105,7 @@ public partial class WaSenderForm
 					ChatExportRequireConnected();
 					WebView2 view = await ChatExportPrepare(token);
 					chatExportStage = "fetching";
-					List<LableModel> labels = await ChatExportTimeout(WPPHelper.getAllLabels(view), 120, ChatExportText("Loading labels timed out.", "انتهت مهلة تحميل التصنيفات."), token);
+					List<LableModel> labels = await ChatExportFetchWithRetry(view, () => WPPHelper.getAllLabels(view), 120, ChatExportText("Loading labels timed out.", "انتهت مهلة تحميل التصنيفات."), token);
 					chatExportLabels.Clear();
 					if (labels != null)
 					{
@@ -143,8 +144,8 @@ public partial class WaSenderForm
 					WebView2 view = await ChatExportPrepare(token);
 					chatExportStage = "fetching";
 					List<WAPI_ContactModel> chats = label.Length > 0
-						? await ChatExportTimeout(WPPHelper.getAlChatsWithLabel(view, label), 120, ChatExportText("Loading chats timed out.", "انتهت مهلة تحميل المحادثات."), token)
-						: await ChatExportTimeout(WPPHelper.getAllChats(view), 120, ChatExportText("Loading chats timed out.", "انتهت مهلة تحميل المحادثات."), token);
+						? await ChatExportFetchWithRetry(view, () => WPPHelper.getAlChatsWithLabel(view, label), 120, ChatExportText("Loading chats timed out.", "انتهت مهلة تحميل المحادثات."), token)
+						: await ChatExportFetchWithRetry(view, () => WPPHelper.getAllChats(view), 120, ChatExportText("Loading chats timed out.", "انتهت مهلة تحميل المحادثات."), token);
 					chatExportRows.Clear();
 					if (chats != null)
 					{
@@ -203,15 +204,22 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException(ChatExportText("Wait for the current extraction to finish before exporting.", "انتظر انتهاء الاستخراج الحالي قبل التصدير."));
 		}
-		if (chatExportRows.Count == 0)
+		int total = chatExportRows.Count;
+		if (total == 0)
 		{
 			throw new InvalidOperationException(ChatExportText("Collect chats before exporting.", "اجمع المحادثات قبل التصدير."));
+		}
+		HashSet<int> selected = ChatExportSelectedIndexes(payload, total);
+		int exportCount = selected == null ? total : selected.Count;
+		if (exportCount == 0)
+		{
+			throw new InvalidOperationException(ChatExportText("Choose at least one row to export.", "اختر صفًا واحدًا على الأقل للتصدير."));
 		}
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
 			string suffix = chatExportLabel.Length > 0 ? "_" + Utils.sanitizeFileName(chatExportLabel) : "";
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = ChatExportText("Save the chat list as Excel", "حفظ قائمة المحادثات بصيغة Excel"),
 				Filter = ChatExportText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -219,7 +227,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", exported = 0 } };
@@ -242,16 +250,25 @@ public partial class WaSenderForm
 			sheet.Cells[1, 1].Value = "Number";
 			sheet.Cells[1, 2].Value = "Name";
 			sheet.Cells[1, 3].Value = "Labels";
+			int row = 1;
 			for (int index = 0; index < chatExportRows.Count; index++)
 			{
+				if (selected != null && !selected.Contains(index))
+				{
+					continue;
+				}
 				WAPI_ContactModel chat = chatExportRows[index];
-				sheet.Cells[index + 2, 1].Value = chat.number;
-				sheet.Cells[index + 2, 2].Value = chat.Name;
-				sheet.Cells[index + 2, 3].Value = chat.Labels;
+				row++;
+				ExcelRange numberCell = sheet.Cells[row, 1];
+				numberCell.Value = ChatExportNormalizeNumber(chat.number);
+				numberCell.Style.Numberformat.Format = "@";
+				numberCell.Style.HorizontalAlignment = OfficeOpenXml.Style.ExcelHorizontalAlignment.Left;
+				sheet.Cells[row, 2].Value = chat.Name;
+				sheet.Cells[row, 3].Value = chat.Labels;
 			}
 			package.SaveAs(new FileInfo(path));
 		}
-		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = chatExportRows.Count, label = chatExportLabel } };
+		return new WebCommandResult { Data = new { cancelled = false, path = path, exported = exportCount, label = chatExportLabel } };
 	}
 
 	private object ChatExportSnapshot()
@@ -270,7 +287,8 @@ public partial class WaSenderForm
 			labels = chatExportLabels.Select(label => new { name = label.name, count = label.count }).ToList(),
 			rows = chatExportRows.Select(chat => new
 			{
-				number = chat.number,
+				number = ChatExportNormalizeNumber(chat.number),
+				rawNumber = chat.number ?? "",
 				name = chat.Name,
 				labels = chat.Labels
 			}).ToList()
@@ -308,7 +326,7 @@ public partial class WaSenderForm
 
 	private void ChatExportRequireConnected()
 	{
-		if (webConnection != "connected" && !chatExportReady)
+		if (webConnection != "connected" && !chatExportReady && (Utils.waSenderBrowser == null || Utils.waSenderBrowser.IsDisposed))
 		{
 			throw new InvalidOperationException(ChatExportText("Connect WhatsApp first, then try again.", "اربط واتساب أولًا ثم أعد المحاولة."));
 		}
@@ -321,11 +339,11 @@ public partial class WaSenderForm
 		if (!await WPPHelper.isWPPinjected(view))
 		{
 			await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
-			await Task.Delay(1000);
+			await Task.Delay(1000, token);
 		}
 		token.ThrowIfCancellationRequested();
 		chatExportStage = "waiting";
-		await ChatExportTimeout(WPPHelper.isListReady(view), 60, ChatExportText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
+		await ChatExportFetchWithRetry(view, () => WPPHelper.isListReady(view), 60, ChatExportText("WhatsApp is not ready. Open a chat and try again.", "واتساب غير جاهز. افتح محادثة ثم أعد المحاولة."), token);
 		token.ThrowIfCancellationRequested();
 		return view;
 	}
@@ -340,12 +358,23 @@ public partial class WaSenderForm
 		for (int attempt = 0; attempt < 120; attempt++)
 		{
 			token.ThrowIfCancellationRequested();
-			WebView2 view = Utils.GetActiveWebView(browser);
+			if (browser.IsDisposed)
+			{
+				throw new InvalidOperationException(ChatExportBrowserClosedMessage());
+			}
+			WebView2 view = null;
+			try
+			{
+				view = Utils.GetActiveWebView(browser);
+			}
+			catch (Exception)
+			{
+			}
 			if (view != null && !view.IsDisposed && view.CoreWebView2 != null)
 			{
 				return view;
 			}
-			await Task.Delay(500);
+			await Task.Delay(500, token);
 		}
 		throw new TimeoutException(ChatExportText("WhatsApp is still starting. Try again in a moment.", "واتساب ما زال يبدأ. أعد المحاولة بعد لحظات."));
 	}
@@ -359,6 +388,10 @@ public partial class WaSenderForm
 			{
 				return;
 			}
+			if (view.IsDisposed || view.CoreWebView2 == null)
+			{
+				throw new InvalidOperationException(ChatExportBrowserClosedMessage());
+			}
 			try
 			{
 				if (await WPPHelper.isWaInited(view))
@@ -369,7 +402,7 @@ public partial class WaSenderForm
 			catch (Exception)
 			{
 			}
-			await Task.Delay(1000);
+			await Task.Delay(1000, token);
 		}
 		throw new TimeoutException(ChatExportText("WhatsApp did not finish connecting. Scan the QR code in the WhatsApp browser, then try again.", "لم يكتمل اتصال واتساب. امسح رمز QR في متصفح واتساب ثم أعد المحاولة."));
 	}
@@ -385,5 +418,172 @@ public partial class WaSenderForm
 			throw new TimeoutException(message);
 		}
 		return await task;
+	}
+
+	private async Task<T> ChatExportFetchWithRetry<T>(WebView2 view, Func<Task<T>> fetch, int seconds, string timeoutMessage, CancellationToken token)
+	{
+		for (int attempt = 0; attempt < 2; attempt++)
+		{
+			await ChatExportWaitForConnection(view, token);
+			chatExportStage = "fetching";
+			try
+			{
+				return await ChatExportTimeout(fetch(), seconds, timeoutMessage, token);
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (Exception exception)
+			{
+				if (attempt == 0)
+				{
+					chatExportStage = "paused";
+					await ChatExportWaitForConnection(view, token);
+					continue;
+				}
+				throw new InvalidOperationException(ChatExportText("WhatsApp disconnected or stopped responding while reading. Reconnect it, then try again.", "انقطع اتصال واتساب أو توقف عن الاستجابة أثناء القراءة. أعد الاتصال ثم حاول مرة أخرى."), exception);
+			}
+		}
+		throw new InvalidOperationException(ChatExportText("WhatsApp disconnected. Reconnect it, then try again.", "انقطع اتصال واتساب. أعد الاتصال ثم حاول مرة أخرى."));
+	}
+
+	private async Task ChatExportWaitForConnection(WebView2 view, CancellationToken token)
+	{
+		for (int attempt = 0; attempt < 180; attempt++)
+		{
+			token.ThrowIfCancellationRequested();
+			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+			{
+				chatExportReady = false;
+				throw new InvalidOperationException(ChatExportBrowserClosedMessage());
+			}
+			bool connected;
+			try
+			{
+				connected = await ChatExportTimeout(WPPHelper.isWaInited(view), 15, ChatExportText("Checking WhatsApp took too long.", "استغرق التحقق من واتساب وقتًا طويلًا."), token);
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (Exception)
+			{
+				connected = webConnection == "connected";
+			}
+			if (connected)
+			{
+				return;
+			}
+			chatExportStage = "paused";
+			await Task.Delay(1000, token);
+		}
+		chatExportReady = false;
+		throw new InvalidOperationException(ChatExportText("WhatsApp stayed disconnected. Reconnect it, then try again.", "بقي واتساب غير متصل. أعد الاتصال ثم حاول مرة أخرى."));
+	}
+
+	private static string ChatExportBrowserClosedMessage()
+	{
+		return ChatExportText("The WhatsApp browser was closed. Open WhatsApp again, then connect.", "أُغلق متصفح واتساب. افتح واتساب مرة أخرى ثم اتصل.");
+	}
+
+	private static HashSet<int> ChatExportSelectedIndexes(JObject payload, int count)
+	{
+		JArray indexes = payload == null ? null : payload["indexes"] as JArray;
+		if (indexes == null || indexes.Count == 0)
+		{
+			return null;
+		}
+		HashSet<int> selected = new HashSet<int>();
+		foreach (JToken token in indexes)
+		{
+			int index;
+			if (int.TryParse(Convert.ToString(token), out index) && index >= 0 && index < count)
+			{
+				selected.Add(index);
+			}
+		}
+		return selected;
+	}
+
+	private static string ChatExportNormalizeNumber(string value)
+	{
+		string text = ChatExportStripDirectionMarks(value);
+		if (text.Length == 0 || text.IndexOf('@') >= 0)
+		{
+			return text;
+		}
+		bool international = false;
+		StringBuilder digits = new StringBuilder(text.Length);
+		foreach (char raw in text)
+		{
+			char c = raw;
+			if (c >= '\u0660' && c <= '\u0669')
+			{
+				c = (char)('0' + (c - '\u0660'));
+			}
+			else if (c >= '\u06F0' && c <= '\u06F9')
+			{
+				c = (char)('0' + (c - '\u06F0'));
+			}
+			if (c >= '0' && c <= '9')
+			{
+				digits.Append(c);
+			}
+			else if (c == '+')
+			{
+				international = true;
+			}
+		}
+		string number = digits.ToString();
+		if (number.Length == 0)
+		{
+			return text;
+		}
+		if (number.StartsWith("00", StringComparison.Ordinal))
+		{
+			number = number.Substring(2);
+			international = true;
+		}
+		if (number.Length == 10 && number.StartsWith("05", StringComparison.Ordinal))
+		{
+			number = "966" + number.Substring(1);
+			international = true;
+		}
+		if (number.StartsWith("9660", StringComparison.Ordinal))
+		{
+			number = "966" + number.Substring(4);
+		}
+		if (number.StartsWith("966", StringComparison.Ordinal))
+		{
+			international = true;
+		}
+		if (number.Length == 0)
+		{
+			return text;
+		}
+		if (international && number.Length >= 7 && number.Length <= 15)
+		{
+			return "+" + number;
+		}
+		return number;
+	}
+
+	private static string ChatExportStripDirectionMarks(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return "";
+		}
+		StringBuilder clean = new StringBuilder(value.Length);
+		foreach (char c in value)
+		{
+			if (c == '\u200E' || c == '\u200F' || c == '\u061C' || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069'))
+			{
+				continue;
+			}
+			clean.Append(c);
+		}
+		return clean.ToString().Trim();
 	}
 }

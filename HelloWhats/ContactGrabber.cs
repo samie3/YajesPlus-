@@ -379,7 +379,8 @@ public class ContactGrabber : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				Utils.showError("Error saving file: " + ex.Message);
+				Utils.LogError("ContactGrabber", ex);
+				Utils.showError(Strings.IsRTL() ? "تعذر حفظ الملف. اختر موقعًا آخر وحاول مرة أخرى." : "The file could not be saved. Choose another location and try again.");
 			}
 		}
 		ChangeCampStatus(CampaignStatusEnum.Finish);
@@ -576,7 +577,8 @@ public class ContactGrabber : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				Utils.showError("Error saving file: " + ex.Message);
+				Utils.LogError("ContactGrabber", ex);
+				Utils.showError(Strings.IsRTL() ? "تعذر حفظ الملف. اختر موقعًا آخر وحاول مرة أخرى." : "The file could not be saved. Choose another location and try again.");
 			}
 		}
 		ChangeCampStatus(CampaignStatusEnum.Finish);
@@ -659,7 +661,8 @@ public class ContactGrabber : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				Utils.showError("Error saving file: " + ex.Message);
+				Utils.LogError("ContactGrabber", ex);
+				Utils.showError(Strings.IsRTL() ? "تعذر حفظ الملف. اختر موقعًا آخر وحاول مرة أخرى." : "The file could not be saved. Choose another location and try again.");
 			}
 		}
 		ChangeCampStatus(CampaignStatusEnum.Finish);

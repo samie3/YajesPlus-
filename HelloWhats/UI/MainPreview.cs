@@ -35,7 +35,12 @@ public class MainPreview : Control
 		}
 		set
 		{
-			message = value ?? "";
+			string text = value ?? "";
+			if (message == text)
+			{
+				return;
+			}
+			message = text;
 			Invalidate();
 		}
 	}

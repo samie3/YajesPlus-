@@ -5,7 +5,7 @@
   var ui = YAJES.ui;
   var ROUTE = "save-contacts";
   var PAGE_SIZE = 50;
-  var STAGES = ["connecting", "injecting", "waiting", "fetching", "done", "stopped", "connected"];
+  var STAGES = ["connecting", "injecting", "waiting", "paused", "fetching", "done", "stopped", "connected"];
 
   YAJES.i18n.add("en", {
     "saveContacts.title": "Save My Contacts",
@@ -30,6 +30,7 @@
     "saveContacts.stage.connecting": "Preparing the WhatsApp session…",
     "saveContacts.stage.injecting": "Starting the WhatsApp engine…",
     "saveContacts.stage.waiting": "Waiting for WhatsApp to be ready…",
+    "saveContacts.stage.paused": "WhatsApp disconnected - waiting for it to reconnect…",
     "saveContacts.stage.fetching": "Reading data from WhatsApp…",
     "saveContacts.stage.done": "Finished",
     "saveContacts.stage.stopped": "Stopped",
@@ -60,7 +61,6 @@
     "saveContacts.headerLabels": "Labels",
     "saveContacts.headerCountry": "Country",
     "saveContacts.headerGroup": "Group",
-    "saveContacts.headerGroupId": "Group ID",
     "saveContacts.headerCanSend": "Can send",
     "saveContacts.headerLink": "Group link",
     "saveContacts.yes": "Yes",
@@ -70,7 +70,13 @@
     "saveContacts.page": "Page {page} of {pages}",
     "saveContacts.showingRows": "{from}-{to} of {total}",
     "saveContacts.notConnectedAction": "Open WhatsApp and connect first.",
-    "saveContacts.busyAction": "Wait for the current extraction to finish."
+    "saveContacts.busyAction": "Wait for the current extraction to finish.",
+    "saveContacts.connectionLost": "Lost the connection to WhatsApp. Reconnect and try again.",
+    "saveContacts.selectAll": "Select all",
+    "saveContacts.selectNone": "Select none",
+    "saveContacts.selected": "{count} selected",
+    "saveContacts.exportHint": "Only checked rows are exported. Leave everything unchecked to export all rows.",
+    "saveContacts.toggleRow": "Include this row in the export"
   });
 
   YAJES.i18n.add("ar", {
@@ -96,6 +102,7 @@
     "saveContacts.stage.connecting": "جارٍ تهيئة جلسة واتساب…",
     "saveContacts.stage.injecting": "جارٍ تشغيل محرك واتساب…",
     "saveContacts.stage.waiting": "في انتظار جاهزية واتساب…",
+    "saveContacts.stage.paused": "انقطع اتصال واتساب، في انتظار إعادة الاتصال…",
     "saveContacts.stage.fetching": "جارٍ قراءة البيانات من واتساب…",
     "saveContacts.stage.done": "انتهى",
     "saveContacts.stage.stopped": "تم الإيقاف",
@@ -126,7 +133,6 @@
     "saveContacts.headerLabels": "التصنيفات",
     "saveContacts.headerCountry": "الدولة",
     "saveContacts.headerGroup": "المجموعة",
-    "saveContacts.headerGroupId": "معرّف المجموعة",
     "saveContacts.headerCanSend": "يمكن الإرسال",
     "saveContacts.headerLink": "رابط المجموعة",
     "saveContacts.yes": "نعم",
@@ -136,7 +142,13 @@
     "saveContacts.page": "صفحة {page} من {pages}",
     "saveContacts.showingRows": "{from}-{to} من {total}",
     "saveContacts.notConnectedAction": "افتح واتساب واتصل أولًا.",
-    "saveContacts.busyAction": "انتظر انتهاء الاستخراج الحالي."
+    "saveContacts.busyAction": "انتظر انتهاء الاستخراج الحالي.",
+    "saveContacts.connectionLost": "انقطع الاتصال بواتساب. أعد الاتصال ثم حاول مرة أخرى.",
+    "saveContacts.selectAll": "تحديد الكل",
+    "saveContacts.selectNone": "إلغاء التحديد",
+    "saveContacts.selected": "المحدد: {count}",
+    "saveContacts.exportHint": "تُصدَّر الصفوف المحددة فقط. اترك الكل غير محدد لتصدير كل الصفوف.",
+    "saveContacts.toggleRow": "تضمين هذا الصف في التصدير"
   });
 
   injectStyle();
@@ -150,12 +162,14 @@
     connected: false,
     browserOpen: false,
     rows: [],
+    selected: {},
     query: "",
     page: 0,
     elapsed: 0
   };
 
   var pollTimer = null;
+  var pollFails = 0;
 
   function injectStyle() {
     if (document.getElementById("save-contacts-style")) return;
@@ -166,7 +180,12 @@
       ".sv-progress .gm-loading { flex:1; min-width:220px; }",
       ".sv-progress-meta { margin:2px 0 0; color:var(--muted); font-size:11.5px; }",
       ".sv-label-row { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; margin-top:12px; }",
-      ".sv-label-row .field { min-width:220px; }"
+      ".sv-label-row .field { min-width:220px; }",
+      ".sv-num { direction:ltr; unicode-bidi:isolate; text-align:start; }",
+      ".sv-select { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px; }",
+      ".sv-check { width:40px; }",
+      ".sv-check input { width:16px; height:16px; cursor:pointer; }",
+      ".sv-export-hint { margin:0; color:var(--muted); font-size:11.5px; margin-inline-start:auto; }"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -196,9 +215,11 @@
 
   function startPoll() {
     if (pollTimer) return;
+    pollFails = 0;
     pollTimer = setInterval(function () {
       if (hashRoute() !== ROUTE) { stopPoll(); return; }
       ui.bridge.send("save-contacts.state", {}, 15000).then(function (data) {
+        pollFails = 0;
         if (!data) return;
         state.busy = !!data.busy;
         state.stage = data.stage || "";
@@ -206,7 +227,14 @@
         state.connected = !!data.connected;
         if (state.busy) updateProgress();
         else { stopPoll(); applySnapshot(data); }
-      }).catch(function () { stopPoll(); });
+      }).catch(function () {
+        pollFails += 1;
+        if (pollFails < 2) return;
+        stopPoll();
+        state.busy = false;
+        ui.toast(ui.t("saveContacts.connectionLost"), "warning");
+        refresh();
+      });
     }, 1200);
   }
 
@@ -230,8 +258,26 @@
     state.browserOpen = !!data.browserOpen;
     state.rows = Array.isArray(data.rows) ? data.rows : [];
     state.elapsed = Number(data.elapsed) || 0;
+    pruneSelection();
     if (!state.busy) stopPoll();
     refresh();
+  }
+
+  function pruneSelection() {
+    Object.keys(state.selected).forEach(function (key) {
+      var index = Number(key);
+      if (!(index >= 0 && index < state.rows.length)) delete state.selected[key];
+    });
+  }
+
+  function selectedIndexes() {
+    return Object.keys(state.selected).map(Number).filter(function (index) {
+      return state.selected[index] && index >= 0 && index < state.rows.length;
+    }).sort(function (a, b) { return a - b; });
+  }
+
+  function selectedCount() {
+    return selectedIndexes().length;
   }
 
   function loadState() {
@@ -274,6 +320,7 @@
     state.stage = "connecting";
     state.kind = kind === "groups" ? "groups" : "contacts";
     state.rows = [];
+    state.selected = {};
     state.page = 0;
     state.elapsed = 0;
     refresh();
@@ -317,7 +364,7 @@
 
   function exportRows() {
     if (!state.rows.length) { ui.toast(ui.t("saveContacts.exportEmpty"), "warning"); return; }
-    ui.bridge.send("save-contacts.export", {}, 600000).then(function (data) {
+    ui.bridge.send("save-contacts.export", { indexes: selectedIndexes() }, 600000).then(function (data) {
       if (!data || data.cancelled || !data.path) return;
       ui.logActivity("exportContacts", { value: data.path });
       ui.toast(ui.t("saveContacts.exported", { count: ui.num(data.exported), path: data.path }), "success");
@@ -383,7 +430,7 @@
     }).filter(function (item) {
       if (!query) return true;
       var row = item.row;
-      return [row.number, row.name, row.labels, row.country, row.id, row.link].some(function (value) {
+      return [row.number, row.rawNumber, row.name, row.labels, row.country, row.id, row.link].some(function (value) {
         return String(value == null ? "" : value).toLowerCase().indexOf(query) >= 0;
       });
     });
@@ -413,14 +460,15 @@
       return rowHtml(item.row, item.index, groups);
     }).join("");
     var headers = groups
-      ? [ui.t("saveContacts.headerGroup"), ui.t("saveContacts.headerGroupId"), ui.t("saveContacts.headerCanSend"), ui.t("saveContacts.headerLink")]
+      ? [ui.t("saveContacts.headerGroup"), ui.t("saveContacts.headerCanSend"), ui.t("saveContacts.headerLink")]
       : [ui.t("saveContacts.headerNumber"), ui.t("saveContacts.headerName"), ui.t("saveContacts.headerLabels"), ui.t("saveContacts.headerCountry")];
-    var head = '<th style="width:56px">#</th>' + headers.map(function (label) { return '<th>' + ui.esc(label) + '</th>'; }).join("");
+    var head = '<th class="sv-check"></th><th style="width:56px">#</th>' + headers.map(function (label) { return '<th>' + ui.esc(label) + '</th>'; }).join("");
     return '<div class="stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
       stat("contacts", ui.t("saveContacts.statRows"), ui.num(state.rows.length), ui.t("saveContacts.statRowsFoot")) +
       stat(groups ? "campaigns" : "check", groups ? ui.t("saveContacts.statCanSend") : ui.t("saveContacts.statNamed"), ui.num(namedCount()), groups ? ui.t("saveContacts.statCanSendFoot") : ui.t("saveContacts.statNamedFoot")) +
       stat("search", ui.t("saveContacts.statShowing"), ui.num(filtered.length), ui.t("saveContacts.statShowingFoot")) +
       '</div>' +
+      selectionBar(filtered) +
       '<div class="table-wrap"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="table-footer"><span>' + ui.esc(ui.t("saveContacts.showingRows", { from: ui.num(start + 1), to: ui.num(start + slice.length), total: ui.num(filtered.length) })) + '</span>' +
       '<div class="pager">' +
@@ -430,24 +478,34 @@
       '</div></div></div>';
   }
 
+  function selectionBar(filtered) {
+    var allSelected = filtered.length > 0 && filtered.every(function (item) { return !!state.selected[item.index]; });
+    return '<div class="sv-select">' +
+      '<button class="button ghost small" data-action="save-contacts-select-all" ' + (allSelected ? "disabled" : "") + '>' + ui.icon("check") + ui.esc(ui.t("saveContacts.selectAll")) + '</button>' +
+      '<button class="button ghost small" data-action="save-contacts-select-none" ' + (selectedCount() ? "" : "disabled") + '>' + ui.icon("x") + ui.esc(ui.t("saveContacts.selectNone")) + '</button>' +
+      '<span class="text-xs subtle">' + ui.esc(ui.t("saveContacts.selected", { count: ui.num(selectedCount()) })) + '</span>' +
+      '<p class="sv-export-hint">' + ui.esc(ui.t("saveContacts.exportHint")) + '</p>' +
+      '</div>';
+  }
+
   function stat(iconName, label, value, foot) {
     return '<div class="stat"><div class="stat-top"><span>' + ui.esc(label) + '</span><span class="stat-icon">' + ui.icon(iconName) + '</span></div><div class="stat-value">' + ui.esc(value) + '</div><div class="stat-foot">' + ui.esc(foot) + '</div></div>';
   }
 
   function rowHtml(row, index, groups) {
+    var check = '<td class="sv-check"><input type="checkbox" data-action="save-contacts-toggle" data-index="' + index + '"' + (state.selected[index] ? " checked" : "") + ' aria-label="' + ui.esc(ui.t("saveContacts.toggleRow")) + '"></td>';
     if (groups) {
       var link = String(row.link || "");
       var linkCell = /^https:\/\//i.test(link)
         ? '<a class="mono" href="' + ui.esc(link) + '" target="_blank" rel="noreferrer">' + ui.esc(link) + '</a>'
         : '<span class="mono">' + ui.esc(link || "—") + '</span>';
-      return '<tr><td class="muted">' + ui.num(index + 1) + '</td>' +
+      return '<tr>' + check + '<td class="muted">' + ui.num(index + 1) + '</td>' +
         '<td>' + ui.esc(row.name || "—") + '</td>' +
-        '<td class="mono">' + ui.esc(row.id || "") + '</td>' +
         '<td>' + (row.canSend ? '<span class="badge default">' + ui.esc(ui.t("saveContacts.yes")) + '</span>' : '<span class="badge proxy">' + ui.esc(ui.t("saveContacts.no")) + '</span>') + '</td>' +
         '<td>' + linkCell + '</td></tr>';
     }
-    return '<tr><td class="muted">' + ui.num(index + 1) + '</td>' +
-      '<td class="mono">' + ui.esc(row.number || "") + '</td>' +
+    return '<tr>' + check + '<td class="muted">' + ui.num(index + 1) + '</td>' +
+      '<td class="mono sv-num" dir="ltr">' + ui.esc(row.number || "") + '</td>' +
       '<td>' + ui.esc(row.name || "—") + '</td>' +
       '<td>' + ui.esc(row.labels || "—") + '</td>' +
       '<td>' + ui.esc(row.country || "—") + '</td></tr>';
@@ -493,6 +551,21 @@
       },
       "save-contacts-page": function (element) {
         state.page = Math.max(0, Number(element.getAttribute("data-page")) || 0);
+        refreshResults();
+      },
+      "save-contacts-toggle": function (element) {
+        var index = Number(element.getAttribute("data-index"));
+        if (!(index >= 0 && index < state.rows.length)) return;
+        if (state.selected[index]) delete state.selected[index];
+        else state.selected[index] = true;
+        refreshResults();
+      },
+      "save-contacts-select-all": function () {
+        filteredRows().forEach(function (item) { state.selected[item.index] = true; });
+        refreshResults();
+      },
+      "save-contacts-select-none": function () {
+        state.selected = {};
         refreshResults();
       }
     }

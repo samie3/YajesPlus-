@@ -30,6 +30,22 @@ public sealed class ToolHost : UserControl
 
 	public Form Current => current;
 
+	public WaSenderBrowser LiveBrowser
+	{
+		get
+		{
+			if (current is WaSenderBrowser active && !active.IsDisposed)
+			{
+				return active;
+			}
+			if (parked is WaSenderBrowser parkedBrowser && !parkedBrowser.IsDisposed)
+			{
+				return parkedBrowser;
+			}
+			return null;
+		}
+	}
+
 	public ToolHost()
 	{
 		BackColor = Color.FromArgb(245, 246, 248);

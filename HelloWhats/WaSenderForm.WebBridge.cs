@@ -13,6 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using WASender;
+using WASender.Models;
+using WASender.enums;
 
 namespace HelloWhats;
 
@@ -107,7 +109,7 @@ public partial class WaSenderForm
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
-			ReplyError(id, ex.Message);
+			ReplyError(id, WebFriendlyError(ex));
 		}
 	}
 
@@ -125,8 +127,17 @@ public partial class WaSenderForm
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
-			ReplyError(id, ex.Message);
+			ReplyError(id, WebFriendlyError(ex));
 		}
+	}
+
+	private static string WebFriendlyError(Exception ex)
+	{
+		if (ex is InvalidOperationException || ex is ArgumentException)
+		{
+			return ex.Message;
+		}
+		return Strings.IsRTL() ? "حدث خطأ ما. أعد المحاولة." : "Something went wrong. Please try again.";
 	}
 
 	private WebCommandResult ExecuteWebCommand(string type, JObject payload)
@@ -135,15 +146,25 @@ public partial class WaSenderForm
 		{
 		case "get-state":
 			return new WebCommandResult { Data = new { state = BuildWebState() } };
+		case "updates.check":
+			return UpdatesCheck();
+		case "updates.install":
+			return UpdatesInstall(payload ?? new JObject());
 		case "save-message":
 			SaveWebMessage(payload);
 			return new WebCommandResult { Data = new { ok = true } };
+		case "save-buttons":
+			return SaveWebButtons(payload);
 		case "import-contacts":
 			return ImportWebRows(isGroups: false);
 		case "import-groups":
 			return ImportWebRows(isGroups: true);
 		case "paste-contacts":
 			return PasteWebContacts(payload);
+		case "contact-update":
+			return UpdateWebContact(payload);
+		case "contact-delete":
+			return DeleteWebContact(payload);
 		case "group-members-list":
 			return GroupMembersList(payload);
 		case "group-members-extract":
@@ -176,6 +197,10 @@ public partial class WaSenderForm
 		case "delete-account":
 			DeleteWebAccount(payload.Value<string>("sessionId") ?? "");
 			return new WebCommandResult { Data = new { ok = true } };
+		case "add-account":
+			return AddWebAccount(payload);
+		case "account-save-proxy":
+			return SaveWebAccountProxy(payload);
 		case "open-account":
 			string accountSession = payload.Value<string>("sessionId") ?? "";
 			return new WebCommandResult
@@ -210,17 +235,35 @@ public partial class WaSenderForm
 			return new WebCommandResult
 			{
 				Data = new { ok = true },
-				After = delegate { OpenTool(new ManageAccounts(), Strings.Accounts); }
+				After = delegate { OpenWebPage("accounts"); }
 			};
 		case "open-settings":
 			return new WebCommandResult
 			{
 				Data = new { ok = true },
-				After = delegate { OpenTool(new GeneralSettings(this), Strings.Setting); }
+				After = delegate { OpenWebPage("settings"); }
 			};
 		case "open-folder":
 			OpenWebDataFolder();
 			return new WebCommandResult { Data = new { ok = true } };
+		case "window-minimize":
+			return new WebCommandResult
+			{
+				Data = new { ok = true },
+				After = delegate { WindowState = FormWindowState.Minimized; }
+			};
+		case "window-toggle-maximize":
+			return new WebCommandResult
+			{
+				Data = new { ok = true },
+				After = delegate { WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
+			};
+		case "window-close":
+			return new WebCommandResult
+			{
+				Data = new { ok = true },
+				After = delegate { Close(); }
+			};
 		case "start-campaign":
 			string audience = payload.Value<string>("audience") ?? "contacts";
 			return new WebCommandResult
@@ -329,6 +372,7 @@ public partial class WaSenderForm
 			},
 			contacts = ReadContactsForWeb(),
 			groups = ReadGroupsForWeb(),
+			recentChats = WhatsAppRecentChatsForWeb(),
 			messages = new
 			{
 				contacts = new[] { txtMsgOne.Text ?? "", txtMsgTwo.Text ?? "", txtMsgThree.Text ?? "", txtMsgFour.Text ?? "", txtMsgFive.Text ?? "" },
@@ -373,6 +417,89 @@ public partial class WaSenderForm
 		RefreshMainScreens();
 	}
 
+	private WebCommandResult SaveWebButtons(JObject payload)
+	{
+		string audience = payload.Value<string>("audience") == "groups" ? "groups" : "contacts";
+		int variant = Math.Max(0, Math.Min(4, payload.Value<int?>("variant") ?? 0));
+		JArray items = payload["buttons"] as JArray ?? new JArray();
+		List<ButtonHolderModel> target;
+		if (audience == "groups")
+		{
+			target = variant == 0 ? buttonsModelList6 : variant == 1 ? buttonsModelList7 : variant == 2 ? buttonsModelList8 : variant == 3 ? buttonsModelList9 : buttonsModelList10;
+		}
+		else
+		{
+			target = variant == 0 ? buttonsModelList1 : variant == 1 ? buttonsModelList2 : variant == 2 ? buttonsModelList3 : variant == 3 ? buttonsModelList4 : buttonsModelList5;
+		}
+		target.Clear();
+		ButtonHolderModel holder = new ButtonHolderModel
+		{
+			title = (payload.Value<string>("title") ?? "").Trim(),
+			footer = (payload.Value<string>("footer") ?? "").Trim(),
+			buttons = new List<ButtonsModel>()
+		};
+		foreach (JToken token in items)
+		{
+			JObject item = token as JObject;
+			if (item == null)
+			{
+				continue;
+			}
+			string text = (item.Value<string>("text") ?? "").Trim();
+			if (text.Length == 0)
+			{
+				continue;
+			}
+			if (text.Length > 60)
+			{
+				text = text.Substring(0, 60);
+			}
+			string type = (item.Value<string>("type") ?? "url").Trim().ToLowerInvariant();
+			ButtonsModel button = new ButtonsModel
+			{
+				id = Guid.NewGuid().ToString("N"),
+				text = text
+			};
+			if (type == "phone")
+			{
+				string phone = (item.Value<string>("phone") ?? "").Trim();
+				if (phone.Length == 0)
+				{
+					continue;
+				}
+				button.buttonTypeEnum = ButtonTypeEnum.PHONE_NUMBER;
+				button.phoneNumber = phone;
+			}
+			else
+			{
+				string url = (item.Value<string>("url") ?? "").Trim();
+				if (url.Length == 0)
+				{
+					continue;
+				}
+				button.buttonTypeEnum = ButtonTypeEnum.URL;
+				button.url = url;
+			}
+			holder.buttons.Add(button);
+			if (holder.buttons.Count >= 3)
+			{
+				break;
+			}
+		}
+		if (holder.buttons.Count > 0)
+		{
+			target.Add(holder);
+		}
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				ok = true,
+				count = holder.buttons.Count
+			}
+		};
+	}
+
 	private WebCommandResult ImportWebRows(bool isGroups)
 	{
 		int before = isGroups ? GroupRowCount() : ContactRowCount();
@@ -403,13 +530,13 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException("Add contacts before exporting.");
 		}
-		using SaveFileDialog dialog = new SaveFileDialog
+		using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 		{
 			Title = "Export contacts",
 			Filter = "CSV file (*.csv)|*.csv",
 			FileName = "yajes-contacts-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv",
 			OverwritePrompt = true
-		};
+		});
 		if (dialog.ShowDialog(this) != DialogResult.OK)
 		{
 			return new WebCommandResult { Data = new { cancelled = true, path = "" } };
@@ -447,20 +574,14 @@ public partial class WaSenderForm
 	{
 		string language = payload.Value<string>("language") == "ar" ? "Arabic" : "English";
 		string path = Config.GetGeneralSettingsFilePath();
-		JObject settings;
-		try
+		JObject settings = ReadGeneralSettings();
+		if (settings == null)
 		{
-			settings = File.Exists(path) && new FileInfo(path).Length > 0
-				? JObject.Parse(File.ReadAllText(path))
-				: new JObject();
-		}
-		catch (Exception)
-		{
-			settings = new JObject();
+			throw new InvalidOperationException("The settings file could not be read, so the save was stopped. The damaged file was backed up.");
 		}
 		settings["selectedLanguage"] = language;
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
-		File.WriteAllText(path, settings.ToString(Formatting.Indented));
+		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		Strings.ReloadLanguage(language);
 		Strings.ApplyRTL(this);
 		if (toolHost != null)
@@ -514,30 +635,45 @@ public partial class WaSenderForm
 
 	private JObject ReadGeneralSettings()
 	{
+		string path = Config.GetGeneralSettingsFilePath();
 		try
 		{
-			string path = Config.GetGeneralSettingsFilePath();
-			if (File.Exists(path) && new FileInfo(path).Length > 0)
+			if (!File.Exists(path) || new FileInfo(path).Length == 0)
 			{
-				return JObject.Parse(File.ReadAllText(path));
+				return new JObject();
 			}
+			return JObject.Parse(File.ReadAllText(path));
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
+			Utils.LogError("WebBridge.ReadGeneralSettings", ex);
+			try
+			{
+				if (File.Exists(path))
+				{
+					File.Move(path, path + ".corrupt-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+				}
+			}
+			catch (Exception backupEx)
+			{
+				Utils.LogError("WebBridge.ReadGeneralSettings.Backup", backupEx);
+			}
+			return null;
 		}
-		return new JObject();
 	}
 
 	private object ReadAdvancedSettings()
 	{
-		JObject settings = ReadGeneralSettings();
+		JObject settings = ReadGeneralSettings() ?? new JObject();
 		return new
 		{
 			disableLinkPreview = settings.Value<bool?>("disableLinkPreview") ?? true,
 			filterNumbers = settings.Value<bool?>("filterNumbersBeforeSendingMessage") ?? true,
 			mapsLayout = Math.Max(1, Math.Min(2, settings.Value<int?>("crowlingMethod") ?? 1)),
 			scrollDelay = Math.Max(1, Math.Min(60, settings.Value<int?>("scollDelay") ?? 2)),
-			browserType = settings.Value<int?>("browserType") ?? 2
+			browserType = settings.Value<int?>("browserType") ?? 2,
+			countryCode = settings.Value<string>("countryCode") ?? "966",
+			autoPrefixLocalNumbers = settings.Value<bool?>("autoPrefixLocalNumbers") ?? true
 		};
 	}
 
@@ -545,13 +681,21 @@ public partial class WaSenderForm
 	{
 		string path = Config.GetGeneralSettingsFilePath();
 		JObject settings = ReadGeneralSettings();
+		if (settings == null)
+		{
+			throw new InvalidOperationException("The settings file could not be read, so the save was stopped. The damaged file was backed up.");
+		}
 		settings["disableLinkPreview"] = payload.Value<bool?>("disableLinkPreview") ?? true;
 		settings["filterNumbersBeforeSendingMessage"] = payload.Value<bool?>("filterNumbers") ?? true;
 		settings["crowlingMethod"] = Clamp(payload.Value<int?>("mapsLayout") ?? 1, 1, 2);
 		settings["scollDelay"] = Clamp(payload.Value<int?>("scrollDelay") ?? 2, 1, 60);
 		settings["browserType"] = 2;
+		string countryCode = new string((payload.Value<string>("countryCode") ?? "966").Where(char.IsDigit).ToArray());
+		settings["countryCode"] = countryCode.Length >= 1 && countryCode.Length <= 4 ? countryCode : "966";
+		settings["autoPrefixLocalNumbers"] = payload.Value<bool?>("autoPrefixLocalNumbers") ?? true;
+		PhoneRules.Invalidate();
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
-		File.WriteAllText(path, settings.ToString(Formatting.Indented));
+		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		try
 		{
 			generalSettingsModel = Config.GetSettings() ?? generalSettingsModel;
@@ -562,20 +706,58 @@ public partial class WaSenderForm
 		return new { ok = true };
 	}
 
+	private static readonly Dictionary<string, WaSenderBrowser> webAccountBrowsers = new Dictionary<string, WaSenderBrowser>(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly List<string> webAccountBrowserOrder = new List<string>();
+
 	private void OpenWebBrowser(string sessionId = "")
 	{
 		string effectiveSession = string.IsNullOrWhiteSpace(sessionId) ? ResolveDefaultSessionId() : sessionId;
-		WaSenderBrowser existing = Utils.waSenderBrowser;
-		if (existing != null && !existing.IsDisposed && string.Equals(webBrowserSession, effectiveSession, StringComparison.OrdinalIgnoreCase))
+		WaSenderBrowser browser = null;
+		if (effectiveSession.Length > 0)
 		{
-			OpenTool(existing, Strings.Browser);
-			return;
+			lock (webAccountBrowsers)
+			{
+				webAccountBrowsers.TryGetValue(effectiveSession, out browser);
+			}
 		}
-		CloseWebBrowser();
-		WaSenderBrowser browser = string.IsNullOrWhiteSpace(sessionId) ? new WaSenderBrowser() : new WaSenderBrowser(sessionId);
+		if (browser == null || browser.IsDisposed)
+		{
+			browser = string.IsNullOrWhiteSpace(sessionId) ? new WaSenderBrowser() : new WaSenderBrowser(sessionId);
+			if (effectiveSession.Length > 0)
+			{
+				lock (webAccountBrowsers)
+				{
+					webAccountBrowsers[effectiveSession] = browser;
+					webAccountBrowserOrder.Remove(effectiveSession);
+					webAccountBrowserOrder.Add(effectiveSession);
+				}
+			}
+		}
 		webBrowserSession = effectiveSession;
 		Utils.waSenderBrowser = browser;
 		OpenTool(browser, Strings.Browser);
+	}
+
+	private static List<WaSenderBrowser> WebAccountBrowsersSnapshot()
+	{
+		List<WaSenderBrowser> list = new List<WaSenderBrowser>();
+		lock (webAccountBrowsers)
+		{
+			foreach (WaSenderBrowser browser in webAccountBrowsers.Values)
+			{
+				if (browser != null && !browser.IsDisposed && !list.Contains(browser))
+				{
+					list.Add(browser);
+				}
+			}
+		}
+		WaSenderBrowser active = Utils.waSenderBrowser;
+		if (active != null && !active.IsDisposed && !list.Contains(active))
+		{
+			list.Add(active);
+		}
+		return list;
 	}
 
 	private string ResolveDefaultSessionId()
@@ -597,8 +779,17 @@ public partial class WaSenderForm
 	private void CloseWebBrowser()
 	{
 		WaSenderBrowser browser = Utils.waSenderBrowser;
+		string closing = webBrowserSession;
 		webBrowserSession = "";
 		Utils.waSenderBrowser = null;
+		lock (webAccountBrowsers)
+		{
+			if (!string.IsNullOrEmpty(closing))
+			{
+				webAccountBrowsers.Remove(closing);
+				webAccountBrowserOrder.Remove(closing);
+			}
+		}
 		if (browser == null)
 		{
 			return;
@@ -635,6 +826,16 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException("Choose an account first.");
 		}
+		if (Path.IsPathRooted(sessionId) || sessionId.IndexOfAny(new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0 || sessionId.Contains(".."))
+		{
+			throw new InvalidOperationException("That account no longer exists.");
+		}
+		string profilePath = Path.Combine(Config.GetProfilesFolderPath(), sessionId);
+		string profilesRoot = Path.GetFullPath(Config.GetProfilesFolderPath()) + Path.DirectorySeparatorChar;
+		if (!Path.GetFullPath(profilePath).StartsWith(profilesRoot, StringComparison.OrdinalIgnoreCase))
+		{
+			throw new InvalidOperationException("That account no longer exists.");
+		}
 		DataTable table = new SqLiteBaseRepository().ReadData();
 		foreach (DataRow row in table.Rows)
 		{
@@ -644,18 +845,35 @@ public partial class WaSenderForm
 			}
 		}
 		new SqLiteBaseRepository().DeleteSession(sessionId);
-		try
+		WaSenderBrowser target = null;
+		lock (webAccountBrowsers)
 		{
-			string profile = Path.Combine(Config.GetProfilesFolderPath(), sessionId);
-			if (Directory.Exists(profile))
+			webAccountBrowsers.TryGetValue(sessionId, out target);
+			webAccountBrowsers.Remove(sessionId);
+			webAccountBrowserOrder.Remove(sessionId);
+		}
+		if (target != null && ReferenceEquals(Utils.waSenderBrowser, target))
+		{
+			CloseWebBrowser();
+		}
+		else if (target != null && !target.IsDisposed)
+		{
+			try
 			{
-				Directory.Delete(profile, recursive: true);
+				target.Close();
+			}
+			catch (Exception)
+			{
+			}
+			try
+			{
+				target.Dispose();
+			}
+			catch (Exception)
+			{
 			}
 		}
-		catch (Exception)
-		{
-		}
-		CloseWebBrowser();
+		DeleteProfileFolderLater(profilePath);
 	}
 
 	private void OpenWebDataFolder()
@@ -666,6 +884,68 @@ public partial class WaSenderForm
 			throw new DirectoryNotFoundException("The workspace data folder was not found.");
 		}
 		Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
+	}
+
+	private WebCommandResult AddWebAccount(JObject payload)
+	{
+		string name = (payload.Value<string>("name") ?? "").Trim();
+		if (name.Length == 0)
+		{
+			throw new InvalidOperationException("Enter an account name.");
+		}
+		if (name.Length > 20)
+		{
+			name = name.Substring(0, 20).Trim();
+		}
+		SqLiteBaseRepository repository = new SqLiteBaseRepository();
+		if (repository.ReadDataExists(name).Rows.Count > 0)
+		{
+			throw new InvalidOperationException("An account with this name already exists.");
+		}
+		bool first = repository.ReadData().Rows.Count == 0;
+		string sessionId = Guid.NewGuid().ToString("N");
+		repository.AddSession(name, sessionId, first);
+		return new WebCommandResult
+		{
+			Data = new { ok = true, sessionId },
+			After = delegate
+			{
+				OpenWebBrowser(sessionId);
+				PushWebState();
+			}
+		};
+	}
+
+	private WebCommandResult SaveWebAccountProxy(JObject payload)
+	{
+		string sessionId = (payload.Value<string>("sessionId") ?? "").Trim();
+		if (sessionId.Length == 0)
+		{
+			throw new InvalidOperationException("That account no longer exists.");
+		}
+		string server = (payload.Value<string>("server") ?? "").Trim();
+		string port = (payload.Value<string>("port") ?? "").Trim();
+		string user = payload.Value<string>("user") ?? "";
+		string password = payload.Value<string>("password") ?? "";
+		bool enabled = payload.Value<bool?>("enabled") ?? false;
+		if (enabled && (server.Length == 0 || port.Length == 0))
+		{
+			throw new InvalidOperationException("Enter the proxy server and port.");
+		}
+		DataTable existing = new SqLiteBaseRepository().getSessionById(sessionId);
+		if (existing.Rows.Count > 0)
+		{
+			if (user.Length == 0)
+			{
+				user = Convert.ToString(existing.Rows[0]["Proxy_UserName"]);
+			}
+			if (password.Length == 0)
+			{
+				password = Convert.ToString(existing.Rows[0]["Proxy_Password"]);
+			}
+		}
+		int result = new SqLiteBaseRepository().setProxyDetails(sessionId, server, port, user, Utils.ProtectSecret(password), enabled ? 1 : 0);
+		return new WebCommandResult { Data = new { ok = result > 0 }, After = PushWebState };
 	}
 
 	private List<object> ReadAccountsForWeb()
@@ -693,6 +973,45 @@ public partial class WaSenderForm
 		return list;
 	}
 
+	private WebCommandResult UpdateWebContact(JObject payload)
+	{
+		int rowIndex = payload.Value<int?>("rowIndex") ?? -1;
+		if (rowIndex < 0 || rowIndex >= gridTargets.Rows.Count || gridTargets.Rows[rowIndex].IsNewRow)
+		{
+			throw new InvalidOperationException("That contact is no longer in the list.");
+		}
+		string phone = (payload.Value<string>("phone") ?? "").Trim();
+		string name = (payload.Value<string>("name") ?? "").Trim();
+		if (phone.Length == 0)
+		{
+			throw new InvalidOperationException("Enter a phone number.");
+		}
+		if (name.Length > 120)
+		{
+			name = name.Substring(0, 120);
+		}
+		DataGridViewRow row = gridTargets.Rows[rowIndex];
+		row.Cells[0].Value = phone;
+		if (gridTargets.Columns.Count > 1)
+		{
+			row.Cells[1].Value = name;
+		}
+		RefreshMainScreens();
+		return new WebCommandResult { Data = new { ok = true, count = ContactRowCount() }, After = PushWebState };
+	}
+
+	private WebCommandResult DeleteWebContact(JObject payload)
+	{
+		int rowIndex = payload.Value<int?>("rowIndex") ?? -1;
+		if (rowIndex < 0 || rowIndex >= gridTargets.Rows.Count || gridTargets.Rows[rowIndex].IsNewRow)
+		{
+			throw new InvalidOperationException("That contact is no longer in the list.");
+		}
+		gridTargets.Rows.RemoveAt(rowIndex);
+		RefreshMainScreens();
+		return new WebCommandResult { Data = new { ok = true, count = ContactRowCount() }, After = PushWebState };
+	}
+
 	private List<object> ReadContactsForWeb()
 	{
 		List<object> list = new List<object>();
@@ -708,7 +1027,7 @@ public partial class WaSenderForm
 			{
 				continue;
 			}
-			list.Add(new { phone = phone, name = name });
+			list.Add(new { phone = phone, name = name, rowIndex = row.Index });
 			if (list.Count >= 2000)
 			{
 				break;
@@ -806,6 +1125,18 @@ public partial class WaSenderForm
 		WaSenderBrowser browser = Utils.waSenderBrowser;
 		if (browser == null || browser.IsDisposed)
 		{
+			browser = toolHost != null ? toolHost.LiveBrowser : null;
+			if (browser == null)
+			{
+				browser = FindOpenBrowser();
+			}
+			if (browser != null)
+			{
+				Utils.waSenderBrowser = browser;
+			}
+		}
+		if (browser == null || browser.IsDisposed)
+		{
 			SetWebConnection("disconnected");
 		}
 		else
@@ -834,6 +1165,18 @@ public partial class WaSenderForm
 			webRunningState = running;
 			PushWebState();
 		}
+	}
+
+	private static WaSenderBrowser FindOpenBrowser()
+	{
+		foreach (Form form in Application.OpenForms)
+		{
+			if (form is WaSenderBrowser browser && !browser.IsDisposed)
+			{
+				return browser;
+			}
+		}
+		return null;
 	}
 
 	private async Task ProbeWebConnection(WebView2 view)
@@ -879,8 +1222,23 @@ public partial class WaSenderForm
 		{
 			return;
 		}
+		string previous = webConnection;
 		webConnection = next;
 		bool isConnected = next == "connected";
+		if (previous == "connected" && !isConnected)
+		{
+			try
+			{
+				ToastHost host = ToastHost.Current;
+				if (host != null && !host.IsDisposed)
+				{
+					host.Show(Strings.IsRTL() ? "انقطع اتصال واتساب. افتح الحساب لإعادة الاتصال." : "WhatsApp disconnected. Open the account to reconnect.", HelloWhats.Alerts.Alert.enmType.Warning);
+				}
+			}
+			catch (Exception)
+			{
+			}
+		}
 		if (navRail != null)
 		{
 			navRail.SetConnected(isConnected);

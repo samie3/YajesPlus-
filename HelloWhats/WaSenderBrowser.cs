@@ -188,8 +188,9 @@ public class WaSenderBrowser : Form
 				{
 					directProxy = Convert.ToInt32(item2["Proxy_Enabled"]);
 				}
-				catch (Exception)
+				catch (Exception ex)
 				{
+					Utils.LogError("WaSenderBrowser", ex);
 				}
 				ProxyModel directProxyModel = null;
 				if (directProxy == 1)
@@ -201,7 +202,7 @@ public class WaSenderBrowser : Form
 							Proxy_Server = item2["Proxy_Server"].ToString(),
 							Proxy_Port = item2["Proxy_Port"].ToString(),
 							Proxy_UserName = item2["Proxy_UserName"].ToString(),
-							Proxy_Password = item2["Proxy_Password"].ToString()
+							Proxy_Password = Utils.UnprotectSecret(item2["Proxy_Password"].ToString())
 						};
 					}
 					catch (Exception)
@@ -235,8 +236,9 @@ public class WaSenderBrowser : Form
 			{
 				num3 = Convert.ToInt32(item2["Proxy_Enabled"]);
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
+				Utils.LogError("WaSenderBrowser", ex);
 			}
 			ProxyModel proxyModel = null;
 			if (num3 == 1)
@@ -247,7 +249,7 @@ public class WaSenderBrowser : Form
 					proxyModel.Proxy_Server = item2["Proxy_Server"].ToString();
 					proxyModel.Proxy_Port = item2["Proxy_Port"].ToString();
 					proxyModel.Proxy_UserName = item2["Proxy_UserName"].ToString();
-					proxyModel.Proxy_Password = item2["Proxy_Password"].ToString();
+					proxyModel.Proxy_Password = Utils.UnprotectSecret(item2["Proxy_Password"].ToString());
 				}
 				catch (Exception)
 				{

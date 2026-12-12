@@ -133,7 +133,7 @@ public class AutoGMapForm : MaterialForm
         {
             e.Result = results;
             Utils.LogError("AutoGMapForm", ex);
-            Utils.showError("Chrome could not start. " + ex.Message);
+            Utils.showError(Strings.IsRTL() ? "تعذر بدء Chrome. أغلق نوافذ Chrome الأخرى وحاول مرة أخرى." : "Chrome could not start. Close other Chrome windows and try again.");
             return;
         }
 

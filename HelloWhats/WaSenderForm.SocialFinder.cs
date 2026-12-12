@@ -21,25 +21,47 @@ public partial class WaSenderForm
 
 	private const int SocialFinderMaxPages = 100;
 
+	private const int SocialFinderMaxPagesPerQuery = 10;
+
+	private const int SocialFinderPageTimeoutSeconds = 75;
+
 	private const int SocialFinderMaxWebRows = 2000;
 
-	// Same DOM extraction used by the legacy SocialMediaExtractor form.
+	private const int SocialFinderMaxRetriesPerQuery = 3;
+
+	private static readonly int[] SocialFinderBackoffSeconds = new int[] { 5, 15, 30 };
+
+	// Same DOM extraction used by the legacy SocialMediaExtractor form, with minimal
+	// Bing (li.b_algo) and DuckDuckGo (a.result__a) variants selected by host name.
 	private const string SocialFinderExtractScript = @"
 (function() {
     var results = [];
+    var host = (location.hostname || '').toLowerCase();
+    function push(title, info, link) {
+        if (title && link) results.push({ title: title, info: info || '', link: link });
+    }
+    if (host.indexOf('bing') >= 0) {
+        document.querySelectorAll('li.b_algo').forEach(function(item) {
+            var linkParams = item.querySelector('h2 a') || item.querySelector('a');
+            var titleParams = item.querySelector('h2') || linkParams;
+            if (titleParams && linkParams) push(titleParams.innerText, item.innerText, linkParams.href);
+        });
+        return JSON.stringify(results);
+    }
+    if (host.indexOf('duckduckgo') >= 0) {
+        document.querySelectorAll('a.result__a').forEach(function(linkParams) {
+            var item = linkParams.closest('.result') || linkParams.closest('.result__body') || linkParams.parentElement;
+            push(linkParams.innerText, item ? item.innerText : linkParams.innerText, linkParams.href);
+        });
+        return JSON.stringify(results);
+    }
     var items = document.querySelectorAll('div.g');
     if (items.length === 0) items = document.querySelectorAll('div[data-hveid]');
     if (items.length === 0) items = document.querySelectorAll('div.Gx5Zad');
     items.forEach(function(item) {
         var titleParams = item.querySelector('h3');
         var linkParams = item.querySelector('a');
-        if (titleParams && linkParams) {
-            results.push({
-                title: titleParams.innerText,
-                info: item.innerText,
-                link: linkParams.href
-            });
-        }
+        if (titleParams && linkParams) push(titleParams.innerText, item.innerText, linkParams.href);
     });
     return JSON.stringify(results);
 })();
@@ -48,6 +70,31 @@ public partial class WaSenderForm
 	private static readonly Regex SocialFinderMobilePattern = new Regex("(?:\\+)[0-9\\s.\\/-]{10,17}", RegexOptions.Compiled);
 
 	private static readonly Regex SocialFinderEmailPattern = new Regex("(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|\"(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21\\x23-\\x5b\\x5d-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])*\")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21-\\x5a\\x53-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])+)\\])", RegexOptions.Compiled);
+
+	private sealed class SocialFinderEngineInfo
+	{
+		public string Key;
+
+		public string Label;
+
+		public string Host;
+	}
+
+	private static readonly SocialFinderEngineInfo[] SocialFinderEngines = new SocialFinderEngineInfo[]
+	{
+		new SocialFinderEngineInfo { Key = "google-sa", Label = "Google Saudi", Host = "https://www.google.com.sa" },
+		new SocialFinderEngineInfo { Key = "google", Label = "Google", Host = "https://www.google.com" },
+		new SocialFinderEngineInfo { Key = "bing", Label = "Bing", Host = "https://www.bing.com" },
+		new SocialFinderEngineInfo { Key = "duckduckgo", Label = "DuckDuckGo", Host = "https://duckduckgo.com" }
+	};
+
+	private static readonly string[] SocialFinderUserAgents = new string[]
+	{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36 Edg/127.0.0.0"
+	};
 
 	private readonly List<DataResultModel> socialFinderResults = new List<DataResultModel>();
 
@@ -69,13 +116,38 @@ public partial class WaSenderForm
 
 	private int socialFinderPages;
 
+	private string socialFinderEngine = "";
+
+	private string socialFinderEngineKey = "";
+
+	private bool socialFinderRetrying;
+
+	private int socialFinderRetryIn;
+
+	private int socialFinderRetryAttempt;
+
+	private int socialFinderBlockedQueries;
+
 	private int socialFinderPauseFrom = 7;
 
 	private int socialFinderPauseTo = 14;
 
-	private string socialFinderSearchUrl = "";
+	private readonly List<string> socialFinderQueries = new List<string>();
+
+	private int socialFinderQueryIndex;
 
 	private JObject socialFinderConfig;
+
+	private sealed class SocialFinderPageResult
+	{
+		public int Items;
+
+		public List<DataResultModel> Rows = new List<DataResultModel>();
+
+		public string Html = "";
+
+		public bool Blocked;
+	}
 
 	private static string SocialFinderText(string en, string ar)
 	{
@@ -120,7 +192,18 @@ public partial class WaSenderForm
 				mobile = row.mobileNumber ?? "",
 				link = row.link ?? ""
 			}).ToList(),
-			config = socialFinderConfig ?? new JObject()
+			queries = socialFinderQueries.ToList(),
+			queryIndex = socialFinderQueryIndex,
+			queryCount = socialFinderQueries.Count,
+			currentQuery = socialFinderQueries.Count == 0 ? "" : socialFinderQueries[Math.Min(socialFinderQueryIndex, socialFinderQueries.Count - 1)],
+			config = socialFinderConfig ?? new JObject(),
+			engine = socialFinderEngine,
+			engineKey = socialFinderEngineKey,
+			retrying = socialFinderRetrying,
+			retryIn = socialFinderRetryIn,
+			retryAttempt = socialFinderRetryAttempt,
+			retryMax = SocialFinderMaxRetriesPerQuery,
+			blockedQueries = socialFinderBlockedQueries
 		};
 	}
 
@@ -135,6 +218,7 @@ public partial class WaSenderForm
 		string location = payload.Value<string>("location") ?? "";
 		string source = (payload.Value<string>("source") ?? "").Trim();
 		string emails = payload.Value<string>("emails") ?? "";
+		List<string> sites = SocialFinderReadSites(payload);
 		int pauseFrom = Clamp(payload.Value<int?>("pauseFrom") ?? 7, 0, 3600);
 		int pauseTo = Clamp(payload.Value<int?>("pauseTo") ?? 14, 0, 3600);
 		if (pauseTo < pauseFrom)
@@ -142,21 +226,15 @@ public partial class WaSenderForm
 			pauseTo = pauseFrom;
 		}
 
-		List<string> terms = new List<string>();
-		SocialFinderAddTerms(terms, keywords);
-		SocialFinderAddTerms(terms, mobile);
-		SocialFinderAddTerms(terms, emails);
-		if (!string.IsNullOrWhiteSpace(location))
-		{
-			terms.Add("\"" + SocialFinderSanitize(location) + "\"");
-		}
-		if (terms.Count == 0)
+		List<string> queries = SocialFinderBuildQueries(keywords, mobile, emails, location, source, sites);
+		if (queries.Count == 0)
 		{
 			throw new InvalidOperationException(SocialFinderText("Add at least one keyword.", "أضف كلمة مفتاحية واحدة على الأقل."));
 		}
 
-		string site = string.IsNullOrWhiteSpace(source) ? "" : "+site:" + source;
-		socialFinderSearchUrl = "https://www.google.com/search?q=" + string.Join("+AND+", terms) + site + "&start=";
+		socialFinderQueries.Clear();
+		socialFinderQueries.AddRange(queries);
+		socialFinderQueryIndex = 0;
 		socialFinderPauseFrom = pauseFrom;
 		socialFinderPauseTo = pauseTo;
 		socialFinderConfig = new JObject
@@ -165,6 +243,7 @@ public partial class WaSenderForm
 			["mobile"] = mobile,
 			["location"] = location,
 			["source"] = source,
+			["sites"] = JArray.FromObject(sites),
 			["emails"] = emails,
 			["pauseFrom"] = pauseFrom,
 			["pauseTo"] = pauseTo
@@ -172,6 +251,12 @@ public partial class WaSenderForm
 		socialFinderResults.Clear();
 		socialFinderPages = 0;
 		socialFinderError = "";
+		socialFinderEngine = "";
+		socialFinderEngineKey = "";
+		socialFinderRetrying = false;
+		socialFinderRetryIn = 0;
+		socialFinderRetryAttempt = 0;
+		socialFinderBlockedQueries = 0;
 		socialFinderStatus = "running";
 		socialFinderRunning = true;
 		socialFinderRunId++;
@@ -186,6 +271,13 @@ public partial class WaSenderForm
 		if (socialFinderRunning)
 		{
 			socialFinderStatus = "stopping";
+			try
+			{
+				socialFinderBrowser?.webView2Configured?.CoreWebView2?.Stop();
+			}
+			catch (Exception)
+			{
+			}
 			CancellationTokenSource cancel = socialFinderCancel;
 			if (cancel != null)
 			{
@@ -214,9 +306,16 @@ public partial class WaSenderForm
 		socialFinderResults.Clear();
 		socialFinderPages = 0;
 		socialFinderError = "";
+		socialFinderEngine = "";
+		socialFinderEngineKey = "";
+		socialFinderRetrying = false;
+		socialFinderRetryIn = 0;
+		socialFinderRetryAttempt = 0;
+		socialFinderBlockedQueries = 0;
 		socialFinderStatus = "idle";
 		socialFinderConfig = null;
-		socialFinderSearchUrl = "";
+		socialFinderQueries.Clear();
+		socialFinderQueryIndex = 0;
 		SocialFinderDisposeBrowser();
 		return new WebCommandResult { Data = SocialFinderState() };
 	}
@@ -230,7 +329,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = SocialFinderText("Export social media results", "تصدير نتائج البحث"),
 				Filter = SocialFinderText("Excel file (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -238,7 +337,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", exported = 0 } };
@@ -283,22 +382,209 @@ public partial class WaSenderForm
 		};
 	}
 
-	private static void SocialFinderAddTerms(List<string> terms, string text)
+	private static List<string> SocialFinderReadSites(JObject payload)
 	{
-		foreach (string line in (text ?? "").Split('\n'))
+		List<string> sites = new List<string>();
+		if (payload != null && payload["sites"] is JArray array)
 		{
-			string word = line.Trim();
-			if (word.Length == 0)
+			foreach (JToken item in array)
 			{
-				continue;
+				SocialFinderAddSite(sites, item == null ? "" : item.ToString());
 			}
-			terms.Add("\"" + SocialFinderSanitize(word) + "\"");
+		}
+		return sites;
+	}
+
+	private static void SocialFinderAddSite(List<string> sites, string value)
+	{
+		string site = SocialFinderNormalizeSite(value);
+		if (site.Length == 0)
+		{
+			return;
+		}
+		if (sites.Any(existing => string.Equals(existing, site, StringComparison.OrdinalIgnoreCase)))
+		{
+			return;
+		}
+		sites.Add(site);
+	}
+
+	private static string SocialFinderNormalizeSite(string value)
+	{
+		string site = (value ?? "").Trim().ToLowerInvariant();
+		if (site.Length == 0)
+		{
+			return "";
+		}
+		int scheme = site.IndexOf("://", StringComparison.Ordinal);
+		if (scheme >= 0)
+		{
+			site = site.Substring(scheme + 3);
+		}
+		int slash = site.IndexOf('/');
+		if (slash >= 0)
+		{
+			site = site.Substring(0, slash);
+		}
+		int at = site.LastIndexOf('@');
+		if (at >= 0)
+		{
+			site = site.Substring(at + 1);
+		}
+		if (site.StartsWith("www."))
+		{
+			site = site.Substring(4);
+		}
+		return Regex.IsMatch(site, "^([a-z0-9-]+\\.)+[a-z]{2,}$") ? site : "";
+	}
+
+	private static IEnumerable<string> SocialFinderExpandSite(string site)
+	{
+		yield return site;
+		if (string.Equals(site, "twitter.com", StringComparison.OrdinalIgnoreCase))
+		{
+			yield return "x.com";
+		}
+		else if (string.Equals(site, "x.com", StringComparison.OrdinalIgnoreCase))
+		{
+			yield return "twitter.com";
 		}
 	}
 
-	private static string SocialFinderSanitize(string word)
+	private static List<string> SocialFinderBuildQueries(string keywords, string mobile, string emails, string location, string source, List<string> sites)
 	{
-		return (word ?? "").Trim().Replace("\r", "").Replace("+", "%2B").Replace(" ", "+");
+		List<string> queries = new List<string>();
+		List<string> siteList = new List<string>(sites ?? new List<string>());
+		SocialFinderAddSite(siteList, source);
+		string siteFilter = SocialFinderSiteFilter(siteList);
+		string contactFilter = SocialFinderContactFilter(mobile, emails);
+		string place = SocialFinderCleanTerm(location);
+		foreach (string line in (keywords ?? "").Split('\n'))
+		{
+			string keyword = SocialFinderCleanTerm(line);
+			if (keyword.Length == 0)
+			{
+				continue;
+			}
+			string quoted = "\"" + keyword + "\"";
+			List<string> variants = new List<string>();
+			variants.Add(quoted);
+			if (!SocialFinderHasPhrase(keyword, "السعودية"))
+			{
+				variants.Add(quoted + " السعودية");
+			}
+			if (place.Length > 0 && !SocialFinderHasPhrase(keyword, place))
+			{
+				variants.Add(quoted + " " + place);
+			}
+			foreach (string variant in variants)
+			{
+				string query = variant;
+				if (siteFilter.Length > 0)
+				{
+					query += " " + siteFilter;
+				}
+				if (contactFilter.Length > 0)
+				{
+					query += " " + contactFilter;
+				}
+				query = Regex.Replace(query, "\\s+", " ").Trim();
+				if (query.Length > 0 && !queries.Contains(query))
+				{
+					queries.Add(query);
+				}
+			}
+		}
+		return queries;
+	}
+
+	private static string SocialFinderSiteFilter(List<string> sites)
+	{
+		List<string> parts = new List<string>();
+		foreach (string site in sites ?? new List<string>())
+		{
+			string normalized = SocialFinderNormalizeSite(site);
+			if (normalized.Length == 0)
+			{
+				continue;
+			}
+			foreach (string expanded in SocialFinderExpandSite(normalized))
+			{
+				string part = "site:" + expanded;
+				if (!parts.Contains(part, StringComparer.OrdinalIgnoreCase))
+				{
+					parts.Add(part);
+				}
+			}
+		}
+		if (parts.Count == 0)
+		{
+			return "";
+		}
+		return parts.Count == 1 ? parts[0] : "(" + string.Join(" OR ", parts) + ")";
+	}
+
+	private static string SocialFinderContactFilter(string mobile, string emails)
+	{
+		List<string> groups = new List<string>();
+		string mobileGroup = SocialFinderOrGroup(SocialFinderTerms(mobile));
+		if (mobileGroup.Length > 0)
+		{
+			groups.Add(mobileGroup);
+		}
+		string emailGroup = SocialFinderOrGroup(SocialFinderTerms(emails));
+		if (emailGroup.Length > 0)
+		{
+			groups.Add(emailGroup);
+		}
+		return string.Join(" ", groups);
+	}
+
+	private static List<string> SocialFinderTerms(string text)
+	{
+		List<string> terms = new List<string>();
+		foreach (string line in (text ?? "").Split('\n'))
+		{
+			string term = SocialFinderCleanTerm(line);
+			if (term.Length == 0)
+			{
+				continue;
+			}
+			string quoted = "\"" + term + "\"";
+			if (!terms.Contains(quoted))
+			{
+				terms.Add(quoted);
+			}
+		}
+		return terms;
+	}
+
+	private static string SocialFinderOrGroup(List<string> terms)
+	{
+		if (terms == null || terms.Count == 0)
+		{
+			return "";
+		}
+		if (terms.Count == 1)
+		{
+			return terms[0];
+		}
+		return "(" + string.Join(" OR ", terms) + ")";
+	}
+
+	private static string SocialFinderCleanTerm(string value)
+	{
+		string text = (value ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\"", " ");
+		return Regex.Replace(text, "\\s+", " ").Trim();
+	}
+
+	private static bool SocialFinderHasPhrase(string text, string phrase)
+	{
+		if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(phrase))
+		{
+			return false;
+		}
+		return text.IndexOf(phrase, StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 
 	private async Task RunSocialFinderAsync(int runId, CancellationToken token)
@@ -306,66 +592,140 @@ public partial class WaSenderForm
 		try
 		{
 			WebView2 view = await EnsureSocialFinderBrowserAsync();
-			int pageIndex = 0;
 			Random random = new Random();
-			for (int page = 1; page <= SocialFinderMaxPages; page++)
+			int pageCount = 0;
+			int engineIndex = 0;
+			int blockedQueries = 0;
+			string userAgent = "";
+			bool blocked = false;
+			socialFinderBlockedQueries = 0;
+			for (int queryIndex = 0; queryIndex < socialFinderQueries.Count; queryIndex++)
 			{
-				token.ThrowIfCancellationRequested();
 				if (runId != socialFinderRunId)
 				{
 					return;
 				}
-				socialFinderPages = page;
-				string url = socialFinderSearchUrl + pageIndex;
-				if (!await SocialFinderNavigateAsync(view, url, token))
+				socialFinderQueryIndex = queryIndex;
+				string query = socialFinderQueries[queryIndex];
+				// Rotate a realistic desktop User-Agent for every query.
+				userAgent = SocialFinderPickUserAgent(random, userAgent);
+				SocialFinderApplyUserAgent(view, userAgent);
+				int retries = 0;
+				bool queryBlocked = false;
+				for (int page = 0; page < SocialFinderMaxPagesPerQuery && pageCount < SocialFinderMaxPages; page++)
 				{
-					throw new InvalidOperationException(SocialFinderText("The search page could not be loaded. Check your internet connection.", "تعذر تحميل صفحة البحث. تحقق من اتصال الإنترنت."));
-				}
-				await SocialFinderWaitReadyAsync(view, token);
-				if (runId != socialFinderRunId)
-				{
-					return;
-				}
-				List<DataResultModel> rows = await SocialFinderParseAsync(view, token);
-				if (runId != socialFinderRunId)
-				{
-					return;
-				}
-				pageIndex += 10;
-				if (rows.Count == 0)
-				{
-					string html = await SocialFinderGetHtmlAsync(view, token);
-					if (runId != socialFinderRunId)
+					bool queryDone = false;
+					while (true)
 					{
-						return;
+						token.ThrowIfCancellationRequested();
+						if (runId != socialFinderRunId)
+						{
+							return;
+						}
+						SocialFinderEngineInfo engine = SocialFinderEngines[engineIndex % SocialFinderEngines.Length];
+						socialFinderEngine = engine.Label;
+						socialFinderEngineKey = engine.Key;
+						string url = SocialFinderBuildSearchUrl(engine, query, page);
+						SocialFinderPageResult pageResult;
+						try
+						{
+							pageResult = await SocialFinderReadPageAsync(view, url, token);
+						}
+						catch (OperationCanceledException)
+						{
+							throw;
+						}
+						catch (Exception ex)
+						{
+							if (runId == socialFinderRunId)
+							{
+								socialFinderStatus = "error";
+								socialFinderError = ex.Message;
+							}
+							Utils.LogError("SocialFinder", ex);
+							return;
+						}
+						if (runId != socialFinderRunId)
+						{
+							return;
+						}
+						string currentUrl = view.CoreWebView2 == null ? "" : (view.CoreWebView2.Source ?? "");
+						bool pageBlocked = pageResult == null || pageResult.Blocked || SocialFinderLooksBlocked(pageResult.Html, currentUrl, engine.Key);
+						if (pageBlocked)
+						{
+							if (retries >= SocialFinderMaxRetriesPerQuery)
+							{
+								queryBlocked = true;
+								break;
+							}
+							retries++;
+							int backoff = SocialFinderBackoffSeconds[Math.Min(retries - 1, SocialFinderBackoffSeconds.Length - 1)];
+							engineIndex++;
+							SocialFinderEngineInfo nextEngine = SocialFinderEngines[engineIndex % SocialFinderEngines.Length];
+							socialFinderEngine = nextEngine.Label;
+							socialFinderEngineKey = nextEngine.Key;
+							socialFinderStatus = "blocked";
+							socialFinderRetrying = true;
+							socialFinderRetryAttempt = retries;
+							socialFinderRetryIn = backoff;
+							// This browser uses its own profile, so it is safe to drop cookies and cache.
+							await SocialFinderClearProfileAsync(view, token);
+							userAgent = SocialFinderPickUserAgent(random, userAgent);
+							SocialFinderApplyUserAgent(view, userAgent);
+							await Task.Delay(TimeSpan.FromSeconds(backoff), token);
+							socialFinderRetrying = false;
+							socialFinderRetryIn = 0;
+							socialFinderStatus = "running";
+							continue;
+						}
+						pageCount++;
+						socialFinderPages = pageCount;
+						socialFinderStatus = "running";
+						if (pageResult.Items > 0)
+						{
+							socialFinderResults.AddRange(pageResult.Rows);
+						}
+						else if (!SocialFinderLooksLikeResults(pageResult.Html, engine.Key))
+						{
+							queryDone = true;
+						}
+						int min = Math.Max(0, socialFinderPauseFrom) * 1000;
+						int max = Math.Max(min, socialFinderPauseTo * 1000);
+						int delay = min == max ? min : random.Next(min, max);
+						if (delay > 0)
+						{
+							await Task.Delay(delay, token);
+						}
+						break;
 					}
-					if (SocialFinderLooksBlocked(html))
+					if (queryBlocked || queryDone)
 					{
-						socialFinderStatus = "blocked";
-						socialFinderError = SocialFinderText("Google blocked the search. Wait a while and try again.", "حجب Google البحث. انتظر قليلًا ثم أعد المحاولة.");
-						return;
-					}
-					if (!html.Contains("nBDE1b") && !html.Contains("G5eFlf"))
-					{
-						socialFinderStatus = "finished";
-						return;
+						break;
 					}
 				}
-				else
+				if (queryBlocked)
 				{
-					socialFinderResults.AddRange(rows);
-				}
-				int min = Math.Max(0, socialFinderPauseFrom) * 1000;
-				int max = Math.Max(min, socialFinderPauseTo * 1000);
-				int delay = min == max ? min : random.Next(min, max);
-				if (delay > 0)
-				{
-					await Task.Delay(delay, token);
+					blockedQueries++;
+					socialFinderBlockedQueries = blockedQueries;
+					blocked = true;
+					break;
 				}
 			}
 			if (runId == socialFinderRunId)
 			{
-				socialFinderStatus = "finished";
+				socialFinderRetrying = false;
+				socialFinderRetryIn = 0;
+				if (blocked)
+				{
+					socialFinderStatus = "blocked";
+					socialFinderError = SocialFinderText(
+						"The search stayed blocked after " + SocialFinderMaxRetriesPerQuery + " retries (last engine: " + socialFinderEngine + "). Collected results are kept. Wait a few minutes, then try again.",
+						"بقي البحث محجوبًا بعد " + SocialFinderMaxRetriesPerQuery + " محاولات (آخر محرك: " + socialFinderEngine + "). تُحفظ النتائج المجمّعة. انتظر بضع دقائق ثم أعد المحاولة.");
+				}
+				else
+				{
+					socialFinderStatus = "finished";
+				}
 			}
 		}
 		catch (OperationCanceledException)
@@ -389,6 +749,8 @@ public partial class WaSenderForm
 			if (runId == socialFinderRunId)
 			{
 				socialFinderRunning = false;
+				socialFinderRetrying = false;
+				socialFinderRetryIn = 0;
 				if (socialFinderCancel != null)
 				{
 					try
@@ -402,6 +764,60 @@ public partial class WaSenderForm
 				}
 			}
 		}
+	}
+
+	private async Task<SocialFinderPageResult> SocialFinderReadPageAsync(WebView2 view, string url, CancellationToken token)
+	{
+		Exception last = null;
+		for (int attempt = 1; attempt <= 2; attempt++)
+		{
+			token.ThrowIfCancellationRequested();
+			if (attempt > 1)
+			{
+				try
+				{
+					view.CoreWebView2?.Stop();
+				}
+				catch (Exception)
+				{
+				}
+				await Task.Delay(2500, token);
+			}
+			using CancellationTokenSource pageCancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+			pageCancel.CancelAfter(TimeSpan.FromSeconds(SocialFinderPageTimeoutSeconds));
+			try
+			{
+				if (!await SocialFinderNavigateAsync(view, url, pageCancel.Token))
+				{
+					throw new TimeoutException(SocialFinderText("The search page did not load in time.", "لم تُحمّل صفحة البحث في الوقت المحدد."));
+				}
+				await SocialFinderWaitReadyAsync(view, pageCancel.Token);
+				string currentUrl = view.CoreWebView2 == null ? "" : (view.CoreWebView2.Source ?? "");
+				if (SocialFinderLooksBlockedUrl(currentUrl))
+				{
+					return new SocialFinderPageResult { Blocked = true };
+				}
+				SocialFinderPageResult result = await SocialFinderParseAsync(view, pageCancel.Token);
+				if (result.Items == 0)
+				{
+					result.Html = await SocialFinderGetHtmlAsync(view, pageCancel.Token);
+				}
+				return result;
+			}
+			catch (OperationCanceledException) when (token.IsCancellationRequested)
+			{
+				throw;
+			}
+			catch (OperationCanceledException ex)
+			{
+				last = new TimeoutException(SocialFinderText("The search page did not respond in time.", "لم تستجب صفحة البحث في الوقت المحدد."), ex);
+			}
+			catch (Exception ex)
+			{
+				last = ex;
+			}
+		}
+		throw new InvalidOperationException(SocialFinderText("The search page failed twice in a row. Check your internet connection and try again.", "فشلت صفحة البحث مرتين متتاليتين. تحقق من اتصال الإنترنت ثم أعد المحاولة."), last);
 	}
 
 	private async Task<WebView2> EnsureSocialFinderBrowserAsync()
@@ -577,27 +993,23 @@ public partial class WaSenderForm
 		{
 			return SocialFinderScriptString(await SocialFinderScriptAsync(view, "document.documentElement.outerHTML", token));
 		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
 		catch (Exception)
 		{
 			return "";
 		}
 	}
 
-	private async Task<List<DataResultModel>> SocialFinderParseAsync(WebView2 view, CancellationToken token)
+	private async Task<SocialFinderPageResult> SocialFinderParseAsync(WebView2 view, CancellationToken token)
 	{
-		List<DataResultModel> rows = new List<DataResultModel>();
-		string scriptResult = "";
-		try
-		{
-			scriptResult = await SocialFinderScriptAsync(view, SocialFinderExtractScript, token);
-		}
-		catch (Exception)
-		{
-			return rows;
-		}
+		SocialFinderPageResult result = new SocialFinderPageResult();
+		string scriptResult = await SocialFinderScriptAsync(view, SocialFinderExtractScript, token);
 		if (string.IsNullOrWhiteSpace(scriptResult) || scriptResult == "null")
 		{
-			return rows;
+			throw new TimeoutException(SocialFinderText("The search results could not be read.", "تعذرت قراءة نتائج البحث."));
 		}
 		List<Dictionary<string, string>> items;
 		try
@@ -605,18 +1017,18 @@ public partial class WaSenderForm
 			string json = JsonSerializer.Deserialize<string>(scriptResult) ?? "";
 			if (string.IsNullOrWhiteSpace(json) || json == "null")
 			{
-				return rows;
+				items = new List<Dictionary<string, string>>();
 			}
-			items = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(json);
+			else
+			{
+				items = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(json) ?? new List<Dictionary<string, string>>();
+			}
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
-			return rows;
+			throw new InvalidOperationException(SocialFinderText("The search results could not be read.", "تعذرت قراءة نتائج البحث."), ex);
 		}
-		if (items == null)
-		{
-			return rows;
-		}
+		result.Items = items.Count;
 		foreach (Dictionary<string, string> item in items)
 		{
 			token.ThrowIfCancellationRequested();
@@ -632,6 +1044,22 @@ public partial class WaSenderForm
 					row.link = parts[1].Split('&')[0];
 				}
 			}
+			if (row.link.Contains("uddg="))
+			{
+				string encoded = row.link.Substring(row.link.IndexOf("uddg=", StringComparison.Ordinal) + 5);
+				int amp = encoded.IndexOf('&');
+				if (amp >= 0)
+				{
+					encoded = encoded.Substring(0, amp);
+				}
+				try
+				{
+					row.link = Uri.UnescapeDataString(encoded);
+				}
+				catch (Exception)
+				{
+				}
+			}
 			row.address = info.Replace(";", "-").Replace(",", "-").Replace("...", ".");
 			Match match = SocialFinderMobilePattern.Match(row.title + " " + info);
 			if (match.Success && match.Value.Count(char.IsDigit) > 7)
@@ -645,10 +1073,10 @@ public partial class WaSenderForm
 			}
 			if (!string.IsNullOrEmpty(row.email) || !string.IsNullOrEmpty(row.mobileNumber))
 			{
-				rows.Add(row);
+				result.Rows.Add(row);
 			}
 		}
-		return rows;
+		return result;
 	}
 
 	private static async Task<string> SocialFinderScriptAsync(WebView2 view, string script, CancellationToken token)
@@ -697,13 +1125,143 @@ public partial class WaSenderForm
 		}
 	}
 
-	private static bool SocialFinderLooksBlocked(string html)
+	private static string SocialFinderBuildSearchUrl(SocialFinderEngineInfo engine, string query, int page)
 	{
+		string q = Uri.EscapeDataString(query ?? "");
+		switch (engine.Key)
+		{
+		case "bing":
+			return "https://www.bing.com/search?q=" + q + "&first=" + (page * 10 + 1);
+		case "duckduckgo":
+			return "https://duckduckgo.com/html/?q=" + q + "&s=" + (page * 10);
+		case "google-sa":
+			return engine.Host + "/search?q=" + q + "&start=" + (page * 10) + "&hl=en&gl=sa";
+		default:
+			return engine.Host + "/search?q=" + q + "&start=" + (page * 10) + "&hl=en";
+		}
+	}
+
+	private static string SocialFinderPickUserAgent(Random random, string current)
+	{
+		if (SocialFinderUserAgents.Length == 0)
+		{
+			return current ?? "";
+		}
+		for (int attempt = 0; attempt < 8; attempt++)
+		{
+			string candidate = SocialFinderUserAgents[random.Next(SocialFinderUserAgents.Length)];
+			if (!string.Equals(candidate, current, StringComparison.Ordinal))
+			{
+				return candidate;
+			}
+		}
+		return SocialFinderUserAgents[random.Next(SocialFinderUserAgents.Length)];
+	}
+
+	private static void SocialFinderApplyUserAgent(WebView2 view, string userAgent)
+	{
+		if (view == null || view.CoreWebView2 == null || string.IsNullOrEmpty(userAgent))
+		{
+			return;
+		}
+		try
+		{
+			view.CoreWebView2.Settings.UserAgent = userAgent;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SocialFinder", ex);
+		}
+	}
+
+	private static async Task SocialFinderClearProfileAsync(WebView2 view, CancellationToken token)
+	{
+		CoreWebView2 core = view == null ? null : view.CoreWebView2;
+		if (core == null)
+		{
+			return;
+		}
+		try
+		{
+			core.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			core.CookieManager.DeleteAllCookies();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SocialFinder", ex);
+		}
+		try
+		{
+			Task clear = core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage | CoreWebView2BrowsingDataKinds.ServiceWorkers | CoreWebView2BrowsingDataKinds.AllDomStorage);
+			Task completed = await Task.WhenAny(clear, Task.Delay(TimeSpan.FromSeconds(15), token));
+			token.ThrowIfCancellationRequested();
+			if (completed != clear)
+			{
+				_ = clear.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SocialFinder", ex);
+		}
+	}
+
+	private static bool SocialFinderLooksBlockedUrl(string url)
+	{
+		string link = (url ?? "").ToLowerInvariant();
+		return link.Contains("/sorry/") || link.Contains("consent.") || link.Contains("/consent") || link.Contains("/anomaly") || link.Contains("/challenge") || link.Contains("captcha");
+	}
+
+	private static bool SocialFinderLooksBlocked(string html, string url, string engineKey)
+	{
+		if (SocialFinderLooksBlockedUrl(url))
+		{
+			return true;
+		}
 		if (string.IsNullOrEmpty(html))
 		{
 			return false;
 		}
 		string lower = html.ToLowerInvariant();
-		return lower.Contains("unusual traffic") || lower.Contains("our systems have detected") || lower.Contains("recaptcha") || lower.Contains("/sorry/");
+		if (lower.Contains("unusual traffic") || lower.Contains("our systems have detected") || lower.Contains("recaptcha") || lower.Contains("hcaptcha") || lower.Contains("id=\"captcha-form\"") || lower.Contains("before you continue"))
+		{
+			return true;
+		}
+		if (engineKey == "duckduckgo" && (lower.Contains("anomaly-modal") || lower.Contains("bots use duckduckgo") || lower.Contains("challenge-form")))
+		{
+			return true;
+		}
+		if (engineKey == "bing" && (lower.Contains("verify you are human") || lower.Contains("one last step") || lower.Contains("solve the puzzle")))
+		{
+			return true;
+		}
+		return false;
+	}
+
+	private static bool SocialFinderLooksLikeResults(string html, string engineKey)
+	{
+		if (string.IsNullOrEmpty(html))
+		{
+			return false;
+		}
+		if (engineKey == "bing")
+		{
+			return html.Contains("b_algo");
+		}
+		if (engineKey == "duckduckgo")
+		{
+			return html.Contains("result__a") || html.Contains("result__body");
+		}
+		return html.Contains("nBDE1b") || html.Contains("G5eFlf") || html.Contains("id=\"rso\"") || html.Contains("id=\"search\"");
 	}
 }

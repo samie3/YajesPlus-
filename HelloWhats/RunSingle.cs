@@ -21,6 +21,7 @@ using HelloWhats.Alerts;
 using HelloWhats.Models;
 using WASender.Models;
 using HelloWhats.Properties;
+using HelloWhats.UI;
 using WASender.enums;
 using WASender;
 
@@ -258,19 +259,19 @@ public class RunSingle : MaterialForm
 		pgbar.Close();
 		if (e.Cancelled)
 		{
-			MessageBox.Show("Operation was canceled");
+			Utils.showError("Operation was canceled");
 			return;
 		}
 		if (e.Error != null)
 		{
-			MessageBox.Show("Operation was canceled");
+			Utils.showError("Operation was canceled");
 			return;
 		}
 		try
 		{
 			if (!(bool)e.Result)
 			{
-				MessageBox.Show(Strings.ProductIsNotActivated, Strings.ProductIsNotActivated, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				Utils.showError(Strings.ProductIsNotActivated);
 			}
 		}
 		catch (Exception)
@@ -368,11 +369,11 @@ public class RunSingle : MaterialForm
 				{
 					if (generalSettingsModel.browserType == 2)
 					{
-						MessageBox.Show(Strings.MSEdgeDriversarenotDownloadedProperly, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.showError(Strings.MSEdgeDriversarenotDownloadedProperly);
 					}
 					if (generalSettingsModel.browserType == 1)
 					{
-						MessageBox.Show(Strings.ChromeDriversarenotDownloadedProperly, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
+						Utils.showError(Strings.ChromeDriversarenotDownloadedProperly);
 					}
 				}
 			}
@@ -391,12 +392,21 @@ public class RunSingle : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				DialogResult dialogResult = MessageBox.Show("Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings ", "Error ", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Hand);
-				if (dialogResult == DialogResult.Yes)
+				string text6 = "Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings ";
+				Action action = delegate
 				{
 					waSenderForm.Show();
 					waSenderForm.OpenGeneralSettings();
 					Close();
+				};
+				ToastHost host = ToastHost.Current;
+				if (host != null && !host.IsDisposed)
+				{
+					host.Confirm(text6, Strings.Yes, action);
+				}
+				else
+				{
+					Utils.showError(text6);
 				}
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
@@ -559,12 +569,13 @@ public class RunSingle : MaterialForm
 					text = item.name;
 				}
 			}
-			string text2 = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, text);
+			string text2 = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, text, item.number);
 			ButtonHolderModel buttonHolderModel = null;
 			if (mesageModel.buttons.Count() > 0)
 			{
 				buttonHolderModel = mesageModel.buttons[0];
 			}
+			ButtonHolderModel escapedButtonHolder = WaSenderForm.EscapeButtonHolder(buttonHolderModel);
 			foreach (FilesModel file in mesageModel.files)
 			{
 				file.fileName = Path.GetFileName(file.filePath);
@@ -594,7 +605,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								WPPHelper.SendVideoAsync(wv, item.number, text5, text2, "", buttonHolderModel);
+								WPPHelper.SendVideoAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(text2), "", escapedButtonHolder);
 							}
 							flag = false;
 							flag2 = true;
@@ -605,7 +616,7 @@ public class RunSingle : MaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendVideoAsync(wv, item.number, text5, file.Caption);
+							WPPHelper.SendVideoAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(file.Caption));
 						}
 					}
 					catch (Exception ex)
@@ -630,7 +641,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								WPPHelper.SendAudioAsync(wv, item.number, text5, text2, buttonHolderModel);
+								WPPHelper.SendAudioAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(text2), escapedButtonHolder);
 							}
 							flag = false;
 							flag2 = true;
@@ -641,7 +652,7 @@ public class RunSingle : MaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendAudioAsync(wv, item.number, text5, file.Caption, buttonHolderModel);
+							WPPHelper.SendAudioAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(file.Caption), escapedButtonHolder);
 						}
 					}
 					catch (Exception ex2)
@@ -666,7 +677,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								WPPHelper.SendVideoAsync(wv, item.number, text5, text2, file.fileName, buttonHolderModel);
+								WPPHelper.SendVideoAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(text2), WaSenderForm.EscapeJsTemplate(file.fileName), escapedButtonHolder);
 							}
 							flag = false;
 							flag2 = true;
@@ -677,7 +688,7 @@ public class RunSingle : MaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendAttachmentAsync(wv, item.number, text5, fileName, file.Caption);
+							WPPHelper.SendAttachmentAsync(wv, item.number, text5, WaSenderForm.EscapeJsTemplate(fileName), WaSenderForm.EscapeJsTemplate(file.Caption));
 						}
 						file.Caption = caption;
 					}
@@ -725,16 +736,16 @@ public class RunSingle : MaterialForm
 								{
 									if (!generalSettingsModel.disableLinkPreview)
 									{
-										WPPHelper.sendTextMessageWithPreview(wv, item.number, text2);
+										WPPHelper.sendTextMessageWithPreview(wv, item.number, WaSenderForm.EscapeJsTemplate(text2));
 									}
 									else
 									{
-										WPPHelper.SendMessage(wv, item.number, text2);
+										WPPHelper.SendMessage(wv, item.number, WaSenderForm.EscapeJsTemplate(text2));
 									}
 								}
 								catch (Exception)
 								{
-									WPPHelper.SendMessage(wv, item.number, text2);
+									WPPHelper.SendMessage(wv, item.number, WaSenderForm.EscapeJsTemplate(text2));
 								}
 							}
 						}
@@ -750,7 +761,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2 && text2 != "")
 							{
-								WPPHelper.SendMessage(wv, item.number, text2);
+								WPPHelper.SendMessage(wv, item.number, WaSenderForm.EscapeJsTemplate(text2));
 							}
 						}
 					}
@@ -778,7 +789,7 @@ public class RunSingle : MaterialForm
 					}
 					else if (buttonHolderModel != null && generalSettingsModel.browserType != 1 && generalSettingsModel.browserType == 2)
 					{
-						WPPHelper.SendDirectMessageAsync(wv, item.number, text2, buttonHolderModel);
+						WPPHelper.SendDirectMessageAsync(wv, item.number, WaSenderForm.EscapeJsTemplate(text2), escapedButtonHolder);
 					}
 				}
 				catch (Exception ex7)
@@ -834,7 +845,7 @@ public class RunSingle : MaterialForm
 					contactNameForName = item.name;
 				}
 			}
-			string NewMessage = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, contactNameForName);
+			string NewMessage = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, contactNameForName, item.number);
 			ButtonHolderModel holder = null;
 			try
 			{
@@ -846,6 +857,7 @@ public class RunSingle : MaterialForm
 			catch (Exception)
 			{
 			}
+			ButtonHolderModel escapedHolder = WaSenderForm.EscapeButtonHolder(holder);
 			foreach (FilesModel file in mesageModel.files)
 			{
 				if (file.type == StaticMethods.media || file.type == null || file.type == "")
@@ -881,7 +893,7 @@ public class RunSingle : MaterialForm
 								}
 								else if (generalSettingsModel.browserType == 2)
 								{
-									await WPPHelper.SendVideosync(wv, item.number, text3, NewMessage, "", holder);
+									await WPPHelper.SendVideosync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(NewMessage), "", escapedHolder);
 								}
 								AutoSend = false;
 								isAlreadySent = true;
@@ -892,7 +904,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								await WPPHelper.SendVideosync(wv, item.number, text3, file.Caption);
+								await WPPHelper.SendVideosync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(file.Caption));
 							}
 						}
 						catch (Exception ex2)
@@ -917,7 +929,7 @@ public class RunSingle : MaterialForm
 								}
 								else if (generalSettingsModel.browserType == 2)
 								{
-									await WPPHelper.SendVideosync(wv, item.number, text3, NewMessage, "", holder);
+									await WPPHelper.SendVideosync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(NewMessage), "", escapedHolder);
 								}
 								AutoSend = false;
 								isAlreadySent = true;
@@ -928,7 +940,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								await WPPHelper.SendVideosync(wv, item.number, text3, file.Caption);
+								await WPPHelper.SendVideosync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(file.Caption));
 							}
 						}
 						catch (Exception ex3)
@@ -953,7 +965,7 @@ public class RunSingle : MaterialForm
 								}
 								else if (generalSettingsModel.browserType == 2)
 								{
-									await WPPHelper.SendVideosync(wv, item.number, text3, NewMessage, file.fileName, holder);
+									await WPPHelper.SendVideosync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(NewMessage), WaSenderForm.EscapeJsTemplate(file.fileName), escapedHolder);
 								}
 								AutoSend = false;
 								isAlreadySent = true;
@@ -964,7 +976,7 @@ public class RunSingle : MaterialForm
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								await WPPHelper.SendAttachmentsync(wv, item.number, text3, fileName, file.Caption);
+								await WPPHelper.SendAttachmentsync(wv, item.number, text3, WaSenderForm.EscapeJsTemplate(fileName), WaSenderForm.EscapeJsTemplate(file.Caption));
 							}
 							file.Caption = OriginalCaption;
 						}
@@ -1076,11 +1088,11 @@ public class RunSingle : MaterialForm
 								{
 									if (generalSettingsModel.disableLinkPreview || holder != null)
 									{
-										await WPPHelper.SendMessageSync(wv, item.number, NewMessage, isGroup: false, tagAll: false, holder);
+										await WPPHelper.SendMessageSync(wv, item.number, WaSenderForm.EscapeJsTemplate(NewMessage), isGroup: false, tagAll: false, escapedHolder);
 									}
 									else
 									{
-										await WPPHelper.sendTextMessageWithPreviewSync(wv, item.number, NewMessage);
+										await WPPHelper.sendTextMessageWithPreviewSync(wv, item.number, WaSenderForm.EscapeJsTemplate(NewMessage));
 									}
 								}
 								catch (Exception)
@@ -1097,7 +1109,7 @@ public class RunSingle : MaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2 && NewMessage != "")
 						{
-							await WPPHelper.SendMessageSync(wv, item.number, NewMessage, isGroup: false, tagAll: false, holder);
+							await WPPHelper.SendMessageSync(wv, item.number, WaSenderForm.EscapeJsTemplate(NewMessage), isGroup: false, tagAll: false, escapedHolder);
 						}
 					}
 					if (mesageModel.polls != null && mesageModel.polls.Count() > 0)
@@ -1337,8 +1349,19 @@ public class RunSingle : MaterialForm
 						int num5 = wASenderSingleTransModel.contactList.Count();
 						_ = totalCounter * 100 / num5;
 					}
+					else if (waSenderForm.SendGuardIsBlocked(item.number))
+					{
+						item.sendStatusModel.isDone = true;
+						item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
+						counter++;
+						totalCounter++;
+						int numCooldown = wASenderSingleTransModel.contactList.Count();
+						_ = totalCounter * 100 / numCooldown;
+						logger.WriteLog("Cooldown skip = " + item.number);
+					}
 					else
 					{
+						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
 						if (wASenderSingleTransModel.IsRotateMessages)
 						{
@@ -1797,7 +1820,7 @@ public class RunSingle : MaterialForm
 		campaign_completed();
 	}
 
-	private void campaign_completed()
+	private async void campaign_completed()
 	{
 		ChangeCampStatus(CampaignStatusEnum.Finish);
 		stopProgressbar();
@@ -1830,7 +1853,7 @@ public class RunSingle : MaterialForm
 				pgbar = new Progressbar();
 				pgbar.Show();
 				pgbar.materialLabel1.Text = Strings.PleaseWait;
-				Thread.Sleep(2000);
+				await Task.Delay(2000);
 				Close();
 				pgbar.Close();
 				waSenderForm.Close();
@@ -1901,7 +1924,8 @@ public class RunSingle : MaterialForm
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message);
+				Utils.LogError("RunSingle", ex);
+				Utils.showError(Strings.IsRTL() ? "تعذر بدء الحملة. يرجى المحاولة مرة أخرى." : "The campaign could not be started. Please try again.");
 				return;
 			}
 		}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -22,6 +23,8 @@ public partial class WaSenderForm
 		public string Status = "queued";
 
 		public string Reason = "";
+
+		public int Retries;
 	}
 
 	private sealed class GroupJoinerLogLine
@@ -52,6 +55,8 @@ public partial class WaSenderForm
 
 	private static readonly bool groupJoinerRegistered = RegisterToolCommands("group-joiner.", (form, type, payload) => form.ExecuteGroupJoinerCommand(type, payload));
 
+	private static readonly Random groupJoinerRandom = new Random();
+
 	private readonly object groupJoinerLock = new object();
 
 	private readonly List<GroupJoinerEntry> groupJoinerEntries = new List<GroupJoinerEntry>();
@@ -61,6 +66,10 @@ public partial class WaSenderForm
 	private bool groupJoinerRunning;
 
 	private bool groupJoinerPaused;
+
+	private bool groupJoinerWaitingForConnection;
+
+	private string groupJoinerPauseReason = "";
 
 	private int groupJoinerSuccess;
 
@@ -120,7 +129,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using OpenFileDialog dialog = new OpenFileDialog
+			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
 			{
 				Title = GroupJoinerText("Import group links", "استيراد روابط المجموعات"),
 				Filter = GroupJoinerText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -128,7 +137,7 @@ public partial class WaSenderForm
 				CheckFileExists = true,
 				Multiselect = false,
 				RestoreDirectory = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, added = 0, duplicates = 0, state = GroupJoinerSnapshot() } };
@@ -173,6 +182,7 @@ public partial class WaSenderForm
 			{
 				entry.Status = "queued";
 				entry.Reason = "";
+				entry.Retries = 0;
 			}
 			groupJoinerLog.Clear();
 			groupJoinerSuccess = 0;
@@ -181,6 +191,8 @@ public partial class WaSenderForm
 			groupJoinerCurrent = "";
 			groupJoinerError = "";
 			groupJoinerPaused = false;
+			groupJoinerWaitingForConnection = false;
+			groupJoinerPauseReason = "";
 			groupJoinerRunning = true;
 			groupJoinerCancellation = new CancellationTokenSource();
 			_ = RunGroupJoinerAsync(settings, groupJoinerCancellation.Token);
@@ -193,6 +205,10 @@ public partial class WaSenderForm
 		if (!groupJoinerRunning)
 		{
 			throw new InvalidOperationException(GroupJoinerText("There is no run to pause.", "لا يوجد تشغيل لإيقافه مؤقتًا."));
+		}
+		if (groupJoinerWaitingForConnection)
+		{
+			throw new InvalidOperationException(GroupJoinerText("The run is already waiting for WhatsApp to reconnect.", "التشغيل بانتظار إعادة اتصال واتساب بالفعل."));
 		}
 		groupJoinerPaused = !groupJoinerPaused;
 		return new WebCommandResult { Data = new { paused = groupJoinerPaused, state = GroupJoinerSnapshot() } };
@@ -226,6 +242,8 @@ public partial class WaSenderForm
 			groupJoinerInvalid = 0;
 			groupJoinerCurrent = "";
 			groupJoinerError = "";
+			groupJoinerWaitingForConnection = false;
+			groupJoinerPauseReason = "";
 		}
 		return new WebCommandResult { Data = new { state = GroupJoinerSnapshot() } };
 	}
@@ -244,10 +262,10 @@ public partial class WaSenderForm
 		duplicates = 0;
 		lock (groupJoinerLock)
 		{
-			HashSet<string> seen = new HashSet<string>(groupJoinerEntries.Select(entry => entry.Link), StringComparer.OrdinalIgnoreCase);
+			HashSet<string> seen = new HashSet<string>(groupJoinerEntries.Select(entry => entry.Link), StringComparer.Ordinal);
 			foreach (string raw in incoming)
 			{
-				string link = (raw ?? "").Trim();
+				string link = NormalizeGroupJoinerLink(raw);
 				if (link.Length == 0)
 				{
 					continue;
@@ -270,7 +288,7 @@ public partial class WaSenderForm
 		{
 			return links;
 		}
-		Regex pattern = new Regex("(?:https?://)?(?:www\\.)?chat\\.whatsapp\\.com/[^\\s\"'<>]+", RegexOptions.IgnoreCase);
+		Regex pattern = new Regex("(?<![\\w.-])(?:https?://)?(?:www\\.)?chat\\.whatsapp\\.com/[^\\s\"'<>]+", RegexOptions.IgnoreCase);
 		foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None))
 		{
 			string line = rawLine.Trim();
@@ -283,21 +301,74 @@ public partial class WaSenderForm
 			{
 				if (line.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || line.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
 				{
-					links.Add(line);
+					string normalized = NormalizeGroupJoinerLink(line);
+					if (normalized.Length > 0)
+					{
+						links.Add(normalized);
+					}
 				}
 				continue;
 			}
 			foreach (Match match in matches)
 			{
-				string link = match.Value;
-				if (!link.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+				string normalized = NormalizeGroupJoinerLink(match.Value);
+				if (normalized.Length > 0)
 				{
-					link = "https://" + link;
+					links.Add(normalized);
 				}
-				links.Add(link);
 			}
 		}
 		return links;
+	}
+
+	private static string NormalizeGroupJoinerLink(string raw)
+	{
+		string value = (raw ?? "").Trim();
+		if (value.Length == 0)
+		{
+			return "";
+		}
+		value = value.Replace("\u200E", "").Replace("\u200F", "").Replace("\u061C", "");
+		value = Regex.Replace(value, "[\u202A-\u202E]", "");
+		value = value.Trim('"', '\'', '<', '>', '(', ')', '[', ']', '{', '}', ',', ';', '،', '؛', '!');
+		if (value.Length == 0)
+		{
+			return "";
+		}
+		if (!value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+		{
+			value = "https://" + value;
+		}
+		if (!Uri.TryCreate(value, UriKind.Absolute, out Uri uri))
+		{
+			return value;
+		}
+		string host = uri.Host.ToLowerInvariant();
+		if (host == "www.chat.whatsapp.com")
+		{
+			host = "chat.whatsapp.com";
+		}
+		if (host != "chat.whatsapp.com")
+		{
+			return uri.AbsoluteUri;
+		}
+		string path = uri.AbsolutePath.Trim('/');
+		if (path.StartsWith("invite/", StringComparison.OrdinalIgnoreCase))
+		{
+			path = path.Substring("invite/".Length);
+		}
+		int slash = path.IndexOf('/');
+		if (slash >= 0)
+		{
+			path = path.Substring(0, slash);
+		}
+		string code = Uri.UnescapeDataString(path).Trim();
+		code = code.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"', '،', '؛', '؟');
+		if (code.Length == 0)
+		{
+			return "";
+		}
+		return "https://chat.whatsapp.com/" + code;
 	}
 
 	private static List<string> ReadGroupJoinerExcel(string path)
@@ -332,11 +403,11 @@ public partial class WaSenderForm
 	{
 		GroupJoinerSettings settings = new GroupJoinerSettings
 		{
-			Every = GroupJoinerClamp(payload.Value<int?>("pauseEvery") ?? 10, 1, 86400),
-			PauseFrom = GroupJoinerClamp(payload.Value<int?>("pauseFrom") ?? 10, 0, 86400),
-			PauseTo = GroupJoinerClamp(payload.Value<int?>("pauseTo") ?? 20, 0, 86400),
-			WaitFrom = GroupJoinerClamp(payload.Value<int?>("waitFrom") ?? 4, 0, 86400),
-			WaitTo = GroupJoinerClamp(payload.Value<int?>("waitTo") ?? 8, 0, 86400)
+			Every = GroupJoinerReadSeconds(payload, "pauseEvery", 10, 1),
+			PauseFrom = GroupJoinerReadSeconds(payload, "pauseFrom", 10, 0),
+			PauseTo = GroupJoinerReadSeconds(payload, "pauseTo", 20, 0),
+			WaitFrom = GroupJoinerReadSeconds(payload, "waitFrom", 4, 0),
+			WaitTo = GroupJoinerReadSeconds(payload, "waitTo", 8, 0)
 		};
 		if (settings.PauseTo < settings.PauseFrom || settings.WaitTo < settings.WaitFrom)
 		{
@@ -345,9 +416,34 @@ public partial class WaSenderForm
 		return settings;
 	}
 
-	private static int GroupJoinerClamp(int value, int min, int max)
+	private static int GroupJoinerReadSeconds(JObject payload, string name, int fallback, int min)
 	{
-		return Math.Max(min, Math.Min(max, value));
+		int value = payload.Value<int?>(name) ?? fallback;
+		if (value < min || value > 86400)
+		{
+			throw new InvalidOperationException(GroupJoinerText("Delays must be whole numbers between 0 and 86400 seconds.", "يجب أن تكون قيم التأخير أرقامًا صحيحة بين 0 و86400 ثانية."));
+		}
+		return value;
+	}
+
+	private static int GroupJoinerRandomMilliseconds(int minSeconds, int maxSeconds)
+	{
+		if (maxSeconds < minSeconds)
+		{
+			int swap = minSeconds;
+			minSeconds = maxSeconds;
+			maxSeconds = swap;
+		}
+		int min = Math.Max(0, minSeconds) * 1000;
+		int max = Math.Max(0, maxSeconds) * 1000;
+		if (max <= min)
+		{
+			return min;
+		}
+		lock (groupJoinerRandom)
+		{
+			return groupJoinerRandom.Next(min, max + 1);
+		}
 	}
 
 	private async Task RunGroupJoinerAsync(GroupJoinerSettings settings, CancellationToken token)
@@ -401,6 +497,7 @@ public partial class WaSenderForm
 					await Task.Delay(300, token);
 					continue;
 				}
+				view = await GroupJoinerWaitForConnectionAsync(view, token);
 				GroupJoinerEntry entry;
 				lock (groupJoinerLock)
 				{
@@ -410,6 +507,7 @@ public partial class WaSenderForm
 						break;
 					}
 					entry.Status = "joining";
+					entry.Reason = "";
 					groupJoinerCurrent = entry.Link;
 				}
 				bool valid = TryGetGroupJoinCode(entry.Link, out string code);
@@ -441,16 +539,28 @@ public partial class WaSenderForm
 						reason = ex.Message;
 					}
 				}
+				if (valid && !joined && GroupJoinerConnection() != "connected" && entry.Retries < 3)
+				{
+					lock (groupJoinerLock)
+					{
+						entry.Retries++;
+						entry.Status = "queued";
+						entry.Reason = GroupJoinerText("WhatsApp disconnected. This group will be retried after reconnecting.", "انقطع اتصال واتساب. ستُعاد محاولة هذه المجموعة بعد إعادة الاتصال.");
+						groupJoinerCurrent = "";
+					}
+					view = await GroupJoinerWaitForConnectionAsync(view, token);
+					continue;
+				}
 				ApplyGroupJoinerResult(entry, valid ? (joined ? "success" : "failed") : "invalid", reason);
 				token.ThrowIfCancellationRequested();
-				await GroupJoinerDelayAsync(Utils.getRandom(settings.WaitFrom * 1000, settings.WaitTo * 1000), token);
+				await GroupJoinerDelayAsync(GroupJoinerRandomMilliseconds(settings.WaitFrom, settings.WaitTo), token);
 				if (joined)
 				{
 					sincePause++;
 					if (sincePause >= settings.Every)
 					{
 						sincePause = 0;
-						await GroupJoinerDelayAsync(Utils.getRandom(settings.PauseFrom * 1000, settings.PauseTo * 1000), token);
+						await GroupJoinerDelayAsync(GroupJoinerRandomMilliseconds(settings.PauseFrom, settings.PauseTo), token);
 					}
 				}
 			}
@@ -470,8 +580,17 @@ public partial class WaSenderForm
 		{
 			lock (groupJoinerLock)
 			{
+				foreach (GroupJoinerEntry entry in groupJoinerEntries)
+				{
+					if (entry.Status == "joining")
+					{
+						entry.Status = "queued";
+					}
+				}
 				groupJoinerRunning = false;
 				groupJoinerPaused = false;
+				groupJoinerWaitingForConnection = false;
+				groupJoinerPauseReason = "";
 				groupJoinerCurrent = "";
 			}
 			if (groupJoinerCancellation != null)
@@ -486,6 +605,85 @@ public partial class WaSenderForm
 				groupJoinerCancellation = null;
 			}
 		}
+	}
+
+	private string GroupJoinerConnection()
+	{
+		try
+		{
+			WaSenderBrowser browser = Utils.waSenderBrowser;
+			if (browser == null || browser.IsDisposed)
+			{
+				return "disconnected";
+			}
+			WebView2 view = Utils.GetActiveWebView(browser);
+			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+			{
+				return "connecting";
+			}
+			if (webConnection == "connected")
+			{
+				return "connected";
+			}
+			return webConnection == "qr" ? "qr" : "connecting";
+		}
+		catch (Exception)
+		{
+			return "disconnected";
+		}
+	}
+
+	private async Task<WebView2> GroupJoinerWaitForConnectionAsync(WebView2 view, CancellationToken token)
+	{
+		bool waiting = false;
+		while (true)
+		{
+			token.ThrowIfCancellationRequested();
+			view = GroupJoinerActiveView(view);
+			if (GroupJoinerConnection() == "connected")
+			{
+				break;
+			}
+			if (!waiting)
+			{
+				waiting = true;
+				lock (groupJoinerLock)
+				{
+					groupJoinerWaitingForConnection = true;
+					groupJoinerPauseReason = GroupJoinerText("WhatsApp disconnected. Waiting for it to reconnect… Press Stop to end the run.", "انقطع اتصال واتساب. في انتظار إعادة الاتصال… اضغط إيقاف لإنهاء التشغيل.");
+				}
+			}
+			await Task.Delay(2000, token);
+		}
+		if (waiting)
+		{
+			lock (groupJoinerLock)
+			{
+				groupJoinerWaitingForConnection = false;
+				groupJoinerPauseReason = "";
+			}
+		}
+		return view;
+	}
+
+	private static WebView2 GroupJoinerActiveView(WebView2 fallback)
+	{
+		try
+		{
+			WaSenderBrowser browser = Utils.waSenderBrowser;
+			if (browser != null && !browser.IsDisposed)
+			{
+				WebView2 active = Utils.GetActiveWebView(browser);
+				if (active != null && !active.IsDisposed && active.CoreWebView2 != null)
+				{
+					return active;
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return fallback;
 	}
 
 	private void ApplyGroupJoinerResult(GroupJoinerEntry entry, string status, string reason)
@@ -512,7 +710,7 @@ public partial class WaSenderForm
 				Link = entry.Link,
 				Status = status,
 				Reason = entry.Reason,
-				Time = DateTime.Now.ToString("HH:mm:ss")
+				Time = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
 			});
 			if (groupJoinerLog.Count > 2000)
 			{
@@ -593,7 +791,10 @@ public partial class WaSenderForm
 			return new
 			{
 				running = groupJoinerRunning,
-				paused = groupJoinerPaused,
+				paused = groupJoinerPaused || groupJoinerWaitingForConnection,
+				pausedManual = groupJoinerPaused,
+				waitingForConnection = groupJoinerWaitingForConnection,
+				pauseReason = groupJoinerPauseReason,
 				stopping = groupJoinerCancellation != null && groupJoinerCancellation.IsCancellationRequested,
 				current = groupJoinerCurrent,
 				error = groupJoinerError,

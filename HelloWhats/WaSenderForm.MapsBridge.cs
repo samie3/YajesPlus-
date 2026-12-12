@@ -162,7 +162,18 @@ public partial class WaSenderForm
 		job.Status = "running";
 		job.LastError = string.Empty;
 		job.ModifiedAt = MapsStore.Timestamp();
-		MapsDb.SaveJob(job);
+		try
+		{
+			MapsDb.SaveJob(job);
+		}
+		catch (Exception)
+		{
+			lock (mapsRuns)
+			{
+				mapsRuns.Remove(job.Id);
+			}
+			throw;
+		}
 		Task.Run(() => RunMapsJobInBackground(job, control, resume));
 		return new WebCommandResult { Data = new { ok = true, resumed = resume, state = BuildMapsState() } };
 	}
@@ -194,7 +205,7 @@ public partial class WaSenderForm
 		catch (Exception ex)
 		{
 			Utils.LogError("GoogleMaps", ex);
-			outcome = new MapsRunOutcome { Status = "failed", Error = ex.Message };
+			outcome = new MapsRunOutcome { Status = "failed", Error = Strings.IsRTL() ? "تعذر إكمال المهمة. يرجى المحاولة مرة أخرى." : "The job could not be completed. Please try again." };
 		}
 		finally
 		{
@@ -229,13 +240,13 @@ public partial class WaSenderForm
 		{
 			throw new InvalidOperationException("There are no leads to export yet.");
 		}
-		using (SaveFileDialog dialog = new SaveFileDialog
+		using (SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 		{
 			Title = "Export Google Maps leads",
 			Filter = "CSV file (*.csv)|*.csv",
 			FileName = "yajes-maps-leads-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".csv",
 			OverwritePrompt = true
-		})
+		}))
 		{
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{

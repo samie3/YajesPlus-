@@ -20,9 +20,18 @@
     "addMembers.chooseGroup": "Choose a group",
     "addMembers.noGroups": "No groups found. Make sure this WhatsApp account owns at least one group.",
     "addMembers.numbers": "Phone numbers",
-    "addMembers.numbersBody": "Numbers are read from the first column of an Excel file. A header row is skipped automatically.",
+    "addMembers.numbersBody": "Import an Excel file or paste numbers. Saudi numbers are normalized automatically (05… → 9665…), and a header row is skipped.",
     "addMembers.importExcel": "Import Excel",
     "addMembers.imported": "Imported {added} numbers ({duplicates} duplicates skipped)",
+    "addMembers.importInvalid": "{invalid} invalid rows skipped",
+    "addMembers.paste": "Paste numbers",
+    "addMembers.pasteTitle": "Paste phone numbers",
+    "addMembers.pasteBody": "One number per line. Commas, semicolons and tabs also work.",
+    "addMembers.pasteLabel": "Phone numbers",
+    "addMembers.pastePlaceholder": "0551234567\n+966 55 765 4321\n966501234567",
+    "addMembers.pasteAction": "Add numbers",
+    "addMembers.pasteEmpty": "Paste at least one number.",
+    "addMembers.pasted": "Added {added} numbers ({duplicates} duplicates, {invalid} invalid skipped)",
     "addMembers.numbersCount": "{count} numbers ready",
     "addMembers.noNumbers": "No numbers imported yet.",
     "addMembers.delays": "Delay settings",
@@ -45,6 +54,7 @@
     "addMembers.status.idle": "Ready",
     "addMembers.status.running": "Running",
     "addMembers.status.paused": "Paused",
+    "addMembers.status.disconnected": "Waiting for WhatsApp…",
     "addMembers.status.stopping": "Stopping…",
     "addMembers.status.finished": "Finished",
     "addMembers.status.stopped": "Stopped",
@@ -53,6 +63,10 @@
     "addMembers.already": "Already in group",
     "addMembers.invalid": "Invalid number",
     "addMembers.failed": "Failed",
+    "addMembers.total": "Total",
+    "addMembers.skipped": "Skipped",
+    "addMembers.breakdown": "Already in group: {already} · Invalid: {invalid} · Remaining: {remaining}",
+    "addMembers.autoResume": "Resume automatically after WhatsApp reconnects",
     "addMembers.log": "Log",
     "addMembers.logEmpty": "Results appear here while the run is going.",
     "addMembers.colNumber": "Number",
@@ -81,9 +95,18 @@
     "addMembers.chooseGroup": "اختر مجموعة",
     "addMembers.noGroups": "لا توجد مجموعات. تأكد أن حساب واتساب يملك مجموعة واحدة على الأقل.",
     "addMembers.numbers": "أرقام الهاتف",
-    "addMembers.numbersBody": "تُقرأ الأرقام من العمود الأول في ملف Excel، ويُتخطى صف العنوان تلقائيًا.",
+    "addMembers.numbersBody": "استورد ملف Excel أو الصق الأرقام. تُوحَّد الأرقام السعودية تلقائيًا (05… ← 9665…) ويُتخطى صف العنوان.",
     "addMembers.importExcel": "استيراد Excel",
     "addMembers.imported": "تم استيراد {added} رقمًا (تم تخطي {duplicates} مكررًا)",
+    "addMembers.importInvalid": "تم تخطي {invalid} صفًا غير صالح",
+    "addMembers.paste": "لصق الأرقام",
+    "addMembers.pasteTitle": "لصق أرقام الهاتف",
+    "addMembers.pasteBody": "رقم واحد في كل سطر. تدعم الفواصل والفواصل المنقوطة وعلامات الجدولة أيضًا.",
+    "addMembers.pasteLabel": "أرقام الهاتف",
+    "addMembers.pastePlaceholder": "0551234567\n+966 55 765 4321\n966501234567",
+    "addMembers.pasteAction": "إضافة الأرقام",
+    "addMembers.pasteEmpty": "الصق رقمًا واحدًا على الأقل.",
+    "addMembers.pasted": "تمت إضافة {added} رقمًا ({duplicates} مكررًا و{invalid} غير صالح تم تخطيه)",
     "addMembers.numbersCount": "{count} رقمًا جاهزًا",
     "addMembers.noNumbers": "لم يتم استيراد أي أرقام بعد.",
     "addMembers.delays": "إعدادات التأخير",
@@ -106,6 +129,7 @@
     "addMembers.status.idle": "جاهز",
     "addMembers.status.running": "قيد التشغيل",
     "addMembers.status.paused": "متوقف مؤقتًا",
+    "addMembers.status.disconnected": "بانتظار واتساب…",
     "addMembers.status.stopping": "جارٍ الإيقاف…",
     "addMembers.status.finished": "اكتمل",
     "addMembers.status.stopped": "أُوقف",
@@ -114,6 +138,10 @@
     "addMembers.already": "موجود في المجموعة",
     "addMembers.invalid": "رقم غير صالح",
     "addMembers.failed": "فشل",
+    "addMembers.total": "الإجمالي",
+    "addMembers.skipped": "تم تخطيه",
+    "addMembers.breakdown": "موجود في المجموعة: {already} · غير صالح: {invalid} · متبقي: {remaining}",
+    "addMembers.autoResume": "المتابعة تلقائيًا بعد إعادة اتصال واتساب",
     "addMembers.log": "السجل",
     "addMembers.logEmpty": "تظهر النتائج هنا أثناء التشغيل.",
     "addMembers.colNumber": "الرقم",
@@ -133,6 +161,7 @@
     loadingGroups: false,
     loadingState: false,
     polling: false,
+    pollErrorShown: false,
     timer: null,
     form: {
       groupId: "",
@@ -141,12 +170,40 @@
       checkEvery: 10,
       pauseFrom: 10,
       pauseTo: 20,
-      invite: true
+      invite: true,
+      autoResume: true
     }
   };
 
   let lastGroupsKey = "";
   let lastNumbersKey = "";
+
+  // The tool page is re-created on every navigation; keep the imported numbers,
+  // group list and per-number log so nothing disappears when the user leaves the page.
+  const CACHE_KEY = "yajes.add-members.v1";
+
+  function saveCache() {
+    try {
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ snapshot: st.snapshot, groups: st.groups, form: st.form }));
+    } catch (_) {
+      /* storage can be full or disabled; the backend still keeps the real state */
+    }
+  }
+
+  function loadCache() {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (!raw) return false;
+      const cached = JSON.parse(raw);
+      if (!cached || typeof cached !== "object") return false;
+      if (!st.snapshot && cached.snapshot) st.snapshot = cached.snapshot;
+      if (!st.groups.length && Array.isArray(cached.groups)) st.groups = cached.groups;
+      if (cached.form && typeof cached.form === "object") Object.assign(st.form, cached.form);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   function t(key, vars) {
     return ui.t(key, vars);
@@ -163,13 +220,19 @@
     style.textContent = `
       .add-members-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
       .add-members-delay-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-      .add-members-progress { height: 8px; border-radius: 999px; background: var(--surface-soft, #eef1f4); overflow: hidden; }
+      .add-members-progress { height: 10px; border-radius: 999px; background: var(--surface-soft, #eef1f4); overflow: hidden; }
       .add-members-progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--brand); transition: width 220ms ease; }
       .add-members-log-wrap { max-height: 420px; overflow: auto; }
       .add-members-log-wrap table { table-layout: fixed; }
-      .add-members-number-list { max-height: 160px; overflow: auto; margin-top: 8px; line-height: 1.7; }
+      .add-members-num-wrap { max-height: 190px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+      .add-members-num-wrap table { width: 100%; border-collapse: collapse; }
+      .add-members-num-wrap th, .add-members-num-wrap td { padding: 5px 9px; text-align: start; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+      .add-members-num-wrap th { position: sticky; top: 0; background: var(--surface); font-weight: 600; color: var(--muted); }
+      .add-members-num-wrap tr:last-child td { border-bottom: 0; }
       .add-members-numbers summary { cursor: pointer; }
       .add-members-switch { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+      .add-members-breakdown { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+      .add-members-progress.is-waiting > span { background: var(--warning, #dc6803); }
       @media (max-width: 900px) {
         .add-members-grid, .add-members-delay-grid { grid-template-columns: 1fr; }
       }
@@ -185,8 +248,12 @@
   }
 
   function statusLabel(snapshot) {
+    const status = (snapshot && snapshot.status) || "idle";
+    if (status === "disconnected" || (snapshot && snapshot.autoPaused && snapshot.paused)) {
+      return t("addMembers.status.disconnected");
+    }
     if (snapshot && snapshot.paused) return t("addMembers.status.paused");
-    return t("addMembers.status." + ((snapshot && snapshot.status) || "idle"));
+    return t("addMembers.status." + status);
   }
 
   function statusBadgeClass(snapshot) {
@@ -207,6 +274,14 @@
     return t("addMembers.remaining", { count: ui.num((snapshot && snapshot.remaining) || 0) });
   }
 
+  function breakdownLabel(snapshot) {
+    return t("addMembers.breakdown", {
+      already: ui.num((snapshot && snapshot.already) || 0),
+      invalid: ui.num((snapshot && snapshot.invalid) || 0),
+      remaining: ui.num((snapshot && snapshot.remaining) || 0)
+    });
+  }
+
   function statCard(iconName, label, value, id) {
     return `<div class="stat">
       <div class="stat-top"><span>${esc(label)}</span><span class="stat-icon">${ui.icon(iconName)}</span></div>
@@ -216,19 +291,28 @@
 
   function statsHtml(snapshot) {
     const value = snapshot || {};
-    return statCard("check", t("addMembers.added"), value.added, "add-members-stat-added")
-      + statCard("contacts", t("addMembers.already"), value.already, "add-members-stat-already")
-      + statCard("alert", t("addMembers.invalid"), value.invalid, "add-members-stat-invalid")
-      + statCard("x", t("addMembers.failed"), value.failed, "add-members-stat-failed");
+    const skipped = (Number(value.already) || 0) + (Number(value.invalid) || 0);
+    return statCard("layers", t("addMembers.total"), value.total, "add-members-stat-total")
+      + statCard("check", t("addMembers.added"), value.added, "add-members-stat-added")
+      + statCard("x", t("addMembers.failed"), value.failed, "add-members-stat-failed")
+      + statCard("clock", t("addMembers.skipped"), skipped, "add-members-stat-skipped");
   }
 
   function numbersHtml(snapshot) {
     const total = Number(snapshot && snapshot.total) || 0;
     if (!total) return `<div class="empty-inline">${esc(t("addMembers.noNumbers"))}</div>`;
     const numbers = Array.isArray(snapshot.numbers) ? snapshot.numbers : [];
+    const rows = numbers.map(function (number, index) {
+      return `<tr><td class="muted">${index + 1}</td><td class="mono">${esc(number)}</td></tr>`;
+    }).join("");
     return `<details class="add-members-numbers">
       <summary class="muted text-xs">${esc(t("addMembers.numbersCount", { count: ui.num(total) }))}</summary>
-      <div class="mono add-members-number-list">${numbers.map(function (number) { return esc(number); }).join("<br>")}${total > numbers.length ? "<br>…" : ""}</div>
+      <div class="add-members-num-wrap">
+        <table>
+          <thead><tr><th style="width:52px">#</th><th>${esc(t("addMembers.colNumber"))}</th></tr></thead>
+          <tbody>${rows}${total > numbers.length ? `<tr><td class="muted">…</td><td class="muted">${ui.num(total - numbers.length)} +</td></tr>` : ""}</tbody>
+        </table>
+      </div>
     </details>`;
   }
 
@@ -303,14 +387,15 @@
             <span class="muted text-xs" id="add-members-progress-count">${esc(processedLabel(snapshot))}</span>
           </div>
         </div>
-        <div class="add-members-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent(snapshot)}">
+        <div class="add-members-progress${snapshot.status === "disconnected" ? " is-waiting" : ""}" id="add-members-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent(snapshot)}">
           <span id="add-members-progress-bar" style="width:${percent(snapshot)}%"></span>
         </div>
         <div class="toolbar mt-8" style="margin-bottom:0">
           <span class="muted text-xs" id="add-members-remaining">${esc(remainingLabel(snapshot))}</span>
           <span class="mono" id="add-members-progress-label">${percent(snapshot)}%</span>
         </div>
-        <p class="text-xs mt-8" id="add-members-error" style="color:var(--danger);margin-bottom:0;${snapshot.lastError ? "" : "display:none"}">${esc(snapshot.lastError || "")}</p>
+        <div class="muted text-xs add-members-breakdown" id="add-members-breakdown">${esc(breakdownLabel(snapshot))}</div>
+        <div class="notice warning mt-8" id="add-members-error" style="display:none">${ui.icon("alert")}<span id="add-members-error-text"></span></div>
       </div>
       <div class="add-members-grid">
         <div class="card pad">
@@ -326,6 +411,10 @@
             <select class="select" id="add-members-group" data-field="groupId">${groupOptions(snapshot)}</select>
           </div>
           <p class="muted text-xs mt-8">${esc(t("addMembers.groupsBody"))}</p>
+          <label class="add-members-switch mt-12">
+            <span class="switch"><input type="checkbox" data-field="autoResume"${st.form.autoResume ? " checked" : ""}><span></span></span>
+            <span>${esc(t("addMembers.autoResume"))}</span>
+          </label>
         </div>
         <div class="card pad">
           <div class="toolbar">
@@ -333,7 +422,10 @@
               <h2 style="margin:0;font-size:14px">${esc(t("addMembers.numbers"))}</h2>
               <p class="muted text-xs" style="margin:3px 0 0">${esc(t("addMembers.numbersBody"))}</p>
             </div>
-            <button class="button secondary" id="add-members-import" data-action="add-members-import">${ui.icon("upload")}${esc(t("addMembers.importExcel"))}</button>
+            <div class="toolbar-right">
+              <button class="button secondary" id="add-members-paste" data-action="add-members-paste">${ui.icon("paste")}${esc(t("addMembers.paste"))}</button>
+              <button class="button secondary" id="add-members-import" data-action="add-members-import">${ui.icon("upload")}${esc(t("addMembers.importExcel"))}</button>
+            </div>
           </div>
           <div id="add-members-numbers">${numbersHtml(snapshot)}</div>
         </div>
@@ -414,8 +506,9 @@
     const busy = st.busy || st.loadingGroups;
     const connected = !!(ui.state() && ui.state().connected);
     setDisabled("add-members-import", busy || running);
+    setDisabled("add-members-paste", busy || running);
     setDisabled("add-members-groups", busy || !connected);
-    setDisabled("add-members-start", busy || running || !(Number(snapshot.total) > 0) || !selectedGroup());
+    setDisabled("add-members-start", busy || running || !connected || !(Number(snapshot.total) > 0) || !selectedGroup());
     setDisabled("add-members-pause", busy || !running || snapshot.status === "stopping");
     setDisabled("add-members-stop", busy || !running);
     setDisabled("add-members-clear", busy || running || !(Number(snapshot.total) > 0));
@@ -436,13 +529,17 @@
     setText("add-members-progress-count", processedLabel(snapshot));
     setText("add-members-remaining", remainingLabel(snapshot));
     setText("add-members-progress-label", percent(snapshot) + "%");
+    setText("add-members-breakdown", breakdownLabel(snapshot));
     const bar = document.getElementById("add-members-progress-bar");
     if (bar) bar.style.width = percent(snapshot) + "%";
     const progress = bar && bar.parentNode;
-    if (progress) progress.setAttribute("aria-valuenow", String(percent(snapshot)));
+    if (progress) {
+      progress.setAttribute("aria-valuenow", String(percent(snapshot)));
+      progress.className = "add-members-progress" + (snapshot.status === "disconnected" ? " is-waiting" : "");
+    }
     const error = document.getElementById("add-members-error");
     if (error) {
-      error.textContent = snapshot.lastError || "";
+      setText("add-members-error-text", snapshot.lastError || "");
       error.style.display = snapshot.lastError ? "" : "none";
     }
     const numbersKey = (Number(snapshot.total) || 0) + ":" + (Array.isArray(snapshot.numbers) ? snapshot.numbers.join(",") : "");
@@ -460,10 +557,11 @@
     }
     renderGroupOptions(false);
     syncControls();
+    saveCache();
   }
 
   function isActive(snapshot) {
-    return !!(snapshot && (snapshot.running || ["running", "paused", "stopping"].indexOf(snapshot.status) >= 0));
+    return !!(snapshot && (snapshot.running || ["running", "paused", "disconnected", "stopping"].indexOf(snapshot.status) >= 0));
   }
 
   function ensurePolling() {
@@ -485,15 +583,23 @@
     st.polling = true;
     ui.bridge.send("add-members.state", {}, 30000).then(function (data) {
       st.snapshot = data;
+      st.pollErrorShown = false;
       patch();
       if (!isActive(data)) {
         clearInterval(st.timer);
         st.timer = null;
       }
     }).catch(function (error) {
-      clearInterval(st.timer);
-      st.timer = null;
-      ui.toast(error.message || t("addMembers.genericError"), "error");
+      // A single failed poll must not stop the live updates of a running job.
+      if (isActive(st.snapshot)) {
+        if (!st.pollErrorShown) {
+          st.pollErrorShown = true;
+          ui.toast(error.message || t("addMembers.genericError"), "error");
+        }
+      } else {
+        clearInterval(st.timer);
+        st.timer = null;
+      }
     }).then(function () {
       st.polling = false;
     });
@@ -522,6 +628,17 @@
     });
   }
 
+  function syncFormToDom() {
+    const page = document.getElementById("add-members-page");
+    if (!page) return;
+    page.querySelectorAll("[data-field]").forEach(function (element) {
+      const field = element.getAttribute("data-field");
+      if (!(field in st.form) || element.tagName === "SELECT") return;
+      if (element.type === "checkbox") element.checked = !!st.form[field];
+      else element.value = st.form[field];
+    });
+  }
+
   function intValue(value, fallback) {
     const parsed = parseInt(value, 10);
     return isNaN(parsed) ? fallback : Math.max(0, parsed);
@@ -540,11 +657,16 @@
     ui.bridge.send("add-members.groups", {}, 180000).then(function (data) {
       st.groups = Array.isArray(data.groups) ? data.groups : [];
       if (st.groups.length) {
+        // With a single owned group there is nothing to choose: preselect it.
+        const known = st.groups.some(function (group) { return group && group.id === st.form.groupId; });
+        if (!known) st.form.groupId = st.groups[0].id || "";
         ui.toast(t("addMembers.groupsLoaded", { count: ui.num(st.groups.length) }), "success");
       } else {
         ui.toast(t("addMembers.noGroups"), "warning");
       }
       renderGroupOptions(true);
+      syncControls();
+      saveCache();
     }).catch(function (error) {
       ui.toast(error.message || t("addMembers.genericError"), "error");
     }).then(function () {
@@ -562,16 +684,53 @@
       st.snapshot = data.snapshot || st.snapshot;
       lastNumbersKey = "";
       patch();
-      ui.toast(t("addMembers.imported", {
+      let message = t("addMembers.imported", {
         added: ui.num(data.added || 0),
         duplicates: ui.num(data.duplicates || 0)
-      }), "success");
+      });
+      if (Number(data.invalid) > 0) {
+        message += " " + t("addMembers.importInvalid", { invalid: ui.num(data.invalid) });
+      }
+      ui.toast(message, Number(data.added) > 0 ? "success" : "warning");
     }).catch(function (error) {
       ui.toast(error.message || t("addMembers.genericError"), "error");
     }).then(function () {
       st.busy = false;
       syncControls();
     });
+  }
+
+  function openPaste() {
+    const body = ui.showModal(t("addMembers.pasteTitle"), t("addMembers.pasteBody"), [
+      { label: t("common.cancel") },
+      {
+        label: t("addMembers.pasteAction"),
+        kind: "primary",
+        onClick: function () {
+          const area = document.getElementById("add-members-paste-text");
+          const text = area ? area.value : "";
+          if (!text.trim()) {
+            ui.toast(t("addMembers.pasteEmpty"), "warning");
+            return false;
+          }
+          ui.bridge.send("add-members.paste", { text: text }, 60000).then(function (data) {
+            st.snapshot = data.snapshot || st.snapshot;
+            lastNumbersKey = "";
+            patch();
+            ui.toast(t("addMembers.pasted", {
+              added: ui.num(data.added || 0),
+              duplicates: ui.num(data.duplicates || 0),
+              invalid: ui.num(data.invalid || 0)
+            }), Number(data.added) > 0 ? "success" : "warning");
+          }).catch(function (error) {
+            ui.toast(error.message || t("addMembers.genericError"), "error");
+          });
+        }
+      }
+    ]);
+    body.innerHTML = `<label class="field"><span>${esc(t("addMembers.pasteLabel"))}</span><textarea id="add-members-paste-text" class="paste-area" rows="8" placeholder="${esc(t("addMembers.pastePlaceholder"))}" spellcheck="false"></textarea></label>`;
+    const area = document.getElementById("add-members-paste-text");
+    if (area) area.focus();
   }
 
   function startRun() {
@@ -592,7 +751,8 @@
       groupId: groupId,
       delay: { from: intValue(st.form.delayFrom, 4), to: intValue(st.form.delayTo, 8) },
       checkEvery: { every: Math.max(1, intValue(st.form.checkEvery, 10)), from: intValue(st.form.pauseFrom, 10), to: intValue(st.form.pauseTo, 20) },
-      invite: !!st.form.invite
+      invite: !!st.form.invite,
+      autoResume: !!st.form.autoResume
     };
     ui.bridge.send("add-members.start", payload, 60000).then(function (data) {
       st.snapshot = data.snapshot || st.snapshot;
@@ -647,18 +807,32 @@
     const field = target && target.getAttribute ? target.getAttribute("data-field") : null;
     if (!field) return;
     st.form[field] = target.type === "checkbox" ? target.checked : target.value;
+    if (field === "autoResume" && event.type === "change") {
+      // Applies to the run that is already going, not only to the next one.
+      ui.bridge.send("add-members.auto-resume", { enabled: !!st.form.autoResume }, 15000).then(function (data) {
+        st.snapshot = data;
+        patch();
+      }).catch(function (error) {
+        ui.toast(error.message || t("addMembers.genericError"), "error");
+      });
+    }
     syncControls();
+    saveCache();
   }
 
   window.YAJES.registerToolPage("add-members", {
     titleKey: "addMembers.title",
     render: render,
     bind: function () {
+      loadCache();
+      syncFormToDom();
       const page = document.getElementById("add-members-page");
       if (page) {
         page.addEventListener("input", onFieldChange);
         page.addEventListener("change", onFieldChange);
       }
+      lastNumbersKey = "";
+      patch();
       renderGroupOptions(true);
       syncControls();
       loadState();
@@ -667,6 +841,7 @@
       "add-members-open": openWhatsApp,
       "add-members-groups": loadGroups,
       "add-members-import": importNumbers,
+      "add-members-paste": openPaste,
       "add-members-start": startRun,
       "add-members-pause": function () { updateRun("add-members.pause"); },
       "add-members-stop": function () { updateRun("add-members.stop"); },

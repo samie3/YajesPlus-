@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Drawing;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -99,11 +100,96 @@ public static class Utils
 
 	public const string WebView2RuntimeMissingMessage = "Microsoft Edge WebView2 Runtime is not installed. Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and restart Yajes Plus.";
 
+	private const string SecretDpapiPrefix = "dpapi:";
+
+	public static string ProtectSecret(string value)
+	{
+		string text = value ?? "";
+		if (text.Length == 0 || text.StartsWith(SecretDpapiPrefix, StringComparison.Ordinal))
+		{
+			return text;
+		}
+		try
+		{
+			byte[] encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(text), null, DataProtectionScope.CurrentUser);
+			return SecretDpapiPrefix + Convert.ToBase64String(encrypted);
+		}
+		catch (Exception ex)
+		{
+			LogError("Utils.ProtectSecret", ex);
+			return text;
+		}
+	}
+
+	public static string UnprotectSecret(string value)
+	{
+		string text = value ?? "";
+		if (!text.StartsWith(SecretDpapiPrefix, StringComparison.Ordinal))
+		{
+			return text;
+		}
+		try
+		{
+			byte[] encrypted = Convert.FromBase64String(text.Substring(SecretDpapiPrefix.Length));
+			byte[] decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+			return Encoding.UTF8.GetString(decrypted);
+		}
+		catch (Exception ex)
+		{
+			LogError("Utils.UnprotectSecret", ex);
+			return "";
+		}
+	}
+
 	public static void LogError(string source, Exception ex)
 	{
 		Logger logger = new Logger(source);
 		logger.WriteLog(ex?.ToString() ?? "Unknown error");
 		logger.Complete();
+	}
+
+	public static void WriteAllTextAtomic(string path, string content, Encoding encoding = null)
+	{
+		if (string.IsNullOrWhiteSpace(path))
+		{
+			return;
+		}
+		string folder = Path.GetDirectoryName(path);
+		if (!string.IsNullOrWhiteSpace(folder) && !Directory.Exists(folder))
+		{
+			Directory.CreateDirectory(folder);
+		}
+		Encoding effective = encoding ?? new UTF8Encoding(false);
+		string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+		File.WriteAllText(temp, content ?? "", effective);
+		try
+		{
+			if (File.Exists(path))
+			{
+				File.Replace(temp, path, null);
+			}
+			else
+			{
+				File.Move(temp, path);
+			}
+		}
+		catch (Exception)
+		{
+			try
+			{
+				File.Copy(temp, path, true);
+			}
+			finally
+			{
+				try
+				{
+					File.Delete(temp);
+				}
+				catch (Exception)
+				{
+				}
+			}
+		}
 	}
 
 	public static bool EnsureWebView2Runtime()
@@ -377,7 +463,7 @@ public static class Utils
 
 	public static void selectFileForMessage(MaterialListView lstView)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "";
 		openFileDialog.Multiselect = false;
@@ -422,7 +508,7 @@ public static class Utils
 
 	public static void selectFileForMessage(DataGridView lstView, string fileType = "")
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.DefaultExt = "";
 		openFileDialog.Multiselect = true;
 		if (!(fileType == ""))
@@ -549,6 +635,9 @@ public static class Utils
 		return materialSkinManager;
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool DestroyIcon(IntPtr handle);
+
 	public static void ApplyBranding(Form form, string titleSuffix = null)
 	{
 		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
@@ -562,7 +651,17 @@ public static class Utils
 				using (Bitmap bitmap = new Bitmap(text2))
 				{
 					IntPtr hicon = bitmap.GetHicon();
-					form.Icon = Icon.FromHandle(hicon);
+					try
+					{
+						using (Icon tmp = Icon.FromHandle(hicon))
+						{
+							form.Icon = (Icon)tmp.Clone();
+						}
+					}
+					finally
+					{
+						DestroyIcon(hicon);
+					}
 					return;
 				}
 			}
@@ -572,6 +671,40 @@ public static class Utils
 		{
 			form.Icon = Strings.AppIcon;
 		}
+	}
+}
+
+public static class DialogHelper
+{
+	public static string StartFolder { get; } = GetStartFolder();
+
+	private static string GetStartFolder()
+	{
+		string text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+		if (Directory.Exists(text))
+		{
+			return text;
+		}
+		string text2 = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+		if (Directory.Exists(text2))
+		{
+			return text2;
+		}
+		string text3 = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+		if (Directory.Exists(text3))
+		{
+			return text3;
+		}
+		return "";
+	}
+
+	public static T Prepare<T>(T dialog) where T : System.Windows.Forms.FileDialog
+	{
+		if (dialog != null && !string.IsNullOrEmpty(StartFolder))
+		{
+			dialog.InitialDirectory = StartFolder;
+		}
+		return dialog;
 	}
 }
 

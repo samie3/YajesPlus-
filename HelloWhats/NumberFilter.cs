@@ -418,7 +418,7 @@ public class NumberFilter : MaterialForm
 
 	private void materialButton1_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = new OpenFileDialog();
+		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
 		openFileDialog.Title = Strings.SelectExcel;
 		openFileDialog.DefaultExt = "xlsx";
 		openFileDialog.Filter = "Excel Files|*.xlsx;";
@@ -458,7 +458,7 @@ public class NumberFilter : MaterialForm
 		{
 			logger.WriteLog(ex2.Message);
 			logger.WriteLog(ex2.StackTrace);
-			Utils.showAlert(ex2.Message, Alert.enmType.Error);
+			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
 		}
 	}
 

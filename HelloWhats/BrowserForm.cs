@@ -28,7 +28,7 @@ public class BrowserForm : Form
 			Utils.LogError("BrowserForm", e.InitializationException);
 			if (Utils.EnsureWebView2Runtime())
 			{
-				Utils.showError(e.InitializationException.Message);
+				Utils.showError(Strings.IsRTL() ? "تعذر بدء المتصفح. تأكد من تثبيت WebView2 Runtime ثم حاول مرة أخرى." : "The browser could not start. Make sure the WebView2 Runtime is installed, then try again.");
 			}
 		}
 	}

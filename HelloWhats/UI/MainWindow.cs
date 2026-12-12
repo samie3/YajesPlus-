@@ -185,6 +185,7 @@ public partial class WaSenderForm
 			topBar.Visible = false;
 			tabMain.Visible = false;
 			InitializeWebShell();
+			StartBackgroundServices();
 		};
 		navRail.Visible = false;
 		topBar.Visible = false;
@@ -828,9 +829,22 @@ public partial class WaSenderForm
 		navRail.SetActive(key);
 	}
 
+	private bool mainRefreshSuspended;
+
+	private void SuspendMainRefresh()
+	{
+		mainRefreshSuspended = true;
+	}
+
+	private void ResumeMainRefresh()
+	{
+		mainRefreshSuspended = false;
+		RefreshMainScreens();
+	}
+
 	private void RefreshMainScreens()
 	{
-		if (!mainReady)
+		if (!mainReady || mainRefreshSuspended)
 		{
 			return;
 		}

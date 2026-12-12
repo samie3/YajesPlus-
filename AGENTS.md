@@ -8,7 +8,7 @@ Last updated: 2026-12-08.
 - C# to WebView2 bridge: `WaSenderForm.WebBridge.cs`.
 - WhatsApp: one embedded WebView2 session (`MainUC`, `WaSenderBrowser.singleMainUC`). Selenium uses `ChromeDriverProvisioner` and bundled `drivers\chromedriver.exe` (158.0.8127.107).
 - Google Maps: `Browser.cs` (`ScrapeGoogleMapsAsync` DOM scraper, dedupe key name|phone|address); tool UI in `NewUI.cs`.
-- Data: `C:\ProgramData\WaSender_original`. SQLite file `SysFiles\db.db` is accessed through `SqLiteBaseRepository`, which is compiled in a referenced lib DLL (source not in repo). Per-tool state is stored as JSON files there. Do not modify existing customer data.
+- Data: `C:\ProgramData\YajesPlus\SysFiles` (old `C:\ProgramData\WaSender_original` is migrated automatically). SQLite file `SysFiles\db.db` is accessed through `SqLiteBaseRepository`, which is compiled in a referenced lib DLL (source not in repo). Per-tool state is stored as JSON files there. Do not modify existing customer data.
 - Installer: `Installer\make-wxs.ps1` generates `Installer\YajesPlus.wxs`; WiX builds a per-user MSI to `%LOCALAPPDATA%\Programs\Yajes Plus`.
 
 ## Verified commands
@@ -64,3 +64,14 @@ UI smoke tests live in `tests\ui-smoke\` (see its README). They are not a substi
 - SQLite results store with place-ID upsert (no duplicates) and per-job runs.
 - gosom engine integration (bundled, offline), headless `--maps-*` commands, per-user daily task.
 - Functional tests: `tests\ui-smoke\leads-ui-test.mjs` (11/11 checks) and the CLI daily run.
+
+
+## CI and in-app updates
+- CI workflows: `.github/workflows/build-msi.yml` (GitHub) and `.gitlab-ci.yml` (GitLab) build the MSI/ZIP and hash file on every push. Installer sources are mirrored in `Installer/`; `make-wxs.ps1` accepts `-Src -Out -Icon`.
+- In-app updater: `WaSenderForm.Updates.cs` (bridge commands `updates.check` / `updates.install`, UI in Settings > About). It fetches a manifest JSON `{ version, url, sha256, notes }` over HTTPS, verifies the SHA-256 of the downloaded MSI, asks the user, then applies it with msiexec and reopens the app.
+- Manifest URL comes from general settings key `updateManifestUrl` or the `YAJES_UPDATE_URL` environment variable. HTTP is only accepted for loopback (local testing).
+
+
+## Payload notes
+- The Chromium headless shell ships only `en-US.pak` and `ar.pak` locales (43 MB of other locales were removed from `Out`, `bin` and `tools\gosom\payload`). If `tools/gosom/fetch-gosom.ps1` re-fetches the payload, delete the other locale .pak files again before packaging.
+

@@ -27,6 +27,7 @@
     "pollResults.groupUnreacted": "{count} no vote",
     "pollResults.noPolls": "No polls found",
     "pollResults.noPollsBody": "No WhatsApp poll was found in your chats yet.",
+    "pollResults.noPollsScannedBody": "The scan finished but no poll was found. Open a chat that has a poll, then scan again.",
     "pollResults.statPolls": "Polls",
     "pollResults.statVotes": "Votes",
     "pollResults.statUnreacted": "No vote",
@@ -71,6 +72,7 @@
     "pollResults.groupUnreacted": "{count} لم يصوّت",
     "pollResults.noPolls": "لا توجد تصويتات",
     "pollResults.noPollsBody": "لم يتم العثور على تصويت واتساب في محادثاتك بعد.",
+    "pollResults.noPollsScannedBody": "انتهى الفحص دون العثور على أي تصويت. افتح محادثة تحتوي على تصويت ثم أعد الفحص.",
     "pollResults.statPolls": "التصويتات",
     "pollResults.statVotes": "الأصوات",
     "pollResults.statUnreacted": "بدون تصويت",
@@ -118,6 +120,10 @@
       .poll-unreacted h3 { margin: 0; font-size: 12px; font-weight: 650; }
       .poll-option-name { font-weight: 600; width: 40%; }
       [dir="rtl"] .poll-item-arrow .icon { transform: scaleX(-1); }
+      .poll-detail-table th, .poll-detail-table td { text-align: start; }
+      [dir="rtl"] .poll-detail-table th, [dir="rtl"] .poll-detail-table td { text-align: right; }
+      [dir="ltr"] .poll-detail-table th, [dir="ltr"] .poll-detail-table td { text-align: left; }
+      .poll-detail-table .mono, .poll-chips .mono { direction: ltr; unicode-bidi: isolate; }
     `;
     document.head.appendChild(style);
   })();
@@ -159,8 +165,16 @@
     if (typeof data.reportReady === "boolean") pollState.reportReady = data.reportReady;
   }
 
+  function sendWithRetry(type, payload, timeout) {
+    return bridge.send(type, payload, timeout).catch(function () {
+      return new Promise(function (resolve) { setTimeout(resolve, 700); }).then(function () {
+        return bridge.send(type, payload, timeout);
+      });
+    });
+  }
+
   function loadState() {
-    return bridge.send("poll-results.state", {}).then(function (data) {
+    return sendWithRetry("poll-results.state", {}).then(function (data) {
       applySnapshot(data);
       stateLoaded = true;
       return data;
@@ -169,16 +183,19 @@
 
   function startTimer() {
     stopTimer();
-    pollTimer = setInterval(function () {
+    const timer = setInterval(function () {
+      if (pollTimer !== timer) return;
       if (!document.getElementById("poll-results-page")) {
         stopTimer();
         return;
       }
       bridge.send("poll-results.state", {}).then(function (data) {
+        if (pollTimer !== timer) return;
         applySnapshot(data);
         updateProgress();
       }).catch(function () { });
     }, 900);
+    pollTimer = timer;
   }
 
   function stopTimer() {
@@ -267,6 +284,8 @@
 
   function pollsCard() {
     const polls = pollState.polls || [];
+    const scanned = !!pollState.scanned;
+    const emptyBody = scanned ? t("pollResults.noPollsScannedBody") : t("pollResults.noPollsBody");
     return `<div class="card mb-16">
       <div class="card-header">
         <div><h2>${esc(t("pollResults.groups"))}</h2><p>${esc(t("pollResults.groupsHint"))}</p></div>
@@ -275,7 +294,7 @@
       <div class="card-body">
         ${polls.length
           ? `<div class="poll-list">${polls.map(pollItem).join("")}</div>`
-          : emptyState("target", t("pollResults.noPolls"), t("pollResults.noPollsBody"), `<button class="button primary" data-action="poll-results-scan" ${pollState.running ? "disabled" : ""}>${icon("refresh")}${esc(t("pollResults.scan"))}</button>`)}
+          : emptyState("target", t("pollResults.noPolls"), emptyBody, `<button class="button primary" data-action="poll-results-scan" ${(pollState.running || pollState.busy) ? "disabled" : ""}>${icon("refresh")}${esc(t(scanned ? "pollResults.rescan" : "pollResults.scan"))}</button>`)}
       </div>
     </div>`;
   }
@@ -290,12 +309,12 @@
     const rows = options.map(function (option) {
       const voters = Array.isArray(option.voters) ? option.voters : [];
       const voted = voters.length
-        ? `<div class="poll-chips">${voters.map(function (voter) { return `<span class="badge proxy mono">${esc(voter)}</span>`; }).join("")}</div>`
+        ? `<div class="poll-chips">${voters.map(function (voter) { return `<span class="badge proxy mono" dir="ltr">${esc(voter)}</span>`; }).join("")}</div>`
         : `<span class="muted text-xs">${esc(t("pollResults.noVoters"))}</span>`;
       return `<tr><td class="poll-option-name">${esc(option.name)}</td><td>${voted}</td></tr>`;
     }).join("");
     return `<div class="table-wrap" dir="${isRtl() ? "rtl" : "ltr"}">
-        <table>
+        <table class="poll-detail-table">
           <thead><tr><th>${esc(t("pollResults.option"))}</th><th>${esc(t("pollResults.voters"))}</th></tr></thead>
           <tbody>${rows || `<tr><td colspan="2" class="empty-inline">${esc(t("pollResults.noOptions"))}</td></tr>`}</tbody>
         </table>
@@ -306,7 +325,7 @@
           <span class="text-xs subtle">${num(unreacted.length)}</span>
         </div>
         ${unreacted.length
-          ? `<div class="poll-chips">${unreacted.map(function (item) { return `<span class="badge proxy mono">${esc(item)}</span>`; }).join("")}</div>`
+          ? `<div class="poll-chips">${unreacted.map(function (item) { return `<span class="badge proxy mono" dir="ltr">${esc(item)}</span>`; }).join("")}</div>`
           : `<span class="muted text-xs">${esc(t("pollResults.noneUnreacted"))}</span>`}
       </div>`;
   }
@@ -395,7 +414,7 @@
 
   function selectPoll(id) {
     if (!id || pollState.busy) return;
-    bridge.send("poll-results.fetch", { id }, 60000).then(function (data) {
+    sendWithRetry("poll-results.fetch", { id }, 60000).then(function (data) {
       pollState.detail = data;
       pollState.selectedId = id;
       render();

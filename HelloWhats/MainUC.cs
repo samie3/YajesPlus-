@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -22,6 +24,8 @@ public class MainUC : UserControl
 	private IContainer components;
 
 	private bool initStarted;
+
+	private DateTime lastCrashRestart = DateTime.MinValue;
 
 	public WebView2 webView21;
 
@@ -126,7 +130,24 @@ public class MainUC : UserControl
 			}
 			webView21.Visible = true;
 			webView21.BringToFront();
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+			string overrideFolder = Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER");
+			if (!string.IsNullOrEmpty(overrideFolder))
+			{
+				Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", null);
+			}
+			Task<CoreWebView2Environment> creation;
+			try
+			{
+				creation = CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+			}
+			finally
+			{
+				if (!string.IsNullOrEmpty(overrideFolder))
+				{
+					Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", overrideFolder);
+				}
+			}
+			CoreWebView2Environment environment = await creation;
 			await webView21.EnsureCoreWebView2Async(environment);
 			if (webView21.IsDisposed || webView21.CoreWebView2 == null)
 			{
@@ -136,6 +157,8 @@ public class MainUC : UserControl
 			{
 				webView21.CoreWebView2.BasicAuthenticationRequested += CoreWebView2_BasicAuthenticationRequested;
 			}
+			webView21.CoreWebView2.ProcessFailed += CoreWebView2_ProcessFailed;
+			ApplyAccountUserAgent();
 		}
 		catch (Exception ex)
 		{
@@ -145,14 +168,111 @@ public class MainUC : UserControl
 				return;
 			}
 			Utils.LogError("MainUC.Init", ex);
-			Utils.showError(ex.Message.Contains("compatible Webview2 Runtime") ? Strings.YourComputerdonthaveCompatiblewebviewinstallation : ex.Message);
+			Utils.showError(ex.Message.Contains("compatible Webview2 Runtime") ? Strings.YourComputerdonthaveCompatiblewebviewinstallation : (Strings.IsRTL() ? "تعذر فتح نافذة واتساب. أعد المحاولة." : "The WhatsApp window could not open. Please try again."));
 		}
 	}
 
 	private void CoreWebView2_BasicAuthenticationRequested(object sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
 	{
 		e.Response.UserName = proxyModel.Proxy_UserName;
-		e.Response.Password = proxyModel.Proxy_Password;
+		e.Response.Password = Utils.UnprotectSecret(proxyModel.Proxy_Password);
+	}
+
+	private void ApplyAccountUserAgent()
+	{
+		try
+		{
+			if (webView21.IsDisposed || webView21.CoreWebView2 == null || string.IsNullOrWhiteSpace(ProfileId))
+			{
+				return;
+			}
+			string current = webView21.CoreWebView2.Settings.UserAgent ?? "";
+			if (current.Length == 0 || current.IndexOf("YajesAccount/", StringComparison.Ordinal) >= 0)
+			{
+				return;
+			}
+			using SHA256 sha = SHA256.Create();
+			byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(ProfileId));
+			string token = BitConverter.ToString(hash, 0, 4).Replace("-", "").ToLowerInvariant();
+			webView21.CoreWebView2.Settings.UserAgent = current + " YajesAccount/" + token;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("MainUC.UserAgent", ex);
+		}
+	}
+
+	private void CoreWebView2_ProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+	{
+		try
+		{
+			Utils.LogError("MainUC.ProcessFailed", new InvalidOperationException("WebView2 process failed: " + e.ProcessFailedKind));
+			if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+			{
+				if ((DateTime.UtcNow - lastCrashRestart).TotalSeconds < 15.0)
+				{
+					return;
+				}
+				lastCrashRestart = DateTime.UtcNow;
+				BeginInvoke((MethodInvoker)RecreateBrowser);
+				return;
+			}
+			if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+			{
+				return;
+			}
+			if ((DateTime.UtcNow - lastCrashRestart).TotalSeconds < 5.0)
+			{
+				return;
+			}
+			lastCrashRestart = DateTime.UtcNow;
+			BeginInvoke((MethodInvoker)delegate
+			{
+				try
+				{
+					if (!IsDisposed && !webView21.IsDisposed && webView21.CoreWebView2 != null)
+					{
+						webView21.Reload();
+					}
+				}
+				catch (Exception ex)
+				{
+					Utils.LogError("MainUC.ProcessFailed.Reload", ex);
+				}
+			});
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("MainUC.ProcessFailed", ex);
+		}
+	}
+
+	private void RecreateBrowser()
+	{
+		if (IsDisposed || Disposing)
+		{
+			return;
+		}
+		try
+		{
+			Controls.Remove(webView21);
+			webView21.Dispose();
+			webView21 = new WebView2
+			{
+				Dock = DockStyle.Fill,
+				Name = "webView21",
+				DefaultBackgroundColor = Color.White,
+				Visible = true
+			};
+			Controls.Add(webView21);
+			initStarted = false;
+			InitBrowser();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("MainUC.Recreate", ex);
+			Utils.showError(Strings.IsRTL() ? "تعذر إعادة فتح نافذة واتساب. أعد تشغيل البرنامج." : "The WhatsApp window could not be reopened. Please restart Yajes Plus.");
+		}
 	}
 
 	protected override void Dispose(bool disposing)

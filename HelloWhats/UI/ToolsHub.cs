@@ -37,7 +37,13 @@ public sealed class ToolsHub : UserControl
 		new ToolInfo("AutoGMapExtract", "Auto Google Maps", "Run a Google Maps search automatically.", "Leads", "GoogleMap_BLACK.png"),
 		new ToolInfo("WebsiteEmailMobileExtractor", "Website Contact Finder", "Find emails and phone numbers on websites.", "Leads", "WebExtract.png"),
 		new ToolInfo("SocialMediaExtractor", "Social Media Finder", "Find social profiles and contacts on web pages.", "Leads", "Social_Media_Data_Extractor.png"),
-		new ToolInfo("GoogleContactCSVGenerator", "Google Contacts File", "Make a Google Contacts CSV from your list.", "Leads", "CSV_BLACK.png")
+		new ToolInfo("GoogleContactCSVGenerator", "Google Contacts File", "Make a Google Contacts CSV from your list.", "Leads", "CSV_BLACK.png"),
+		new ToolInfo("AIReply", "AI Reply", "Smart replies with a local or free AI model.", "Automate", "WhatsAPpBot_BLACK.png"),
+		new ToolInfo("BroadcastStudio", "Broadcast Studio", "Schedule status updates, group sends and number broadcasts safely.", "Automate", "Scheduler_BLACK.png"),
+		new ToolInfo("SavedNumbers", "Saved Numbers", "Every number seen in incoming and outgoing chats.", "Collect", "WContactList_BLACK.png"),
+		new ToolInfo("GoogleContactsSync", "Google Contacts Sync", "Import, export and sync Google Contacts CSV.", "Leads", "CSV_BLACK.png"),
+		new ToolInfo("MessageTemplates", "Message Templates", "Ready-made Arabic and English marketing messages.", "Automate", "WhatsAPpBot_BLACK.png"),
+		new ToolInfo("SafetyCenter", "Safety Center", "Pause automation, set cooldowns and review recent sends.", "Automate", "NumberFilter_BLACK.png")
 	};
 
 	private static readonly Dictionary<string, Image> IconCache = new Dictionary<string, Image>();

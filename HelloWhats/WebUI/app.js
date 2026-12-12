@@ -26,6 +26,7 @@
     counts: { contacts: 0, groups: 0 },
     contacts: [],
     groups: [],
+    recentChats: [],
     messages: { contacts: blank(), groups: blank() },
     pacing: {
       contacts: { pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 },
@@ -41,6 +42,8 @@
   let variant = 0;
   let contactsAudience = "contacts";
   let contactsQuery = "";
+  let recentSyncInFlight = false;
+  let contactsCacheLoaded = false;
   let contactsSort = { key: "name", direction: 1 };
   let toolQuery = "";
   let toolCategory = "all";
@@ -53,10 +56,26 @@
 const groupMembersState = { mode: "", groups: [], selected: new Set(), query: "", loading: false, extracting: false, result: null };
   let selectedTemplateId = "";
   let paletteOpen = false;
+  let modalFocusBefore = null;
+  let paletteFocusBefore = null;
+  let profileMenuOpen = false;
+  let profileMenuFocusBefore = null;
   let composerSaveTimer = null;
+  let composerButtons = {};
+  let previewExpanded = false;
+  let reportsCampaigns = [];
+  let reportsCampaignsLoaded = false;
+  let reportsCampaignsLoading = false;
+  let reportsKeepHistory = true;
+  let reportsKeepHistoryLoaded = false;
+  let reportsKeepHistoryLoading = false;
   let stateReceived = false;
+  let updateInfo = null;
+  let updateCheckInFlight = false;
+  let updateAutoChecked = false;
 
-  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null });
+  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null, theme: "light" });
+  document.body.classList.toggle("dark", prefs.theme === "dark");
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
   let templates = loadJson(TEMPLATES_KEY, []);
@@ -86,6 +105,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     external: '<path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/>',
     message: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.9L3 21l1.9-5a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 8.5-8.5 8.4 8.4 0 0 1 8.5 8.4Z"/>',
     star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 10h.01M15 10h.01"/>',
     plug: '<path d="M12 22v-5"/><path d="M9 7V2M15 7V2"/><path d="M6 7h12v3a6 6 0 0 1-12 0Z"/>',
     qr: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h-2zM20 15h1M15 20h1M19 19h2v2"/>',
     check: '<path d="m4.5 12.5 5 5 10-11"/>',
@@ -186,7 +206,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function icon(name, className) {
-    return `<svg class="icon ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
+    return `<svg class="icon icon-${name} ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
   }
 
   function esc(value) {
@@ -210,6 +230,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function locale() {
     return state.language === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-US";
+  }
+
+  function formatPhone(value) {
+    let text = String(value === null || value === undefined ? "" : value).trim();
+    if (!text) return "";
+    text = text.replace(/@(?:c\.us|g\.us|lid|s\.whatsapp\.net|broadcast)$/i, "");
+    const plus = text.startsWith("+");
+    let digits = text.replace(/[^0-9]/g, "");
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    if (digits.startsWith("966")) return "+" + digits;
+    if (digits.startsWith("0") && digits.length >= 9) return "+966" + digits.slice(1);
+    return (plus ? "+" : "") + digits;
   }
 
   function num(value) {
@@ -258,6 +290,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function applyState(next) {
     stateReceived = true;
+    maybeAutoCheckUpdates();
     if (typeof next.language === "string") {
       state.language = next.language.toLowerCase().startsWith("ar") ? "ar" : "en";
     }
@@ -276,6 +309,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
     state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
     state.groups = Array.isArray(next.groups) ? next.groups : [];
+    state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
     state.messages = {
       contacts: normalizeMessages(next.messages && next.messages.contacts),
       groups: normalizeMessages(next.messages && next.messages.groups)
@@ -326,6 +360,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function applyPreferences() {
     document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
     document.body.classList.toggle("compact", !!prefs.compact);
+    document.body.classList.toggle("dark", prefs.theme === "dark");
     const app = document.getElementById("app");
     if (app) app.classList.toggle("sidebar-collapsed", !!prefs.sidebarCollapsed);
     const collapse = document.querySelector(".sidebar-collapse");
@@ -371,6 +406,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (contactCount) contactCount.textContent = num(state.counts.contacts);
     const versionLabel = document.getElementById("version-label");
     if (versionLabel) versionLabel.textContent = "v" + state.version;
+    const favoritesGroup = document.getElementById("nav-favorites");
+    const favoritesHost = document.getElementById("nav-favorites-items");
+    if (favoritesGroup && favoritesHost) {
+      const items = favorites.map(toolById).filter(Boolean);
+      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      favoritesGroup.hidden = items.length === 0;
+    }
+    const profileAvatar = document.querySelector(".profile-row .avatar img");
+    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.svg";
+    const profileButton = profileMenuTrigger();
+    if (profileButton) {
+      profileButton.title = t("settings.profile");
+      profileButton.setAttribute("aria-label", t("profile.menu"));
+    }
+    const profileMenuElement = profileMenu();
+    if (profileMenuElement) profileMenuElement.setAttribute("aria-label", t("profile.menu"));
     document.querySelectorAll(".lang-button").forEach((button) => {
       button.classList.toggle("active", button.getAttribute("data-lang") === state.language);
     });
@@ -386,6 +437,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       contacts: t("nav.contacts"),
       campaigns: t("nav.campaigns"),
       leads: t("leads.title"),
+      "ai-reply": t("nav.ai"),
       "contact-csv": t("contactCsv.title"),
       "group-members": t("groupMembers.title"),
       tools: t("nav.tools"),
@@ -393,6 +445,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       activity: t("nav.activity"),
       settings: t("nav.settings")
     }[key] || t("nav.home");
+  }
+
+  function knownRoute(name) {
+    const external = (window.YAJES && window.YAJES.toolPages) || {};
+    return ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(name) >= 0 || !!external[name];
   }
 
   function render() {
@@ -420,9 +477,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (route === "contact-csv" && !contactCsvState.loaded && !contactCsvState.loading) loadContactCsv();
   }
 
-  function header(titleKey, subtitleKey, actionsHtml) {
+  function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
     return `<div class="page-header">
-      <div><h1>${esc(t(titleKey))}</h1><p>${esc(t(subtitleKey))}</p></div>
+      <div>${eyebrowHtml ? `<div class="eyebrow">${eyebrowHtml}</div>` : ""}<h1>${esc(t(titleKey))}</h1><p>${esc(t(subtitleKey))}</p></div>
       <div class="header-actions">${actionsHtml || ""}</div>
     </div>`;
   }
@@ -438,7 +495,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const circumference = 2 * Math.PI * 31;
     const offset = circumference - (circumference * pct) / 100;
     const ready = done === total;
-    const conn = connectionCopy();
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
     const logRows = activity.slice(0, 4).map(activityRow).join("") || `<div class="empty-inline">${esc(t("home.activityEmpty"))}</div>`;
     const recentChips = recent.length
@@ -446,13 +502,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       : `<div class="empty-inline">${esc(t("home.recentToolsEmpty"))}</div>`;
 
     return `<div class="page">
-      <div class="page-header">
-        <div><div class="eyebrow">${icon("spark")}<span>${esc(formatDay(Date.now()))}</span></div><h1>${esc(t(greetingKey()))}</h1><p>${esc(t("home.subtitle"))}</p></div>
-        <div class="header-actions">
-          <button class="button secondary" data-route="contacts">${icon("upload")}${esc(t("contacts.import"))}</button>
-          <button class="button primary" data-route="composer">${icon("compose")}${esc(t("nav.composer"))}</button>
-        </div>
-      </div>
+      ${header(greetingKey(), "home.subtitle", `
+        <button class="button secondary" data-route="contacts">${icon("upload")}${esc(t("contacts.import"))}</button>
+        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("nav.composer"))}</button>`,
+        `${icon("spark")}<span>${esc(formatDay(Date.now()))}</span>`)}
 
       <section class="hero">
         <div class="hero-copy">
@@ -477,10 +530,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       </section>
 
       <div class="stat-grid">
-        ${statCard("contacts", t("home.stats.contacts"), num(contacts), contacts === 1 ? t("home.stats.contactsFoot") : t("home.stats.contactsFoot"), "contacts")}
+        ${statCard("contacts", t("home.stats.contacts"), num(contacts), t("home.stats.contactsFoot"), "contacts")}
         ${statCard("campaigns", t("home.stats.groups"), num(groups), t("home.stats.groupsFoot"), "campaigns")}
-        ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "compose")}
-        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), "server")}
+        ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "composer")}
+        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), "settings")}
       </div>
 
       <div class="home-grid">
@@ -508,7 +561,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function statCard(iconName, label, value, foot, action) {
-    return `<button class="stat" data-route="${action}" style="text-align:start;border:1px solid var(--line)">
+    return `<button class="stat" data-route="${action}">
       <div class="stat-top"><span>${esc(label)}</span><span class="stat-icon">${icon(iconName)}</span></div>
       <div class="stat-value">${esc(value)}</div>
       <div class="stat-foot">${esc(foot)}</div>
@@ -527,46 +580,54 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function contacts() {
     const isGroups = contactsAudience === "groups";
-    const total = isGroups ? state.counts.groups : state.counts.contacts;
-    const list = isGroups ? state.groups : state.contacts;
-    const columnCount = isGroups ? 3 : 2;
+    const isRecent = contactsAudience === "recent";
+    const total = isRecent ? state.recentChats.length : (isGroups ? state.counts.groups : state.counts.contacts);
+    const list = isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts);
+    const syncKey = isRecent ? "contacts.syncRecent" : (isGroups ? "contacts.syncGroups" : "contacts.syncContacts");
     return `<div class="page">
       ${header("contacts.title", "contacts.subtitle", `
-        <button class="button secondary" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
-        <button class="button secondary" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
-        <button class="button secondary" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
-        ${isGroups ? "" : `<button class="button secondary" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
-        <button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`)}
+        <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
+        ${isRecent ? "" : `<button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`)}
       <div class="toolbar">
         <div class="toolbar-left">
           <div class="panel-tabs">
-            <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("contacts.title"))}<span class="count">${num(state.counts.contacts)}</span></button>
+            <button class="panel-tab ${!isGroups && !isRecent ? "active" : ""}" data-audience="contacts">${esc(t("contacts.title"))}<span class="count">${num(state.counts.contacts)}</span></button>
+            <button class="panel-tab ${isRecent ? "active" : ""}" data-audience="recent">${esc(t("contacts.recent"))}<span class="count">${num(state.recentChats.length)}</span></button>
             <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("campaigns.groups"))}<span class="count">${num(state.counts.groups)}</span></button>
           </div>
         </div>
         <div class="toolbar-right">
-          <label class="search-field">${icon("search")}<input id="contacts-search" type="search" value="${esc(contactsQuery)}" placeholder="${esc(t("contacts.search"))}" autocomplete="off"></label>
+          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
+          <label class="search-field">${icon("search")}<input id="contacts-search" type="search" value="${esc(contactsQuery)}" placeholder="${esc(t(isRecent ? "contacts.searchRecent" : isGroups ? "contacts.searchGroups" : "contacts.search"))}" autocomplete="off"></label>
         </div>
       </div>
+      ${isRecent ? "" : `<div class="list-actions">
+        <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
+        <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
+        ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
+        <span class="spacer"></span>
+        <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
+      </div>`}
       <div class="table-wrap">
-        ${total === 0 ? emptyState(isGroups ? "campaigns" : "contacts", t(isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), `
-          <button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>
-          ${isGroups ? "" : `<button class="button secondary" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
-          <button class="button secondary" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>`) : `
+        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "campaigns" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
+          <button class="button primary" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
+          <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
+          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : `
           <table>
             <thead><tr>
               <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
-              <th style="width:36%"><button class="th-sort ${contactsSort.key === (isGroups ? "groupId" : "phone") ? "active" : ""}" data-sort="${isGroups ? "groupId" : "phone"}">${esc(t(isGroups ? "contacts.table.id" : "contacts.table.number"))}${contactsSort.key === (isGroups ? "groupId" : "phone") ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
-              <th>${esc(t(isGroups ? "contacts.table.sendable" : "contacts.table.status"))}</th>
+              ${isGroups ? "" : `<th style="width:36%"><button class="th-sort ${contactsSort.key === "phone" ? "active" : ""}" data-sort="phone">${esc(t("contacts.table.number"))}${contactsSort.key === "phone" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>`}
+              <th>${esc(t(isGroups ? "contacts.table.sendable" : isRecent ? "contacts.table.type" : "contacts.table.status"))}</th>
+              ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "88px"}">${esc(t("contacts.table.action"))}</th>`}
             </tr></thead>
-            <tbody id="contacts-rows">${contactsRows(list, isGroups)}</tbody>
+            <tbody id="contacts-rows">${contactsRows(list, isGroups, isRecent)}</tbody>
           </table>
-          <div class="table-footer"><span id="contacts-footer">${esc(t(isGroups ? "contacts.groupCount" : "contacts.count", { count: num(total) }))}</span><span class="subtle">${esc(isGroups ? t("contacts.table.sendable") : t("contacts.table.status"))}</span></div>`}
+          <div class="table-footer"><span id="contacts-footer">${esc(t(isRecent ? "contacts.recentCount" : isGroups ? "contacts.groupCount" : "contacts.count", { count: num(total) }))}</span></div>`}
       </div>
     </div>`;
   }
 
-  function contactsRows(list, isGroups) {
+  function contactsRows(list, isGroups, isRecent) {
     const query = contactsQuery.trim().toLowerCase();
     const key = contactsSort.key || "name";
     const sorted = list.slice().sort((left, right) => {
@@ -580,34 +641,99 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     if (!list.length) return "";
     if (!filtered.length) {
-      return `<tr><td colspan="${isGroups ? 3 : 2}"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>`;
+      return `<tr><td colspan="${isGroups ? 2 : 4}"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>`;
     }
     return filtered.slice(0, 1000).map((item) => {
       if (isGroups) {
         const name = item.name || t("contacts.groupUnnamed");
         return `<tr>
           <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "G").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-          <td><span class="mono">${esc(item.groupId || item.id || "—")}</span></td>
           <td>${item.canSend === false ? `<span class="badge proxy">${esc(t("common.off"))}</span>` : `<span class="badge default">${icon("check")}${esc(t("common.on"))}</span>`}</td>
+        </tr>`;
+      }
+      if (isRecent) {
+        const name = item.name || t("contacts.unnamed");
+        return `<tr>
+          <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "#").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
+          <td><span class="mono num">${esc(formatPhone(item.phone) || "—")}</span></td>
+          <td><span class="badge ${item.isGroup ? "proxy" : "default"}">${esc(item.isGroup ? t("contacts.group") : t("contacts.contact"))}</span></td>
+          <td><div class="row-actions"><button class="button ghost small" data-action="recent-add" data-phone="${esc(item.phone)}" data-name="${esc(item.name || "")}">${icon("plus")}${esc(t("contacts.addContact"))}</button></div></td>
         </tr>`;
       }
       const name = item.name || t("contacts.unnamed");
       return `<tr>
         <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "#").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-        <td><span class="mono">${esc(item.phone || "—")}</span></td>
+        <td><span class="mono num">${esc(formatPhone(item.phone) || "—")}</span></td>
         <td><span class="badge default">${icon("check")}${esc(t("contacts.ready"))}</span></td>
+        <td><div class="row-actions">
+          <button class="icon-button" data-action="contact-edit" data-row="${Number(item.rowIndex)}" title="${esc(t("contacts.edit"))}" aria-label="${esc(t("contacts.edit"))}">${icon("compose")}</button>
+          <button class="icon-button" data-action="contact-delete" data-row="${Number(item.rowIndex)}" title="${esc(t("contacts.delete"))}" aria-label="${esc(t("contacts.delete"))}">${icon("trash")}</button>
+        </div></td>
       </tr>`;
     }).join("");
   }
 
   function bindContactsSearch() {
+    if (!contactsCacheLoaded && state.counts.contacts === 0) {
+      contactsCacheLoaded = true;
+      bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
+        if (data && Number(data.added) > 0) {
+          toast(t("contacts.cacheLoaded", { count: num(data.added) }), "success");
+        }
+      }).catch(() => { });
+    }
     const input = document.getElementById("contacts-search");
     if (!input) return;
     input.addEventListener("input", () => {
       contactsQuery = input.value;
       const isGroups = contactsAudience === "groups";
+      const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
-      if (rows) rows.innerHTML = contactsRows(isGroups ? state.groups : state.contacts, isGroups);
+      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts), isGroups, isRecent);
+    });
+  }
+
+  function editContact(rowIndex) {
+    const item = state.contacts.find((contact) => Number(contact.rowIndex) === Number(rowIndex));
+    if (!item) {
+      toast(t("toast.error"), "error");
+      return;
+    }
+    const body = showModal(t("contacts.editTitle"), t("contacts.editBody"), [
+      { label: t("modal.cancel") },
+      { label: t("modal.save"), kind: "primary", onClick: (element) => {
+        const nameInput = element.querySelector("#contact-edit-name");
+        const phoneInput = element.querySelector("#contact-edit-phone");
+        const name = nameInput ? nameInput.value.trim() : "";
+        const phone = phoneInput ? phoneInput.value.trim() : "";
+        if (!phone) {
+          toast(t("contacts.phoneRequired"), "error");
+          return false;
+        }
+        bridge.send("contact-update", { rowIndex: Number(rowIndex), name, phone }).then(() => {
+          toast(t("contacts.saved"), "success");
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    body.innerHTML = `<div class="field-grid">
+      <label class="field"><span>${esc(t("contacts.table.name"))}</span><input id="contact-edit-name" type="text" maxlength="120" value="${esc(item.name || "")}"></label>
+      <label class="field"><span>${esc(t("contacts.table.number"))}</span><input id="contact-edit-phone" type="text" dir="ltr" value="${esc(item.phone || "")}" spellcheck="false"></label>
+    </div>`;
+    const phoneInput = body.querySelector("#contact-edit-phone");
+    if (phoneInput) { phoneInput.focus(); phoneInput.select(); }
+  }
+
+  function deleteContact(rowIndex) {
+    const item = state.contacts.find((contact) => Number(contact.rowIndex) === Number(rowIndex));
+    if (!item) {
+      toast(t("toast.error"), "error");
+      return;
+    }
+    const label = item.name || formatPhone(item.phone) || t("contacts.unnamed");
+    confirmAction(t("contacts.deleteTitle"), t("contacts.deleteBody", { name: label }), t("modal.remove"), () => {
+      bridge.send("contact-delete", { rowIndex: Number(rowIndex) }).then(() => {
+        toast(t("contacts.deleted"), "success");
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
     });
   }
 
@@ -617,13 +743,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const text = texts[variant] || "";
     const count = text.length;
     const segments = Math.max(1, Math.ceil(count / 153));
-    const conn = connectionCopy();
+    const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const templatesForAudience = templates.filter((item) => !item.audience || item.audience === audience);
     const options = templatesForAudience.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("");
-    const preview = previewText(text);
     return `<div class="page">
       ${header("composer.title", "composer.subtitle", `
+        <button class="button secondary" data-action="open-buttons">${icon("plus")}${esc(t("composer.buttons"))}</button>
         <button class="button secondary" data-action="save-template">${icon("star")}${esc(t("composer.saveTemplate"))}</button>
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
       <div class="toolbar">
@@ -631,7 +757,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
           <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
         </div>
-        <div class="toolbar-right"><span class="notice" style="padding:6px 9px;border:0;background:${conn.title === t("connection.connected") ? "var(--success-soft)" : "var(--surface-soft)"};color:${conn.title === t("connection.connected") ? "var(--success)" : "var(--muted)"}">${icon(conn.title === t("connection.connected") ? "check" : "plug")}${esc(conn.title === t("connection.connected") ? t("composer.connectionReady") : t("composer.connectionNotReady"))}</span></div>
+        <div class="toolbar-right"><span class="notice compact ${connected ? "success" : ""}">${icon(connected ? "check" : "plug")}<span>${esc(connected ? t("composer.connectionReady") : t("composer.connectionNotReady"))}</span></span></div>
       </div>
       <div class="composer-grid">
         <div class="card composer-card">
@@ -649,6 +775,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             </div>
           </div>
           <div class="composer-body">
+            <div class="format-bar">
+              <button type="button" class="format-button" data-format="bold" title="Bold"><strong>B</strong></button>
+              <button type="button" class="format-button" data-format="italic" title="Italic"><em>I</em></button>
+              <button type="button" class="format-button" data-format="strike" title="Strikethrough"><s>S</s></button>
+              <button type="button" class="format-button" data-format="mono" title="Monospace"><code>{ }</code></button>
+              <div class="emoji-wrap">
+                <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
+                <div class="emoji-panel" id="emoji-panel">
+                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","🇸🇦","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔"].map((emoji) => `<button type="button" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
+                </div>
+              </div>
+            </div>
             <textarea id="composer-text" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
             <div class="composer-meta"><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span><span id="composer-save-state" class="subtle"></span></div>
             <div class="token-row">
@@ -662,25 +800,23 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           </div>
           <div class="composer-actions">
             <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
-            <div class="flex items-center gap-8"><span class="text-xs subtle">${esc(t("composer.audience"))}: ${esc(isGroups ? t("composer.audienceGroups") : t("composer.audienceContacts"))}</span><button class="button primary small" data-route="campaigns">${esc(t("composer.openCampaign"))}${icon("arrow")}</button></div>
+            <button class="button secondary small" data-route="campaigns">${esc(t("composer.openCampaign"))}${icon("arrow")}</button>
           </div>
         </div>
         <div class="preview-column">
           <div class="phone-shell">
             <div class="phone-top">
-              <div class="phone-avatar">Y</div>
+              <div class="phone-avatar"><img src="logo.svg" alt="Yajes" width="34" height="34"></div>
               <div class="phone-title"><strong>${esc(isGroups ? t("composer.audienceGroups") : t("contacts.title"))}</strong><small>${esc(t("composer.preview"))}</small></div>
               ${icon("more")}
             </div>
             <div class="phone-canvas" id="composer-preview">
-              <div class="wa-bubble" id="wa-bubble">${esc(preview)}<time>${formatClock()} <span class="tick">✓✓</span></time></div>
+              <div class="wa-bubble" id="wa-bubble">${previewBubbleHtml(text)}</div>
             </div>
             <div class="phone-note">${esc(t("composer.previewNote"))}</div>
           </div>
           <div class="card pad preview-side-card">
             <div class="audience-row"><span>${esc(t("composer.audience"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
-            <div class="audience-row"><span>${esc(t("home.stats.message"))}</span><strong>${text.trim() ? esc(t("composer.saved")) : "—"}</strong></div>
-            <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong style="color:${conn.title === t("connection.connected") ? "var(--success)" : "var(--muted)"}">${esc(conn.title)}</strong></div>
             <div class="notice mt-12">${icon("info")}<span>${esc(t("composer.deliveryNote"))}</span></div>
           </div>
         </div>
@@ -700,6 +836,111 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       .replace(/\[GREETING\]/gi, greeting);
   }
 
+  function formatWhatsApp(text) {
+    let out = esc(text);
+    out = out.replace(/```([^`]+)```/g, "<code>$1</code>");
+    out = out.replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>");
+    out = out.replace(/_([^_\n]+)_/g, "<em>$1</em>");
+    out = out.replace(/~([^~\n]+)~/g, "<s>$1</s>");
+    return out.replace(/\n/g, "<br>");
+  }
+
+  function composerTextarea() {
+    return document.getElementById("composer-text");
+  }
+
+  function notifyComposerChanged(textarea) {
+    if (!textarea) return;
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function wrapComposerSelection(kind) {
+    const textarea = composerTextarea();
+    if (!textarea) return;
+    const markers = { bold: "*", italic: "_", strike: "~", mono: "```" };
+    const marker = markers[kind];
+    if (!marker) return;
+    const start = textarea.selectionStart || 0;
+    const end = textarea.selectionEnd || start;
+    const selected = textarea.value.slice(start, end);
+    const closing = marker;
+    const replacement = marker + selected + closing;
+    textarea.setRangeText(replacement, start, end, "end");
+    if (!selected) {
+      const inner = start + marker.length;
+      textarea.setSelectionRange(inner, inner);
+    }
+    textarea.focus();
+    notifyComposerChanged(textarea);
+  }
+
+  function insertComposerText(value) {
+    const textarea = composerTextarea();
+    if (!textarea || !value) return;
+    const start = textarea.selectionStart || 0;
+    const end = textarea.selectionEnd || start;
+    textarea.setRangeText(value, start, end, "end");
+    textarea.focus();
+    notifyComposerChanged(textarea);
+  }
+
+  function openButtonsModal() {
+    const key = audience + ":" + variant;
+    const current = composerButtons[key] || [];
+    const body = showModal(t("composer.buttonsTitle"), t("composer.buttonsBody"), [
+      { label: t("modal.cancel") },
+      { label: t("composer.buttonsSave"), kind: "primary", onClick: (element) => {
+        const buttons = [];
+        for (let i = 0; i < 3; i += 1) {
+          const text = (element.querySelector("#btn-text-" + i)?.value || "").trim();
+          const type = element.querySelector("#btn-type-" + i)?.value || "url";
+          const value = (element.querySelector("#btn-value-" + i)?.value || "").trim();
+          if (!text || !value) continue;
+          buttons.push(type === "phone" ? { text, type: "phone", phone: value } : { text, type: "url", url: value });
+        }
+        const title = (element.querySelector("#buttons-title")?.value || "").trim();
+        const footer = (element.querySelector("#buttons-footer")?.value || "").trim();
+        bridge.send("save-buttons", { audience, variant, title, footer, buttons }).then((data) => {
+          composerButtons[key] = buttons;
+          updatePreviewBubble();
+          toast(data && data.count ? t("composer.buttonsSaved", { count: num(data.count) }) : t("composer.buttonsCleared"), "success");
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    const rows = [0, 1, 2].map((i) => {
+      const existing = current[i] || {};
+      const value = existing.url || existing.phone || "";
+      return `<div class="field-grid" style="grid-template-columns:1.1fr .7fr 1.6fr;gap:8px;margin-bottom:8px">
+        <input id="btn-text-${i}" type="text" maxlength="60" placeholder="${esc(t("composer.buttonText"))}" value="${esc(existing.text || "")}">
+        <select id="btn-type-${i}" class="select"><option value="url" ${existing.type === "phone" ? "" : "selected"}>${esc(t("composer.buttonLink"))}</option><option value="phone" ${existing.type === "phone" ? "selected" : ""}>${esc(t("composer.buttonCall"))}</option></select>
+        <input id="btn-value-${i}" type="text" dir="ltr" placeholder="https://example.com / +9665…" value="${esc(value)}">
+      </div>`;
+    }).join("");
+    body.innerHTML = `<div class="field-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60"></label>
+      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60"></label>
+    </div>${rows}<div class="text-xs subtle">${esc(t("composer.buttonsHint"))}</div>`;
+  }
+
+  function previewBubbleHtml(text) {
+    const preview = previewText(text);
+    const long = preview.length > 280;
+    const formatted = formatWhatsApp(preview);
+    const textHtml = long && !previewExpanded ? `<div class="wa-clamp">${formatted}</div>` : formatted;
+    const moreHtml = long ? `<button type="button" class="wa-more" data-action="preview-expand">${esc(t(previewExpanded ? "composer.showLess" : "composer.expand"))}</button>` : "";
+    const saved = composerButtons[audience + ":" + variant] || [];
+    const buttonsHtml = saved.length ? `<div class="wa-buttons">${saved.map((item) => `<span class="wa-btn">${esc(item.text)}</span>`).join("")}</div>` : "";
+    return `${textHtml}${moreHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
+  }
+
+  function updatePreviewBubble() {
+    const bubble = document.getElementById("wa-bubble");
+    if (!bubble) return;
+    const textarea = document.getElementById("composer-text");
+    const text = textarea ? textarea.value : ((state.messages[audience] || [])[variant] || "");
+    bubble.innerHTML = previewBubbleHtml(text);
+  }
+
   function formatClock() {
     try {
       return new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -708,13 +949,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function updateComposerPreview() {
     const textarea = document.getElementById("composer-text");
-    const bubble = document.getElementById("wa-bubble");
     const counter = document.getElementById("composer-count");
     if (!textarea) return;
     const text = textarea.value;
+    previewExpanded = false;
+    updatePreviewBubble();
     const count = text.length;
     const segments = Math.max(1, Math.ceil(count / 153));
-    if (bubble) bubble.innerHTML = esc(previewText(text)) + `<time>${formatClock()} <span class="tick">✓✓</span></time>`;
     if (counter) counter.textContent = t("composer.characterCount", { count: num(count), segments: num(segments) });
     if (state.messages[audience]) state.messages[audience][variant] = text;
   }
@@ -784,12 +1025,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("campaigns.contacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
           <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("campaigns.groups"))}<span class="count">${num(state.counts.groups)}</span></button>
         </div>
-        <span class="notice ${ready ? "success" : "warning"}" style="padding:7px 10px">${icon(ready ? "check" : "alert")}${esc(ready ? t("campaigns.readiness") : t("campaigns.notReady"))}</span>
       </div>
       <div class="campaign-grid">
         <div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.checklist"))}</h2><p>${esc(t("campaigns.subtitle"))}</p></div></div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.checklist"))}</h2></div></div>
             <div class="card-body steps">
               ${stepRow(1, done[0], t(done[0] ? "campaigns.step.contacts" : "campaigns.step.contactsPending"), t(done[0] ? "campaigns.step.contactsDesc" : "campaigns.step.contactsEmpty", { count: num(recipients) }), "contacts", "upload")}
               ${stepRow(2, done[1], t(done[1] ? "campaigns.step.message" : "campaigns.step.messagePending"), t(done[1] ? "campaigns.step.messageDesc" : "campaigns.step.messageEmpty"), "composer", "compose")}
@@ -819,21 +1059,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-header"><div><h2>${esc(t("campaigns.launch"))}</h2><p>${esc(t("campaigns.launchNote"))}</p></div></div>
             <div class="card-body">
               <div class="notice ${ready ? "success" : "warning"}">${icon(ready ? "check" : "alert")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.launchBlockedBody"))}</span></div>
-              <button class="button primary mt-12" style="width:100%" data-action="launch-campaign" ${ready ? "" : "disabled"}>${icon("campaigns")}${esc(t("campaigns.launch"))}</button>
+              <button class="button secondary mt-12 w-full" data-action="launch-campaign" ${ready ? "" : "disabled"}>${icon("campaigns")}${esc(t("campaigns.launch"))}</button>
             </div>
           </div>
           <div class="card mb-16">
             <div class="card-header"><div><h2>${esc(t("campaigns.status"))}</h2><p>${esc(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</p></div></div>
             <div class="card-body">
-              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong style="color:${connected ? "var(--success)" : "var(--muted)"}">${esc(conn.title)}</strong></div>
+              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(conn.title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
               <div class="flex gap-8 mt-12">
-                <button class="button secondary" style="flex:1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
-                <button class="button danger" style="flex:1" data-action="stop-campaign" ${state.running ? "" : "disabled"}>${icon("x")}${esc(t("campaigns.stop"))}</button>
+                <button class="button secondary flex-1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
+                <button class="button danger flex-1" data-action="stop-campaign" ${state.running ? "" : "disabled"}>${icon("x")}${esc(t("campaigns.stop"))}</button>
               </div>
             </div>
           </div>
-          <div class="notice">${icon("info")}<span>${esc(t("campaigns.groupNote"))}</span></div>
         </div>
       </div>
     </div>`;
@@ -867,7 +1106,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const showSections = !toolFavoritesOnly && toolCategory === "all" && !query;
     const cards = list.map(toolCard).join("");
     return `<div class="page">
-      ${header("tools.title", "tools.subtitle", `<button class="button secondary" data-route="accounts">${icon("wifi")}${esc(connectionCopy().title)}</button>`)}
+      ${header("tools.title", "tools.subtitle", `<button class="button secondary" data-route="accounts"><span class="status-dot ${esc(connectionKey())}"></span>${esc(connectionCopy().title)}</button>`)}
       <div class="toolbar">
         <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("tools.search"))}" autocomplete="off"></label></div>
         <div class="toolbar-right"><button class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites">${icon("star")}${esc(t("tools.favorites"))}</button></div>
@@ -884,14 +1123,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function toolCard(tool) {
     const favorite = favorites.indexOf(tool.id) >= 0;
-    return `<div class="tool-card" role="button" tabindex="0" data-tool-id="${esc(tool.id)}">
+    const title = toolTitle(tool);
+    return `<div class="tool-card">
       <div class="tool-card-top">
         <span class="tool-tile">${icon(categoryIcon(tool.category))}</span>
-        <button class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}">${icon("star")}</button>
+        <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
       </div>
-      <h3>${esc(toolTitle(tool))}</h3>
+      <h3>${esc(title)}</h3>
       <p>${esc(toolDescription(tool))}</p>
       <div class="tool-meta"><span class="tag">${esc(t("tools.category." + String(tool.category || "").toLowerCase()))}</span><span class="open-hint">${esc(t("tools.open"))}${icon("arrow")}</span></div>
+      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
 
@@ -912,9 +1153,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="account-card">
         <div class="account-avatar">${esc(name.charAt(0).toUpperCase())}</div>
         <div class="account-copy"><strong>${esc(name)} ${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong><small>${esc(account.proxy ? t("accounts.proxy") + ": " + account.proxy : t("accounts.healthNote"))}</small></div>
-        <span class="badge ${conn.title === t("connection.connected") ? "default" : "proxy"}">${esc(conn.title)}</span>
         <div class="account-actions">
           <button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" ${account.isDefault ? "disabled" : ""}>${icon("star")}</button>
+          <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxy"))}">${icon("settings")}</button>
           <button class="icon-button" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}</button>
           <button class="icon-button" data-action="delete-account" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.delete"))}" ${account.isDefault ? "disabled" : ""}>${icon("trash")}</button>
         </div>
@@ -922,17 +1163,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).join("") : emptyState("accounts", t("accounts.empty"), t("accounts.emptyBody"), `<button class="button primary" data-action="open-browser">${icon("qr")}${esc(t("accounts.openBrowser"))}</button>`);
     return `<div class="page narrow">
       ${header("accounts.title", "accounts.subtitle", `
-        <button class="button secondary" data-action="manage-accounts">${icon("settings")}${esc(t("accounts.manage"))}</button>
-        <button class="button primary" data-action="open-browser">${icon("qr")}${esc(t("accounts.openBrowser"))}</button>`)}
-      <div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("accounts.health"))}</h2><p>${esc(t("accounts.healthNote"))}</p></div></div>
-        <div class="card-body">
-          <div class="account-card" style="border:0;padding:4px 0">
-            <div class="account-avatar">${conn.title === t("connection.connected") ? icon("check") : icon("wifi")}</div>
-            <div class="account-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div>
-            <button class="button secondary small" data-action="connect">${esc(conn.title === t("connection.connected") ? t("common.open") : t("home.quick.connect"))}</button>
-          </div>
-        </div>
+        <button class="button secondary" data-action="open-browser">${icon("qr")}${esc(t("accounts.openBrowser"))}</button>
+        <button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>`)}
+      <div class="health-strip">
+        <div class="account-avatar">${conn.title === t("connection.connected") ? icon("check") : icon("wifi")}</div>
+        <div class="account-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div>
+        <button class="button secondary small" data-action="connect">${esc(conn.title === t("connection.connected") ? t("common.open") : t("home.quick.connect"))}</button>
       </div>
       <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2><span class="text-xs subtle">${loadingAccounts ? esc(t("common.loading")) : esc(t("accounts.intro"))}</span></div>
       ${loadingAccounts ? `<div class="card pad muted">${esc(t("common.loading"))}</div>` : (list.length ? `<div class="account-list">${rows}</div>` : `<div class="card">${rows}</div>`)}
@@ -1228,8 +1464,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     return rows.map((group) => `<label class="gm-row">
       <input type="checkbox" data-group-id="${esc(group.id)}" ${groupMembersState.selected.has(group.id) ? "checked" : ""}>
-      <span class="gm-row-name">${esc(group.name || group.id)}</span>
-      <span class="gm-row-id">${esc(group.id)}</span>
+      <span class="gm-row-name">${esc(group.name || t("contacts.groupUnnamed"))}</span>
     </label>`).join("");
   }
 
@@ -1336,9 +1571,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function activityPage() {
     const rows = activity.length ? activity.map(activityRowFull).join("") : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
+    const summary = activity.length ? `<details class="summary-box">
+      <summary>${icon("activity")}${esc(t("reports.summary"))}</summary>
+      <div class="card pad">${activitySummary()}</div>
+    </details>` : "";
     return `<div class="page narrow">
-      ${header("activity.title", "activity.subtitle", `<button class="button secondary" data-action="clear-activity" ${activity.length ? "" : "disabled"}>${icon("trash")}${esc(t("activity.clear"))}</button>`)}
-      <div class="card"><div class="card-body">${rows}</div></div>
+      ${header("activity.title", "activity.subtitle", `
+        <button class="button secondary" data-action="export-activity" ${activity.length ? "" : "disabled"}>${icon("download")}${esc(t("reports.export"))}</button>
+        <button class="button danger" data-action="clear-activity" ${activity.length ? "" : "disabled"}>${icon("trash")}${esc(t("activity.clear"))}</button>`)}
+      ${summary}
+      ${activity.length ? `<div class="card"><div class="card-body activity-list">${rows}</div></div>` : `<div class="card">${rows}</div>`}
     </div>`;
   }
 
@@ -1347,7 +1589,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function activityRowFull(entry) {
-    return `<div class="log-row"><span class="log-time">${esc(formatDay(entry.ts))} · ${esc(formatTime(entry.ts))}</span><span class="log-copy">${esc(activityText(entry))}</span><span class="log-kind">${esc(entry.kind)}</span></div>`;
+    return `<div class="log-row"><span class="log-time">${esc(formatDay(entry.ts))} · ${esc(formatTime(entry.ts))}</span><span class="log-copy">${esc(activityText(entry))}</span><span class="log-kind">${esc(activityKindLabel(entry.kind))}</span></div>`;
+  }
+
+  function activityKindLabel(kind) {
+    const entry = ACTIVITY_TEXT[kind];
+    if (entry) return entry[state.language] || entry.en;
+    return String(kind || "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (character) => character.toUpperCase());
   }
 
   function activityText(entry) {
@@ -1356,29 +1604,171 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return extra ? base + " · " + extra : base;
   }
 
+  function activitySummary() {
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const counts = {};
+    let total = 0;
+    activity.forEach((entry) => {
+      if ((Number(entry.ts) || 0) < cutoff) return;
+      const kind = entry.kind || "other";
+      counts[kind] = (counts[kind] || 0) + 1;
+      total += 1;
+    });
+    const kinds = Object.keys(counts).sort((left, right) => counts[right] - counts[left]);
+    if (!kinds.length) return `<div class="empty-inline">${esc(t("reports.noActivity"))}</div>`;
+    return kinds.map((kind) => `<div class="audience-row"><span>${esc(activityKindLabel(kind))}</span><strong>${num(counts[kind])}</strong></div>`).join("")
+      + `<div class="audience-row"><span>${esc(t("reports.total"))}</span><strong>${num(total)}</strong></div>`;
+  }
+
+  function exportActivityCsv() {
+    if (!activity.length) {
+      toast(t("reports.exportEmpty"), "warning");
+      return;
+    }
+    const rows = [[t("reports.csvDate"), t("reports.csvTime"), t("reports.csvAction"), t("reports.csvDetails")]].concat(activity.map((entry) => {
+      const date = new Date(Number(entry.ts) || Date.now());
+      return [
+        date.toISOString().slice(0, 10),
+        date.toISOString().slice(11, 19),
+        activityKindLabel(entry.kind),
+        entry.value || entry.name || ""
+      ];
+    }));
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell == null ? "" : cell).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "yajes-activity-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(t("reports.exported"), "success");
+  }
+
+  function reportStatusLabel(status) {
+    const key = "broadcast.status." + String(status || "idle").toLowerCase();
+    const label = t(key);
+    return label === key ? t("reports.statusUnknown") : label;
+  }
+
+  function reportCampaignRow(campaign) {
+    const status = String(campaign.status || "idle").toLowerCase();
+    const badge = status === "error" ? "danger" : status === "running" || status === "done" ? "default" : "proxy";
+    return `<div class="account-card">
+      <div class="account-avatar">${icon("campaigns")}</div>
+      <div class="account-copy">
+        <strong>${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+        <small>${esc(t("reports.sent"))}: ${num(campaign.sent)} · ${esc(t("reports.failed"))}: ${num(campaign.failed)} · ${esc(t("reports.skipped"))}: ${num(campaign.skipped)}</small>
+      </div>
+      <span class="badge ${badge}">${esc(reportStatusLabel(status))}</span>
+      <div class="account-actions"><button class="button secondary small" data-action="save-broadcast-report" data-id="${esc(campaign.id)}">${icon("download")}${esc(t("reports.saveReport"))}</button></div>
+    </div>`;
+  }
+
+  function loadReportsCampaigns() {
+    if (reportsCampaignsLoaded || reportsCampaignsLoading) return;
+    reportsCampaignsLoading = true;
+    bridge.send("broadcast.state", {}, 15000).then((data) => {
+      reportsCampaigns = Array.isArray(data && data.campaigns) ? data.campaigns : [];
+    }).catch(() => {
+      reportsCampaigns = [];
+    }).finally(() => {
+      reportsCampaignsLoading = false;
+      reportsCampaignsLoaded = true;
+      if (route === "settings" && settingsTab === "activity") render();
+    });
+  }
+
+  function loadReportsKeepHistory() {
+    if (reportsKeepHistoryLoaded || reportsKeepHistoryLoading) return;
+    reportsKeepHistoryLoading = true;
+    bridge.send("schedules.list", {}, 15000).then((data) => {
+      reportsKeepHistory = !data || data.keepReports !== false;
+    }).catch(() => {
+      reportsKeepHistory = true;
+    }).finally(() => {
+      reportsKeepHistoryLoading = false;
+      reportsKeepHistoryLoaded = true;
+      if (route === "settings" && settingsTab === "activity") render();
+    });
+  }
+
+  function maybeAutoCheckUpdates() {
+    if (updateAutoChecked) return;
+    updateAutoChecked = true;
+    setTimeout(() => checkForUpdates(true), 4000);
+  }
+
+  function checkForUpdates(auto) {
+    if (updateCheckInFlight) return;
+    updateCheckInFlight = true;
+    if (!auto && route === "settings" && settingsTab === "about") render();
+    bridge.send("updates.check", {}, 60000).then((data) => {
+      updateInfo = data || null;
+      if (data && data.available) toast(t("settings.updateAvailable").replace("{version}", data.latest || ""), "info");
+      else if (!auto) toast(data && data.configured === false ? t("settings.updateNotConfigured") : t("settings.upToDate"), data && data.configured === false ? "info" : "success");
+    }).catch((error) => {
+      if (!auto) toast(error.message || t("settings.updateFailed"), "error");
+    }).finally(() => {
+      updateCheckInFlight = false;
+      if (route === "settings" && settingsTab === "about") render();
+    });
+  }
+
+  function installUpdate() {
+    if (!updateInfo || !updateInfo.available || !updateInfo.url) return;
+    toast(t("settings.updateDownloading"), "info");
+    bridge.send("updates.install", { url: updateInfo.url, sha256: updateInfo.sha256, version: updateInfo.latest }, 600000).then(() => {
+      toast(t("settings.updateStarted"), "success");
+    }).catch((error) => toast(error.message || t("settings.updateFailed"), "error"));
+  }
+
+  function saveBroadcastReport(id) {
+    if (!id) return;
+    bridge.send("broadcast.export-report", { id: id }, 600000).then((data) => {
+      if (data && data.saved && data.path) toast(t("reports.reportSaved", { path: data.path }), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
   function settings() {
     const tabs = [
       { id: "general", label: t("settings.general") },
       { id: "appearance", label: t("settings.appearance") },
       { id: "advanced", label: t("settings.advanced") },
-      { id: "data", label: t("settings.data") },
+      { id: "activity", label: t("settings.activity") },
       { id: "about", label: t("settings.about") }
     ];
+    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
     let body = "";
     if (settingsTab === "general") {
       body = `<div class="card mb-16">
+        <div class="card-header"><div><h2>${esc(t("settings.profile"))}</h2><p>${esc(t("settings.profileDesc"))}</p></div><button class="button secondary small" data-route="accounts">${icon("accounts")}${esc(t("accounts.manage"))}</button></div>
+        <div class="card-body">
+          <div class="field-grid">
+            <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="80" value="${esc(prefs.profileName || "")}" autocomplete="name"></label>
+            <label class="field"><span>${esc(t("settings.profileCompany"))}</span><input id="profile-company" type="text" maxlength="80" value="${esc(prefs.profileCompany || "")}" autocomplete="organization"></label>
+          </div>
+          <label class="field mt-12"><span>${esc(t("settings.profileAvatar"))}</span><input id="profile-avatar" type="file" accept="image/*"></label>
+          <p class="paste-hint">${esc(t("settings.profileAvatarHint"))}</p>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-header"><div><h2>${esc(t("settings.language"))}</h2><p>${esc(t("settings.languageDesc"))}</p></div></div>
         <div class="card-body">
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.language"))}</strong><small>${esc(t("settings.languageDesc"))}</small></div>
             <div class="segmented"><button data-language="en" class="${state.language === "en" ? "active" : ""}">English</button><button data-language="ar" class="${state.language === "ar" ? "active" : ""}">العربية</button></div>
           </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.advanced"))}</strong><small>${esc(t("settings.advancedDesc"))}</small></div><button class="button secondary small" data-settings-tab="advanced">${esc(t("settings.openAdvanced"))}</button></div>
         </div>
       </div>`;
     } else if (settingsTab === "appearance") {
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.appearance"))}</h2></div></div>
         <div class="card-body">
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.darkTheme"))}</strong><small>${esc(t("settings.darkThemeDesc"))}</small></div>
+            <button class="segmented" data-action="toggle-theme"><span class="${prefs.theme === "dark" ? "active" : ""}">${esc(t("common.on"))}</span><span class="${prefs.theme === "dark" ? "" : "active"}">${esc(t("common.off"))}</span></button>
+          </div>
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.reduceMotion"))}</strong><small>${esc(t("settings.reduceMotionDesc"))}</small></div>
             <button class="segmented" data-action="toggle-motion"><span class="${prefs.reduceMotion ? "active" : ""}">${esc(t("common.on"))}</span><span class="${!prefs.reduceMotion ? "active" : ""}">${esc(t("common.off"))}</span></button>
           </div>
@@ -1405,29 +1795,67 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.scrollDelay"))}</strong><small>${esc(t("settings.scrollDelayDesc"))}</small></div>
             <div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px"><span class="text-xs subtle">${esc(t("settings.seconds"))}</span></div>
           </div>
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.countryCode"))}</strong><small>${esc(t("settings.countryCodeDesc"))}</small></div>
+            <input class="select" id="adv-country-code" type="text" dir="ltr" maxlength="4" value="${esc(adv.countryCode || "966")}" style="width:74px">
+          </div>
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.autoPrefix"))}</strong><small>${esc(t("settings.autoPrefixDesc"))}</small></div>
+            <label class="switch"><input id="adv-auto-prefix" type="checkbox" ${adv.autoPrefixLocalNumbers !== false ? "checked" : ""}><span></span></label>
+          </div>
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.builtInBrowser"))}</strong><small>${esc(t("settings.builtInBrowserDesc"))}</small></div><span class="badge default">${esc(t("settings.builtInBrowserValue"))}</span></div>
           <div class="flex" style="justify-content:flex-end;padding-top:14px"><button class="button primary" data-action="save-advanced-settings">${esc(t("settings.saveAdvanced"))}</button></div>
         </div>
       </div>`;
-    } else if (settingsTab === "data") {
+    } else if (settingsTab === "activity") {
+      loadReportsCampaigns();
+      loadReportsKeepHistory();
+      const rows = activity.length ? activity.map(activityRowFull).join("") : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
+      const campaignsBody = !reportsCampaignsLoaded
+        ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+        : reportsCampaigns.length
+          ? reportsCampaigns.map(reportCampaignRow).join("")
+          : `<div class="empty-inline">${esc(t("reports.campaignsEmpty"))}</div>`;
       body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.data"))}</h2></div></div>
-        <div class="card-body">
-          <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(state.dataFolder || "—")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.version"))}</dt><dd>${esc(state.version)}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "—")}</dd></dl>
-          <div class="flex gap-8 mt-12"><button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button><button class="button secondary small" data-route="accounts">${icon("accounts")}${esc(t("accounts.manage"))}</button></div>
+        <div class="card-header"><div><h2>${esc(t("settings.activity"))}</h2><p>${esc(t("settings.activityDesc"))}</p></div><button class="button secondary small" data-action="clear-activity" ${activity.length ? "" : "disabled"}>${icon("trash")}${esc(t("activity.clear"))}</button></div>
+        <div class="card-body activity-list">${rows}</div>
+      </div>
+      <div class="card mb-16">
+        <div class="card-header"><div><h2>${esc(t("reports.summary"))}</h2><p>${esc(t("reports.summaryHint"))}</p></div><button class="button secondary small" data-action="export-activity">${icon("download")}${esc(t("reports.export"))}</button></div>
+        <div class="card-body">${activitySummary()}
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("reports.keepHistory"))}</strong><small>${esc(t("reports.keepHistoryDesc"))}</small></div>
+            <label class="switch"><input id="reports-keep-history" type="checkbox" ${reportsKeepHistory ? "checked" : ""}><span></span></label>
+          </div>
         </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><h2>${esc(t("reports.campaigns"))}</h2><p>${esc(t("reports.campaignsHint"))}</p></div></div>
+        <div class="card-body">${campaignsBody}</div>
       </div>`;
     } else {
+      const info = updateInfo;
+      let updateStatus = "";
+      if (updateCheckInFlight) updateStatus = `<span class="text-xs subtle">${esc(t("settings.updateChecking"))}</span>`;
+      else if (info && info.configured === false) updateStatus = `<span class="text-xs subtle">${esc(t("settings.updateNotConfigured"))}</span>`;
+      else if (info && info.available) updateStatus = `<span class="text-xs" style="color:var(--primary);font-weight:600">${esc(t("settings.updateAvailable").replace("{version}", info.latest || ""))}</span>`;
+      else if (info) updateStatus = `<span class="text-xs subtle">${esc(t("settings.upToDate"))}</span>`;
+      const updateNotes = info && info.available && info.notes ? `<p class="muted" style="margin:8px 0 0">${esc(info.notes)}</p>` : "";
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.about"))}</h2></div></div>
         <div class="card-body">
           <p class="muted" style="margin-top:0">${esc(t("settings.aboutText"))}</p>
           <dl class="kv"><dt>${esc(t("settings.version"))}</dt><dd>${esc(state.version)}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "—")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.license"))}</dt><dd>${esc(state.license || "—")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(state.dataFolder || "—")}</dd></dl>
+          <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "-")}</dd></dl>
+          <dl class="kv"><dt>${esc(t("settings.license"))}</dt><dd>${esc(state.license || "-")}</dd></dl>
+          <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(t("settings.workspaceName"))} <button class="text-link" data-action="open-folder">${esc(t("settings.openFolder"))}</button></dd></dl>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><h2>${esc(t("settings.updateTitle"))}</h2><p>${esc(t("settings.updateDesc"))}</p></div></div>
+        <div class="card-body">
+          ${updateStatus}${updateNotes}
+          <div class="flex gap-8 mt-12">
+            <button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("download")}${esc(t("settings.updateCheck"))}</button>
+            ${info && info.available ? `<button class="button primary small" data-action="install-update">${icon("check")}${esc(t("settings.updateInstall"))}</button>` : ""}
+          </div>
         </div>
       </div>`;
     }
@@ -1441,7 +1869,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function bindSettings() {
-    // Settings uses delegated events; this hook is kept for page-specific focus work.
+    const keepHistory = document.getElementById("reports-keep-history");
+    if (keepHistory) {
+      keepHistory.addEventListener("change", () => {
+        const wanted = !!keepHistory.checked;
+        keepHistory.disabled = true;
+        bridge.send("schedules.savesettings", { keepReports: wanted, deleteExisting: false }).then(() => {
+          reportsKeepHistory = wanted;
+          reportsKeepHistoryLoaded = true;
+          toast(t("reports.keepHistorySaved"), "success");
+          if (!wanted) toast(t("reports.keepHistoryOff"), "info");
+        }).catch((error) => {
+          keepHistory.checked = !wanted;
+          toast(error.message || t("toast.error"), "error");
+        }).finally(() => {
+          keepHistory.disabled = false;
+        });
+      });
+    }
+    const nameInput = document.getElementById("profile-name");
+    const companyInput = document.getElementById("profile-company");
+    const saveProfileFields = () => {
+      prefs.profileName = nameInput ? nameInput.value.trim() : "";
+      prefs.profileCompany = companyInput ? companyInput.value.trim() : "";
+      saveJson(PREFS_KEY, prefs);
+      toast(t("settings.profileSaved"), "success");
+    };
+    if (nameInput) nameInput.addEventListener("change", saveProfileFields);
+    if (companyInput) companyInput.addEventListener("change", saveProfileFields);
+    const avatarInput = document.getElementById("profile-avatar");
+    if (avatarInput) {
+      avatarInput.addEventListener("change", () => {
+        const file = avatarInput.files && avatarInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          prefs.avatar = String(reader.result || "");
+          saveJson(PREFS_KEY, prefs);
+          renderChrome();
+          toast(t("settings.profileSaved"), "success");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
   }
 
   function toolById(id) {
@@ -1551,11 +2021,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function leadsStats(snap) {
     const stats = snap.stats;
     return [
-      [t("leads.statPlaces"), num(stats.places), "map"],
-      [t("leads.statJobs"), num(stats.jobs), "target"],
-      [t("leads.statRuns"), num(stats.runs), "activity"],
-      [t("leads.statLastSeen"), leadsDate(stats.lastSeen) || "—", "clock"]
-    ].map((item) => `<div class="stat"><div class="stat-top"><span>${esc(item[0])}</span><span class="stat-icon">${icon(item[2])}</span></div><div class="stat-value">${esc(item[1])}</div></div>`).join("");
+      [t("leads.statPlaces"), num(stats.places), "map", "leads-results", false],
+      [t("leads.statJobs"), num(stats.jobs), "target", "leads-jobs", false],
+      [t("leads.statRuns"), num(stats.runs), "activity", "leads-jobs", false],
+      [t("leads.statLastSeen"), leadsDate(stats.lastSeen) || "—", "clock", "leads-stats", true]
+    ].map((item) => `<button class="stat" data-action="leads-scroll" data-target="${esc(item[3])}"><div class="stat-top"><span>${esc(item[0])}</span><span class="stat-icon">${icon(item[2])}</span></div><div class="stat-value${item[4] ? " stat-value-text" : ""}">${esc(item[1])}</div></button>`).join("");
   }
 
   function leadsProgress(job) {
@@ -1615,15 +2085,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const rows = leadsState.results.map((row) => `<tr>
       <td><div class="cell-main"><span class="row-avatar">${esc((row.title || "#").charAt(0).toUpperCase())}</span><span class="cell-name">${esc(row.title)}</span></div><div class="subtle">${esc(row.category || "")}</div></td>
-      <td><span class="mono">${esc(row.phone || "—")}</span></td>
-      <td><span class="mono">${esc(row.website || "—")}</span></td>
-      <td>${esc(row.address || "")}</td>
+      <td><span class="mono num cell-clip" dir="ltr" title="${esc(row.phone || "")}">${esc(row.phone || "—")}</span></td>
+      <td><span class="mono cell-clip" title="${esc(row.website || "")}">${esc(row.website || "—")}</span></td>
+      <td class="cell-wrap">${esc(row.address || "")}</td>
       <td>${row.rating ? `<span class="badge default">${icon("star")}${esc(row.rating)}</span>` : "—"}</td>
       <td><span class="subtle">${esc(leadsDate(row.lastSeen))}</span></td>
     </tr>`).join("");
     const from = leadsState.offset + 1;
     const to = Math.min(leadsState.offset + leadsState.limit, leadsState.resultsTotal);
     return `<table>
+      <colgroup><col style="width:24%"><col style="width:13%"><col style="width:20%"><col style="width:27%"><col style="width:8%"><col style="width:8%"></colgroup>
       <thead><tr>
         <th>${esc(t("leads.colBusiness"))}</th>
         <th>${esc(t("leads.colPhone"))}</th>
@@ -1730,20 +2201,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { label: t("modal.cancel") },
       { label: t("leads.save"), kind: "primary", onClick: (element) => saveLeadsJob(element, job) }
     ]);
-    body.innerHTML = `<div class="field-grid">
-        <label class="field"><span>${esc(t("leads.formName"))}</span><input id="leads-job-name" type="text" maxlength="80" value="${esc(job ? job.name : "")}"></label>
-        <label class="field"><span>${esc(t("leads.formLang"))}</span><select id="leads-job-lang"><option value="en" ${!job || job.lang !== "ar" ? "selected" : ""}>English</option><option value="ar" ${job && job.lang === "ar" ? "selected" : ""}>العربية</option></select></label>
-      </div>
-      <label class="field"><span>${esc(t("leads.formQueries"))}</span><textarea id="leads-job-queries" rows="5" placeholder="${esc(t("leads.formQueriesPlaceholder"))}">${esc(job ? job.queries : "")}</textarea></label>
-      <div class="field-grid">
-        <label class="field"><span>${esc(t("leads.formDepth"))}</span><input id="leads-job-depth" type="number" min="1" max="200" value="${job ? Number(job.depth) || 10 : 10}"></label>
-        <div class="leads-checks">
-          <label><input id="leads-job-email" type="checkbox" ${job && job.email ? "checked" : ""}> ${esc(t("leads.formEmail"))}</label>
-          <label><input id="leads-job-daily" type="checkbox" ${job && job.daily ? "checked" : ""}> ${esc(t("leads.formDaily"))}</label>
+    body.innerHTML = `<label class="field"><span>${esc(t("leads.formQueries"))}</span><textarea id="leads-job-queries" rows="5" placeholder="${esc(t("leads.formQueriesPlaceholder"))}">${esc(job ? job.queries : "")}</textarea></label>
+      <details class="advanced-box">
+        <summary>${esc(t("common.advanced"))}</summary>
+        <div class="field-grid">
+          <label class="field"><span>${esc(t("leads.formName"))}</span><input id="leads-job-name" type="text" maxlength="80" value="${esc(job ? job.name : "")}"></label>
+          <label class="field"><span>${esc(t("leads.formLang"))}</span><select id="leads-job-lang"><option value="en" ${!job || job.lang !== "ar" ? "selected" : ""}>English</option><option value="ar" ${job && job.lang === "ar" ? "selected" : ""}>العربية</option></select></label>
         </div>
-      </div>`;
-    const name = document.getElementById("leads-job-name");
-    if (name) name.focus();
+        <div class="field-grid">
+          <label class="field"><span>${esc(t("leads.formDepth"))}</span><input id="leads-job-depth" type="number" min="1" max="200" value="${job ? Number(job.depth) || 10 : 10}"></label>
+          <div class="field">
+            <span>${esc(t("leads.formOptions"))}</span>
+            <label class="check-row"><input id="leads-job-email" type="checkbox" ${job && job.email ? "checked" : ""}><span>${esc(t("leads.formEmail"))}</span></label>
+            <label class="check-row"><input id="leads-job-daily" type="checkbox" ${job && job.daily ? "checked" : ""}><span>${esc(t("leads.formDaily"))}</span></label>
+          </div>
+        </div>
+      </details>`;
+    const queries = document.getElementById("leads-job-queries");
+    if (queries) queries.focus();
   }
 
   function saveLeadsJob(element, job) {
@@ -1860,8 +2335,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function navigate(nextRoute) {
-    if (!nextRoute || nextRoute === route) {
-      if (nextRoute) render();
+    if (!nextRoute) return;
+    if (!knownRoute(nextRoute)) nextRoute = "home";
+    if (nextRoute === route) {
+      render();
       return;
     }
     route = nextRoute;
@@ -1869,6 +2346,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     closeMobileNav();
     render();
     content.scrollTop = 0;
+    if (route === "contacts") autoSyncAudience(contactsAudience);
   }
 
   function closeMobileNav() {
@@ -1894,8 +2372,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function showModal(title, body, actions) {
-    modalLayer.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-head"><h3>${esc(title)}</h3><p>${esc(body)}</p></div>
+    modalFocusBefore = document.activeElement;
+    modalLayer.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head"><h3 id="modal-title">${esc(title)}</h3><p>${esc(body)}</p></div>
       <div class="modal-body" id="modal-body"></div>
       <div class="modal-actions">${actions.map((action, index) => `<button class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>
     </div>`;
@@ -1909,18 +2388,92 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       });
     });
     modalLayer.onclick = (event) => { if (event.target === modalLayer) closeModal(); };
+    modalLayer.onkeydown = (event) => trapFocus(modalLayer, event);
+    requestAnimationFrame(() => {
+      if (modalLayer.contains(document.activeElement)) return;
+      const target = modalLayer.querySelector("input, button");
+      if (target) target.focus();
+    });
     return document.getElementById("modal-body");
   }
 
   function closeModal() {
     modalLayer.classList.remove("open");
     modalLayer.innerHTML = "";
+    modalLayer.onkeydown = null;
+    const target = modalFocusBefore;
+    modalFocusBefore = null;
+    restoreFocus(target);
+  }
+
+  function focusableElements(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((element) => element.offsetParent !== null || element === document.activeElement);
+  }
+
+  function trapFocus(container, event) {
+    if (!container || event.key !== "Tab") return;
+    const items = focusableElements(container);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const inside = container.contains(document.activeElement);
+    if (event.shiftKey && (document.activeElement === first || !inside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function restoreFocus(element) {
+    if (!element || !document.contains(element) || typeof element.focus !== "function") return;
+    try { element.focus(); } catch (error) {}
+  }
+
+  function profileMenu() {
+    return document.getElementById("profile-menu");
+  }
+
+  function profileMenuTrigger() {
+    return document.getElementById("profile-trigger");
+  }
+
+  function openProfileMenu() {
+    const menu = profileMenu();
+    const trigger = profileMenuTrigger();
+    if (!menu || !trigger || profileMenuOpen) return;
+    profileMenuFocusBefore = trigger;
+    menu.hidden = false;
+    profileMenuOpen = true;
+    trigger.setAttribute("aria-expanded", "true");
+    const first = menu.querySelector('[role="menuitem"]');
+    if (first) first.focus();
+  }
+
+  function closeProfileMenu(restore) {
+    if (!profileMenuOpen) return;
+    const menu = profileMenu();
+    const trigger = profileMenuTrigger();
+    profileMenuOpen = false;
+    if (menu) menu.hidden = true;
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+    const target = profileMenuFocusBefore || trigger;
+    profileMenuFocusBefore = null;
+    if (restore !== false) restoreFocus(target);
+  }
+
+  function toggleProfileMenu() {
+    if (profileMenuOpen) closeProfileMenu();
+    else openProfileMenu();
   }
 
   function confirmAction(title, body, label, callback) {
     showModal(title, body, [
       { label: t("modal.cancel") },
-      { label: label, kind: "primary", onClick: callback }
+      { label: label, kind: "danger", onClick: callback }
     ]);
   }
 
@@ -1979,11 +2532,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const filterNumbers = document.getElementById("adv-filter-numbers");
     const mapsLayout = document.getElementById("adv-maps-layout");
     const scrollDelay = document.getElementById("adv-scroll-delay");
+    const countryCode = document.getElementById("adv-country-code");
+    const autoPrefix = document.getElementById("adv-auto-prefix");
     const payload = {
       disableLinkPreview: linkPreviews ? linkPreviews.checked : true,
       filterNumbers: filterNumbers ? filterNumbers.checked : true,
       mapsLayout: mapsLayout ? Number(mapsLayout.value) || 1 : 1,
-      scrollDelay: scrollDelay ? Math.max(1, Math.min(60, Number(scrollDelay.value) || 2)) : 2
+      scrollDelay: scrollDelay ? Math.max(1, Math.min(60, Number(scrollDelay.value) || 2)) : 2,
+      countryCode: countryCode ? countryCode.value.replace(/[^0-9]/g, "").slice(0, 4) || "966" : "966",
+      autoPrefixLocalNumbers: autoPrefix ? autoPrefix.checked : true
     };
     bridge.send("save-advanced", payload).then(() => {
       state.advanced = Object.assign({}, state.advanced, payload);
@@ -2091,6 +2648,67 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     bridge.send("open-account", { sessionId: sessionId || "" }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
+  function openAddAccount() {
+    const body = showModal(t("accounts.addTitle"), t("accounts.addBody"), [
+      { label: t("modal.cancel") },
+      { label: t("accounts.add"), kind: "primary", onClick: (element) => {
+        const input = element.querySelector("#account-name");
+        const name = input ? input.value.trim() : "";
+        if (!name) {
+          toast(t("accounts.addNameRequired"), "error");
+          return false;
+        }
+        bridge.send("add-account", { name: name }).then(() => {
+          toast(t("accounts.addSuccess"), "success");
+          refreshAccounts();
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    body.innerHTML = `<label class="field"><span>${esc(t("accounts.addName"))}</span><input id="account-name" type="text" maxlength="20" placeholder="${esc(t("accounts.addNameHint"))}" autocomplete="off"></label>`;
+    const input = body.querySelector("#account-name");
+    if (input) input.focus();
+  }
+
+  function openAccountProxy(sessionId, name) {
+    if (!sessionId) return;
+    const account = (accountsCache || []).find((item) => item.sessionId === sessionId) || {};
+    let server = "";
+    let port = "";
+    if (account.proxy) {
+      const parts = String(account.proxy).split(":");
+      server = parts[0] || "";
+      port = parts[1] || "";
+    }
+    const body = showModal(t("accounts.proxyTitle") + " — " + name, t("accounts.proxyBody"), [
+      { label: t("modal.cancel") },
+      { label: t("accounts.proxySave"), kind: "primary", onClick: (element) => {
+        const value = (id) => {
+          const input = element.querySelector("#" + id);
+          return input ? input.value.trim() : "";
+        };
+        const enabledInput = element.querySelector("#proxy-enabled");
+        bridge.send("account-save-proxy", {
+          sessionId: sessionId,
+          server: value("proxy-server"),
+          port: value("proxy-port"),
+          user: value("proxy-user"),
+          password: value("proxy-password"),
+          enabled: enabledInput ? enabledInput.checked : false
+        }).then(() => {
+          toast(t("accounts.proxySaved"), "success");
+          refreshAccounts();
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    body.innerHTML = `<div class="field-grid">
+      <label class="field"><span>${esc(t("accounts.proxyServer"))}</span><input id="proxy-server" type="text" dir="ltr" value="${esc(server)}" placeholder="127.0.0.1"></label>
+      <label class="field"><span>${esc(t("accounts.proxyPort"))}</span><input id="proxy-port" type="text" dir="ltr" value="${esc(port)}" placeholder="8080"></label>
+      <label class="field"><span>${esc(t("accounts.proxyUser"))}</span><input id="proxy-user" type="text" dir="ltr" autocomplete="off"></label>
+      <label class="field"><span>${esc(t("accounts.proxyPassword"))}</span><input id="proxy-password" type="password" dir="ltr" autocomplete="off"></label>
+    </div>
+    <label class="check-row"><input id="proxy-enabled" type="checkbox" ${account.proxy ? "checked" : ""}><span>${esc(t("accounts.proxyEnabled"))}</span></label>`;
+  }
+
   function deleteAccount(sessionId, name) {
     if (!sessionId) return;
     confirmAction(t("accounts.deleteTitle"), t("accounts.deleteBody"), t("modal.remove"), () => {
@@ -2136,6 +2754,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function resetPreferences() {
     prefs.reduceMotion = false;
     prefs.compact = false;
+    prefs.sidebarCollapsed = false;
+    prefs.theme = "light";
     saveJson(PREFS_KEY, prefs);
     applyPreferences();
     render();
@@ -2185,23 +2805,50 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "search": openPalette(); break;
       case "connect": connect(); break;
       case "open-browser": openBrowser(); break;
-      case "open-settings": navigate("settings"); break;
+      case "toggle-profile-menu": toggleProfileMenu(); break;
+      case "open-settings": closeProfileMenu(); navigate("settings"); break;
+      case "open-profile": closeProfileMenu(); settingsTab = "general"; navigate("settings"); break;
+      case "open-accounts": closeProfileMenu(); navigate("accounts"); break;
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
       case "toggle-motion": setPreference("reduceMotion", !prefs.reduceMotion); break;
       case "toggle-compact": setPreference("compact", !prefs.compact); break;
+      case "toggle-theme": setPreference("theme", prefs.theme === "dark" ? "light" : "dark"); break;
       case "reset-prefs": resetPreferences(); break;
       case "save-template": saveTemplate(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
+      case "preview-expand": previewExpanded = !previewExpanded; updatePreviewBubble(); break;
+      case "open-buttons": openButtonsModal(); break;
+      case "emoji-toggle": {
+        const panel = document.getElementById("emoji-panel");
+        if (panel) panel.classList.toggle("open");
+        break;
+      }
+      case "insert-emoji":
+        insertComposerText(element.getAttribute("data-emoji") || "");
+        document.getElementById("emoji-panel")?.classList.remove("open");
+        break;
       case "clear-message": clearMessage(); break;
       case "save-pacing": updatePacing(); break;
       case "save-advanced-settings": saveAdvancedSettings(); break;
       case "launch-campaign": launchCampaign(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "leads-scroll": {
+        const target = document.getElementById(element.getAttribute("data-target") || "");
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+      }
       case "import-contacts": importRows("import-contacts", false); break;
+      case "whatsapp-sync": syncWhatsApp(); break;
+      case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
+      case "window-minimize": bridge.send("window-minimize", {}).catch((error) => toast(error.message, "error")); break;
+      case "window-toggle-maximize": bridge.send("window-toggle-maximize", {}).catch((error) => toast(error.message, "error")); break;
+      case "window-close": bridge.send("window-close", {}).catch((error) => toast(error.message, "error")); break;
+      case "contact-edit": editContact(Number(element.getAttribute("data-row"))); break;
+      case "contact-delete": deleteContact(Number(element.getAttribute("data-row"))); break;
       case "import-groups": importRows("import-groups", true); break;
       case "paste-contacts": openPasteContacts(); break;
       case "download-template": bridge.send("download-template", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
@@ -2210,8 +2857,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "clear-contacts": clearRows("contacts"); break;
       case "clear-groups": clearRows("groups"); break;
       case "open-folder": openFolder(); break;
+      case "check-updates": checkForUpdates(false); break;
+      case "install-update": installUpdate(); break;
       case "open-advanced": openAdvanced(); break;
-      case "manage-accounts": logActivity("accountsOpened"); bridge.send("open-accounts", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "manage-accounts": openAddAccount(); break;
+      case "add-account": openAddAccount(); break;
+      case "account-proxy": openAccountProxy(element.getAttribute("data-account-session"), element.getAttribute("data-account-name")); break;
       case "set-default-account": setDefaultAccount(element.getAttribute("data-account-id")); break;
       case "open-account": openAccountSession(element.getAttribute("data-account-session")); break;
       case "delete-account": deleteAccount(element.getAttribute("data-account-session"), element.getAttribute("data-account-name")); break;
@@ -2237,12 +2888,47 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "clear-activity": confirmAction(t("activity.clear"), t("activity.subtitle"), t("modal.remove"), () => {
         activity = []; saveJson(ACTIVITY_KEY, activity); render(); toast(t("activity.cleared"), "success");
       }); break;
+      case "export-activity": exportActivityCsv(); break;
+      case "save-broadcast-report": saveBroadcastReport(element.getAttribute("data-id")); break;
       default: break;
     }
   }
 
-  function importRows(command, groups) {
-    const before = groups ? state.counts.groups : state.counts.contacts;
+  function syncWhatsApp() {
+    const kind = contactsAudience === "recent" ? "recent" : contactsAudience === "groups" ? "groups" : "contacts";
+    const command = kind === "recent" ? "whatsapp-sync.recent" : kind === "groups" ? "whatsapp-sync.groups" : "whatsapp-sync.contacts";
+    toast(t(kind === "recent" ? "contacts.syncingRecent" : kind === "groups" ? "contacts.syncingGroups" : "contacts.syncingContacts"), "info");
+    bridge.send(command, {}, 240000).then((data) => {
+      const count = data && typeof data.count === "number" ? data.count : (data && Array.isArray(data.rows) ? data.rows.length : 0);
+      toast(t("contacts.synced", { count: num(count) }), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  const autoSyncInFlight = { contacts: false, groups: false, recent: false };
+  function autoSyncAudience(kind) {
+    if (!kind || autoSyncInFlight[kind] || connectionKey() !== "connected") return;
+    const list = kind === "recent" ? state.recentChats : kind === "groups" ? state.groups : state.contacts;
+    if (list && list.length) return;
+    const command = kind === "recent" ? "whatsapp-sync.recent" : kind === "groups" ? "whatsapp-sync.groups" : "whatsapp-sync.contacts";
+    autoSyncInFlight[kind] = true;
+    bridge.send(command, {}, 240000).then((data) => {
+      if (kind === "recent" && data && Array.isArray(data.rows) && data.rows.length) state.recentChats = data.rows;
+      if (route === "contacts" && contactsAudience === kind) render();
+    }).catch(() => { }).finally(() => { autoSyncInFlight[kind] = false; });
+  }
+
+  function autoSyncRecentChats() {
+    autoSyncAudience("recent");
+  }
+
+  function addRecentContact(phone, name) {
+    if (!phone) return;
+    bridge.send("whatsapp-sync.add-recent", { phone: phone, name: name || "" }).then((data) => {
+      toast(t(data && data.exists ? "contacts.alreadyAdded" : "contacts.added"), data && data.exists ? "info" : "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function importRows(command, groups) {    const before = groups ? state.counts.groups : state.counts.contacts;
     bridge.send(command, {}).then((data) => {
       const after = data && typeof data.count === "number" ? data.count : before;
       const delta = Math.max(0, after - before);
@@ -2336,6 +3022,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function openPalette() {
+    paletteFocusBefore = document.activeElement;
     paletteOpen = true;
     palette.classList.add("open");
     palette.setAttribute("aria-hidden", "false");
@@ -2344,6 +3031,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "composer", title: t("nav.composer"), icon: "compose" },
       { id: "contacts", title: t("nav.contacts"), icon: "contacts" },
       { id: "campaigns", title: t("nav.campaigns"), icon: "campaigns" },
+      { id: "leads", title: t("nav.leads"), icon: "map" },
+      { id: "ai-reply", title: t("nav.ai"), icon: "spark" },
+      { id: "contact-csv", title: t("contactCsv.title"), icon: "layers" },
+      { id: "group-members", title: t("groupMembers.title"), icon: "contacts" },
       { id: "tools", title: t("nav.tools"), icon: "tools" },
       { id: "accounts", title: t("nav.accounts"), icon: "accounts" },
       { id: "activity", title: t("nav.activity"), icon: "activity" },
@@ -2352,7 +3043,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const tools = state.tools.map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), sub: t("nav.tools") }));
     const contacts = state.contacts.slice(0, 6).map((contact) => ({ id: contact.phone, title: contact.name || contact.phone, type: "contact", icon: "contacts", sub: contact.phone }));
     const items = pages.map((page) => Object.assign({ type: "page", sub: t("nav.workspace") }, page)).concat(tools, contacts);
-    palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true">
+    palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true" aria-label="${esc(t("top.command"))}">
       <div class="command-input">${icon("search")}<input id="palette-input" type="search" placeholder="${esc(t("top.command"))}" autocomplete="off"><kbd style="font-size:10px;color:var(--subtle)">Esc</kbd></div>
       <div class="command-results" id="palette-results"></div>
     </div>`;
@@ -2381,6 +3072,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
     });
     palette.onclick = (event) => { if (event.target === palette) closePalette(); };
+    palette.onkeydown = (event) => trapFocus(palette, event);
     paint("");
     setTimeout(() => input.focus(), 20);
   }
@@ -2390,9 +3082,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     palette.classList.remove("open");
     palette.setAttribute("aria-hidden", "true");
     palette.innerHTML = "";
+    palette.onkeydown = null;
+    const target = paletteFocusBefore;
+    paletteFocusBefore = null;
+    restoreFocus(target);
   }
 
   document.addEventListener("click", (event) => {
+    if (profileMenuOpen && !event.target.closest("#profile-menu") && !event.target.closest("#profile-trigger")) {
+      const nextFocus = event.target.closest("button, a, input, select, textarea, [tabindex]");
+      closeProfileMenu(!nextFocus);
+    }
     const routeButton = event.target.closest("[data-route]");
     if (routeButton) {
       event.preventDefault();
@@ -2433,23 +3133,33 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       openTool(toolCard.getAttribute("data-tool-id"));
       return;
     }
+    const formatButton = event.target.closest("[data-format]");
+    if (formatButton) {
+      wrapComposerSelection(formatButton.getAttribute("data-format"));
+      return;
+    }
     const audienceButton = event.target.closest("[data-audience]");
     if (audienceButton) {
-      const nextAudience = audienceButton.getAttribute("data-audience") === "groups" ? "groups" : "contacts";
+      const nextAudience = audienceButton.getAttribute("data-audience") === "groups"
+        ? "groups"
+        : audienceButton.getAttribute("data-audience") === "recent" ? "recent" : "contacts";
       if (route === "contacts") {
         contactsAudience = nextAudience;
         contactsQuery = "";
         contactsSort = { key: "name", direction: 1 };
       } else {
         audience = nextAudience;
+        previewExpanded = false;
         if (route === "composer" || route === "campaigns") variant = 0;
       }
       render();
+      if (route === "contacts") autoSyncAudience(nextAudience);
       return;
     }
     const variantButton = event.target.closest("[data-variant]");
     if (variantButton) {
       variant = Number(variantButton.getAttribute("data-variant")) || 0;
+      previewExpanded = false;
       render();
       return;
     }
@@ -2485,17 +3195,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
+      if (profileMenuOpen) closeProfileMenu(false);
       if (paletteOpen) closePalette(); else openPalette();
       return;
     }
     if (event.key === "Escape") {
       if (paletteOpen) closePalette();
       else if (modalLayer.classList.contains("open")) closeModal();
+      else if (profileMenuOpen) closeProfileMenu();
       else closeMobileNav();
       return;
     }
-    if (event.key === "Enter" && event.target && event.target.matches(".tool-card")) {
-      openTool(event.target.getAttribute("data-tool-id"));
+    if (profileMenuOpen && event.key === "Tab") {
+      trapFocus(profileMenu(), event);
+      return;
     }
   });
 
@@ -2533,7 +3246,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   window.addEventListener("hashchange", () => {
     const next = (location.hash || "").replace(/^#/, "");
-    if (next && next !== route) { route = next; render(); }
+    if (!next || next === route) return;
+    if (!knownRoute(next)) {
+      route = "home";
+      history.replaceState(null, "", "#home");
+      render();
+      return;
+    }
+    route = next;
+    render();
   });
 
   window.YAJES = window.YAJES || {};
@@ -2551,16 +3272,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   };
 
   if (!bridge.init()) {
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark">Y</div><p>${esc(t("toast.bridge"))}</p></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
     if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0 || (window.YAJES.toolPages && window.YAJES.toolPages[initial])) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
       if (data && data.state) applyState(data.state);
       else if (data) applyState(data);
+      const initialRoute = (location.hash || "").replace(/^#/, "");
+      if (initialRoute && !knownRoute(initialRoute)) {
+        route = "home";
+        history.replaceState(null, "", "#home");
+      }
       render();
     }).catch((error) => {
-      content.innerHTML = `<div class="boot-screen"><div class="boot-mark">Y</div><p>${esc(error.message || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+      content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(error.message || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
     });
   }
 })();
+

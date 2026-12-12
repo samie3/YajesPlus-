@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
 using WASender;
@@ -24,6 +25,8 @@ public partial class WaSenderForm
 
 		public string Status = "";
 
+		public string Kind = "";
+
 		public string Name = "";
 
 		public int Members;
@@ -37,17 +40,54 @@ public partial class WaSenderForm
 		public List<string> Participants = new List<string>();
 
 		public string Error = "";
+
+		public int Attempts;
 	}
+
+	private sealed class CheckLinkProbe
+	{
+		public bool Handled;
+
+		public bool Ok;
+
+		public string Name = "";
+
+		public string Description = "";
+
+		public int Members;
+
+		public bool Approval;
+
+		public int StatusCode;
+
+		public string Message = "";
+	}
+
+	private const string CheckLinkKindValid = "valid";
+
+	private const string CheckLinkKindFull = "full";
+
+	private const string CheckLinkKindInvalid = "invalid";
+
+	private const string CheckLinkKindApproval = "approval";
+
+	private const string CheckLinkKindTimeout = "timeout";
+
+	private const string CheckLinkKindError = "error";
 
 	private static readonly bool checkLinksRegistered = RegisterToolCommands("check-links.", (form, type, payload) => form.ExecuteCheckLinksCommand(type, payload));
 
-	private static readonly Regex checkLinksUrlRegex = new Regex("\\b(?:https?://|www\\.)\\S+\\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+	private static readonly Regex checkLinksLinkRegex = new Regex("(?:https?://)?(?:www\\.)?chat\\.whatsapp\\.com/(?:invite/)?([A-Za-z0-9_-]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+	private static readonly Regex checkLinksBareCodeRegex = new Regex("^[A-Za-z0-9_-]{16,64}$", RegexOptions.Compiled);
 
 	private const int CheckLinksMaxRows = 5000;
 
 	private readonly List<CheckLinkEntry> checkLinksEntries = new List<CheckLinkEntry>();
 
 	private bool checkLinksRunning;
+
+	private bool checkLinksPaused;
 
 	private CancellationTokenSource checkLinksCancellation;
 
@@ -62,6 +102,8 @@ public partial class WaSenderForm
 	private int checkLinksCurrent;
 
 	private string checkLinksError = "";
+
+	private string checkLinksNotice = "";
 
 	private static string CheckLinksText(string en, string ar)
 	{
@@ -114,7 +156,7 @@ public partial class WaSenderForm
 		}
 		else if (pick)
 		{
-			using OpenFileDialog dialog = new OpenFileDialog
+			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
 			{
 				Title = CheckLinksText("Choose an Excel file with group links", "اختر ملف Excel يحتوي روابط المجموعات"),
 				Filter = CheckLinksText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -122,14 +164,14 @@ public partial class WaSenderForm
 				CheckFileExists = true,
 				Multiselect = false,
 				RestoreDirectory = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, state = CheckLinksSnapshot() } };
 			}
 			incoming.AddRange(ReadCheckLinksExcel(dialog.FileName));
 		}
-		HashSet<string> seen = new HashSet<string>(checkLinksEntries.Select(entry => entry.Link), StringComparer.OrdinalIgnoreCase);
+		HashSet<string> seen = new HashSet<string>(checkLinksEntries.Select(entry => entry.Link), StringComparer.Ordinal);
 		int added = 0;
 		int duplicates = 0;
 		int invalid = 0;
@@ -177,11 +219,14 @@ public partial class WaSenderForm
 		ReadCheckLinksDelay(payload);
 		checkLinksDelayEvery = every;
 		checkLinksError = "";
+		checkLinksPaused = false;
+		checkLinksNotice = "";
 		checkLinksCurrent = 0;
 		foreach (CheckLinkEntry entry in checkLinksEntries)
 		{
 			entry.Done = false;
 			entry.Status = "";
+			entry.Kind = "";
 			entry.Name = "";
 			entry.Members = 0;
 			entry.Description = "";
@@ -189,6 +234,7 @@ public partial class WaSenderForm
 			entry.CanSend = false;
 			entry.Participants = new List<string>();
 			entry.Error = "";
+			entry.Attempts = 0;
 		}
 		checkLinksRunning = true;
 		checkLinksCancellation = new CancellationTokenSource();
@@ -209,6 +255,8 @@ public partial class WaSenderForm
 			{
 			}
 		}
+		checkLinksPaused = false;
+		checkLinksNotice = "";
 		return new WebCommandResult { Data = new { state = CheckLinksSnapshot() } };
 	}
 
@@ -226,6 +274,8 @@ public partial class WaSenderForm
 		}
 		checkLinksEntries.Clear();
 		checkLinksError = "";
+		checkLinksPaused = false;
+		checkLinksNotice = "";
 		checkLinksCurrent = 0;
 		return new WebCommandResult { Data = new { state = CheckLinksSnapshot() } };
 	}
@@ -240,7 +290,7 @@ public partial class WaSenderForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using SaveFileDialog dialog = new SaveFileDialog
+			using SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 			{
 				Title = CheckLinksText("Export verified group links", "تصدير روابط المجموعات التي تم فحصها"),
 				Filter = CheckLinksText("Excel file (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
@@ -248,7 +298,7 @@ public partial class WaSenderForm
 				DefaultExt = "xlsx",
 				AddExtension = true,
 				OverwritePrompt = true
-			};
+			});
 			if (dialog.ShowDialog(this) != DialogResult.OK)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", exported = 0 } };
@@ -278,6 +328,9 @@ public partial class WaSenderForm
 			sheet.Cells[1, 8].Value = Strings.IsAnnouncementGroup;
 			sheet.Cells[1, 9].Value = CheckLinksText("Can Send", "يمكن الإرسال");
 			sheet.Cells[1, 10].Value = CheckLinksText("Error", "الخطأ");
+			sheet.Cells[1, 11].Value = CheckLinksText("Classification", "التصنيف");
+			sheet.Cells[1, 12].Value = CheckLinksText("Attempts", "المحاولات");
+			sheet.Cells[1, 1, 1, 12].Style.Font.Bold = true;
 			for (int index = 0; index < done.Count; index++)
 			{
 				CheckLinkEntry entry = done[index];
@@ -291,7 +344,21 @@ public partial class WaSenderForm
 				sheet.Cells[index + 2, 8].Value = entry.Announcement ? CheckLinksText("Yes", "نعم") : CheckLinksText("No", "لا");
 				sheet.Cells[index + 2, 9].Value = entry.CanSend ? CheckLinksText("Available", "متاح") : CheckLinksText("Not available", "غير متاح");
 				sheet.Cells[index + 2, 10].Value = entry.Error;
+				sheet.Cells[index + 2, 11].Value = CheckLinksKindLabel(CheckLinkKindOf(entry));
+				sheet.Cells[index + 2, 12].Value = entry.Attempts;
 			}
+			sheet.Column(1).Width = 5;
+			sheet.Column(2).Width = 42;
+			sheet.Column(3).Width = 24;
+			sheet.Column(4).Width = 26;
+			sheet.Column(5).Width = 10;
+			sheet.Column(6).Width = 36;
+			sheet.Column(7).Width = 30;
+			sheet.Column(8).Width = 12;
+			sheet.Column(9).Width = 14;
+			sheet.Column(10).Width = 30;
+			sheet.Column(11).Width = 22;
+			sheet.Column(12).Width = 10;
 			package.SaveAs(new FileInfo(path));
 		}
 		return new WebCommandResult { Data = new { cancelled = false, path, exported = done.Count } };
@@ -316,26 +383,15 @@ public partial class WaSenderForm
 				{
 					token.ThrowIfCancellationRequested();
 					checkLinksCurrent++;
-					try
+					view = await CheckLinksProcessEntryAsync(view, entry, token);
+					if (entry.Kind == CheckLinkKindError || entry.Kind == CheckLinkKindTimeout)
 					{
-						List<GroupInfoModel> infos = await CheckLinksTimeout(WPPHelper.getGroupInfoByLink(view, entry.Link.Trim()), 120, token);
-						token.ThrowIfCancellationRequested();
-						ApplyCheckLinkInfo(entry, infos);
-						consecutiveErrors = 0;
-					}
-					catch (OperationCanceledException)
-					{
-						throw;
-					}
-					catch (Exception ex)
-					{
-						entry.Done = true;
-						entry.Status = "Invalid";
-						entry.CanSend = false;
-						entry.Error = ex.Message;
 						consecutiveErrors++;
 					}
-					entry.Done = true;
+					else
+					{
+						consecutiveErrors = 0;
+					}
 					if (consecutiveErrors >= 3)
 					{
 						checkLinksError = CheckLinksText("WhatsApp stopped responding. Open WhatsApp and try again.", "توقف واتساب عن الاستجابة. افتح واتساب وأعد المحاولة.");
@@ -366,6 +422,8 @@ public partial class WaSenderForm
 		finally
 		{
 			checkLinksRunning = false;
+			checkLinksPaused = false;
+			checkLinksNotice = "";
 			checkLinksCurrent = checkLinksEntries.Count(entry => entry.Done);
 			if (checkLinksCancellation != null)
 			{
@@ -381,17 +439,357 @@ public partial class WaSenderForm
 		}
 	}
 
+	private async Task<WebView2> CheckLinksProcessEntryAsync(WebView2 view, CheckLinkEntry entry, CancellationToken token)
+	{
+		entry.Done = false;
+		entry.Status = "";
+		entry.Kind = "";
+		entry.Error = "";
+		entry.Attempts = 0;
+		const int maxAttempts = 2;
+		for (int attempt = 1; attempt <= maxAttempts; attempt++)
+		{
+			view = await CheckLinksWaitForConnectionAsync(view, token, attempt > 1);
+			entry.Attempts = attempt;
+			bool transient = false;
+			try
+			{
+				CheckLinkProbe probe = await CheckLinksProbeAsync(view, entry.Link, token);
+				if (probe.Handled)
+				{
+					ApplyCheckLinkProbe(entry, probe);
+					transient = entry.Kind == CheckLinkKindError || entry.Kind == CheckLinkKindTimeout;
+				}
+				else
+				{
+					List<GroupInfoModel> infos = await CheckLinksTimeout(WPPHelper.getGroupInfoByLink(view, entry.Link), 120, token);
+					token.ThrowIfCancellationRequested();
+					if (infos == null || infos.Count == 0)
+					{
+						entry.Status = "Invalid";
+						entry.Kind = CheckLinkKindInvalid;
+						entry.CanSend = false;
+						entry.Error = CheckLinksText("No group information was returned.", "لم تُرجع أي معلومات عن المجموعة.");
+						transient = true;
+					}
+					else
+					{
+						ApplyCheckLinkInfo(entry, infos);
+						transient = entry.Kind == CheckLinkKindError;
+					}
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
+			catch (TimeoutException ex)
+			{
+				entry.Status = "Timeout";
+				entry.Kind = CheckLinkKindTimeout;
+				entry.CanSend = false;
+				entry.Error = ex.Message;
+				transient = true;
+			}
+			catch (Exception ex)
+			{
+				entry.Status = "Error";
+				entry.Kind = CheckLinkKindError;
+				entry.CanSend = false;
+				entry.Error = ex.Message;
+				transient = true;
+			}
+			if (transient && attempt < maxAttempts)
+			{
+				await Task.Delay(TimeSpan.FromSeconds(3), token);
+				continue;
+			}
+			entry.Done = true;
+			return view;
+		}
+		entry.Done = true;
+		return view;
+	}
+
+	private async Task<WebView2> CheckLinksWaitForConnectionAsync(WebView2 view, CancellationToken token, bool verifyPage)
+	{
+		bool paused = false;
+		int waited = 0;
+		while (true)
+		{
+			token.ThrowIfCancellationRequested();
+			bool ready = CheckLinksConnectionReady();
+			if (ready && verifyPage)
+			{
+				ready = await CheckLinksPageReadyAsync(view, token);
+				if (!ready && waited >= 30)
+				{
+					ready = true;
+				}
+			}
+			if (ready)
+			{
+				if (paused)
+				{
+					checkLinksPaused = false;
+					checkLinksNotice = "";
+					try
+					{
+						if (!await WPPHelper.isWPPinjected(view))
+						{
+							await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
+							await Task.Delay(750, token);
+						}
+					}
+					catch (OperationCanceledException)
+					{
+						throw;
+					}
+					catch (Exception)
+					{
+					}
+				}
+				return view;
+			}
+			if (!paused)
+			{
+				paused = true;
+				checkLinksPaused = true;
+				checkLinksNotice = CheckLinksText("WhatsApp is not ready. Checking resumes automatically when it reconnects.", "واتساب غير جاهز. سيستأنف الفحص تلقائيًا عند إعادة الاتصال.");
+			}
+			await Task.Delay(1000, token);
+			waited++;
+			if (CheckLinksConnectionReady())
+			{
+				try
+				{
+					view = RequireCheckLinksView();
+				}
+				catch (Exception)
+				{
+				}
+			}
+		}
+	}
+
+	private bool CheckLinksConnectionReady()
+	{
+		if (!string.Equals(webConnection, "connected", StringComparison.OrdinalIgnoreCase))
+		{
+			return false;
+		}
+		try
+		{
+			WaSenderBrowser browser = Utils.waSenderBrowser;
+			if (browser == null || browser.IsDisposed)
+			{
+				return false;
+			}
+			WebView2 view = Utils.GetActiveWebView(browser);
+			return view != null && !view.IsDisposed && view.CoreWebView2 != null;
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private async Task<bool> CheckLinksPageReadyAsync(WebView2 view, CancellationToken token)
+	{
+		if (view == null || view.IsDisposed || view.CoreWebView2 == null)
+		{
+			return false;
+		}
+		const string script = "(function(){try{" +
+			"if(document.body&&document.body.contains(document.getElementById('side')))return true;" +
+			"if(document.querySelector('#pane-side')||document.querySelector('[data-testid=\"chat-list\"]')||document.querySelector('[aria-label=\"Chat list\"]'))return true;" +
+			"return false;}catch(e){return false;}})()";
+		try
+		{
+			string raw = await CheckLinksTimeout(view.ExecuteScriptAsync(script), 15, token);
+			return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private async Task<CheckLinkProbe> CheckLinksProbeAsync(WebView2 view, string link, CancellationToken token)
+	{
+		CheckLinkProbe probe = new CheckLinkProbe();
+		string code = CheckLinksCodeFromLink(link);
+		if (code.Length == 0 || view == null || view.IsDisposed || view.CoreWebView2 == null)
+		{
+			return probe;
+		}
+		string variable = "_checkLinksProbe" + Guid.NewGuid().ToString("N");
+		string script = "(async () => { try {" +
+			"if (!window.Store || !window.Store.QueryGroupInvite || !window.Store.QueryGroupInvite.sendQueryGroupInvite) { window." + variable + " = JSON.stringify({ handled: false }); return; }" +
+			"const g = await window.Store.QueryGroupInvite.sendQueryGroupInvite('" + CheckLinksJsString(code) + "');" +
+			"if (!g) { window." + variable + " = JSON.stringify({ handled: true, ok: false, code: 404, message: 'not-found' }); return; }" +
+			"const m = g.joinApprovalMode;" +
+			"const ms = (m === undefined || m === null) ? '' : String(m).toLowerCase();" +
+			"const approval = m === 1 || m === true || ms === 'on' || ms === '1' || ms === 'true' || ms === 'approval' || ms === 'admin_approval' || !!g.approvalRequired || !!g.requiresApproval || !!g.isApprovalRequired || !!g.joinApprovalRequired || !!g.adminApproval;" +
+			"window." + variable + " = JSON.stringify({ handled: true, ok: true, name: g.name || g.subject || '', desc: g.description || g.desc || '', size: g.participantsSize ?? g.participantsCount ?? g.size ?? 0, approval: approval });" +
+			"} catch (e) { var sc = e && e.statusCode; window." + variable + " = JSON.stringify({ handled: true, ok: false, code: sc || 0, message: (e && e.message) ? String(e.message) : 'error' }); } })()";
+		try
+		{
+			await CheckLinksTimeout(view.ExecuteScriptAsync(script), 20, token);
+			for (int attempt = 0; attempt < 50; attempt++)
+			{
+				token.ThrowIfCancellationRequested();
+				await Task.Delay(200, token);
+				string raw = await CheckLinksTimeout(view.ExecuteScriptAsync("window." + variable), 15, token);
+				string json = CheckLinksUnwrapScript(raw);
+				if (string.IsNullOrWhiteSpace(json) || json == "null")
+				{
+					continue;
+				}
+				JObject data = JObject.Parse(json);
+				probe.Handled = data.Value<bool?>("handled") ?? false;
+				probe.Ok = data.Value<bool?>("ok") ?? false;
+				probe.Name = data.Value<string>("name") ?? "";
+				probe.Description = data.Value<string>("desc") ?? "";
+				probe.Members = data.Value<int?>("size") ?? 0;
+				probe.Approval = data.Value<bool?>("approval") ?? false;
+				probe.StatusCode = data.Value<int?>("code") ?? 0;
+				probe.Message = data.Value<string>("message") ?? "";
+				return probe;
+			}
+			probe.Handled = true;
+			probe.Ok = false;
+			probe.Message = "timeout";
+			return probe;
+		}
+		catch (OperationCanceledException)
+		{
+			throw;
+		}
+		catch (Exception)
+		{
+			return probe;
+		}
+		finally
+		{
+			try
+			{
+				if (!token.IsCancellationRequested)
+				{
+					await CheckLinksTimeout(view.ExecuteScriptAsync("try { delete window." + variable + "; } catch (e) {}"), 5, CancellationToken.None);
+				}
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	private static string CheckLinksUnwrapScript(string raw)
+	{
+		if (string.IsNullOrWhiteSpace(raw))
+		{
+			return "";
+		}
+		try
+		{
+			return JsonConvert.DeserializeObject<string>(raw) ?? "";
+		}
+		catch (Exception)
+		{
+			return raw.Trim();
+		}
+	}
+
+	private static string CheckLinksJsString(string value)
+	{
+		return (value ?? "").Replace("\\", "\\\\").Replace("'", "\\'").Replace("\r", "")
+			.Replace("\n", "");
+	}
+
+	private static string CheckLinksCodeFromLink(string link)
+	{
+		Match match = checkLinksLinkRegex.Match(link ?? "");
+		return match.Success ? match.Groups[1].Value : "";
+	}
+
+	private static void ApplyCheckLinkProbe(CheckLinkEntry entry, CheckLinkProbe probe)
+	{
+		entry.Name = probe.Name ?? "";
+		entry.Members = probe.Members;
+		entry.Description = probe.Description ?? "";
+		entry.Participants = new List<string>();
+		entry.Announcement = false;
+		if (probe.Ok)
+		{
+			entry.Status = "Valid";
+			if (probe.Approval)
+			{
+				entry.Kind = CheckLinkKindApproval;
+			}
+			else if (probe.Members >= 1024)
+			{
+				entry.Kind = CheckLinkKindFull;
+			}
+			else
+			{
+				entry.Kind = CheckLinkKindValid;
+			}
+			entry.CanSend = entry.Kind == CheckLinkKindValid;
+			return;
+		}
+		string message = (probe.Message ?? "").Trim();
+		string text = message.ToLowerInvariant();
+		entry.Error = message;
+		if (text.Contains("timeout") || text.Contains("timed out"))
+		{
+			entry.Status = "Timeout";
+			entry.Kind = CheckLinkKindTimeout;
+		}
+		else if (text.Contains("full"))
+		{
+			entry.Status = "Full";
+			entry.Kind = CheckLinkKindFull;
+		}
+		else if (text.Contains("approval") || text.Contains("approve"))
+		{
+			entry.Status = "Approval required";
+			entry.Kind = CheckLinkKindApproval;
+		}
+		else if (probe.StatusCode == 400 || probe.StatusCode == 404 || probe.StatusCode == 410 || text.Contains("not-found") || text.Contains("invalid") || text.Contains("revoked") || text.Contains("gone"))
+		{
+			entry.Status = string.IsNullOrWhiteSpace(message) ? "Invalid" : "Invalid (" + message + ")";
+			entry.Kind = CheckLinkKindInvalid;
+		}
+		else if (probe.StatusCode == 429 || probe.StatusCode == 436 || text.Contains("growth") || text.Contains("rate"))
+		{
+			entry.Status = string.IsNullOrWhiteSpace(message) ? "Rate limited" : "Rate limited (" + message + ")";
+			entry.Kind = CheckLinkKindError;
+		}
+		else
+		{
+			entry.Status = string.IsNullOrWhiteSpace(message) ? "Error" : "Error (" + message + ")";
+			entry.Kind = CheckLinkKindError;
+		}
+		entry.CanSend = false;
+	}
+
 	private static void ApplyCheckLinkInfo(CheckLinkEntry entry, List<GroupInfoModel> infos)
 	{
 		GroupInfoModel info = infos != null && infos.Count > 0 ? infos[0] : null;
 		if (info == null)
 		{
 			entry.Status = "Invalid";
+			entry.Kind = CheckLinkKindInvalid;
 			entry.CanSend = false;
 			return;
 		}
-		entry.Status = string.IsNullOrWhiteSpace(info.status) ? "Invalid" : info.status;
-		entry.CanSend = string.Equals(info.status, "Valid", StringComparison.OrdinalIgnoreCase);
+		string status = (info.status ?? "").Trim();
+		entry.Status = string.IsNullOrWhiteSpace(status) ? "Invalid" : status;
 		entry.Name = info.subject ?? "";
 		entry.Members = info.size;
 		entry.Description = info.desc ?? "";
@@ -399,17 +797,52 @@ public partial class WaSenderForm
 		entry.Participants = info.participants == null
 			? new List<string>()
 			: info.participants.Select(participant => (participant ?? "").Replace("@c.us", "")).ToList();
+		entry.Kind = CheckLinksClassify(entry.Status, entry.Description, info.size);
+		entry.CanSend = string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase) && entry.Kind == CheckLinkKindValid;
+	}
+
+	private static string CheckLinksClassify(string status, string description, int members)
+	{
+		if (string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase))
+		{
+			return members >= 1024 ? CheckLinkKindFull : CheckLinkKindValid;
+		}
+		string text = ((status ?? "") + " " + (description ?? "")).ToLowerInvariant();
+		if (text.Contains("approval") || text.Contains("approve") || text.Contains("request to join") || text.Contains("waiting for admin"))
+		{
+			return CheckLinkKindApproval;
+		}
+		if (text.Contains("full") || members >= 1024)
+		{
+			return CheckLinkKindFull;
+		}
+		if (text.Contains("growth") || text.Contains("rate") || text.Contains("too many") || text.Contains("429") || text.Contains("436"))
+		{
+			return CheckLinkKindError;
+		}
+		if (text.Contains("timeout") || text.Contains("timed out") || text.Contains("timed-out"))
+		{
+			return CheckLinkKindTimeout;
+		}
+		if (text.Contains("bad-request") || text.Contains("invalid") || text.Contains("revoked") || text.Contains("not found") || text.Contains("not-found") || text.Contains("gone") || text.Contains("404") || text.Contains("410"))
+		{
+			return CheckLinkKindInvalid;
+		}
+		return CheckLinkKindError;
 	}
 
 	private static async Task<T> CheckLinksTimeout<T>(Task<T> task, int seconds, CancellationToken token)
 	{
-		Task delay = Task.Delay(TimeSpan.FromSeconds(seconds), token);
+		using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+		Task delay = Task.Delay(TimeSpan.FromSeconds(seconds), timeout.Token);
 		Task completed = await Task.WhenAny(task, delay);
 		if (completed != task)
 		{
 			token.ThrowIfCancellationRequested();
+			_ = task.ContinueWith(finished => { _ = finished.Exception; }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 			throw new TimeoutException(CheckLinksText("Checking this link timed out.", "انتهت مهلة فحص هذا الرابط."));
 		}
+		timeout.Cancel();
 		return await task;
 	}
 
@@ -432,11 +865,44 @@ public partial class WaSenderForm
 		return view;
 	}
 
+	private static string CheckLinkKindOf(CheckLinkEntry entry)
+	{
+		if (!string.IsNullOrWhiteSpace(entry.Kind))
+		{
+			return entry.Kind;
+		}
+		return entry.CanSend ? CheckLinkKindValid : CheckLinkKindInvalid;
+	}
+
+	private static string CheckLinksKindLabel(string kind)
+	{
+		switch (kind)
+		{
+		case CheckLinkKindValid:
+			return CheckLinksText("Valid / joinable", "صالحة / قابلة للانضمام");
+		case CheckLinkKindFull:
+			return CheckLinksText("Group full", "المجموعة ممتلئة");
+		case CheckLinkKindApproval:
+			return CheckLinksText("Needs admin approval", "تحتاج موافقة المشرف");
+		case CheckLinkKindTimeout:
+			return CheckLinksText("Timed out", "انتهت المهلة");
+		case CheckLinkKindError:
+			return CheckLinksText("Error", "خطأ");
+		default:
+			return CheckLinksText("Invalid / revoked", "غير صالحة / ملغاة");
+		}
+	}
+
 	private object CheckLinksSnapshot()
 	{
 		int total = checkLinksEntries.Count;
 		int done = checkLinksEntries.Count(entry => entry.Done);
-		int valid = checkLinksEntries.Count(entry => entry.Done && entry.CanSend);
+		int valid = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindValid);
+		int full = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindFull);
+		int approval = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindApproval);
+		int invalid = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindInvalid);
+		int timeout = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindTimeout);
+		int errors = checkLinksEntries.Count(entry => entry.Done && CheckLinkKindOf(entry) == CheckLinkKindError);
 		return new
 		{
 			rows = checkLinksEntries.Take(CheckLinksMaxRows).Select((entry, index) => new
@@ -445,6 +911,8 @@ public partial class WaSenderForm
 				link = entry.Link,
 				done = entry.Done,
 				status = entry.Done ? (string.IsNullOrWhiteSpace(entry.Status) ? (entry.CanSend ? "Valid" : "Invalid") : entry.Status) : "pending",
+				kind = entry.Done ? CheckLinkKindOf(entry) : "",
+				attempts = entry.Attempts,
 				name = entry.Name,
 				members = entry.Members,
 				canSend = entry.CanSend,
@@ -455,14 +923,21 @@ public partial class WaSenderForm
 				error = entry.Error
 			}).ToList(),
 			running = checkLinksRunning,
+			paused = checkLinksPaused,
 			done,
 			valid,
-			invalid = done - valid,
+			full,
+			approval,
+			invalid,
+			timeout,
+			errors,
+			failed = done - valid,
 			total,
 			truncated = total > CheckLinksMaxRows,
 			percent = total == 0 ? 0 : (int)Math.Round(100.0 * done / total),
 			current = checkLinksCurrent,
 			error = checkLinksError,
+			notice = checkLinksNotice,
 			delay = new
 			{
 				every = checkLinksDelayEvery,
@@ -524,28 +999,16 @@ public partial class WaSenderForm
 		{
 			return result;
 		}
-		MatchCollection matches = checkLinksUrlRegex.Matches(text);
-		if (matches.Count > 0)
+		foreach (string rawLine in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
 		{
-			foreach (Match match in matches)
-			{
-				result.Add(match.Value);
-			}
-			return result;
-		}
-		foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-		{
-			string line = raw.Trim();
+			string line = rawLine.Trim();
 			if (line.Length == 0)
 			{
 				continue;
 			}
-			if (line.IndexOf("whatsapp.com", StringComparison.OrdinalIgnoreCase) >= 0
-				|| line.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-				|| line.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-				|| line.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+			foreach (string part in line.Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
 			{
-				result.Add(line);
+				result.Add(part);
 			}
 		}
 		return result;
@@ -567,32 +1030,81 @@ public partial class WaSenderForm
 		}
 		for (int row = 1; row <= sheet.Dimension.Rows; row++)
 		{
-			string value = Convert.ToString(sheet.Cells[row, 1].Value) ?? "";
-			value = value.Trim();
-			if (value.Length == 0)
+			int columns = Math.Min(sheet.Dimension.Columns, 5);
+			for (int column = 1; column <= columns; column++)
 			{
-				continue;
+				string value = Convert.ToString(sheet.Cells[row, column].Value) ?? "";
+				value = value.Trim();
+				if (value.Length == 0)
+				{
+					continue;
+				}
+				if (row == 1 && !LooksLikeCheckLink(value))
+				{
+					continue;
+				}
+				if (NormalizeCheckLink(value).Length == 0)
+				{
+					continue;
+				}
+				if (column != 1 && !IsExplicitCheckLink(value))
+				{
+					continue;
+				}
+				result.Add(value);
+				break;
 			}
-			if (row == 1 && !LooksLikeCheckLink(value))
-			{
-				continue;
-			}
-			result.Add(value);
 		}
 		return result;
 	}
 
 	private static bool LooksLikeCheckLink(string value)
 	{
-		return value.IndexOf("whatsapp.com", StringComparison.OrdinalIgnoreCase) >= 0
-			|| value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-			|| value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-			|| value.StartsWith("www.", StringComparison.OrdinalIgnoreCase);
+		string text = (value ?? "").Trim();
+		if (text.Length == 0)
+		{
+			return false;
+		}
+		string lower = text.ToLowerInvariant();
+		if (lower == "link" || lower == "links" || lower == "group link" || lower == "group links" || lower == "invite code" || lower == "invitecode" || lower == "code" || lower == "url" || lower == "group" || lower == "group name" || lower == "الرابط" || lower == "الروابط" || lower == "كود الدعوة" || lower == "رابط المجموعة")
+		{
+			return false;
+		}
+		return NormalizeCheckLink(text).Length > 0;
+	}
+
+	private static bool IsExplicitCheckLink(string value)
+	{
+		string text = (value ?? "").Trim();
+		return text.IndexOf("whatsapp.com", StringComparison.OrdinalIgnoreCase) >= 0
+			|| text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+			|| text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+			|| text.StartsWith("www.", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static string NormalizeCheckLink(string value)
 	{
-		string link = (value ?? "").Trim().Trim('"', '\'', ',', ';');
-		return link;
+		string link = (value ?? "").Trim();
+		if (link.Length == 0)
+		{
+			return "";
+		}
+		link = link.Trim('"', '\'', ',', ';', '(', ')', '[', ']', '{', '}', '<', '>', '|');
+		if (link.Length == 0)
+		{
+			return "";
+		}
+		Match match = checkLinksLinkRegex.Match(link);
+		if (match.Success)
+		{
+			string code = match.Groups[1].Value.TrimEnd('.', ',', ';', ':', '!', '?');
+			return code.Length == 0 ? "" : "https://chat.whatsapp.com/" + code;
+		}
+		if (link.IndexOf("whatsapp.com", StringComparison.OrdinalIgnoreCase) >= 0)
+		{
+			return "";
+		}
+		string bare = link.TrimEnd('.', ',', ';', ':', '!', '?');
+		return checkLinksBareCodeRegex.IsMatch(bare) ? "https://chat.whatsapp.com/" + bare : "";
 	}
 }

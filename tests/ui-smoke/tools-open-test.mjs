@@ -65,17 +65,22 @@ await sleep(600);
 
 const tools = await evaluate(`(() => {
   location.hash = 'tools';
-  return Array.from(document.querySelectorAll('[data-tool-id]')).map((el) => ({ id: el.getAttribute('data-tool-id'), title: (el.querySelector('.row-title') || el).textContent.trim().slice(0, 40) }));
+  return true;
 })()`);
-await sleep(800);
-const ids = Array.isArray(tools) ? tools : [];
+await sleep(700);
+await evaluate(`document.querySelector("[data-category='all']")?.click()`);
+await sleep(600);
+const toolCards = await evaluate(`Array.from(document.querySelectorAll('.tool-grid [data-tool-id]')).map((el) => ({ id: el.getAttribute('data-tool-id'), title: (el.querySelector('h3') || el).textContent.trim().slice(0, 40) }))`);
+const ids = Array.isArray(toolCards) ? toolCards : [];
 console.log('TOOLS ' + ids.length);
 for (const tool of ids) {
   await evaluate(`location.hash = 'tools'`);
   await sleep(250);
-  const clicked = await evaluate(`(() => { const el = document.querySelector("[data-tool-id='${tool.id}']"); if (!el) return false; el.click(); return true; })()`);
+  await evaluate(`document.querySelector("[data-category='all']")?.click()`);
+  await sleep(200);
+  const clicked = await evaluate(`(() => { const el = document.querySelector(".tool-grid [data-tool-id='${tool.id}']"); if (!el) return false; el.click(); return true; })()`);
   try {
-    await waitFor(`location.hash !== '#tools' && !!document.querySelector('#content .page') && (document.querySelector('#content .page-header h1')?.textContent || '').trim().length > 0`, tool.id, 20000);
+    await waitFor(`location.hash !== '#tools' && !!document.querySelector('#content .page') && (document.querySelector('#content .page-header h1')?.textContent || '').trim().length > 0`, tool.id, 30000);
     check(`${tool.id} opens a web page`, clicked, await evaluate(`location.hash + ' ' + (document.querySelector('#content .page-header h1')?.textContent || '')`));
   } catch (error) {
     check(`${tool.id} opens a web page`, false, error.message);

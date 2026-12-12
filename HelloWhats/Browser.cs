@@ -295,8 +295,8 @@ public class Browser : MyMaterialPopOp
 			{
 				return;
 			}
-			materialLabel1.Text = ex.Message;
-			Utils.showError(ex.Message);
+			materialLabel1.Text = Strings.IsRTL() ? "تعذر فتح المتصفح. يرجى المحاولة مرة أخرى." : "The browser could not open. Please try again.";
+			Utils.showError(Strings.IsRTL() ? "تعذر فتح المتصفح. يرجى المحاولة مرة أخرى." : "The browser could not open. Please try again.");
 			return;
 		}
 		OnbroserInitDoneEvnet(null);

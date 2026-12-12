@@ -96,8 +96,8 @@ public sealed class ToastHost : UserControl
 		{
 			RemoveCard(card);
 		};
-		LayoutCards();
 		Relayout();
+		LayoutCards();
 		Visible = true;
 		BringToFront();
 	}
@@ -111,8 +111,8 @@ public sealed class ToastHost : UserControl
 		cards.Remove(card);
 		Controls.Remove(card);
 		card.Dispose();
-		LayoutCards();
 		Relayout();
+		LayoutCards();
 		Visible = cards.Count > 0;
 	}
 

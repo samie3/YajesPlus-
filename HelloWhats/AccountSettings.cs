@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MaterialSkin;
@@ -57,17 +59,24 @@ public class AccountSettings : MyMaterialPopOp
 	private void LoadExistingData()
 	{
 		DataTable sessionById = new SqLiteBaseRepository().getSessionById(sessionId);
+		if (sessionById.Rows.Count == 0)
+		{
+			MessageBox.Show(Strings.IsRTL() ? "هذا الحساب لم يعد موجودًا." : "This account no longer exists.", Text, MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
+			Close();
+			return;
+		}
 		string text = sessionById.Rows[0]["Proxy_Server"].ToString();
 		string text2 = sessionById.Rows[0]["Proxy_Port"].ToString();
 		string text3 = sessionById.Rows[0]["Proxy_UserName"].ToString();
-		string text4 = sessionById.Rows[0]["Proxy_Password"].ToString();
+		string text4 = UnprotectProxyPassword(sessionById.Rows[0]["Proxy_Password"].ToString());
 		int num = 0;
 		try
 		{
 			num = Convert.ToInt32(sessionById.Rows[0]["Proxy_Enabled"]);
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
+			Utils.LogError("AccountSettings", ex);
 		}
 		materialTextBox21.Text = text;
 		materialTextBox22.Text = text2;
@@ -76,6 +85,47 @@ public class AccountSettings : MyMaterialPopOp
 		if (num == 1)
 		{
 			materialCheckbox1.Checked = true;
+		}
+	}
+
+	private const string ProxyPasswordDpapiPrefix = "dpapi:";
+
+	private static string ProtectProxyPassword(string password)
+	{
+		string value = password ?? "";
+		if (value.Length == 0 || value.StartsWith(ProxyPasswordDpapiPrefix, StringComparison.Ordinal))
+		{
+			return value;
+		}
+		try
+		{
+			byte[] encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser);
+			return ProxyPasswordDpapiPrefix + Convert.ToBase64String(encrypted);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AccountSettings.Protect", ex);
+			return value;
+		}
+	}
+
+	private static string UnprotectProxyPassword(string password)
+	{
+		string value = password ?? "";
+		if (!value.StartsWith(ProxyPasswordDpapiPrefix, StringComparison.Ordinal))
+		{
+			return value;
+		}
+		try
+		{
+			byte[] encrypted = Convert.FromBase64String(value.Substring(ProxyPasswordDpapiPrefix.Length));
+			byte[] decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+			return Encoding.UTF8.GetString(decrypted);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("AccountSettings.Unprotect", ex);
+			return "";
 		}
 	}
 
@@ -124,8 +174,8 @@ public class AccountSettings : MyMaterialPopOp
 			}
 			catch (Exception ex)
 			{
-				_ = ex.Message;
-				Utils.showError(ex.Message);
+				Utils.LogError("AccountSettings", ex);
+				Utils.showError(Strings.IsRTL() ? "تعذر الاتصال بالخادم عبر إعدادات الوكيل. تحقق من عنوان الوكيل والمنفذ ثم حاول مرة أخرى." : "The server could not be reached through the proxy. Check the proxy address and port, then try again.");
 				label1.Text = Strings.Status + " : " + Strings.Error;
 				label1.ForeColor = Theme.Danger;
 				return false;
@@ -146,7 +196,7 @@ public class AccountSettings : MyMaterialPopOp
 		string proxy_Server = materialTextBox21.Text;
 		string proxy_Port = materialTextBox22.Text;
 		string proxy_UserName = materialTextBox23.Text;
-		string proxy_Password = materialTextBox24.Text;
+		string proxy_Password = ProtectProxyPassword(materialTextBox24.Text);
 		int proxy_Enabled = 0;
 		if (materialCheckbox1.Checked)
 		{
@@ -160,7 +210,8 @@ public class AccountSettings : MyMaterialPopOp
 		}
 		catch (Exception ex)
 		{
-			Utils.showError(ex.Message);
+			Utils.LogError("AccountSettings", ex);
+			Utils.showError(Strings.IsRTL() ? "تعذر حفظ إعدادات الوكيل. يرجى المحاولة مرة أخرى." : "The proxy settings could not be saved. Please try again.");
 		}
 	}
 
