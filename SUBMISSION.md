@@ -29,7 +29,8 @@ Installed on the build PC and verified byte-identical to the shipped build (vers
 - docs\screenshots\ - current screens and before/after pairs
 - docs\FEATURE-AVAILABILITY.md - 172-item availability map
 - docs\DEAD-CODE-INVENTORY.md - removal inventory
-- PROJECT_MASTER_CHECKLIST.md / PROJECT_PENDING_WORK.md / PROJECT_VERIFICATION.md - the full ledger
+- PROJECT-STATUS.md - the full ledger (checklist, pending work, verification, changelog, audit log)
+- docs\AUDIT-SUMMARY.md - the five independent audits (frontend, backend, security, bugs, QA)
 
 ## Known limits (external, never faked)
 
