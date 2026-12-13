@@ -75,3 +75,16 @@ UI smoke tests live in `tests\ui-smoke\` (see its README). They are not a substi
 ## Payload notes
 - The Chromium headless shell ships only `en-US.pak` and `ar.pak` locales (43 MB of other locales were removed from `Out`, `bin` and `tools\gosom\payload`). If `tools/gosom/fetch-gosom.ps1` re-fetches the payload, delete the other locale .pak files again before packaging.
 
+## Handoff state (2026-12-14)
+This section supersedes stale status above (the file was last fully updated 2026-12-08).
+
+- Git: local repo `D:\autos\bot\rebrand\YajesPlus`; branches `main` and `release/1.0.0`; HEAD `82e0e9b` ("WebUI polish"). No remote is configured, so nothing is on GitHub/GitLab yet.
+- Tracked tree: 367 files, Yajes Plus source/docs/tests/tools only (no other project, no video production, no WaSender branding). `bin/`, `obj/` and `tools/gosom/payload/` are ignored.
+- Build (verified 2026-12-14): `$env:DOTNET_ROOT='C:\Users\2ww\.dotnet-sdk'; $env:PATH="C:\Users\2ww\.dotnet-sdk;$env:PATH"; dotnet build HelloWhats.csproj -c Release -v minimal -p:UseSharedCompilation=false` -> 0 errors, 2 warnings (both pre-existing NU1903 for System.Text.Json 10.0.0).
+- Deploy: `robocopy bin\Release\net48 ..\Out\YajesPlus /MIR` (run with the app closed; exit code 1 means copied files).
+- WebUI source lives in `HelloWhats\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`) and is served from the WebView2 shell. The build copies it to `bin\Release\net48\WebUI`.
+- Latest WebUI commit: tool deep links resolve on first load, static chrome aria labels localized through `data-i18n-aria` (EN/AR), reset-preferences closes mobile nav, table wrap scrolls, RTL phone cells are `dir="ltr"`.
+- UI tests need the app running with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`: `node tests\ui-smoke\full-ui-regression.mjs 9333`, `node tests\ui-smoke\leads-ui-test.mjs 9333`, etc. (see `tests\ui-smoke\README.md`). The 2026-12-14 WebUI change was verified by JS syntax checks and a successful build, not by a live UI run.
+- Installed app at `C:\Users\2ww\AppData\Local\Programs\Yajes Plus` was manually synced with the new WebUI (backup `WebUI.bak-20261213`); the MSI was not rebuilt.
+- Known external blockers are unchanged: updater needs a release repo URL + token; status upload, AI telephony, Google People OAuth, second account, code signing need external accounts/certificates.
+
