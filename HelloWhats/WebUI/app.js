@@ -391,6 +391,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const key = el.getAttribute("data-i18n");
       if (key) el.textContent = t(key);
     });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-aria");
+      if (key) el.setAttribute("aria-label", t(key));
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-title");
+      if (key) { el.setAttribute("title", t(key)); if (!el.hasAttribute("data-i18n-aria")) el.setAttribute("aria-label", t(key)); }
+    });
     document.querySelectorAll("[data-icon]").forEach((el) => {
       el.innerHTML = icon(el.getAttribute("data-icon"));
       el.removeAttribute("data-icon");
@@ -460,9 +468,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }[key] || t("nav.home");
   }
 
+  const CORE_ROUTES = ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"];
+  const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
+
   function knownRoute(name) {
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    return ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(name) >= 0 || !!external[name];
+    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name];
   }
 
   function render() {
@@ -546,7 +557,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         ${statCard("contacts", t("home.stats.contacts"), num(contacts), t("home.stats.contactsFoot"), "contacts")}
         ${statCard("campaigns", t("home.stats.groups"), num(groups), t("home.stats.groupsFoot"), "campaigns")}
         ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "composer")}
-        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), "settings")}
+        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), connected ? "accounts" : "accounts")}
       </div>
 
       <div class="home-grid">
@@ -668,7 +679,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const name = item.name || t("contacts.unnamed");
         return `<tr>
           <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "#").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-          <td><span class="mono num">${esc(formatPhone(item.phone) || "—")}</span></td>
+          <td><span class="mono num" dir="ltr">${esc(formatPhone(item.phone) || "—")}</span></td>
           <td><span class="badge ${item.isGroup ? "proxy" : "default"}">${esc(item.isGroup ? t("contacts.group") : t("contacts.contact"))}</span></td>
           <td><div class="row-actions"><button class="button ghost small" data-action="recent-add" data-phone="${esc(item.phone)}" data-name="${esc(item.name || "")}">${icon("plus")}${esc(t("contacts.addContact"))}</button></div></td>
         </tr>`;
@@ -676,7 +687,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const name = item.name || t("contacts.unnamed");
       return `<tr>
         <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "#").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-        <td><span class="mono num">${esc(formatPhone(item.phone) || "—")}</span></td>
+        <td><span class="mono num" dir="ltr">${esc(formatPhone(item.phone) || "—")}</span></td>
         <td><span class="badge default">${icon("check")}${esc(t("contacts.ready"))}</span></td>
         <td><div class="row-actions">
           <button class="icon-button" data-action="contact-edit" data-row="${Number(item.rowIndex)}" title="${esc(t("contacts.edit"))}" aria-label="${esc(t("contacts.edit"))}">${icon("compose")}</button>
@@ -2770,6 +2781,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     prefs.sidebarCollapsed = false;
     prefs.theme = "light";
     saveJson(PREFS_KEY, prefs);
+    closeMobileNav();
     applyPreferences();
     render();
     toast(t("settings.resetDone"), "success");
@@ -3288,7 +3300,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
-    if (["home", "composer", "contacts", "campaigns", "leads", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"].indexOf(initial) >= 0 || (window.YAJES.toolPages && window.YAJES.toolPages[initial])) route = initial;
+    if (initial && knownRoute(initial)) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
       if (data && data.state) applyState(data.state);
       else if (data) applyState(data);

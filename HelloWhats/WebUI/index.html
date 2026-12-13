@@ -12,19 +12,19 @@
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <button class="brand-mark" data-route="home" aria-label="Yajes Plus home">
+        <button class="brand-mark" data-route="home" data-i18n-aria="nav.home" aria-label="Overview">
           <img src="logo.svg" alt="" width="22" height="22">
         </button>
         <div class="brand-copy">
           <strong>Yajes Plus</strong>
           <span data-i18n="tagline">WhatsApp growth workspace</span>
         </div>
-        <button class="icon-button sidebar-collapse" data-action="toggle-sidebar" aria-label="Collapse navigation">
+        <button class="icon-button sidebar-collapse" data-action="toggle-sidebar" data-i18n-aria="nav.collapse" aria-label="Collapse navigation">
           <span class="icon" data-icon="panel"></span>
         </button>
       </div>
 
-      <nav class="nav" aria-label="Main">
+      <nav class="nav" data-i18n-aria="nav.main" aria-label="Main">
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
           <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span><span class="nav-badge" id="nav-contact-count">0</span></button>
@@ -60,8 +60,8 @@
             <span class="avatar"><img src="logo.svg" alt="" width="26" height="26"></span>
             <span class="profile-copy"><strong data-i18n="app.workspace">Yajes workspace</strong><small id="version-label">v1.0.3</small></span>
           </button>
-          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
-          <div class="profile-menu" id="profile-menu" role="menu" aria-label="Account menu" hidden>
+          <button class="icon-button" data-action="open-settings" data-i18n-aria="nav.settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
+          <div class="profile-menu" id="profile-menu" role="menu" data-i18n-aria="profile.menu" aria-label="Account menu" hidden>
             <button type="button" class="profile-menu-item" role="menuitem" data-action="open-profile"><span class="icon" data-icon="accounts"></span><span data-i18n="profile.profile">Profile</span></button>
             <button type="button" class="profile-menu-item" role="menuitem" data-action="open-settings"><span class="icon" data-icon="settings"></span><span data-i18n="profile.settings">Settings</span></button>
             <div class="profile-menu-sep" role="separator"></div>
@@ -74,21 +74,21 @@
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
+          <button class="icon-button mobile-menu" data-action="toggle-sidebar" data-i18n-aria="nav.menu" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
           <div class="breadcrumb"><button type="button" class="crumb-home" data-route="home" data-i18n="app.name">Yajes Plus</button><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
         </div>
         <div class="topbar-actions">
           <button class="search-trigger" data-action="search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
-          <button class="icon-button" data-action="connect" id="topbar-connection" aria-label="WhatsApp connection"><span class="icon" data-icon="wifi"></span><span class="status-ping"></span></button>
-          <div class="lang-switch" role="group" aria-label="Language">
+          <button class="icon-button" data-action="connect" id="topbar-connection" data-i18n-aria="top.connection" aria-label="WhatsApp connection"><span class="icon" data-icon="wifi"></span><span class="status-ping"></span></button>
+          <div class="lang-switch" role="group" data-i18n-aria="top.language" aria-label="Language">
             <button data-lang="en" class="lang-button">EN</button>
             <button data-lang="ar" class="lang-button">ع</button>
           </div>
-          <button class="icon-button" data-action="open-settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
-          <div class="window-controls" aria-label="Window controls">
-            <button class="window-button" data-action="window-minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-            <button class="window-button" data-action="window-toggle-maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
-            <button class="window-button close" data-action="window-close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <button class="icon-button" data-action="open-settings" data-i18n-aria="nav.settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
+          <div class="window-controls" data-i18n-aria="window.controls" aria-label="Window controls">
+            <button class="window-button" data-action="window-minimize" data-i18n-aria="window.minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            <button class="window-button" data-action="window-toggle-maximize" data-i18n-aria="window.maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+            <button class="window-button close" data-action="window-close" data-i18n-aria="window.close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
           </div>
         </div>
       </header>
