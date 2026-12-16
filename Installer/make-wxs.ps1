@@ -1,12 +1,14 @@
 param(
     [string]$Src = (Join-Path $PSScriptRoot '..\bin\Release\net48'),
     [string]$Out = (Join-Path $PSScriptRoot 'YajesPlus.wxs'),
-    [string]$Icon = (Join-Path $PSScriptRoot '..\app.ico')
+    [string]$Icon = (Join-Path $PSScriptRoot '..\app.ico'),
+    [Parameter(Mandatory = $true)][string]$Version
 )
 $ErrorActionPreference = 'Stop'
 $src = $Src
 $out = $Out
 $icon = $Icon
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "Version must look like 1.2.3, got '$Version'." }
 $upgradeCode = '6F1C3B2A-8D4E-4B7A-9C21-5E0F7A3D2B11'
 
 $script:idx = 0
@@ -39,7 +41,7 @@ $refs = ($script:comps | ForEach-Object { '      <ComponentRef Id="' + $_ + '" /
 $xml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="1.0.6.0" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
+  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="__VERSION__" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Yajes Plus is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="AppIcon" SourceFile="__ICON__" />
@@ -70,6 +72,6 @@ __REFS__
   </Package>
 </Wix>
 '@
-$xml = $xml.Replace('__UPGRADE__', $upgradeCode).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
+$xml = $xml.Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
 [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
 Write-Output ('wrote ' + $out + ' components=' + $script:comps.Count)

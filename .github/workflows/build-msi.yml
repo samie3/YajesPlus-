@@ -2,7 +2,7 @@ name: Build Yajes Plus
 
 on:
   push:
-    branches: [main, master, release/**]
+    branches: [release/**]
   pull_request:
   workflow_dispatch:
 
@@ -16,6 +16,13 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Read version
+        run: |
+          $version = ([xml](Get-Content YajesPlus.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { throw 'No <Version> in YajesPlus.csproj.' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          Write-Host "Version $version"
+
       - name: Add .NET Framework reference assemblies
         run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net48 -Version 1.0.3 -OutputDirectory packages
 
@@ -27,35 +34,81 @@ jobs:
 
       - name: Check Web UI scripts
         run: |
-          node --check YajesPlus\WebUI\app.js
-          node --check YajesPlus\WebUI\i18n.js
+          Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($_.Name)" }
+          }
+
+      - name: Verify build output
+        run: |
+          $out = 'bin\Release\net48'
+          $required = @(
+            'YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
+            'dataset.txt', 'chatTemplate.csv', 'bootstrap.min.css', 'wapi.js',
+            'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
+            'x86\SQLite.Interop.dll', 'drivers\chromedriver.exe', 'languages\English.json', 'languages\Arabic.json',
+            'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png',
+            'gosom\google-maps-scraper.exe', 'gosom\ms-playwright-go\node.exe',
+            'gosom\ms-playwright\chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe'
+          )
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path $out $_)) }
+          if ($missing) { throw "Missing from build output: $($missing -join ', ')" }
+          $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
+          if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
+          $size = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
+          Write-Host "Build output OK: $size MiB, YajesPlus.exe $([math]::Round((Get-Item "$out\YajesPlus.exe").Length / 1KB)) KiB"
+
+      - name: Smoke-test Google Maps search offline payload
+        run: |
+          $engine = (Resolve-Path 'bin\Release\net48\gosom').Path
+          $work = Join-Path $env:RUNNER_TEMP 'maps-smoke'
+          $profileDir = Join-Path $work 'home'
+          New-Item -ItemType Directory -Force -Path $work, "$profileDir\AppData\Local" | Out-Null
+          Set-Content -Path "$work\queries.txt" -Value 'coffee in Riyadh' -Encoding UTF8
+          # Same environment the app uses, with an empty profile so nothing cached on the runner can help.
+          $env:PLAYWRIGHT_BROWSERS_PATH = "$engine\ms-playwright"
+          $env:PLAYWRIGHT_DRIVER_PATH = "$engine\ms-playwright-go"
+          $env:SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL = '1'
+          $env:USERPROFILE = $profileDir
+          $env:LOCALAPPDATA = "$profileDir\AppData\Local"
+          $arguments = "-input `"$work\queries.txt`" -results `"$work\results.json`" -json -depth 1 -lang en -c 1 -exit-on-inactivity 3m"
+          $process = Start-Process -FilePath "$engine\google-maps-scraper.exe" -ArgumentList $arguments -WorkingDirectory $work -RedirectStandardOutput "$work\out.log" -RedirectStandardError "$work\err.log" -NoNewWindow -PassThru
+          if (-not $process.WaitForExit(600000)) { Stop-Process -Id $process.Id -Force; Write-Host 'Timed out after 10 minutes.' }
+          Get-Content "$work\out.log", "$work\err.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if (Test-Path "$profileDir\AppData\Local\ms-playwright-go") { throw 'The Playwright driver was downloaded at run time.' }
+          $rows = if (Test-Path "$work\results.json") { @(Get-Content "$work\results.json" | Where-Object { $_.Trim() }).Count } else { 0 }
+          Write-Host "Places found: $rows"
+          if ($rows -lt 1) { throw 'The Google Maps engine returned no places.' }
 
       - name: Install WiX
         run: dotnet tool install --global wix --version 6.0.2
 
       - name: Generate installer sources
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version $env:VERSION
 
       - name: Build MSI
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.6.msi -arch x86
+          wix build Installer\YajesPlus.wxs -o "YajesPlus-$env:VERSION.msi" -arch x86
 
       - name: Package ZIP and hashes
         run: |
-          Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.6.zip -CompressionLevel Optimal
-          $msi = (Get-FileHash YajesPlus-1.0.6.msi -Algorithm SHA256).Hash
-          $zip = (Get-FileHash YajesPlus-1.0.6.zip -Algorithm SHA256).Hash
-          "$msi  YajesPlus-1.0.6.msi`n$zip  YajesPlus-1.0.6.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
-          $manifest = @{ version = '1.0.6'; url = "https://github.com/${{ github.repository }}/releases/download/v1.0.6/YajesPlus-1.0.6.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
+          $msiName = "YajesPlus-$env:VERSION.msi"
+          $zipName = "YajesPlus-$env:VERSION.zip"
+          Compress-Archive -Path bin\Release\net48\* -DestinationPath $zipName -CompressionLevel Optimal
+          $msi = (Get-FileHash $msiName -Algorithm SHA256).Hash
+          $zip = (Get-FileHash $zipName -Algorithm SHA256).Hash
+          "$msi  $msiName`n$zip  $zipName" | Set-Content SHA256SUMS.txt -Encoding UTF8
+          $manifest = @{ version = $env:VERSION; url = "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/$msiName"; sha256 = $msi.ToLowerInvariant(); notes = '' }
           $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
+          Get-ChildItem $msiName, $zipName | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
           Get-Content SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: yajes-plus-1.0.6
+          name: yajes-plus-${{ env.VERSION }}
           path: |
-            YajesPlus-1.0.6.msi
-            YajesPlus-1.0.6.zip
+            YajesPlus-${{ env.VERSION }}.msi
+            YajesPlus-${{ env.VERSION }}.zip
             SHA256SUMS.txt
             update.json
