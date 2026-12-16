@@ -1,6 +1,6 @@
 # Feature availability map
 
-Checked against the actual Yajes Plus 1.0.6 product (source + verified live behavior from the 1.0.3 baseline), not against claims.
+Checked against the actual Yajes Plus 1.0.6 product (source + verified live behavior from the previous verified baseline), not against claims.
 Legend: ✅ available · ◐ partial or unverified · ❌ not available.
 Counts: 172 items - **53 available, 50 partial, 69 not available**.
 
