@@ -3,12 +3,18 @@ name: Build Yajes Plus
 on:
   push:
     branches: [release/**]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -17,10 +23,13 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Read version
+        id: version
         run: |
           $version = ([xml](Get-Content YajesPlus.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if (-not $version) { throw 'No <Version> in YajesPlus.csproj.' }
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match project version $version." }
           "VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Version $version"
 
       - name: Add .NET Framework reference assemblies
@@ -55,8 +64,12 @@ jobs:
           if ($missing) { throw "Missing from build output: $($missing -join ', ')" }
           $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
           if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
+          $unwanted = Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Where-Object { $_.Name -notlike '*.exe.config' }
+          if ($unwanted) { $unwanted | Remove-Item -Force; Write-Host "Removed $($unwanted.Count) debug/doc files" }
           $size = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
           Write-Host "Build output OK: $size MiB, YajesPlus.exe $([math]::Round((Get-Item "$out\YajesPlus.exe").Length / 1KB)) KiB"
+          Write-Host 'Largest files:'
+          Get-ChildItem $out -Recurse -File | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ("  {0,8:N1} MiB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path $out).Path.Length + 1)) }
 
       - name: Smoke-test Google Maps search offline payload
         run: |
@@ -95,11 +108,14 @@ jobs:
         run: |
           $msiName = "YajesPlus-$env:VERSION.msi"
           $zipName = "YajesPlus-$env:VERSION.zip"
-          Compress-Archive -Path bin\Release\net48\* -DestinationPath $zipName -CompressionLevel Optimal
-          $msi = (Get-FileHash $msiName -Algorithm SHA256).Hash
-          $zip = (Get-FileHash $zipName -Algorithm SHA256).Hash
-          "$msi  $msiName`n$zip  $zipName" | Set-Content SHA256SUMS.txt -Encoding UTF8
-          $manifest = @{ version = $env:VERSION; url = "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/$msiName"; sha256 = $msi.ToLowerInvariant(); notes = '' }
+          & "$env:ProgramFiles\7-Zip\7z.exe" a -tzip -mx=9 -mm=Deflate -mfb=258 -mpass=15 -bso0 -bsp0 $zipName .\bin\Release\net48\*
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip exited with $LASTEXITCODE" }
+          $msi = (Get-FileHash $msiName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zip = (Get-FileHash $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD 'SHA256SUMS.txt'), "$msi  $msiName`n$zip  $zipName`n")
+          $notesFile = "docs\release-notes\$env:VERSION.md"
+          $notes = if (Test-Path $notesFile) { ((Get-Content $notesFile -Encoding UTF8) | Where-Object { $_ -like '- *' } | ForEach-Object { $_.Substring(2) }) -join "`n" } else { '' }
+          $manifest = [ordered]@{ version = $env:VERSION; url = "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/$msiName"; sha256 = $msi; notes = $notes }
           $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
           Get-ChildItem $msiName, $zipName | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
           Get-Content SHA256SUMS.txt
@@ -112,3 +128,41 @@ jobs:
             YajesPlus-${{ env.VERSION }}.zip
             SHA256SUMS.txt
             update.json
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/release-notes
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: yajes-plus-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Check release files
+        run: |
+          ls -l dist
+          test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.msi"
+          test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.zip"
+          (cd dist && tr -d '\r' < SHA256SUMS.txt | sha256sum -c -)
+          grep -q "releases/download/${GITHUB_REF_NAME}/YajesPlus-${{ needs.build.outputs.version }}.msi" dist/update.json
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Yajes Plus ${{ needs.build.outputs.version }}
+          body_path: docs/release-notes/${{ needs.build.outputs.version }}.md
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/YajesPlus-${{ needs.build.outputs.version }}.msi
+            dist/YajesPlus-${{ needs.build.outputs.version }}.zip
+            dist/SHA256SUMS.txt
+            dist/update.json

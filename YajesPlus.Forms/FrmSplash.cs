@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using YajesPlus;
@@ -14,7 +15,9 @@ public class FrmSplash : Form
 
 	private const int BrandHeight = 232;
 
-	private static readonly Color Brand = Color.FromArgb(12, 122, 99);
+	private static readonly Color Brand = Color.FromArgb(17, 17, 89);
+
+	private static readonly Bitmap Logo = LoadLogo();
 
 	private static readonly Color Canvas = Color.FromArgb(245, 246, 248);
 
@@ -108,9 +111,33 @@ public class FrmSplash : Form
 		e.Graphics.FillRectangle(brush, 0, 0, Width, 6);
 	}
 
+	private static Bitmap LoadLogo()
+	{
+		try
+		{
+			using Stream stream = typeof(FrmSplash).Assembly.GetManifestResourceStream("YajesPlus.app.ico");
+			if (stream != null)
+			{
+				using Icon icon = new Icon(stream, new Size(64, 64));
+				return icon.ToBitmap();
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return null;
+	}
+
 	private void PaintMark(object sender, PaintEventArgs e)
 	{
 		e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+		if (Logo != null)
+		{
+			e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+			e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+			e.Graphics.DrawImage(Logo, new Rectangle(0, 0, mark.Width, mark.Height));
+			return;
+		}
 		Rectangle bounds = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
 		using GraphicsPath path = RoundedRect(bounds, 15);
 		using SolidBrush brush = new SolidBrush(Brand);

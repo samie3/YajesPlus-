@@ -239,7 +239,7 @@
       ".ar-page .ar-toolbar{margin-top:2px}",
       ".ar-page .ar-toolbar .search-field input{width:220px}",
       ".ar-form .field textarea{width:100%;min-height:92px;resize:vertical;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;font-size:12.5px;outline:none}",
-      ".ar-form .field textarea:focus{border-color:#9ed5c9;box-shadow:0 0 0 3px var(--brand-soft)}",
+      ".ar-form .field textarea:focus{border-color:var(--brand-line);box-shadow:0 0 0 3px var(--brand-soft)}",
       ".ar-form .ar-check{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-soft);cursor:pointer}",
       ".ar-form .ar-check input{width:15px;height:15px;accent-color:var(--brand)}",
       ".ar-form .ar-error{display:none;margin:1px 0 0;color:var(--danger);font-size:11px;font-weight:500}",

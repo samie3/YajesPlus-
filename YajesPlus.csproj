@@ -104,6 +104,9 @@
     <PackageReference Include="System.ValueTuple" Version="4.6.1" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="YajesPlus.app.ico" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="languages\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

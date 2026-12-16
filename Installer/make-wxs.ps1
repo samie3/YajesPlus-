@@ -43,7 +43,7 @@ $xml = @'
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="__VERSION__" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Yajes Plus is already installed." />
-    <MediaTemplate EmbedCab="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" MaximumUncompressedMediaSize="2048" />
     <Icon Id="AppIcon" SourceFile="__ICON__" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">

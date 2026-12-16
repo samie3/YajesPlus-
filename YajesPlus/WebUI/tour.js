@@ -31,7 +31,7 @@
     "#ytour .yt-txt{margin:0 0 10px;font-size:14.5px;line-height:1.7;font-weight:600;min-height:2em}" +
     "#ytour .yt-row{display:flex;align-items:center;gap:6px}#ytour .yt-row .n{flex:1;color:var(--muted);font-size:12px}" +
     "#ytour .yt-row button{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--ink-soft);cursor:pointer;padding:0}" +
-    "#ytour .yt-row button:hover{border-color:var(--brand);color:var(--brand)}#ytour .yt-row .go{width:auto;padding:0 12px;background:var(--brand);border-color:var(--brand);color:#fff;font:inherit;font-size:12.5px}" +
+    "#ytour .yt-row button:hover{border-color:var(--brand);color:var(--brand)}#ytour .yt-row .go{width:auto;padding:0 12px;background:var(--brand);border-color:var(--brand);color:var(--on-brand);font:inherit;font-size:12.5px}" +
     "#ytour .yt-row svg{width:15px;height:15px}html[dir=rtl] #ytour .flip{transform:scaleX(-1)}";
   var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
   var I = { play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), pause: SVG('<path d="M9 5v14M15 5v14"/>'), next: SVG('<path d="M9 6l6 6-6 6"/>'), back: SVG('<path d="M15 6l-6 6 6 6"/>'), close: SVG('<path d="M6 6l12 12M18 6L6 18"/>') };

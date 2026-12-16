@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Yajes Plus</title>
+  <script>(function(){var a="yajes";try{var p=JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{};if(/^(yajes|green|blue|purple|orange|rose)$/.test(p.accent))a=p.accent;}catch(e){}document.documentElement.setAttribute("data-accent",a);})();</script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="activate.css">
 </head>
 <body class="activate">
+  <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
   <div class="act-window">
     <header class="act-titlebar" id="act-titlebar">
       <div class="act-titlebar-brand">

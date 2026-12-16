@@ -62,8 +62,8 @@ body.activate {
   padding: 30px;
   border-radius: var(--radius-lg);
   background:
-    radial-gradient(120% 90% at 100% 0%, rgba(37, 211, 102, 0.18), transparent 60%),
-    linear-gradient(160deg, #0c7a63 0%, #075e4d 55%, #043c31 100%);
+    radial-gradient(120% 90% at 100% 0%, rgba(var(--brand-glow-rgb), 0.18), transparent 60%),
+    linear-gradient(160deg, var(--brand-grad-1) 0%, var(--brand-grad-2) 55%, var(--brand-grad-3) 100%);
   color: #fff;
   overflow: hidden;
 }
@@ -329,7 +329,7 @@ body.activate {
 .act-key-input:focus {
   outline: none;
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(12, 122, 99, 0.16);
+  box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.16);
 }
 
 .act-key-dash {

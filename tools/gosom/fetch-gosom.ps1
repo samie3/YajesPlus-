@@ -78,6 +78,22 @@ if (-not (Test-BrowserPayload)) {
 # The scraper always launches headless, which uses chromium_headless_shell.
 Get-ChildItem -LiteralPath $BrowsersPath -Directory -Filter 'chromium-*' | Remove-Item -Recurse -Force
 
+# Keep the shipped payload lean. Chromium falls back to en-US when a UI locale pack is missing,
+# so only the English and Arabic packs are kept. The Playwright driver only needs its runtime
+# (cli.js, lib\*.js, package.json); the trace viewer, recorder UI, TypeScript types and helper
+# scripts are development tools that the scraper never loads.
+Get-ChildItem -LiteralPath $BrowsersPath -Directory -Filter 'chromium_headless_shell-*' | ForEach-Object {
+    Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Filter '*.pak' |
+        Where-Object { $_.Directory.Name -eq 'locales' -and $_.Name -notmatch '^(en-US|ar)(_[A-Z]+)?\.pak$' } |
+        Remove-Item -Force
+}
+$driverPackage = Join-Path $DriverPath 'package'
+foreach ($unused in @('lib\vite', 'lib\tools\skills', 'types', 'bin')) {
+    $target = Join-Path $driverPackage $unused
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+}
+Get-ChildItem -LiteralPath $driverPackage -File -Filter '*.md' -ErrorAction SilentlyContinue | Remove-Item -Force
+
 if (-not (Test-BrowserPayload)) {
     throw 'The browser payload is incomplete after installation.'
 }

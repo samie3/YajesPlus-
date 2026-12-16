@@ -8,6 +8,7 @@ Yajes Plus is a Windows workspace for WhatsApp: manage contacts, compose and sch
 
 1. Open **Yajes Plus** from the Start menu or desktop shortcut.
 2. Use the **EN / ع** switch in the top bar to change language at any time. Arabic is right-to-left; phone numbers always stay left-to-right.
+   To change the app colour, open **Settings > Appearance** and click a swatch under **Theme colour**. It applies at once and is remembered.
 3. Connect WhatsApp:
    - Go to **Accounts** (left sidebar) and press **Open WhatsApp browser**, or use the browser button on the Overview.
    - A QR code appears inside the app.

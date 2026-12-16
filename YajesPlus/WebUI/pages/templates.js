@@ -212,7 +212,7 @@
       ".tpl-page .tpl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}",
       ".tpl-page .tpl-chip{height:29px;display:inline-flex;align-items:center;gap:7px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:11.5px;font-weight:600}",
       ".tpl-page .tpl-chip:hover{border-color:var(--line-strong);color:var(--ink)}",
-      ".tpl-page .tpl-chip.active{background:var(--brand-soft);border-color:#bfe4da;color:var(--brand-ink)}",
+      ".tpl-page .tpl-chip.active{background:var(--brand-soft);border-color:var(--brand-line-soft);color:var(--brand-ink)}",
       ".tpl-page .tpl-chip .tpl-chip-count{min-width:18px;height:18px;padding:0 5px;display:inline-grid;place-items:center;border-radius:999px;background:var(--surface-strong);color:var(--muted);font-size:10px}",
       ".tpl-page .tpl-chip.active .tpl-chip-count{background:#fff;color:var(--brand-ink)}",
       ".tpl-page .tpl-vars{display:flex;align-items:flex-start;gap:7px;margin:0 0 14px;color:var(--muted);font-size:11px}",
@@ -235,7 +235,7 @@
       ".tpl-use .segmented button{min-width:40px}",
       ".tpl-form .field input,.tpl-form .field select{width:100%}",
       ".tpl-form .tpl-textarea{width:100%;min-height:170px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:12.5px;line-height:1.7;outline:none}",
-      ".tpl-form .tpl-textarea:focus{border-color:#9ed5c9;box-shadow:0 0 0 3px var(--brand-soft)}",
+      ".tpl-form .tpl-textarea:focus{border-color:var(--brand-line);box-shadow:0 0 0 3px var(--brand-soft)}",
       ".tpl-form .tpl-error{display:none;margin:4px 0 0;color:var(--danger);font-size:11px;font-weight:500}",
       ".tpl-form .tpl-error.show{display:block}"
     ].join("\n");

@@ -75,7 +75,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let updateCheckInFlight = false;
   let updateAutoChecked = false;
 
-  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null, theme: "light" });
+  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null, theme: "light", accent: "yajes" });
+  // Theme colours. Swatch shows the light-theme colour on one half and the dark-theme colour on the other.
+  const ACCENTS = [
+    { id: "yajes", light: "#23238f", dark: "#5ee6a8" },
+    { id: "green", light: "#0c7a63", dark: "#2bbd97" },
+    { id: "blue", light: "#1f5fc9", dark: "#5b9cf5" },
+    { id: "purple", light: "#6a3fc6", dark: "#a98bf5" },
+    { id: "orange", light: "#c2410c", dark: "#fb923c" },
+    { id: "rose", light: "#be123c", dark: "#fb7185" }
+  ];
+  function accentId(value) {
+    return ACCENTS.some((accent) => accent.id === value) ? value : "yajes";
+  }
+  document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
   document.body.classList.toggle("dark", prefs.theme === "dark");
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
@@ -374,6 +387,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
     document.body.classList.toggle("compact", !!prefs.compact);
     document.body.classList.toggle("dark", prefs.theme === "dark");
+    document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
     const app = document.getElementById("app");
     if (app) app.classList.toggle("sidebar-collapsed", !!prefs.sidebarCollapsed);
     const collapse = document.querySelector(".sidebar-collapse");
@@ -1799,6 +1813,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.appearance"))}</h2></div></div>
         <div class="card-body">
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.accent"))}</strong><small>${esc(t("settings.accentDesc"))}</small></div>
+            <div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
+              const selected = accentId(prefs.accent) === accent.id;
+              const label = t("accent." + accent.id);
+              return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+            }).join("")}</div>
+          </div>
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.darkTheme"))}</strong><small>${esc(t("settings.darkThemeDesc"))}</small></div>
             <button class="segmented" data-action="toggle-theme"><span class="${prefs.theme === "dark" ? "active" : ""}">${esc(t("common.on"))}</span><span class="${prefs.theme === "dark" ? "" : "active"}">${esc(t("common.off"))}</span></button>
           </div>
@@ -2814,6 +2835,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     prefs.compact = false;
     prefs.sidebarCollapsed = false;
     prefs.theme = "light";
+    prefs.accent = "yajes";
     saveJson(PREFS_KEY, prefs);
     closeMobileNav();
     applyPreferences();
@@ -2874,6 +2896,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "toggle-motion": setPreference("reduceMotion", !prefs.reduceMotion); break;
       case "toggle-compact": setPreference("compact", !prefs.compact); break;
       case "toggle-theme": setPreference("theme", prefs.theme === "dark" ? "light" : "dark"); break;
+      case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
       case "save-template": saveTemplate(); break;
       case "delete-template": deleteSelectedTemplate(); break;

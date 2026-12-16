@@ -206,7 +206,7 @@
       .wu-step { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; }
       .wu-step span { width:20px; height:20px; border-radius:50%; background:var(--surface-soft); display:grid; place-items:center; font-size:10px; }
       .wu-step.active { border-color:var(--brand); color:var(--brand-ink); background:var(--brand-soft); }
-      .wu-step.active span { background:var(--brand); color:#fff; }
+      .wu-step.active span { background:var(--brand); color:var(--on-brand); }
       .wu-step.done { color:var(--success); }
       .wu-step.done span { background:var(--success-soft); color:var(--success); }
       .wu-step-head { display:flex; gap:10px; align-items:flex-start; margin-bottom:14px; }
@@ -225,7 +225,7 @@
       .wu-flag { font-size:10.5px; font-weight:600; color:var(--subtle); }
       .wu-flag.ok { color:var(--success); }
       .wu-textarea { width:100%; min-height:220px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12.5px; line-height:1.6; resize:vertical; outline:none; font-family:inherit; }
-      .wu-textarea:focus { border-color:#9ed5c9; box-shadow:0 0 0 3px var(--brand-soft); }
+      .wu-textarea:focus { border-color:var(--brand-line); box-shadow:0 0 0 3px var(--brand-soft); }
       .wu-nav { margin-top:14px; margin-bottom:0; }
       .wu-error { display:flex; align-items:flex-start; gap:7px; margin-top:10px; padding:8px 10px; border:1px solid #f4c7c3; border-radius:8px; background:var(--danger-soft); color:var(--danger); font-size:11.5px; font-weight:600; line-height:1.45; }
       .wu-error[hidden] { display:none; }
