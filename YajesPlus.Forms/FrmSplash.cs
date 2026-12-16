@@ -200,7 +200,7 @@ public class FrmSplash : Form
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("FrmSplash: " + ex.Message);
+			Utils.LogError("Splash", ex);
 		}
 		Close();
 	}

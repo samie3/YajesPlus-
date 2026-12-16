@@ -425,6 +425,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (topbarPing) topbarPing.className = "status-ping " + key;
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) contactCount.textContent = num(state.counts.contacts);
+    const toolCount = document.getElementById("nav-tool-count");
+    if (toolCount) {
+      toolCount.textContent = num(state.tools.length);
+      toolCount.hidden = state.tools.length === 0;
+    }
     const versionLabel = document.getElementById("version-label");
     if (versionLabel) versionLabel.textContent = "v" + state.version;
     const favoritesGroup = document.getElementById("nav-favorites");
@@ -436,6 +441,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const profileAvatar = document.querySelector(".profile-row .avatar img");
     if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.svg";
+    const profileName = document.getElementById("profile-name-label");
+    if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
     const profileButton = profileMenuTrigger();
     if (profileButton) {
       profileButton.title = t("settings.profile");
@@ -1770,16 +1777,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.profile"))}</h2><p>${esc(t("settings.profileDesc"))}</p></div><button class="button secondary small" data-route="accounts">${icon("accounts")}${esc(t("accounts.manage"))}</button></div>
         <div class="card-body">
-          <div class="field-grid">
-            <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="80" value="${esc(prefs.profileName || "")}" autocomplete="name"></label>
-            <label class="field"><span>${esc(t("settings.profileCompany"))}</span><input id="profile-company" type="text" maxlength="80" value="${esc(prefs.profileCompany || "")}" autocomplete="organization"></label>
+          <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>
+          <div class="setting-row mt-12"><div class="setting-copy"><strong>${esc(t("settings.profileAvatar"))}</strong><small>${esc(t("settings.profileAvatarHint"))}</small></div>
+            <div class="flex gap-8">
+              ${prefs.avatar ? `<button type="button" class="button ghost small" id="profile-avatar-reset">${esc(t("common.remove"))}</button>` : ""}
+              <label class="button secondary small">${icon("upload")}${esc(t("settings.profileAvatarChoose"))}<input id="profile-avatar" type="file" accept="image/*" hidden></label>
+            </div>
           </div>
-          <label class="field mt-12"><span>${esc(t("settings.profileAvatar"))}</span><input id="profile-avatar" type="file" accept="image/*"></label>
-          <p class="paste-hint">${esc(t("settings.profileAvatarHint"))}</p>
         </div>
       </div>
       <div class="card">
-        <div class="card-header"><div><h2>${esc(t("settings.language"))}</h2><p>${esc(t("settings.languageDesc"))}</p></div></div>
         <div class="card-body">
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.language"))}</strong><small>${esc(t("settings.languageDesc"))}</small></div>
             <div class="segmented"><button data-language="en" class="${state.language === "en" ? "active" : ""}">English</button><button data-language="ar" class="${state.language === "ar" ? "active" : ""}">العربية</button></div>
@@ -1825,7 +1832,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.autoPrefix"))}</strong><small>${esc(t("settings.autoPrefixDesc"))}</small></div>
             <label class="switch"><input id="adv-auto-prefix" type="checkbox" ${adv.autoPrefixLocalNumbers !== false ? "checked" : ""}><span></span></label>
           </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.builtInBrowser"))}</strong><small>${esc(t("settings.builtInBrowserDesc"))}</small></div><span class="badge default">${esc(t("settings.builtInBrowserValue"))}</span></div>
           <div class="flex" style="justify-content:flex-end;padding-top:14px"><button class="button primary" data-action="save-advanced-settings">${esc(t("settings.saveAdvanced"))}</button></div>
         </div>
       </div>`;
@@ -1868,7 +1874,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <p class="muted" style="margin-top:0">${esc(t("settings.aboutText"))}</p>
           <dl class="kv"><dt>${esc(t("settings.version"))}</dt><dd>${esc(state.version)}</dd></dl>
           <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "-")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.license"))}</dt><dd>${esc(state.license || "-")}</dd></dl>
           <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(t("settings.workspaceName"))} <button class="text-link" data-action="open-folder">${esc(t("settings.openFolder"))}</button></dd></dl>
         </div>
       </div>
@@ -1912,30 +1917,57 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       });
     }
     const nameInput = document.getElementById("profile-name");
-    const companyInput = document.getElementById("profile-company");
-    const saveProfileFields = () => {
-      prefs.profileName = nameInput ? nameInput.value.trim() : "";
-      prefs.profileCompany = companyInput ? companyInput.value.trim() : "";
-      saveJson(PREFS_KEY, prefs);
-      toast(t("settings.profileSaved"), "success");
-    };
-    if (nameInput) nameInput.addEventListener("change", saveProfileFields);
-    if (companyInput) companyInput.addEventListener("change", saveProfileFields);
+    if (nameInput) {
+      nameInput.addEventListener("change", () => {
+        prefs.profileName = nameInput.value.trim();
+        delete prefs.profileCompany;
+        saveJson(PREFS_KEY, prefs);
+        renderChrome();
+        toast(t("settings.profileSaved"), "success");
+      });
+    }
     const avatarInput = document.getElementById("profile-avatar");
     if (avatarInput) {
       avatarInput.addEventListener("change", () => {
         const file = avatarInput.files && avatarInput.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          prefs.avatar = String(reader.result || "");
+        shrinkImage(file, 96).then((dataUrl) => {
+          prefs.avatar = dataUrl;
           saveJson(PREFS_KEY, prefs);
-          renderChrome();
+          render();
           toast(t("settings.profileSaved"), "success");
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => toast(t("settings.profileAvatarFailed"), "error"));
       });
     }
+    const avatarReset = document.getElementById("profile-avatar-reset");
+    if (avatarReset) {
+      avatarReset.addEventListener("click", () => {
+        delete prefs.avatar;
+        saveJson(PREFS_KEY, prefs);
+        render();
+      });
+    }
+  }
+
+  function shrinkImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        const side = Math.min(image.naturalWidth, image.naturalHeight);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        canvas.getContext("2d").drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("image"));
+      };
+      image.src = url;
+    });
   }
 
   function toolById(id) {

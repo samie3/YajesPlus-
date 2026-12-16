@@ -407,7 +407,6 @@ public class WaAutoReplyForm : MyMaterialForm
 				else
 				{
 					retryAttempt++;
-					Debug.WriteLine("Retry attempt ." + retryAttempt);
 					Thread.Sleep(1000);
 				}
 				return;
@@ -885,12 +884,6 @@ public class WaAutoReplyForm : MyMaterialForm
 				text4 = ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, number)) : WAPIHelper.GetContactName(driver, number));
 			}
 			string text5 = ProjectCommon.ReplaceKeyMarker(messageText, null, text4);
-			Console.WriteLine("--------------------------------");
-			Console.WriteLine("contactNameForName = " + text4);
-			Console.WriteLine("messageText = " + messageText);
-			Console.WriteLine("mesageModel.buttons = " + mesageModel.buttons);
-			Console.WriteLine("mesageModel.polls = " + mesageModel.polls);
-			Console.WriteLine("mesageModel.polls.Count() = " + mesageModel.polls.Count());
 			if (mesageModel.polls != null && mesageModel.polls.Count() > 0)
 			{
 				foreach (PollModel poll in mesageModel.polls)

@@ -551,7 +551,6 @@ public class NumberFilter : MaterialForm
 				else
 				{
 					retryAttempt++;
-					Debug.WriteLine("Retry attempt ." + retryAttempt);
 					await Task.Delay(1000);
 				}
 			}

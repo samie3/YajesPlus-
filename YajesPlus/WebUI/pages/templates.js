@@ -7,7 +7,7 @@
 
   YAJES.i18n.add("en", {
     "templates.title": "Message templates",
-    "templates.subtitle": "Ready-to-send messages for offers, orders, reminders and every customer conversation. Personalise with variables and open any template in the composer.",
+    "templates.subtitle": "Ready-made messages for offers, orders and reminders. Open any template in the composer.",
     "templates.new": "New template",
     "templates.import": "Import",
     "templates.export": "Export CSV",
@@ -69,7 +69,7 @@
     "templates.importTitle": "Import templates",
     "templates.importBody": "Paste CSV rows or plain text. Imported templates are added as custom templates.",
     "templates.importLabel": "CSV or text",
-    "templates.importHint": "CSV or tab-separated columns: name, category, language, text. A header row is optional. Category and language are used when a row leaves them empty. In text mode, separate templates with a blank line and put the name on the first line.",
+    "templates.importHint": "CSV or tab-separated columns: name, category, language, text. The header row is optional. In text mode, separate templates with a blank line and put the name on the first line.",
     "templates.importFormat": "Format",
     "templates.importCsv": "CSV",
     "templates.importText": "Plain text",
@@ -80,13 +80,13 @@
     "templates.importSkipped": "{count} rows were skipped.",
     "templates.importNone": "No templates were added. Check the format and try again.",
     "templates.exported": "Exported {count} templates.",
-    "templates.note": "Custom templates are saved locally in templates.json. Built-in templates stay available in English and Arabic.",
+    "templates.note": "Your templates are saved on this computer. Built-in templates are available in English and Arabic.",
     "templates.copySuffix": "Copy"
   });
 
   YAJES.i18n.add("ar", {
     "templates.title": "قوالب الرسائل",
-    "templates.subtitle": "رسائل جاهزة للعروض والطلبات والتذكير وكل محادثة مع العميل. خصّصها بالمتغيرات وافتح أي قالب في شاشة الإنشاء.",
+    "templates.subtitle": "رسائل جاهزة للعروض والطلبات والتذكيرات. افتح أي قالب في محرر الرسائل.",
     "templates.new": "قالب جديد",
     "templates.import": "استيراد",
     "templates.export": "تصدير CSV",
@@ -148,7 +148,7 @@
     "templates.importTitle": "استيراد القوالب",
     "templates.importBody": "الصق صفوف CSV أو نصًا عاديًا. تُضاف القوالب المستوردة كقوالب مخصصة.",
     "templates.importLabel": "CSV أو نص",
-    "templates.importHint": "أعمدة CSV أو مفصولة بعلامة جدولة: الاسم، التصنيف، اللغة، النص. صف العناوين اختياري. يُستخدم التصنيف واللغة عندما يتركهما الصف فارغين. في وضع النص، افصل القوالب بسطر فارغ وضع الاسم في السطر الأول.",
+    "templates.importHint": "ملف CSV أو أعمدة مفصولة بعلامة جدولة: الاسم، الفئة، اللغة، النص. صف العناوين اختياري. في وضع النص، افصل القوالب بسطر فارغ واكتب الاسم في السطر الأول.",
     "templates.importFormat": "الصيغة",
     "templates.importCsv": "CSV",
     "templates.importText": "نص عادي",
@@ -159,7 +159,7 @@
     "templates.importSkipped": "تم تجاهل {count} صفًا.",
     "templates.importNone": "لم تتم إضافة أي قالب. تحقق من الصيغة وحاول مجددًا.",
     "templates.exported": "تم تصدير {count} قالبًا.",
-    "templates.note": "تُحفظ القوالب المخصصة محليًا في templates.json. تبقى القوالب المدمجة متاحة بالإنجليزية والعربية.",
+    "templates.note": "تُحفظ قوالبك على هذا الجهاز. القوالب الجاهزة متاحة بالإنجليزية والعربية.",
     "templates.copySuffix": "نسخة"
   });
 

@@ -468,7 +468,6 @@ public class RunWarmer : MyMaterialPopOp
 			else
 			{
 				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
 				Thread.Sleep(1000);
 			}
 		}

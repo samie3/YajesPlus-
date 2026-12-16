@@ -531,7 +531,6 @@ public class RunSingle : MaterialForm
 			else
 			{
 				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
 				Thread.Sleep(1000);
 			}
 		}

@@ -528,7 +528,6 @@ public class GroupMemberAdder : MaterialForm
 			else
 			{
 				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
 				Thread.Sleep(1000);
 			}
 		}
