@@ -506,6 +506,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
     if (route === "contact-csv" && !contactCsvState.loaded && !contactCsvState.loading) loadContactCsv();
+
+    if (window.YAJES.tour) window.YAJES.tour.onRender(route, state.language);
   }
 
   function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
@@ -3336,27 +3338,33 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     clearTimeout(bootWatchdog);
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
   };
-  if (!bridge.init()) {
-    clearTimeout(bootWatchdog);
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
-  } else {
-    const initial = (location.hash || "").replace(/^#/, "");
-    if (initial && knownRoute(initial)) route = initial;
-    bridge.send("ready", { route: route }).then((data) => {
-      try {
-        if (data && data.state) applyState(data.state);
-        else if (data) applyState(data);
-        const initialRoute = (location.hash || "").replace(/^#/, "");
-        if (initialRoute && !knownRoute(initialRoute)) {
-          route = "home";
-          history.replaceState(null, "", "#home");
+  // Boot after every page script has registered, so a fast bridge reply cannot render a tool route too early.
+  const bridgeReady = bridge.init();
+  const boot = () => {
+    if (!bridgeReady) {
+      clearTimeout(bootWatchdog);
+      content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
+    } else {
+      const initial = (location.hash || "").replace(/^#/, "");
+      if (initial && knownRoute(initial)) route = initial;
+      bridge.send("ready", { route: route }).then((data) => {
+        try {
+          if (data && data.state) applyState(data.state);
+          else if (data) applyState(data);
+          const initialRoute = (location.hash || "").replace(/^#/, "");
+          if (initialRoute && !knownRoute(initialRoute)) {
+            route = "home";
+            history.replaceState(null, "", "#home");
+          }
+          render();
+          clearTimeout(bootWatchdog);
+        } catch (error) {
+          bootFailed(error);
         }
-        render();
-        clearTimeout(bootWatchdog);
-      } catch (error) {
-        bootFailed(error);
-      }
-    }).catch(bootFailed);
-  }
+      }).catch(bootFailed);
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();
 
