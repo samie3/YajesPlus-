@@ -440,7 +440,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       favoritesGroup.hidden = items.length === 0;
     }
     const profileAvatar = document.querySelector(".profile-row .avatar img");
-    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.svg";
+    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.png";
     const profileName = document.getElementById("profile-name-label");
     if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
     const profileButton = profileMenuTrigger();
@@ -837,7 +837,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <div class="preview-column">
           <div class="phone-shell">
             <div class="phone-top">
-              <div class="phone-avatar"><img src="logo.svg" alt="Yajes" width="34" height="34"></div>
+              <div class="phone-avatar"><img src="logo.png" alt="Yajes" width="34" height="34"></div>
               <div class="phone-title"><strong>${esc(isGroups ? t("composer.audienceGroups") : t("contacts.title"))}</strong><small>${esc(t("composer.preview"))}</small></div>
               ${icon("more")}
             </div>
@@ -3330,15 +3330,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   const bootWatchdog = setTimeout(() => {
     if (!document.querySelector(".boot-screen")) return;
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("boot.slow"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("boot.slow"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
   }, 20000);
   const bootFailed = (error) => {
     clearTimeout(bootWatchdog);
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
   };
   if (!bridge.init()) {
     clearTimeout(bootWatchdog);
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
     if (initial && knownRoute(initial)) route = initial;
