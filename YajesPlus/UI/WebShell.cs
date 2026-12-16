@@ -111,7 +111,7 @@ public sealed class WebShell : UserControl
 			StartupTrace.Mark("WebShell.InitializeAsync start");
 			if (!Utils.EnsureWebView2Runtime())
 			{
-				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2 لفتح مساحة العمل." : "Microsoft Edge WebView2 is required to open the workspace.", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم أعد فتح ياجس بلس." : "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus."None);
+				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2 لفتح مساحة العمل." : "Microsoft Edge WebView2 is required to open the workspace.", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم أعد فتح ياجس بلس." : "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus.");
 				return;
 			}
 			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
@@ -122,7 +122,7 @@ public sealed class WebShell : UserControl
 			StartupTrace.Mark("WebShell core ready");
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
-				ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again."None);
+				ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again.");
 				return;
 			}
 			CoreWebView2 core = webView.CoreWebView2;
@@ -145,7 +145,7 @@ public sealed class WebShell : UserControl
 		catch (Exception ex)
 		{
 			Utils.LogError("WebShell", ex);
-			ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again."None);
+			ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again.");
 		}
 		finally
 		{
@@ -255,7 +255,7 @@ public sealed class WebShell : UserControl
 				catch (Exception ex)
 				{
 					Utils.LogError("WebShell.ProcessFailed.Reload", ex);
-					ShowFallback(Strings.IsRTL() ? "توقفت مساحة العمل عن الاستجابة." : "The workspace stopped responding.", Strings.IsRTL() ? "تمت إعادة تشغيلها. إذا تكرر ذلك، أعد فتح ياجس بلس." : "It was restarted. If this keeps happening, reopen Yajes Plus."None);
+					ShowFallback(Strings.IsRTL() ? "توقفت مساحة العمل عن الاستجابة." : "The workspace stopped responding.", Strings.IsRTL() ? "تمت إعادة تشغيلها. إذا تكرر ذلك، أعد فتح ياجس بلس." : "It was restarted. If this keeps happening, reopen Yajes Plus.");
 				}
 			});
 		}
@@ -295,7 +295,7 @@ public sealed class WebShell : UserControl
 		catch (Exception ex)
 		{
 			Utils.LogError("WebShell.Recreate", ex);
-			ShowFallback(Strings.IsRTL() ? "تعذر إعادة فتح مساحة العمل." : "The workspace could not be reopened.", Strings.IsRTL() ? "أغلق ياجس بلس وأعد فتحه." : "Please close and reopen Yajes Plus."None);
+			ShowFallback(Strings.IsRTL() ? "تعذر إعادة فتح مساحة العمل." : "The workspace could not be reopened.", Strings.IsRTL() ? "أغلق ياجس بلس وأعد فتحه." : "Please close and reopen Yajes Plus.");
 		}
 	}
 
@@ -304,7 +304,7 @@ public sealed class WebShell : UserControl
 		if (!e.IsSuccess)
 		{
 			Utils.LogError("WebShell.Init", e.InitializationException);
-			ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again."None);
+			ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again.");
 		}
 	}
 
@@ -319,7 +319,7 @@ public sealed class WebShell : UserControl
 			bootWatchdog.Start();
 			return;
 		}
-		ShowFallback(Strings.IsRTL() ? "تعذر فتح مساحة العمل." : "The workspace could not be opened.", Strings.IsRTL() ? "تعذر تحميل الواجهة. جرّب إعادة فتح التطبيق." : "The local interface failed to load. Try reopening the app."None);
+		ShowFallback(Strings.IsRTL() ? "تعذر فتح مساحة العمل." : "The workspace could not be opened.", Strings.IsRTL() ? "تعذر تحميل الواجهة. جرّب إعادة فتح التطبيق." : "The local interface failed to load. Try reopening the app.");
 	}
 
 	private void BootWatchdogTick(object sender, EventArgs e)
