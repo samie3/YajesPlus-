@@ -4,8 +4,10 @@ Builds the offline google-maps-scraper payload that Yajes Plus ships with.
 
 .DESCRIPTION
 Downloads the pinned gosom/google-maps-scraper Windows release, verifies its SHA-256,
-installs the Playwright browser set into .\payload\ms-playwright and writes the license notices.
-Run it once on the build machine before packaging. The shipped application never downloads anything.
+installs the Playwright driver into .\payload\ms-playwright-go and the headless Chromium shell
+into .\payload\ms-playwright, and writes the license notices. The full (headed) Chromium build is
+removed because the app always runs the scraper headless. Run it once on the build machine before
+packaging; the shipped application does not download anything at run time.
 #>
 [CmdletBinding()]
 param(
@@ -21,16 +23,18 @@ $AssetSha256 = '6d99f69cb8d38a35cba7addd5b791fd16585d938ffb8f4fe44c1ec79feb3e773
 $AssetUrl = "https://github.com/gosom/google-maps-scraper/releases/download/v$Version/$AssetName"
 $ExePath = Join-Path $PayloadFolder 'google-maps-scraper.exe'
 $BrowsersPath = Join-Path $PayloadFolder 'ms-playwright'
+$DriverPath = Join-Path $PayloadFolder 'ms-playwright-go'
 $RequiredComponents = @(
-    'chromium-1248\chrome-win64\chrome.exe',
-    'chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe',
-    'ffmpeg-1013\ffmpeg-win64.exe',
-    'winldd-1007\PrintDeps.exe'
+    'ms-playwright\chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe',
+    'ms-playwright\ffmpeg-1013\ffmpeg-win64.exe',
+    'ms-playwright\winldd-1007\PrintDeps.exe',
+    'ms-playwright-go\node.exe',
+    'ms-playwright-go\package\cli.js'
 )
 
 function Test-BrowserPayload {
     foreach ($component in $RequiredComponents) {
-        if (-not (Test-Path -LiteralPath (Join-Path $BrowsersPath $component))) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PayloadFolder $component))) {
             return $false
         }
     }
@@ -56,6 +60,7 @@ if (-not (Test-Path -LiteralPath $ExePath)) {
 
 if (-not (Test-BrowserPayload)) {
     $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersPath
+    $env:PLAYWRIGHT_DRIVER_PATH = $DriverPath
     $env:PLAYWRIGHT_INSTALL_ONLY = '1'
     try {
         & $ExePath
@@ -65,9 +70,13 @@ if (-not (Test-BrowserPayload)) {
     }
     finally {
         Remove-Item Env:PLAYWRIGHT_INSTALL_ONLY -ErrorAction SilentlyContinue
+        Remove-Item Env:PLAYWRIGHT_DRIVER_PATH -ErrorAction SilentlyContinue
         Remove-Item Env:PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
     }
 }
+
+# The scraper always launches headless, which uses chromium_headless_shell.
+Get-ChildItem -LiteralPath $BrowsersPath -Directory -Filter 'chromium-*' | Remove-Item -Recurse -Force
 
 if (-not (Test-BrowserPayload)) {
     throw 'The browser payload is incomplete after installation.'
@@ -106,9 +115,10 @@ Yajes Plus bundles the following open-source components.
    SHA-256 (windows-amd64): $AssetSha256
    License: MIT. The full license text is in LICENSE-google-maps-scraper.txt.
 
-2. Playwright browser components in .\ms-playwright (Chromium, Chrome headless shell,
-   FFmpeg and winldd), downloaded from the official Playwright CDN at build time.
-   Each component's own license files are kept inside its folder where upstream provides them.
+2. Playwright driver in .\ms-playwright-go (Node.js runtime and the Playwright package)
+   and browser components in .\ms-playwright (Chrome headless shell, FFmpeg and winldd),
+   downloaded from the official Playwright CDN at build time. Each component's own license
+   files are kept inside its folder where upstream provides them.
 "@
 Set-Content -LiteralPath (Join-Path $PayloadFolder 'THIRD-PARTY-NOTICES.txt') -Value $notices -Encoding UTF8
 

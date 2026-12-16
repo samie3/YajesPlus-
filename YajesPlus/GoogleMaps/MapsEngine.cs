@@ -77,6 +77,11 @@ internal static class MapsEngine
 		get { return Path.Combine(EngineFolder, "ms-playwright"); }
 	}
 
+	public static string DriverPath
+	{
+		get { return Path.Combine(EngineFolder, "ms-playwright-go"); }
+	}
+
 	public static bool IsInstalled
 	{
 		get { return File.Exists(ExecutablePath) && Directory.Exists(BrowsersPath); }
@@ -115,6 +120,10 @@ internal static class MapsEngine
 		};
 		startInfo.EnvironmentVariables["PLAYWRIGHT_BROWSERS_PATH"] = BrowsersPath;
 		startInfo.EnvironmentVariables["SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL"] = "1";
+		if (Directory.Exists(DriverPath))
+		{
+			startInfo.EnvironmentVariables["PLAYWRIGHT_DRIVER_PATH"] = DriverPath;
+		}
 
 		ResultsTail tail = new ResultsTail(resultsPath, canResume);
 		using (Process process = new Process { StartInfo = startInfo })
