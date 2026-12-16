@@ -79,7 +79,7 @@ UI smoke tests live in `tests\ui-smoke\` (see its README). They are not a substi
 This section supersedes stale status above (the file was last fully updated 2026-12-08).
 
 - Git: local repo `D:\autos\bot\rebrand\YajesPlus`; branches `main` and `release/1.0.0`; HEAD `82e0e9b` ("WebUI polish"). No remote is configured, so nothing is on GitHub/GitLab yet.
-- Tracked tree: 367 files, Yajes Plus source/docs/tests/tools only (no other project, no video production, no WaSender branding). `bin/`, `obj/` and `tools/gosom/payload/` are ignored.
+- Tracked tree: Yajes Plus source/docs/tools only (tests were removed from the repo to keep it clean; no other project, no video production, no WaSender branding). `bin/`, `obj/` and `tools/gosom/payload/` are ignored.
 - Build (verified 2026-12-14): `$env:DOTNET_ROOT='C:\Users\2ww\.dotnet-sdk'; $env:PATH="C:\Users\2ww\.dotnet-sdk;$env:PATH"; dotnet build HelloWhats.csproj -c Release -v minimal -p:UseSharedCompilation=false` -> 0 errors, 2 warnings (both pre-existing NU1903 for System.Text.Json 10.0.0).
 - Deploy: `robocopy bin\Release\net48 ..\Out\YajesPlus /MIR` (run with the app closed; exit code 1 means copied files).
 - WebUI source lives in `HelloWhats\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`) and is served from the WebView2 shell. The build copies it to `bin\Release\net48\WebUI`.

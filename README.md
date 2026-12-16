@@ -47,7 +47,7 @@ A Windows desktop app that runs WhatsApp Web inside the app, with a modern WebVi
   </tr>
 </table>
 
-More screens and before/after pairs are in [`docs/screenshots/`](docs/screenshots).
+More screens are in [`docs/screenshots/`](docs/screenshots).
 
 ---
 
@@ -90,17 +90,9 @@ C:\Users\2ww\.dotnet\tools\wix.exe build Installer\YajesPlus.wxs -o Installer\Ya
 
 ---
 
-## ✅ Tests
+## ✅ Verification
 
-UI and functional tests live in [`tests/`](tests); see [`tests/ui-smoke/README.md`](tests/ui-smoke/README.md).
-
-```powershell
-# Start the app with the DevTools port open
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-
-node tests\ui-smoke\full-ui-regression.mjs 9333   # all routes, EN + AR
-node tests\ui-smoke\leads-ui-test.mjs 9333         # Leads workspace
-```
+The shipped build was verified end-to-end: every UI route in English and Arabic, all 27 tool pages, EN/AR dictionary parity, live WhatsApp checks, DPAPI key storage, updater hash rejection and installer byte-identity. Release evidence is recorded in [`docs/RELEASE-STATUS.md`](docs/RELEASE-STATUS.md).
 
 ---
 
