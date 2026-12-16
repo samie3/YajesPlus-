@@ -75,7 +75,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let updateCheckInFlight = false;
   let updateAutoChecked = false;
 
-  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null, theme: "light" });
+  const prefs = loadJson(PREFS_KEY, { reduceMotion: false, compact: false, sidebarCollapsed: false, language: null, theme: "light", accent: "yajes" });
+  // Theme colours. Swatch shows the light-theme colour on one half and the dark-theme colour on the other.
+  const ACCENTS = [
+    { id: "yajes", light: "#23238f", dark: "#5ee6a8" },
+    { id: "green", light: "#0c7a63", dark: "#2bbd97" },
+    { id: "blue", light: "#1f5fc9", dark: "#5b9cf5" },
+    { id: "purple", light: "#6a3fc6", dark: "#a98bf5" },
+    { id: "orange", light: "#c2410c", dark: "#fb923c" },
+    { id: "rose", light: "#be123c", dark: "#fb7185" }
+  ];
+  function accentId(value) {
+    return ACCENTS.some((accent) => accent.id === value) ? value : "yajes";
+  }
+  document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
   document.body.classList.toggle("dark", prefs.theme === "dark");
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
@@ -374,6 +387,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
     document.body.classList.toggle("compact", !!prefs.compact);
     document.body.classList.toggle("dark", prefs.theme === "dark");
+    document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
     const app = document.getElementById("app");
     if (app) app.classList.toggle("sidebar-collapsed", !!prefs.sidebarCollapsed);
     const collapse = document.querySelector(".sidebar-collapse");
@@ -425,6 +439,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (topbarPing) topbarPing.className = "status-ping " + key;
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) contactCount.textContent = num(state.counts.contacts);
+    const toolCount = document.getElementById("nav-tool-count");
+    if (toolCount) {
+      toolCount.textContent = num(state.tools.length);
+      toolCount.hidden = state.tools.length === 0;
+    }
     const versionLabel = document.getElementById("version-label");
     if (versionLabel) versionLabel.textContent = "v" + state.version;
     const favoritesGroup = document.getElementById("nav-favorites");
@@ -435,7 +454,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       favoritesGroup.hidden = items.length === 0;
     }
     const profileAvatar = document.querySelector(".profile-row .avatar img");
-    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.svg";
+    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.png";
+    const profileName = document.getElementById("profile-name-label");
+    if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
     const profileButton = profileMenuTrigger();
     if (profileButton) {
       profileButton.title = t("settings.profile");
@@ -499,6 +520,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
     if (route === "contact-csv" && !contactCsvState.loaded && !contactCsvState.loading) loadContactCsv();
+
+    if (window.YAJES.tour) window.YAJES.tour.onRender(route, state.language);
   }
 
   function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
@@ -830,7 +853,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <div class="preview-column">
           <div class="phone-shell">
             <div class="phone-top">
-              <div class="phone-avatar"><img src="logo.svg" alt="Yajes" width="34" height="34"></div>
+              <div class="phone-avatar"><img src="logo.png" alt="Yajes" width="34" height="34"></div>
               <div class="phone-title"><strong>${esc(isGroups ? t("composer.audienceGroups") : t("contacts.title"))}</strong><small>${esc(t("composer.preview"))}</small></div>
               ${icon("more")}
             </div>
@@ -1770,16 +1793,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.profile"))}</h2><p>${esc(t("settings.profileDesc"))}</p></div><button class="button secondary small" data-route="accounts">${icon("accounts")}${esc(t("accounts.manage"))}</button></div>
         <div class="card-body">
-          <div class="field-grid">
-            <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="80" value="${esc(prefs.profileName || "")}" autocomplete="name"></label>
-            <label class="field"><span>${esc(t("settings.profileCompany"))}</span><input id="profile-company" type="text" maxlength="80" value="${esc(prefs.profileCompany || "")}" autocomplete="organization"></label>
+          <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>
+          <div class="setting-row mt-12"><div class="setting-copy"><strong>${esc(t("settings.profileAvatar"))}</strong><small>${esc(t("settings.profileAvatarHint"))}</small></div>
+            <div class="flex gap-8">
+              ${prefs.avatar ? `<button type="button" class="button ghost small" id="profile-avatar-reset">${esc(t("common.remove"))}</button>` : ""}
+              <label class="button secondary small">${icon("upload")}${esc(t("settings.profileAvatarChoose"))}<input id="profile-avatar" type="file" accept="image/*" hidden></label>
+            </div>
           </div>
-          <label class="field mt-12"><span>${esc(t("settings.profileAvatar"))}</span><input id="profile-avatar" type="file" accept="image/*"></label>
-          <p class="paste-hint">${esc(t("settings.profileAvatarHint"))}</p>
         </div>
       </div>
       <div class="card">
-        <div class="card-header"><div><h2>${esc(t("settings.language"))}</h2><p>${esc(t("settings.languageDesc"))}</p></div></div>
         <div class="card-body">
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.language"))}</strong><small>${esc(t("settings.languageDesc"))}</small></div>
             <div class="segmented"><button data-language="en" class="${state.language === "en" ? "active" : ""}">English</button><button data-language="ar" class="${state.language === "ar" ? "active" : ""}">العربية</button></div>
@@ -1790,6 +1813,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       body = `<div class="card mb-16">
         <div class="card-header"><div><h2>${esc(t("settings.appearance"))}</h2></div></div>
         <div class="card-body">
+          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.accent"))}</strong><small>${esc(t("settings.accentDesc"))}</small></div>
+            <div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
+              const selected = accentId(prefs.accent) === accent.id;
+              const label = t("accent." + accent.id);
+              return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+            }).join("")}</div>
+          </div>
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.darkTheme"))}</strong><small>${esc(t("settings.darkThemeDesc"))}</small></div>
             <button class="segmented" data-action="toggle-theme"><span class="${prefs.theme === "dark" ? "active" : ""}">${esc(t("common.on"))}</span><span class="${prefs.theme === "dark" ? "" : "active"}">${esc(t("common.off"))}</span></button>
           </div>
@@ -1825,7 +1855,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.autoPrefix"))}</strong><small>${esc(t("settings.autoPrefixDesc"))}</small></div>
             <label class="switch"><input id="adv-auto-prefix" type="checkbox" ${adv.autoPrefixLocalNumbers !== false ? "checked" : ""}><span></span></label>
           </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.builtInBrowser"))}</strong><small>${esc(t("settings.builtInBrowserDesc"))}</small></div><span class="badge default">${esc(t("settings.builtInBrowserValue"))}</span></div>
           <div class="flex" style="justify-content:flex-end;padding-top:14px"><button class="button primary" data-action="save-advanced-settings">${esc(t("settings.saveAdvanced"))}</button></div>
         </div>
       </div>`;
@@ -1868,7 +1897,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <p class="muted" style="margin-top:0">${esc(t("settings.aboutText"))}</p>
           <dl class="kv"><dt>${esc(t("settings.version"))}</dt><dd>${esc(state.version)}</dd></dl>
           <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "-")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.license"))}</dt><dd>${esc(state.license || "-")}</dd></dl>
           <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(t("settings.workspaceName"))} <button class="text-link" data-action="open-folder">${esc(t("settings.openFolder"))}</button></dd></dl>
         </div>
       </div>
@@ -1912,30 +1940,57 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       });
     }
     const nameInput = document.getElementById("profile-name");
-    const companyInput = document.getElementById("profile-company");
-    const saveProfileFields = () => {
-      prefs.profileName = nameInput ? nameInput.value.trim() : "";
-      prefs.profileCompany = companyInput ? companyInput.value.trim() : "";
-      saveJson(PREFS_KEY, prefs);
-      toast(t("settings.profileSaved"), "success");
-    };
-    if (nameInput) nameInput.addEventListener("change", saveProfileFields);
-    if (companyInput) companyInput.addEventListener("change", saveProfileFields);
+    if (nameInput) {
+      nameInput.addEventListener("change", () => {
+        prefs.profileName = nameInput.value.trim();
+        delete prefs.profileCompany;
+        saveJson(PREFS_KEY, prefs);
+        renderChrome();
+        toast(t("settings.profileSaved"), "success");
+      });
+    }
     const avatarInput = document.getElementById("profile-avatar");
     if (avatarInput) {
       avatarInput.addEventListener("change", () => {
         const file = avatarInput.files && avatarInput.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          prefs.avatar = String(reader.result || "");
+        shrinkImage(file, 96).then((dataUrl) => {
+          prefs.avatar = dataUrl;
           saveJson(PREFS_KEY, prefs);
-          renderChrome();
+          render();
           toast(t("settings.profileSaved"), "success");
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => toast(t("settings.profileAvatarFailed"), "error"));
       });
     }
+    const avatarReset = document.getElementById("profile-avatar-reset");
+    if (avatarReset) {
+      avatarReset.addEventListener("click", () => {
+        delete prefs.avatar;
+        saveJson(PREFS_KEY, prefs);
+        render();
+      });
+    }
+  }
+
+  function shrinkImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        const side = Math.min(image.naturalWidth, image.naturalHeight);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        canvas.getContext("2d").drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("image"));
+      };
+      image.src = url;
+    });
   }
 
   function toolById(id) {
@@ -2780,6 +2835,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     prefs.compact = false;
     prefs.sidebarCollapsed = false;
     prefs.theme = "light";
+    prefs.accent = "yajes";
     saveJson(PREFS_KEY, prefs);
     closeMobileNav();
     applyPreferences();
@@ -2840,6 +2896,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "toggle-motion": setPreference("reduceMotion", !prefs.reduceMotion); break;
       case "toggle-compact": setPreference("compact", !prefs.compact); break;
       case "toggle-theme": setPreference("theme", prefs.theme === "dark" ? "light" : "dark"); break;
+      case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
       case "save-template": saveTemplate(); break;
       case "delete-template": deleteSelectedTemplate(); break;
@@ -3298,33 +3355,39 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   const bootWatchdog = setTimeout(() => {
     if (!document.querySelector(".boot-screen")) return;
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("boot.slow"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("boot.slow"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
   }, 20000);
   const bootFailed = (error) => {
     clearTimeout(bootWatchdog);
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
   };
-  if (!bridge.init()) {
-    clearTimeout(bootWatchdog);
-    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
-  } else {
-    const initial = (location.hash || "").replace(/^#/, "");
-    if (initial && knownRoute(initial)) route = initial;
-    bridge.send("ready", { route: route }).then((data) => {
-      try {
-        if (data && data.state) applyState(data.state);
-        else if (data) applyState(data);
-        const initialRoute = (location.hash || "").replace(/^#/, "");
-        if (initialRoute && !knownRoute(initialRoute)) {
-          route = "home";
-          history.replaceState(null, "", "#home");
+  // Boot after every page script has registered, so a fast bridge reply cannot render a tool route too early.
+  const bridgeReady = bridge.init();
+  const boot = () => {
+    if (!bridgeReady) {
+      clearTimeout(bootWatchdog);
+      content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.png" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
+    } else {
+      const initial = (location.hash || "").replace(/^#/, "");
+      if (initial && knownRoute(initial)) route = initial;
+      bridge.send("ready", { route: route }).then((data) => {
+        try {
+          if (data && data.state) applyState(data.state);
+          else if (data) applyState(data);
+          const initialRoute = (location.hash || "").replace(/^#/, "");
+          if (initialRoute && !knownRoute(initialRoute)) {
+            route = "home";
+            history.replaceState(null, "", "#home");
+          }
+          render();
+          clearTimeout(bootWatchdog);
+        } catch (error) {
+          bootFailed(error);
         }
-        render();
-        clearTimeout(bootWatchdog);
-      } catch (error) {
-        bootFailed(error);
-      }
-    }).catch(bootFailed);
-  }
+      }).catch(bootFailed);
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();
 

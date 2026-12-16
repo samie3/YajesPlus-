@@ -8,6 +8,7 @@ Yajes Plus is a Windows workspace for WhatsApp: manage contacts, compose and sch
 
 1. Open **Yajes Plus** from the Start menu or desktop shortcut.
 2. Use the **EN / ع** switch in the top bar to change language at any time. Arabic is right-to-left; phone numbers always stay left-to-right.
+   To change the app colour, open **Settings > Appearance** and click a swatch under **Theme colour**. It applies at once and is remembered.
 3. Connect WhatsApp:
    - Go to **Accounts** (left sidebar) and press **Open WhatsApp browser**, or use the browser button on the Overview.
    - A QR code appears inside the app.
@@ -47,7 +48,7 @@ Open **Contacts**.
 - **Sync from WhatsApp** - pulls a fresh copy of your WhatsApp contacts into the list.
 - **Recent chats** - people and groups you talked to recently. Press **Add** to copy one into your contact list.
 - **Groups** - your joined groups with a sendable on/off marker.
-- **Paste import** - paste lines such as `+966571251400` or `+966571251400,Ahmed`. One entry per line; names are optional. Duplicates are removed automatically.
+- **Paste import** - paste lines such as `+966500000000` or `+966500000000,Ahmed`. One entry per line; names are optional. Duplicates are removed automatically.
 - **Import Excel / file** - load a spreadsheet or CSV.
 - **Edit / delete** - use the pencil and trash icons on each row.
 - **Export** - save the current list to a file.
@@ -103,7 +104,7 @@ Open the Auto Reply tool.
 - **AI fallback**: if no rule matches, the AI model writes the reply.
 - **Limits**: per-number cooldown (default 14 days), quiet hours, maximum replies per hour.
 - **Voice reply**: answer with an MP3 voice note (needs the voice settings).
-- **Start / Stop** and **Poll now** control the engine.
+- **Start / Stop** and **Poll now** control the auto-reply service.
 
 Incoming and outgoing numbers are saved automatically in **Saved numbers**. Group senders are saved with a label built from the group name.
 
@@ -171,7 +172,7 @@ Direct sync to your Google account needs your own Google OAuth credentials; CSV 
 
 ## 13. Tools
 
-The **Tools** page holds 27 utilities in one place, including:
+The **Tools** page holds every utility in one place:
 
 - **Collect**: Save my contacts, Chat list export, Get group members, Active group members, Poll results, Google Maps leads, Website contact finder, Social media finder.
 - **Groups**: Group finder, Group links, Group joiner, Create groups, Add members, Check links, Warm-up.

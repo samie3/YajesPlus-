@@ -27,7 +27,7 @@
     "safety.uniqueNumbers": "Numbers in history",
     "safety.lastSent": "Last send",
     "safety.recentTitle": "Recent sends",
-    "safety.recentBody": "The ledger used by the cooldown. Clear it only if you want to message these numbers again.",
+    "safety.recentBody": "Numbers you messaged recently. Clear this only if you want to message them again.",
     "safety.search": "Search number or name",
     "safety.number": "Number",
     "safety.name": "Name",
@@ -36,13 +36,12 @@
     "safety.export": "Export CSV",
     "safety.clear": "Clear history",
     "safety.clearTitle": "Clear the send history?",
-    "safety.clearBody": "This removes the cooldown ledger. Numbers become available for sending again.",
+    "safety.clearBody": "Numbers in the history become available for sending again.",
     "safety.cleared": "Send history cleared.",
     "safety.empty": "No sends recorded yet.",
     "safety.refresh": "Refresh",
     "safety.howTitle": "How safety works",
     "safety.howBody": "Pause stops every scheduler immediately. The cooldown skips recently messaged numbers. The daily cap stops bulk sends for the rest of the day.",
-    "safety.file": "Data file",
     "safety.never": "Never",
     "safety.pausedBadge": "Paused",
     "safety.runningBadge": "Active"
@@ -71,7 +70,7 @@
     "safety.uniqueNumbers": "أرقام في السجل",
     "safety.lastSent": "آخر إرسال",
     "safety.recentTitle": "آخر الإرسالات",
-    "safety.recentBody": "السجل الذي تستخدمه التهدئة. امسحه فقط إذا أردت مراسلة هذه الأرقام مجددًا.",
+    "safety.recentBody": "الأرقام التي راسلتها مؤخرًا. امسحها فقط إذا أردت مراسلتها مجددًا.",
     "safety.search": "ابحث بالرقم أو الاسم",
     "safety.number": "الرقم",
     "safety.name": "الاسم",
@@ -80,13 +79,12 @@
     "safety.export": "تصدير CSV",
     "safety.clear": "مسح السجل",
     "safety.clearTitle": "مسح سجل الإرسال؟",
-    "safety.clearBody": "سيؤدي هذا إلى إزالة سجل التهدئة، وتصبح الأرقام متاحة للإرسال مرة أخرى.",
+    "safety.clearBody": "ستصبح الأرقام في السجل متاحة للإرسال مرة أخرى.",
     "safety.cleared": "تم مسح سجل الإرسال.",
     "safety.empty": "لا توجد إرسالات مسجلة بعد.",
     "safety.refresh": "تحديث",
     "safety.howTitle": "كيف يعمل الأمان",
     "safety.howBody": "الإيقاف يوقف كل الجدولة فورًا. التهدئة تتجاوز الأرقام التي تمت مراسلتها مؤخرًا. الحد اليومي يوقف الإرسال الجماعي لبقية اليوم.",
-    "safety.file": "ملف البيانات",
     "safety.never": "أبدًا",
     "safety.pausedBadge": "متوقف",
     "safety.runningBadge": "نشط"
@@ -178,7 +176,6 @@
             '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.uniqueNumbers")) + '</span><span class="stat-icon">' + icon("contacts") + '</span></div><div class="stat-value">' + esc(String(snapshot.uniqueNumbers || 0)) + "</div></div>" +
           "</div>" +
           '<dl class="kv mt-12"><dt>' + esc(t("safety.lastSent")) + "</dt><dd>" + esc(formatWhen(snapshot.lastSent)) + "</dd></dl>" +
-          '<dl class="kv"><dt>' + esc(t("safety.file")) + '</dt><dd class="mono" style="direction:ltr;text-align:start">' + esc(snapshot.settingsPath || "safety.json") + "</dd></dl>" +
         "</div>" +
       "</div>" +
       '<div class="card pad">' +

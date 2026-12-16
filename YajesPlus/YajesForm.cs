@@ -1762,7 +1762,6 @@ public partial class YajesForm : MaterialForm
 					}
 					catch (Exception)
 					{
-						string text = "";
 					}
 				}
 			}
@@ -1818,7 +1817,6 @@ public partial class YajesForm : MaterialForm
 					}
 					catch (Exception)
 					{
-						string text3 = "";
 					}
 					num++;
 				}
@@ -2142,7 +2140,6 @@ public partial class YajesForm : MaterialForm
 				{
 					if (CheckValidationMessage(wASenderGroupTransModel.groupList[i].validationFailures, Strings.RowNo + " - " + Convert.ToString(i + 1)))
 					{
-						string text = "";
 						continue;
 					}
 					i = wASenderGroupTransModel.groupList.Count;
@@ -2179,7 +2176,6 @@ public partial class YajesForm : MaterialForm
 				{
 					if (CheckValidationMessage(wASenderSingleTransModel.contactList[i].validationFailures, Strings.RowNo + "- " + Convert.ToString(i + 1)))
 					{
-						string text = "";
 						continue;
 					}
 					i = wASenderSingleTransModel.contactList.Count;

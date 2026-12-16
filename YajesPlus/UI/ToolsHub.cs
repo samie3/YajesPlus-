@@ -17,36 +17,33 @@ public sealed class ToolsHub : UserControl
 
 	private static readonly ToolInfo[] Catalog =
 	{
-		new ToolInfo("GrabGroupMembers", "Get Group Members", "Save everyone in a group chat to an Excel file.", "Collect", "GetWhatsAppGroup_Members_BLACK.png"),
-		new ToolInfo("GrabActiveGroupMembers", "Active Group Members", "Find the people who talk the most in a group.", "Collect", "ActiveGroupMember_BLACK.png"),
-		new ToolInfo("ContactListGrabber", "Save My Contacts", "Save your WhatsApp contacts and their numbers to a file.", "Collect", "WContactList_BLACK.png"),
-		new ToolInfo("GrabChatList", "Chat List Export", "Export your chat list with names and last messages.", "Collect", "ChatList_BLACK.png"),
-		new ToolInfo("PollReport", "Poll Results", "Save the answers from a WhatsApp poll.", "Collect", "PollReport_BLACK.png"),
-		new ToolInfo("AutoGroupJoiner", "Group Joiner", "Join many groups from a list of invite links, with safe pauses.", "Groups", "GroupJoiner_BLACK.png"),
-		new ToolInfo("GetWhatsAppGroupLinksfromweb", "Find Group Links on the Web", "Collect WhatsApp invite links from web pages.", "Groups", "GetGroupLinksFromWeb_BLACK.png"),
-		new ToolInfo("GroupFinder", "Group Finder", "Search public WhatsApp groups by keyword.", "Groups", "GriupFinder_BLACK.png"),
-		new ToolInfo("BulkGroupGenerator", "Create Groups in Bulk", "Create many groups from a list of names.", "Groups", "CreateBulkWhatsAppGroup_BLACK.png"),
-		new ToolInfo("BulkAddGroupMembers", "Add Members in Bulk", "Add phone numbers from a file to your groups.", "Groups", "AddGroupMember_BLACK.png"),
-		new ToolInfo("GroupLinkVerify", "Check Group Links", "Find out which invite links still work.", "Groups", "WhatsAppGroupLink_Verify_BLACK.png"),
-		new ToolInfo("WhatsAppAutoreplyBot", "Auto Reply Bot", "Reply automatically to new messages.", "Automate", "WhatsAPpBot_BLACK.png"),
-		new ToolInfo("WhatsAppNumberFilter", "Number Checker", "See which phone numbers have WhatsApp.", "Automate", "NumberFilter_BLACK.png"),
-		new ToolInfo("WhatsAppWarmer", "Account Warm-up", "Build up activity safely on a new account.", "Automate", "warmer2.png"),
-		new ToolInfo("WhatsAppWarmerGroup", "Group Warm-up", "Warm up an account through group chats.", "Automate", "group_warmer.png"),
-		new ToolInfo("Scheduler", "Scheduled Sends", "See and manage messages scheduled for later.", "Automate", "Scheduler_BLACK.png"),
-		new ToolInfo("GoogleMagDataExtractor", "Google Maps Leads", "Collect businesses and phone numbers from Google Maps.", "Leads", "GoogleMap_BLACK.png"),
-		new ToolInfo("AutoGMapExtract", "Auto Google Maps", "Run a Google Maps search automatically.", "Leads", "GoogleMap_BLACK.png"),
-		new ToolInfo("WebsiteEmailMobileExtractor", "Website Contact Finder", "Find emails and phone numbers on websites.", "Leads", "WebExtract.png"),
-		new ToolInfo("SocialMediaExtractor", "Social Media Finder", "Find social profiles and contacts on web pages.", "Leads", "Social_Media_Data_Extractor.png"),
-		new ToolInfo("GoogleContactCSVGenerator", "Google Contacts File", "Make a Google Contacts CSV from your list.", "Leads", "CSV_BLACK.png"),
-		new ToolInfo("AIReply", "AI Reply", "Smart replies with a local or free AI model.", "Automate", "WhatsAPpBot_BLACK.png"),
-		new ToolInfo("BroadcastStudio", "Broadcast Studio", "Schedule status updates, group sends and number broadcasts safely.", "Automate", "Scheduler_BLACK.png"),
-		new ToolInfo("SavedNumbers", "Saved Numbers", "Every number seen in incoming and outgoing chats.", "Collect", "WContactList_BLACK.png"),
-		new ToolInfo("GoogleContactsSync", "Google Contacts Sync", "Import, export and sync Google Contacts CSV.", "Leads", "CSV_BLACK.png"),
-		new ToolInfo("MessageTemplates", "Message Templates", "Ready-made Arabic and English marketing messages.", "Automate", "WhatsAPpBot_BLACK.png"),
-		new ToolInfo("SafetyCenter", "Safety Center", "Pause automation, set cooldowns and review recent sends.", "Automate", "NumberFilter_BLACK.png")
+		new ToolInfo("GrabGroupMembers", "Get Group Members", "Save everyone in a group chat to an Excel file.", "Collect"),
+		new ToolInfo("GrabActiveGroupMembers", "Active Group Members", "Find the people who talk the most in a group.", "Collect"),
+		new ToolInfo("ContactListGrabber", "Save My Contacts", "Save your WhatsApp contacts and their numbers to a file.", "Collect"),
+		new ToolInfo("GrabChatList", "Chat List Export", "Export your chat list with names and last messages.", "Collect"),
+		new ToolInfo("PollReport", "Poll Results", "Save the answers from a WhatsApp poll.", "Collect"),
+		new ToolInfo("AutoGroupJoiner", "Group Joiner", "Join many groups from a list of invite links, with safe pauses.", "Groups"),
+		new ToolInfo("GetWhatsAppGroupLinksfromweb", "Find Group Links on the Web", "Collect WhatsApp invite links from web pages.", "Groups"),
+		new ToolInfo("GroupFinder", "Group Finder", "Search public WhatsApp groups by keyword.", "Groups"),
+		new ToolInfo("BulkGroupGenerator", "Create Groups in Bulk", "Create many groups from a list of names.", "Groups"),
+		new ToolInfo("BulkAddGroupMembers", "Add Members in Bulk", "Add phone numbers from a file to your groups.", "Groups"),
+		new ToolInfo("GroupLinkVerify", "Check Group Links", "Find out which invite links still work.", "Groups"),
+		new ToolInfo("WhatsAppAutoreplyBot", "Auto Reply Bot", "Reply automatically to new messages.", "Automate"),
+		new ToolInfo("WhatsAppNumberFilter", "Number Checker", "See which phone numbers have WhatsApp.", "Automate"),
+		new ToolInfo("WhatsAppWarmer", "Account Warm-up", "Build up activity safely on a new account.", "Automate"),
+		new ToolInfo("WhatsAppWarmerGroup", "Group Warm-up", "Warm up an account through group chats.", "Automate"),
+		new ToolInfo("Scheduler", "Scheduled Sends", "See and manage messages scheduled for later.", "Automate"),
+		new ToolInfo("GoogleMagDataExtractor", "Google Maps Leads", "Collect businesses and phone numbers from Google Maps.", "Leads"),
+		new ToolInfo("WebsiteEmailMobileExtractor", "Website Contact Finder", "Find emails and phone numbers on websites.", "Leads"),
+		new ToolInfo("SocialMediaExtractor", "Social Media Finder", "Find social profiles and contacts on web pages.", "Leads"),
+		new ToolInfo("GoogleContactCSVGenerator", "Google Contacts File", "Make a Google Contacts CSV from your list.", "Leads"),
+		new ToolInfo("AIReply", "AI Reply", "Smart replies with a local or free AI model.", "Automate"),
+		new ToolInfo("BroadcastStudio", "Broadcast Studio", "Schedule status updates, group sends and number broadcasts safely.", "Automate"),
+		new ToolInfo("SavedNumbers", "Saved Numbers", "Every number seen in incoming and outgoing chats.", "Collect"),
+		new ToolInfo("GoogleContactsSync", "Google Contacts Sync", "Import, export and sync Google Contacts CSV.", "Leads"),
+		new ToolInfo("MessageTemplates", "Message Templates", "Ready-made Arabic and English marketing messages.", "Automate"),
+		new ToolInfo("SafetyCenter", "Safety Center", "Pause automation, set cooldowns and review recent sends.", "Automate")
 	};
-
-	private static readonly Dictionary<string, Image> IconCache = new Dictionary<string, Image>();
 
 	private readonly Panel top = new Panel();
 	private readonly TextBox search = new TextBox();
@@ -381,33 +378,6 @@ public sealed class ToolsHub : UserControl
 		return list;
 	}
 
-	internal static Image LoadIcon(string fileName)
-	{
-		if (string.IsNullOrEmpty(fileName))
-		{
-			return null;
-		}
-		if (IconCache.TryGetValue(fileName, out Image cached))
-		{
-			return cached;
-		}
-		Image image = null;
-		try
-		{
-			string path = Path.Combine(AppContext.BaseDirectory, "HelpDocs", "images", fileName);
-			if (File.Exists(path))
-			{
-				image = Image.FromFile(path);
-			}
-		}
-		catch (Exception)
-		{
-			image = null;
-		}
-		IconCache[fileName] = image;
-		return image;
-	}
-
 	private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
 	{
 		int diameter = radius * 2;
@@ -422,13 +392,12 @@ public sealed class ToolsHub : UserControl
 
 	private sealed class ToolInfo
 	{
-		public ToolInfo(string id, string title, string summary, string category, string icon)
+		public ToolInfo(string id, string title, string summary, string category)
 		{
 			Id = id;
 			Title = title;
 			Summary = summary;
 			Category = category;
-			Icon = icon;
 		}
 
 		public string Id { get; }
@@ -438,8 +407,6 @@ public sealed class ToolsHub : UserControl
 		public string Summary { get; }
 
 		public string Category { get; }
-
-		public string Icon { get; }
 	}
 
 	private sealed class TabLabel : Label
@@ -577,12 +544,6 @@ public sealed class ToolsHub : UserControl
 
 		private void DrawIcon(Graphics g, Rectangle box)
 		{
-			Image icon = LoadIcon(info.Icon);
-			if (icon != null)
-			{
-				g.DrawImage(icon, box);
-				return;
-			}
 			using (SolidBrush soft = new SolidBrush(Theme.NavySoft))
 			using (SolidBrush navy = new SolidBrush(Theme.Navy))
 			using (StringFormat center = new StringFormat())

@@ -40,7 +40,7 @@ public static class ProjectCommon
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("Error reading chatTemplate.csv: " + ex.Message);
+			Utils.LogError("ProjectCommon.Fmark", ex);
 		}
 		return input;
 	}

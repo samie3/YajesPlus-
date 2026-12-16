@@ -47,7 +47,7 @@ public class GetGroupMember : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -105,11 +105,11 @@ public class GetGroupMember : MaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 	}
@@ -210,7 +210,6 @@ public class GetGroupMember : MaterialForm
 			else
 			{
 				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
 				Thread.Sleep(1000);
 			}
 		}
@@ -313,7 +312,7 @@ public class GetGroupMember : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 			await WAPIHelper.isListReady(driver);
@@ -485,7 +484,7 @@ public class GetGroupMember : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			foreach (WAPI_GroupModel item in p)
 			{
@@ -565,7 +564,7 @@ public class GetGroupMember : MaterialForm
 				{
 					if (!WAPIHelper.IsWAPIInjected(driver))
 					{
-						ProjectCommon.injectWapi(driver);
+						_ = ProjectCommon.injectWapi(driver);
 					}
 					pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 					await WAPIHelper.isListReady(driver);

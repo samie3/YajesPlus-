@@ -7,7 +7,7 @@
 
   YAJES.i18n.add("en", {
     "templates.title": "Message templates",
-    "templates.subtitle": "Ready-to-send messages for offers, orders, reminders and every customer conversation. Personalise with variables and open any template in the composer.",
+    "templates.subtitle": "Ready-made messages for offers, orders and reminders. Open any template in the composer.",
     "templates.new": "New template",
     "templates.import": "Import",
     "templates.export": "Export CSV",
@@ -69,7 +69,7 @@
     "templates.importTitle": "Import templates",
     "templates.importBody": "Paste CSV rows or plain text. Imported templates are added as custom templates.",
     "templates.importLabel": "CSV or text",
-    "templates.importHint": "CSV or tab-separated columns: name, category, language, text. A header row is optional. Category and language are used when a row leaves them empty. In text mode, separate templates with a blank line and put the name on the first line.",
+    "templates.importHint": "CSV or tab-separated columns: name, category, language, text. The header row is optional. In text mode, separate templates with a blank line and put the name on the first line.",
     "templates.importFormat": "Format",
     "templates.importCsv": "CSV",
     "templates.importText": "Plain text",
@@ -80,13 +80,13 @@
     "templates.importSkipped": "{count} rows were skipped.",
     "templates.importNone": "No templates were added. Check the format and try again.",
     "templates.exported": "Exported {count} templates.",
-    "templates.note": "Custom templates are saved locally in templates.json. Built-in templates stay available in English and Arabic.",
+    "templates.note": "Your templates are saved on this computer. Built-in templates are available in English and Arabic.",
     "templates.copySuffix": "Copy"
   });
 
   YAJES.i18n.add("ar", {
     "templates.title": "قوالب الرسائل",
-    "templates.subtitle": "رسائل جاهزة للعروض والطلبات والتذكير وكل محادثة مع العميل. خصّصها بالمتغيرات وافتح أي قالب في شاشة الإنشاء.",
+    "templates.subtitle": "رسائل جاهزة للعروض والطلبات والتذكيرات. افتح أي قالب في محرر الرسائل.",
     "templates.new": "قالب جديد",
     "templates.import": "استيراد",
     "templates.export": "تصدير CSV",
@@ -148,7 +148,7 @@
     "templates.importTitle": "استيراد القوالب",
     "templates.importBody": "الصق صفوف CSV أو نصًا عاديًا. تُضاف القوالب المستوردة كقوالب مخصصة.",
     "templates.importLabel": "CSV أو نص",
-    "templates.importHint": "أعمدة CSV أو مفصولة بعلامة جدولة: الاسم، التصنيف، اللغة، النص. صف العناوين اختياري. يُستخدم التصنيف واللغة عندما يتركهما الصف فارغين. في وضع النص، افصل القوالب بسطر فارغ وضع الاسم في السطر الأول.",
+    "templates.importHint": "ملف CSV أو أعمدة مفصولة بعلامة جدولة: الاسم، الفئة، اللغة، النص. صف العناوين اختياري. في وضع النص، افصل القوالب بسطر فارغ واكتب الاسم في السطر الأول.",
     "templates.importFormat": "الصيغة",
     "templates.importCsv": "CSV",
     "templates.importText": "نص عادي",
@@ -159,7 +159,7 @@
     "templates.importSkipped": "تم تجاهل {count} صفًا.",
     "templates.importNone": "لم تتم إضافة أي قالب. تحقق من الصيغة وحاول مجددًا.",
     "templates.exported": "تم تصدير {count} قالبًا.",
-    "templates.note": "تُحفظ القوالب المخصصة محليًا في templates.json. تبقى القوالب المدمجة متاحة بالإنجليزية والعربية.",
+    "templates.note": "تُحفظ قوالبك على هذا الجهاز. القوالب الجاهزة متاحة بالإنجليزية والعربية.",
     "templates.copySuffix": "نسخة"
   });
 
@@ -212,7 +212,7 @@
       ".tpl-page .tpl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}",
       ".tpl-page .tpl-chip{height:29px;display:inline-flex;align-items:center;gap:7px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:11.5px;font-weight:600}",
       ".tpl-page .tpl-chip:hover{border-color:var(--line-strong);color:var(--ink)}",
-      ".tpl-page .tpl-chip.active{background:var(--brand-soft);border-color:#bfe4da;color:var(--brand-ink)}",
+      ".tpl-page .tpl-chip.active{background:var(--brand-soft);border-color:var(--brand-line-soft);color:var(--brand-ink)}",
       ".tpl-page .tpl-chip .tpl-chip-count{min-width:18px;height:18px;padding:0 5px;display:inline-grid;place-items:center;border-radius:999px;background:var(--surface-strong);color:var(--muted);font-size:10px}",
       ".tpl-page .tpl-chip.active .tpl-chip-count{background:#fff;color:var(--brand-ink)}",
       ".tpl-page .tpl-vars{display:flex;align-items:flex-start;gap:7px;margin:0 0 14px;color:var(--muted);font-size:11px}",
@@ -235,7 +235,7 @@
       ".tpl-use .segmented button{min-width:40px}",
       ".tpl-form .field input,.tpl-form .field select{width:100%}",
       ".tpl-form .tpl-textarea{width:100%;min-height:170px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:12.5px;line-height:1.7;outline:none}",
-      ".tpl-form .tpl-textarea:focus{border-color:#9ed5c9;box-shadow:0 0 0 3px var(--brand-soft)}",
+      ".tpl-form .tpl-textarea:focus{border-color:var(--brand-line);box-shadow:0 0 0 3px var(--brand-soft)}",
       ".tpl-form .tpl-error{display:none;margin:4px 0 0;color:var(--danger);font-size:11px;font-weight:500}",
       ".tpl-form .tpl-error.show{display:block}"
     ].join("\n");

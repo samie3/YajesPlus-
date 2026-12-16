@@ -215,7 +215,6 @@ public class ManageAccounts : MyMaterialPopOp
 	{
 		if (e.StateChanged != DataGridViewElementStates.Selected)
 		{
-			string text = "";
 		}
 	}
 

@@ -302,7 +302,7 @@ public class AutoGMapForm : MaterialForm
                                     }
                                 }
                             }
-                            catch (Exception ex)
+                            catch (Exception)
                             {
                                 try { } catch { }
                             }

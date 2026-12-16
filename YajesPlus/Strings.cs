@@ -26,6 +26,17 @@ public class Strings
 	{
 		try
 		{
+			using Stream stream = typeof(Strings).Assembly.GetManifestResourceStream("YajesPlus.app.ico");
+			if (stream != null)
+			{
+				return new Icon(stream);
+			}
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
 			string path = Path.Combine(Application.StartupPath, "app.ico");
 			if (File.Exists(path))
 			{

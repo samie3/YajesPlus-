@@ -70,10 +70,6 @@ internal static class Program
 				StartupTrace.Mark("YajesForm ctor done");
 				Application.Run(mainForm);
 			}
-			else
-			{
-				MessageBox.Show("Activation cancelled", "Yajes Plus");
-			}
 		}
 		catch (Exception ex)
 		{

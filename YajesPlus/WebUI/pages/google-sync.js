@@ -34,7 +34,7 @@
     "googleSync.pull.preview": "Last pull",
     "googleSync.pull.previewEmpty": "Pull from WhatsApp to see a preview here.",
     "googleSync.import.title": "Import Google CSV",
-    "googleSync.import.desc": "Choose a Google Contacts CSV or the app's own 31-column export. Rows are added to the staged list.",
+    "googleSync.import.desc": "Choose a Google Contacts CSV or a file exported from Yajes Plus. Rows are added to the list below.",
     "googleSync.import.pick": "Choose CSV file",
     "googleSync.import.pasteLabel": "Paste Google CSV",
     "googleSync.import.pastePlaceholder": "Paste the CSV text here, including the header row.",
@@ -70,16 +70,15 @@
     "googleSync.push.inContacts": "In contacts",
     "googleSync.push.rows": "row(s) ready",
     "googleSync.push.gridRows": "row(s) in the grid",
-    "googleSync.cache.title": "Cache",
-    "googleSync.cache.desc": "Pulled and imported rows are saved here so they survive restarts.",
-    "googleSync.cache.file": "File",
+    "googleSync.cache.title": "Saved list",
+    "googleSync.cache.desc": "Pulled and imported rows are kept between sessions.",
     "googleSync.cache.rowsLabel": "Rows",
     "googleSync.cache.source": "Last source",
     "googleSync.cache.updated": "Last update",
     "googleSync.cache.error": "The cache could not be saved: {message}",
     "googleSync.cache.clear": "Clear cache",
     "googleSync.clear.title": "Clear staged contacts?",
-    "googleSync.clear.body": "This removes the staged rows and the local cache file. Contacts already sent to the grid are not affected.",
+    "googleSync.clear.body": "This removes the imported rows. Contacts already added to your list are not affected.",
     "googleSync.clear.action": "Clear",
     "googleSync.clear.done": "Staged contacts cleared.",
     "googleSync.clear.partial": "Staged contacts cleared, but the cache file could not be removed.",
@@ -117,7 +116,7 @@
     "googleSync.pull.preview": "آخر سحب",
     "googleSync.pull.previewEmpty": "اسحب من واتساب لعرض المعاينة هنا.",
     "googleSync.import.title": "استيراد Google CSV",
-    "googleSync.import.desc": "اختر ملف Google Contacts أو ملف التصدير ذي 31 عمودًا الخاص بالتطبيق. تُضاف الصفوف إلى القائمة المجهزة.",
+    "googleSync.import.desc": "اختر ملف Google Contacts CSV أو ملفًا مُصدّرًا من ياجس بلس. تُضاف الصفوف إلى القائمة أدناه.",
     "googleSync.import.pick": "اختيار ملف CSV",
     "googleSync.import.pasteLabel": "لصق Google CSV",
     "googleSync.import.pastePlaceholder": "الصق نص CSV هنا مع صف العناوين.",
@@ -153,16 +152,15 @@
     "googleSync.push.inContacts": "في جهات الاتصال",
     "googleSync.push.rows": "صف جاهز",
     "googleSync.push.gridRows": "صف في الجدول",
-    "googleSync.cache.title": "الذاكرة المؤقتة",
-    "googleSync.cache.desc": "تُحفظ الصفوف المسحوبة والمستوردة هنا لتبقى بعد إعادة التشغيل.",
-    "googleSync.cache.file": "الملف",
+    "googleSync.cache.title": "القائمة المحفوظة",
+    "googleSync.cache.desc": "تبقى الصفوف المسحوبة والمستوردة محفوظة بين الجلسات.",
     "googleSync.cache.rowsLabel": "الصفوف",
     "googleSync.cache.source": "آخر مصدر",
     "googleSync.cache.updated": "آخر تحديث",
     "googleSync.cache.error": "تعذر حفظ الذاكرة المؤقتة: {message}",
     "googleSync.cache.clear": "مسح الذاكرة المؤقتة",
     "googleSync.clear.title": "مسح الصفوف المجهزة؟",
-    "googleSync.clear.body": "سيُحذف الصفوف المجهزة وملف الذاكرة المؤقتة. لن تتأثر جهات الاتصال التي أُرسلت إلى الجدول.",
+    "googleSync.clear.body": "سيؤدي هذا إلى إزالة الصفوف المستوردة. لن تتأثر جهات الاتصال المضافة إلى قائمتك.",
     "googleSync.clear.action": "مسح",
     "googleSync.clear.done": "تم مسح الصفوف المجهزة.",
     "googleSync.clear.partial": "تم مسح الصفوف المجهزة، لكن تعذر حذف ملف الذاكرة المؤقتة.",
@@ -479,12 +477,10 @@
       <div class="section-heading" style="margin-top:0"><h2>${esc(t("googleSync.cache.title"))}</h2></div>
       <p class="text-xs subtle">${esc(t("googleSync.cache.desc"))}</p>
       <div class="gs-cache">
-        <div class="gs-cache-row"><span>${esc(t("googleSync.cache.file"))}</span><span class="mono gs-num">${esc(state.cacheFile || "google-sync.json")}</span></div>
         <div class="gs-cache-row"><span>${esc(t("googleSync.cache.rowsLabel"))}</span><span>${num(state.count)}</span></div>
         <div class="gs-cache-row"><span>${esc(t("googleSync.cache.source"))}</span><span>${esc(sourceLabel())}</span></div>
         <div class="gs-cache-row"><span>${esc(t("googleSync.cache.updated"))}</span><span class="gs-num">${esc(state.updatedAt || "—")}</span></div>
       </div>
-      <p class="paste-hint gs-path mono">${esc(state.cachePath || "—")}</p>
       ${state.cacheError ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(t("googleSync.cache.error", { message: state.cacheError }))}</span></div>` : ""}
       <button class="button danger small mt-12" data-action="google-sync-clear" ${busy ? "disabled" : ""}>${icon("trash")}${esc(t("googleSync.cache.clear"))}</button>
     </div>`;

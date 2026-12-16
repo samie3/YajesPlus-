@@ -41,7 +41,7 @@ public class CustomFormConfig
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("Error loading config: " + ex.Message);
+			Utils.LogError("CustomFormConfig.Load", ex);
 		}
 		return new CustomFormConfig();
 	}
@@ -59,7 +59,7 @@ public class CustomFormConfig
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine("Error saving config: " + ex.Message);
+			Utils.LogError("CustomFormConfig.Save", ex);
 		}
 	}
 

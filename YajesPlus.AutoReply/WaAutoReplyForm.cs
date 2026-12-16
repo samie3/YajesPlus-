@@ -59,7 +59,7 @@ public class WaAutoReplyForm : MyMaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private WebView2 wv;
 
@@ -121,11 +121,11 @@ public class WaAutoReplyForm : MyMaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		isWebViewRegistered = false;
 		IsReceiveLoginDataRegistered = false;
@@ -407,7 +407,6 @@ public class WaAutoReplyForm : MyMaterialForm
 				else
 				{
 					retryAttempt++;
-					Debug.WriteLine("Retry attempt ." + retryAttempt);
 					Thread.Sleep(1000);
 				}
 				return;
@@ -651,7 +650,7 @@ public class WaAutoReplyForm : MyMaterialForm
 			{
 				if (generalSettingsModel.browserType == 1 && !WAPIHelper.IsWAPIInjected(driver))
 				{
-					ProjectCommon.injectWapi(driver);
+					_ = ProjectCommon.injectWapi(driver);
 				}
 				if (generalSettingsModel.browserType == 2)
 				{
@@ -885,12 +884,6 @@ public class WaAutoReplyForm : MyMaterialForm
 				text4 = ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, number)) : WAPIHelper.GetContactName(driver, number));
 			}
 			string text5 = ProjectCommon.ReplaceKeyMarker(messageText, null, text4);
-			Console.WriteLine("--------------------------------");
-			Console.WriteLine("contactNameForName = " + text4);
-			Console.WriteLine("messageText = " + messageText);
-			Console.WriteLine("mesageModel.buttons = " + mesageModel.buttons);
-			Console.WriteLine("mesageModel.polls = " + mesageModel.polls);
-			Console.WriteLine("mesageModel.polls.Count() = " + mesageModel.polls.Count());
 			if (mesageModel.polls != null && mesageModel.polls.Count() > 0)
 			{
 				foreach (PollModel poll in mesageModel.polls)

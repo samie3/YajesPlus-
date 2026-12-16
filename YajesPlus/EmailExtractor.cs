@@ -80,7 +80,6 @@ public class EmailExtractor
 					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && !visitedUrls.Contains(str3))
 					{
 						hTML = HTTPScraper.ClearString(await HTTPScraper.GetPageAsync(str3));
-						Debug.WriteLine(str3);
 						visitedUrls.Add(str3);
 						list = HTTPScraper.ParseHTML(hTML, "(mailto\\:|)([\\w\\.\\-]+)@((([\\-\\w]+\\.)+[a-zA-Z]{2,4})|(([0-9]{1,3}\\.){3}[0-9]{1,3}))");
 						if (list.Count > 0)
@@ -156,7 +155,6 @@ public class EmailExtractor
 					if (str3 != "" && !str3.Contains(".css") && !str3.Contains(".ico") && !str3.Contains(".woff") && !str3.Contains(".svg") && !str3.Contains(".pdf") && !str3.Contains(".png") && !str3.Contains(".jpg") && !str3.Contains(".js") && !visitedUrls.Contains(str3))
 					{
 						hTML = HTTPScraper.ClearString(HTTPScraper.GetPage(str3));
-						Debug.WriteLine(str3);
 						visitedUrls.Add(str3);
 						list = HTTPScraper.ParseHTML(hTML, "(mailto\\:|)([\\w\\.\\-]+)@((([\\-\\w]+\\.)+[a-zA-Z]{2,4})|(([0-9]{1,3}\\.){3}[0-9]{1,3}))");
 						if (list.Count > 0)

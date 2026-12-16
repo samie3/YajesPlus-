@@ -77,6 +77,11 @@ internal static class MapsEngine
 		get { return Path.Combine(EngineFolder, "ms-playwright"); }
 	}
 
+	public static string DriverPath
+	{
+		get { return Path.Combine(EngineFolder, "ms-playwright-go"); }
+	}
+
 	public static bool IsInstalled
 	{
 		get { return File.Exists(ExecutablePath) && Directory.Exists(BrowsersPath); }
@@ -88,7 +93,7 @@ internal static class MapsEngine
 		if (!IsInstalled)
 		{
 			outcome.Status = "failed";
-			outcome.Error = "The Google Maps engine is missing from this installation.";
+			outcome.Error = MapsJobRules.Text("Google Maps search is missing from this installation. Reinstall Yajes Plus to restore it.", "بحث Google Maps غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته.");
 			return outcome;
 		}
 
@@ -115,6 +120,10 @@ internal static class MapsEngine
 		};
 		startInfo.EnvironmentVariables["PLAYWRIGHT_BROWSERS_PATH"] = BrowsersPath;
 		startInfo.EnvironmentVariables["SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL"] = "1";
+		if (Directory.Exists(DriverPath))
+		{
+			startInfo.EnvironmentVariables["PLAYWRIGHT_DRIVER_PATH"] = DriverPath;
+		}
 
 		ResultsTail tail = new ResultsTail(resultsPath, canResume);
 		using (Process process = new Process { StartInfo = startInfo })
@@ -128,7 +137,7 @@ internal static class MapsEngine
 			catch (Exception ex)
 			{
 				outcome.Status = "failed";
-				outcome.Error = "The engine could not start: " + ex.Message;
+				outcome.Error = MapsJobRules.Text("Google Maps search could not start: ", "تعذر بدء بحث Google Maps: ") + ex.Message;
 				return outcome;
 			}
 			control.Attach(process);
@@ -177,7 +186,7 @@ internal static class MapsEngine
 		else if (reason == "timeout")
 		{
 			outcome.Status = "failed";
-			outcome.Error = "The run stopped after " + RunTimeout.TotalHours.ToString("0", CultureInfo.InvariantCulture) + " hours.";
+			outcome.Error = MapsJobRules.Text("The run stopped after " + RunTimeout.TotalHours.ToString("0", CultureInfo.InvariantCulture) + " hours.", "توقف التشغيل بعد " + RunTimeout.TotalHours.ToString("0", CultureInfo.InvariantCulture) + " ساعات.");
 		}
 		else if (outcome.ExitCode == 0)
 		{
@@ -186,7 +195,7 @@ internal static class MapsEngine
 		else
 		{
 			outcome.Status = "failed";
-			outcome.Error = "The engine stopped with exit code " + outcome.ExitCode.ToString(CultureInfo.InvariantCulture) + ". See the maps-engine log.";
+			outcome.Error = MapsJobRules.Text("The search stopped unexpectedly (code " + outcome.ExitCode.ToString(CultureInfo.InvariantCulture) + "). Resume to continue from the saved progress.", "توقف البحث بشكل غير متوقع (الرمز " + outcome.ExitCode.ToString(CultureInfo.InvariantCulture) + "). استأنف للمتابعة من التقدم المحفوظ.");
 		}
 		return outcome;
 	}

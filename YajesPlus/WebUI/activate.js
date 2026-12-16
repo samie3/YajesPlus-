@@ -17,11 +17,11 @@
       subtitle: "Enter your license key to unlock your workspace.",
       keyLabel: "License key",
       clear: "Clear",
-      pasteHint: "Paste the full key into any box - it fills automatically.",
+      pasteHint: "Paste the full key into any box. It fills in automatically.",
       submit: "Activate",
       activating: "Checking your license key…",
       success: "Activated. Opening your workspace…",
-      secureNote: "Your key is verified securely and is never stored in plain text.",
+      secureNote: "Your key is checked online with the Yajes license server.",
       errInvalid: "This license key is not valid. Check the key and try again.",
       errServerDown: "The license server is not responding. Try again in a moment or contact support.",
       errRejected: "The license server rejected this connection. Contact support.",
@@ -35,20 +35,20 @@
       point3: "مفتاح واحد يفتح كل الأدوات",
       needHelp: "تحتاج مساعدة؟",
       whatsapp: "تفعيل عبر واتساب",
-      title: "تفعيل Yajes Plus",
+      title: "تفعيل ياجس بلس",
       subtitle: "أدخل مفتاح الترخيص لفتح مساحة عملك.",
       keyLabel: "مفتاح الترخيص",
       clear: "مسح",
-      pasteHint: "الصق المفتاح كاملًا في أي خانة - سيُوزَّع تلقائيًا.",
+      pasteHint: "الصق المفتاح كاملًا في أي خانة وسيُوزَّع تلقائيًا.",
       submit: "تفعيل",
       activating: "جارٍ التحقق من مفتاح الترخيص…",
       success: "تم التفعيل. جارٍ فتح مساحة العمل…",
-      secureNote: "يتم التحقق من مفتاحك بأمان ولا يُخزَّن كنص عادي.",
+      secureNote: "يتم التحقق من مفتاحك عبر خادم تراخيص ياجس.",
       errInvalid: "مفتاح الترخيص غير صالح. راجع المفتاح وحاول مرة أخرى.",
       errServerDown: "خادم الترخيص لا يستجيب. حاول بعد قليل أو تواصل مع الدعم.",
       errRejected: "رفض خادم الترخيص هذا الاتصال. تواصل مع الدعم.",
       errServerError: "أعاد خادم الترخيص خطأ. حاول لاحقًا.",
-      errBridge: "خدمة التفعيل غير متاحة. أعد تشغيل Yajes Plus وحاول مجددًا."
+      errBridge: "خدمة التفعيل غير متاحة. أعد تشغيل ياجس بلس وحاول مجددًا."
     }
   };
 

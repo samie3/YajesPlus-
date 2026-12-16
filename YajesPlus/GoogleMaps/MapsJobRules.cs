@@ -10,6 +10,11 @@ internal static class MapsJobRules
 	public const int MaxQueries = 50;
 	public const int MaxQueryLength = 200;
 	public const int MaxNameLength = 80;
+
+	internal static string Text(string english, string arabic)
+	{
+		return Strings.IsRTL() ? arabic : english;
+	}
 	public const int MinDepth = 1;
 	public const int MaxDepth = 200;
 
@@ -73,19 +78,19 @@ internal static class MapsJobRules
 		job.Name = (job.Name ?? "").Trim();
 		if (job.Queries.Count == 0)
 		{
-			throw new InvalidOperationException("Add at least one search.");
+			throw new InvalidOperationException(Text("Add at least one search.", "أضف عبارة بحث واحدة على الأقل."));
 		}
 		if (job.Queries.Count > MaxQueries)
 		{
-			throw new InvalidOperationException("Use at most " + MaxQueries + " searches in one job.");
+			throw new InvalidOperationException(Text("Use at most " + MaxQueries + " searches in one job.", "استخدم " + MaxQueries + " عبارة بحث كحد أقصى في المهمة الواحدة."));
 		}
 		if (job.Queries.Any(query => query.Length > MaxQueryLength))
 		{
-			throw new InvalidOperationException("Each search must be " + MaxQueryLength + " characters or fewer.");
+			throw new InvalidOperationException(Text("Each search must be " + MaxQueryLength + " characters or fewer.", "يجب ألا تتجاوز كل عبارة بحث " + MaxQueryLength + " حرفًا."));
 		}
 		if (job.Depth < MinDepth || job.Depth > MaxDepth)
 		{
-			throw new InvalidOperationException("Scroll depth must be between " + MinDepth + " and " + MaxDepth + ".");
+			throw new InvalidOperationException(Text("Scroll depth must be between " + MinDepth + " and " + MaxDepth + ".", "يجب أن يكون عمق التمرير بين " + MinDepth + " و" + MaxDepth + "."));
 		}
 		job.Lang = job.Lang == "ar" ? "ar" : "en";
 		if (job.Name.Length == 0)

@@ -31,7 +31,7 @@ internal static class MapsSchedule
 		{
 			if (TaskExists())
 			{
-				RunSchtasks("/Delete /TN \"" + TaskName + "\" /F", "remove the daily schedule");
+				RunSchtasks("/Delete /TN \"" + TaskName + "\" /F", MapsJobRules.Text("The daily refresh could not be removed.", "تعذر إلغاء التحديث اليومي."));
 			}
 			return;
 		}
@@ -40,7 +40,7 @@ internal static class MapsSchedule
 		File.WriteAllText(xmlPath, BuildTaskXml(Application.ExecutablePath, time), Encoding.Unicode);
 		try
 		{
-			RunSchtasks("/Create /TN \"" + TaskName + "\" /XML \"" + xmlPath + "\" /F", "create the daily schedule");
+			RunSchtasks("/Create /TN \"" + TaskName + "\" /XML \"" + xmlPath + "\" /F", MapsJobRules.Text("The daily refresh could not be scheduled.", "تعذر جدولة التحديث اليومي."));
 		}
 		finally
 		{
@@ -61,12 +61,12 @@ internal static class MapsSchedule
 		return RunSchtasksRaw("/Query /TN \"" + TaskName + "\"", out output) == 0;
 	}
 
-	private static void RunSchtasks(string arguments, string action)
+	private static void RunSchtasks(string arguments, string failure)
 	{
 		string output;
 		if (RunSchtasksRaw(arguments, out output) != 0)
 		{
-			throw new InvalidOperationException("Could not " + action + ". " + output);
+			throw new InvalidOperationException(failure + " " + output.Trim());
 		}
 	}
 

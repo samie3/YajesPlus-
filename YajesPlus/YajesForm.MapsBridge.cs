@@ -88,7 +88,7 @@ public partial class YajesForm
 			if (job.Status == "running" && !dailyRunning && !IsMapsJobActive(job.Id))
 			{
 				job.Status = string.IsNullOrEmpty(job.ResultsFile) || !File.Exists(job.ResultsFile) ? "failed" : "paused";
-				job.LastError = "The run stopped unexpectedly. Resume to continue from the saved progress.";
+				job.LastError = MapsJobRules.Text("The run stopped unexpectedly. Resume to continue from the saved progress.", "توقف التشغيل بشكل غير متوقع. استأنف للمتابعة من التقدم المحفوظ.");
 				job.ModifiedAt = MapsStore.Timestamp();
 				store.SaveJob(job);
 			}
@@ -111,7 +111,7 @@ public partial class YajesForm
 		MapsJob existing = id.Length > 0 ? MapsDb.GetJob(id) : null;
 		if (existing != null && IsMapsJobActive(existing.Id))
 		{
-			throw new InvalidOperationException("Pause or cancel this search before changing it.");
+			throw new InvalidOperationException(MapsJobRules.Text("Pause or cancel this search before changing it.", "أوقف هذا البحث مؤقتًا أو ألغه قبل تعديله."));
 		}
 		string scopeBefore = existing == null ? "" : MapsScope(existing);
 		MapsJob job = MapsJobRules.FromPayload(payload, existing);
@@ -129,7 +129,7 @@ public partial class YajesForm
 		string id = payload.Value<string>("id") ?? "";
 		if (IsMapsJobActive(id))
 		{
-			throw new InvalidOperationException("Pause or cancel this search before deleting it.");
+			throw new InvalidOperationException(MapsJobRules.Text("Pause or cancel this search before deleting it.", "أوقف هذا البحث مؤقتًا أو ألغه قبل حذفه."));
 		}
 		MapsDb.DeleteJob(id);
 		return new WebCommandResult { Data = new { state = BuildMapsState() } };
@@ -141,11 +141,11 @@ public partial class YajesForm
 		MapsJob job = MapsDb.GetJob(id);
 		if (job == null)
 		{
-			throw new InvalidOperationException("This search no longer exists.");
+			throw new InvalidOperationException(MapsJobRules.Text("This search no longer exists.", "لم يعد هذا البحث موجودًا."));
 		}
 		if (!MapsEngine.IsInstalled)
 		{
-			throw new InvalidOperationException("The Google Maps engine is missing from this installation. Reinstall Yajes Plus.");
+			throw new InvalidOperationException(MapsJobRules.Text("Google Maps search is missing from this installation. Reinstall Yajes Plus to restore it.", "بحث Google Maps غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته."));
 		}
 		bool resume = (job.Status == "paused" || job.Status == "failed" || job.Status == "cancelled")
 			&& !string.IsNullOrEmpty(job.ResultsFile)
@@ -155,7 +155,7 @@ public partial class YajesForm
 		{
 			if (mapsRuns.ContainsKey(job.Id))
 			{
-				throw new InvalidOperationException("This search is already running.");
+				throw new InvalidOperationException(MapsJobRules.Text("This search is already running.", "هذا البحث قيد التشغيل بالفعل."));
 			}
 			mapsRuns[job.Id] = control;
 		}
@@ -189,7 +189,7 @@ public partial class YajesForm
 		}
 		if (!active)
 		{
-			throw new InvalidOperationException("This search is not running.");
+			throw new InvalidOperationException(MapsJobRules.Text("This search is not running.", "هذا البحث لا يعمل حاليًا."));
 		}
 		control.Stop(reason);
 		return new WebCommandResult { Data = new { ok = true } };
@@ -238,7 +238,7 @@ public partial class YajesForm
 		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "");
 		if (rows.Count == 0)
 		{
-			throw new InvalidOperationException("There are no leads to export yet.");
+			throw new InvalidOperationException(MapsJobRules.Text("There are no leads to export yet.", "لا توجد نتائج للتصدير بعد."));
 		}
 		using (SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 		{
@@ -271,7 +271,7 @@ public partial class YajesForm
 			.ToList();
 		if (rows.Count == 0)
 		{
-			throw new InvalidOperationException("There are no leads with phone numbers to add.");
+			throw new InvalidOperationException(MapsJobRules.Text("There are no leads with phone numbers to add.", "لا توجد نتائج تحتوي على أرقام هواتف لإضافتها."));
 		}
 		HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (DataGridViewRow row in gridTargets.Rows)
@@ -313,7 +313,7 @@ public partial class YajesForm
 		TimeSpan time = TimeSpan.Zero;
 		if (enabled && !TimeSpan.TryParseExact(text, @"hh\:mm", CultureInfo.InvariantCulture, out time))
 		{
-			throw new InvalidOperationException("Enter the daily time as HH:mm.");
+			throw new InvalidOperationException(MapsJobRules.Text("Enter the daily time as HH:mm.", "أدخل وقت التشغيل اليومي بصيغة HH:mm."));
 		}
 		MapsSchedule.Apply(MapsDb, enabled, time);
 		return new WebCommandResult { Data = new { state = BuildMapsState() } };

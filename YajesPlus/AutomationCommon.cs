@@ -303,7 +303,6 @@ public class AutomationCommon
 		{
 			WaitUntilElementDispose(driver, obj2, 5000, doClick: true);
 		}
-		string text = "";
 		By obj3 = By.XPath("//div[contains(@class, 'tvf2evcx') and contains(@class, 'm0h2a7mj') and contains(@class, 'lb5m6g5c') and contains(@class, 'j7l1k36l') and contains(@class, 'ktfrpxia') and contains(@class, 'nu7pwgvd') and contains(@class, 'gjuq5ydh') ]");
 		if (!IsElementPresent(obj3, driver))
 		{

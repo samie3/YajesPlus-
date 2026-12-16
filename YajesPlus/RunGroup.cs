@@ -56,7 +56,7 @@ public class RunGroup : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -151,8 +151,8 @@ public class RunGroup : MaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
 	private void initWABrowser()
@@ -188,7 +188,7 @@ public class RunGroup : MaterialForm
 		timerInitChecker.Start();
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		IsStopped = true;
@@ -365,7 +365,6 @@ public class RunGroup : MaterialForm
 			else
 			{
 				retryAttempt++;
-				Debug.WriteLine("Retry attempt ." + retryAttempt);
 				Thread.Sleep(1000);
 			}
 		}
@@ -700,7 +699,7 @@ public class RunGroup : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 		}
 		else if (generalSettingsModel.browserType == 2)
@@ -738,7 +737,7 @@ public class RunGroup : MaterialForm
 			{
 				if (!WAPIHelper.IsWAPIInjected(driver))
 				{
-					ProjectCommon.injectWapi(driver);
+					_ = ProjectCommon.injectWapi(driver);
 				}
 			}
 			else if (generalSettingsModel.browserType == 2)
@@ -883,7 +882,6 @@ public class RunGroup : MaterialForm
 		}
 		catch (Exception)
 		{
-			string text5 = "";
 		}
 		if (e.Error != null)
 		{
@@ -996,7 +994,6 @@ public class RunGroup : MaterialForm
 	{
 		try
 		{
-			int num = 1;
 			foreach (GroupModel group in wASenderGroupTransModel.groupList)
 			{
 				if (group.sendStatusModel.isDone && !group.logged)

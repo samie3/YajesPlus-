@@ -185,7 +185,7 @@
   const CSS = `
     .check-links-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr); gap: 16px; align-items: start; margin-bottom: 18px; }
     .check-links-input { width: 100%; min-height: 150px; resize: vertical; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink); font-size: 12.5px; line-height: 1.6; outline: none; font-family: inherit; }
-    .check-links-input:focus { border-color: #9ed5c9; box-shadow: 0 0 0 3px var(--brand-soft); background: var(--surface); }
+    .check-links-input:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); background: var(--surface); }
     .check-links-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-strong); overflow: hidden; }
     .check-links-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; transition: width 240ms ease; }
     .check-links-progress-row { display: flex; align-items: center; gap: 10px; }

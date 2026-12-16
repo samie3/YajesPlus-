@@ -58,7 +58,7 @@ public class NumberFilter : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -178,8 +178,8 @@ public class NumberFilter : MaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
 	private void initWABrowser()
@@ -209,7 +209,7 @@ public class NumberFilter : MaterialForm
 		timerInitChecker.Start();
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		IsStopped = true;
@@ -551,7 +551,6 @@ public class NumberFilter : MaterialForm
 				else
 				{
 					retryAttempt++;
-					Debug.WriteLine("Retry attempt ." + retryAttempt);
 					await Task.Delay(1000);
 				}
 			}
@@ -589,7 +588,7 @@ public class NumberFilter : MaterialForm
 			}
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			await Task.Delay(1000);
 		}
@@ -699,7 +698,7 @@ public class NumberFilter : MaterialForm
 			}
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			Thread.Sleep(1000);
 		}
@@ -874,7 +873,6 @@ public class NumberFilter : MaterialForm
 				{
 					if (CheckValidationMessage(wASenderGroupTransModel.contactList[i].validationFailures, Strings.RowNo + "- " + Convert.ToString(i + 1)))
 					{
-						string text = "";
 						continue;
 					}
 					i = wASenderGroupTransModel.contactList.Count;
@@ -959,7 +957,6 @@ public class NumberFilter : MaterialForm
 	{
 		try
 		{
-			int num = 1;
 		}
 		catch (Exception)
 		{

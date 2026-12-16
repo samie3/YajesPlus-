@@ -7,7 +7,7 @@
 
   YAJES.i18n.add("en", {
     "schedules.title": "Scheduled sends",
-    "schedules.subtitle": "Manage the WhatsApp campaigns waiting in the scheduler: edit pending sends, open reports, clone or delete them.",
+    "schedules.subtitle": "Campaigns waiting to send. Edit pending sends, open reports, clone or delete them.",
     "schedules.statTotal": "Schedules",
     "schedules.statPending": "Pending",
     "schedules.statCompleted": "Completed",
@@ -69,7 +69,7 @@
 
   YAJES.i18n.add("ar", {
     "schedules.title": "الإرسال المجدول",
-    "schedules.subtitle": "إدارة حملات واتساب المنتظرة في المجدول: عدّل الإرسال المعلّق، وافتح التقارير، وانسخ الجداول أو احذفها.",
+    "schedules.subtitle": "حملات بانتظار الإرسال. عدّل الإرسال المعلّق أو افتح التقارير أو انسخها أو احذفها.",
     "schedules.statTotal": "الجداول",
     "schedules.statPending": "معلّقة",
     "schedules.statCompleted": "مكتملة",

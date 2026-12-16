@@ -272,8 +272,8 @@ public class YajesBrowser : Form
 		{
 			Utils.waSenderBrowser = null;
 		}
-		TestClass testClass = Utils.testClass;
-		testClass.UpdateStatus("");
+		StatusNotifier statusNotifier = Utils.statusNotifier;
+		statusNotifier.UpdateStatus("");
 		foreach (TabPage tabPage in tabControl1.TabPages)
 		{
 			MainUC mainUC = (MainUC)tabPage.Controls["MainUC"];

@@ -37,7 +37,7 @@ public class BusinessExtractor : MyMaterialPopOp
 
 	private GeneralSettingsModel generalSettingsModel;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private Timer timerInitChecker;
 
@@ -123,11 +123,11 @@ public class BusinessExtractor : MyMaterialPopOp
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeCampStatus(CampaignStatusEnum.Stopped);
 	}
@@ -277,7 +277,7 @@ public class BusinessExtractor : MyMaterialPopOp
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 				await Task.Delay(1000);
 			}
 		}

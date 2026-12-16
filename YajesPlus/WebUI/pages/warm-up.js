@@ -47,7 +47,7 @@
     "warmUp.waitTo": "Wait to (seconds)",
     "warmUp.pauseFrom": "Round pause from (seconds)",
     "warmUp.pauseTo": "Round pause to (seconds)",
-    "warmUp.pauseHint": "A random wait inside the range is used after every message. The round pause runs after every pass over all accounts; set it to 0 to disable it. Every value must be between 0 and 600 seconds.",
+    "warmUp.pauseHint": "Each message waits a random time within this range. The round pause runs after every account has had a turn (0 turns it off). Use 0–600 seconds.",
     "warmUp.back": "Back",
     "warmUp.next": "Next",
     "warmUp.start": "Start warm-up",
@@ -130,7 +130,7 @@
     "warmUp.waitTo": "الانتظار إلى (ثانية)",
     "warmUp.pauseFrom": "استراحة الدورة من (ثانية)",
     "warmUp.pauseTo": "استراحة الدورة إلى (ثانية)",
-    "warmUp.pauseHint": "يُستخدم انتظار عشوائي ضمن النطاق بعد كل رسالة. تُنفَّذ استراحة الدورة بعد كل مرور على الحسابات، واجعلها 0 لتعطيلها. يجب أن تكون كل قيمة بين 0 و600 ثانية.",
+    "warmUp.pauseHint": "تنتظر كل رسالة وقتًا عشوائيًا ضمن هذا النطاق. تعمل استراحة الجولة بعد أن يأخذ كل حساب دوره (0 لإيقافها). استخدم من 0 إلى 600 ثانية.",
     "warmUp.back": "السابق",
     "warmUp.next": "التالي",
     "warmUp.start": "ابدأ التهيئة",
@@ -217,7 +217,7 @@
       .wu-step { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; }
       .wu-step span { width:20px; height:20px; border-radius:50%; background:var(--surface-soft); display:grid; place-items:center; font-size:10px; }
       .wu-step.active { border-color:var(--brand); color:var(--brand-ink); background:var(--brand-soft); }
-      .wu-step.active span { background:var(--brand); color:#fff; }
+      .wu-step.active span { background:var(--brand); color:var(--on-brand); }
       .wu-step.done { color:var(--success); }
       .wu-step.done span { background:var(--success-soft); color:var(--success); }
       .wu-step-head { display:flex; gap:10px; align-items:flex-start; margin-bottom:14px; }
@@ -236,7 +236,7 @@
       .wu-flag { font-size:10.5px; font-weight:600; color:var(--subtle); }
       .wu-flag.ok { color:var(--success); }
       .wu-textarea { width:100%; min-height:220px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12.5px; line-height:1.6; resize:vertical; outline:none; font-family:inherit; }
-      .wu-textarea:focus { border-color:#9ed5c9; box-shadow:0 0 0 3px var(--brand-soft); }
+      .wu-textarea:focus { border-color:var(--brand-line); box-shadow:0 0 0 3px var(--brand-soft); }
       .wu-methods { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
       .wu-method { text-align:start; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); cursor:pointer; }
       .wu-method strong { display:block; font-size:12.5px; }

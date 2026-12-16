@@ -1,140 +1,85 @@
 # Yajes Plus
 
-**WhatsApp campaigns, leads and automation in one desktop workspace.**
+WhatsApp campaigns, leads and automation in one Windows desktop app. WhatsApp Web runs inside the app, the interface is available in English and Arabic (right-to-left), and your data stays on your PC.
 
-A Windows desktop app that runs WhatsApp Web inside the app, with a modern WebView2 interface, English and Arabic (RTL), and a local-first design: your data stays on your PC.
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
+![Version](https://img.shields.io/badge/version-1.0.7-0b7265)
 
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
-![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white)
-![C#](https://img.shields.io/badge/language-C%23%2012-239120?logo=csharp&logoColor=white)
-![WebView2](https://img.shields.io/badge/UI-WebView2-0078D4)
-![Languages](https://img.shields.io/badge/languages-English%20%7C%20العربية-0b7265)
-![Version](https://img.shields.io/badge/version-1.0.6-0b7265)
+## Download
 
----
+Get the latest build from the [releases page](https://github.com/samie3/YajesPlus-/releases/latest).
 
-## ⬇️ Download
+- **Installer (recommended):** `YajesPlus-<version>.msi`. Installs for the current user without admin rights and adds Desktop and Start menu shortcuts.
+- **Portable:** `YajesPlus-<version>.zip`. Unzip the whole folder and run `YajesPlus.exe` from it.
+- Each release also has `SHA256SUMS.txt` and the `update.json` manifest used by in-app updates.
 
-**[Download the latest release for Windows](https://github.com/samie3/YajesPlus-/releases/latest)**
+Requirements: Windows 10 or 11 with the WebView2 Evergreen Runtime (included with Windows 11).
 
-- **Installer (recommended):** [YajesPlus-1.0.6.msi](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/YajesPlus-1.0.6.msi) — per-user install, no admin needed. It installs the app, a **Desktop** shortcut and a **Start menu** shortcut.
-- **Portable:** [YajesPlus-1.0.6.zip](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/YajesPlus-1.0.6.zip) — unzip the whole folder and run `YajesPlus.exe` inside it.
-- Every release includes [SHA256SUMS.txt](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/SHA256SUMS.txt) and `update.json` for in-app updates.
+The build is not code-signed yet, so Windows SmartScreen may warn on first launch. Choose **More info**, then **Run anyway**.
 
-> Do not download `YajesPlus.exe` by itself: it needs the DLLs, `WebUI\` and `languages\` folders that come with the MSI or ZIP.
+## First run
 
-**Install in three steps:** download and run `YajesPlus-1.0.6.msi`, open **Yajes Plus** from the Desktop or Start menu, then scan the WhatsApp QR code inside the app and activate your license. Windows may show a SmartScreen prompt because the build is unsigned: choose **More info → Run anyway**.
+1. Open **Yajes Plus** and enter your license key.
+2. Go to **Accounts** and scan the WhatsApp QR code from your phone (**Settings > Linked devices**).
+3. Import contacts, write a message in **Compose**, and start a campaign from **Campaigns**.
 
-Requirements: Windows 10/11 and the WebView2 Evergreen Runtime (preinstalled on Windows 11).
+The [user guide](docs/USER-GUIDE.md) covers every page and tool.
 
----
+## Features
 
-## ✨ What it does
+- **Campaigns** to contacts or groups, with message variants, variables such as `[NAME]` and `[DATE]`, pacing and live progress.
+- **Contacts** from Excel, CSV, pasted numbers or your WhatsApp account, with automatic de-duplication.
+- **Leads** from Google Maps with saved searches, a daily refresh and CSV export.
+- **Auto reply and AI reply** with rule-based answers and any OpenAI-compatible model, local or hosted. API keys are encrypted with Windows DPAPI.
+- **Toolbox**: group finder and joiner, member extraction, number checker, account warm-up, broadcasts, templates, schedules and more.
+- **Safety Center**: pause all automation, a send cooldown and a daily message cap shared by every tool.
 
-| | |
+## Screenshots
+
+| Overview | نظرة عامة |
 |---|---|
-| 💬 **Campaigns** | Send to contacts or groups, with message variants, templates and variables (`[NAME]`, `[PHONE]`, `[DATE]`, …), pacing and live progress. |
-| 🧠 **Smart composer** | WhatsApp-style preview, template library, saved native buttons, character count and clear delivery state. |
-| 📥 **Audiences** | Import Excel/CSV or paste numbers, dedupe automatically, and keep an organised contact and group base. |
-| 🗺️ **Leads** | Google Maps collection stored in SQLite: create, run, pause, resume, daily schedule, searchable results and CSV export. |
-| 🤖 **AI & auto-reply** | AI-assisted replies and rule-based auto-replies, with API keys protected by Windows DPAPI. |
-| 🧰 **27 tools** | Group finder/joiner, member extraction, warm-up, broadcasts, number checker, templates, schedules and more. |
-| 👥 **Accounts** | Multiple WhatsApp accounts with per-account proxies, kept in one keep-alive registry. |
-| 🛡️ **Safety center** | Pause all automation, 14-day send cooldown and a daily message cap enforced across tools. |
-| 🌍 **English + العربية** | Full dictionary parity with RTL layout and Arabic-safe typography. |
-| 🔒 **Local-first** | No cloud account required. Credentials use DPAPI; the UI bridge only runs on this PC. |
+| ![Overview in English](docs/screenshots/home-en.png) | ![Overview in Arabic](docs/screenshots/home-ar.png) |
+| ![Campaigns](docs/screenshots/campaigns-en.png) | ![Tools](docs/screenshots/tools-en.png) |
 
----
+## Building from source
 
-## 📸 Screens
-
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/home-en.png" width="420" alt="Overview (English)"><br><sub>Overview · English</sub></td>
-    <td align="center"><img src="docs/screenshots/home-ar.png" width="420" alt="Overview (Arabic)"><br><sub>نظرة عامة · العربية (RTL)</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/campaigns-en.png" width="420" alt="Campaigns"><br><sub>Campaigns</sub></td>
-    <td align="center"><img src="docs/screenshots/tools-en.png" width="420" alt="Toolbox"><br><sub>Toolbox · 27 tools</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/contacts-en.png" width="420" alt="Contacts"><br><sub>Contacts & groups</sub></td>
-    <td align="center"><img src="docs/screenshots/settings-en.png" width="420" alt="Settings"><br><sub>Settings</sub></td>
-  </tr>
-</table>
-
-More screens are in [`docs/screenshots/`](docs/screenshots).
-
----
-
-## 🛠️ Build from source
-
-Requirements: Windows 10/11, .NET SDK 8 (or newer) with the .NET Framework 4.8 targeting pack, WebView2 Evergreen Runtime, and WiX v4 (`dotnet tool install --global wix`) for the installer.
+Requirements: Windows, the .NET 8 SDK (or newer) with the .NET Framework 4.8 targeting pack, and PowerShell 7.
 
 ```powershell
-dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
+pwsh tools\gosom\fetch-gosom.ps1          # once: downloads the Google Maps engine payload (not stored in Git)
+dotnet build YajesPlus.csproj -c Release
 ```
 
-Output: `bin\Release\net48\YajesPlus.exe` with the `WebUI\`, `languages\` and `drivers\` folders next to it.
-
-The offline Google Maps engine payload (`tools\gosom\payload`) is not stored in Git because of its size. Run `pwsh tools\gosom\fetch-gosom.ps1` once before packaging a complete bundle.
-
-Installer and portable ZIP:
+The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.6.msi -arch x86
-Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.6.zip -CompressionLevel Optimal
+dotnet tool install --global wix --version 6.0.2
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.7
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.7.msi -arch x86
 ```
 
----
+The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, checksums and update manifest as artifacts.
 
-## ✅ Verification
+## Project layout
 
-Release 1.0.3 was verified end-to-end: every UI route in English and Arabic, all 27 tool pages, EN/AR dictionary parity, live WhatsApp checks, DPAPI key storage, updater hash rejection and installer byte-identity. Release 1.0.4 carries the same application with cleaned repository naming, build-ready runtime assets and an enabled update channel. Release 1.0.5 adds a modern WebView2 activation window (English and Arabic, support links), a visible lightweight startup splash and a boot watchdog that recovers a stalled web interface. Details are recorded in [`docs/RELEASE-STATUS.md`](docs/RELEASE-STATUS.md).
+| Path | Contents |
+|---|---|
+| `YajesPlus/` | Application code. `YajesForm.*.cs` holds the commands behind each page. |
+| `YajesPlus/WebUI/` | The interface: `index.html`, `app.js`, `i18n.js`, `styles.css` and one script per tool in `pages/`. |
+| `YajesPlus/GoogleMaps/` | Google Maps search runner, storage and daily schedule. |
+| `languages/` | Strings for the remaining native dialogs. |
+| `lib/`, `assets/` | Third-party libraries, helper executables, templates and data files copied next to the app. |
+| `Installer/` | WiX source generator for the per-user MSI. |
+| `tools/gosom/` | Script that builds the offline Google Maps engine payload. |
 
----
+App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documents\Yajes Plus\Exports`.
 
-## 🏗️ Architecture
+## Notes
 
-```
-YajesPlus.exe
-├─ WinForms shell ............ WebView2 frame, tray, single-instance, updates
-├─ WebUI .................... HTML/CSS/JS pages and 27 tool modules
-├─ Bridge ................... C# ⇄ JavaScript command layer
-├─ WhatsApp engine .......... embedded WhatsApp Web + Selenium/ChromeDriver
-├─ Leads engine ............. bundled Google Maps scraper (gosom, MIT)
-├─ Data ..................... SQLite stores + JSON state in ProgramData
-└─ Installer ................ WiX per-user MSI
-```
+- WhatsApp's Terms of Service apply to automation. Keep volumes reasonable and message people who expect to hear from you.
+- Status posting, telephony and direct Google account sync depend on external services and are not part of this build.
 
-- **UI:** `YajesPlus\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`)
-- **Bridge:** `YajesPlus\YajesForm.WebBridge.cs`
-- **Entry form:** `YajesPlus\YajesForm.cs`
-- **Data:** `C:\ProgramData\YajesPlus\SysFiles` (SQLite + JSON)
-- **Docs:** [`docs/START-HERE.md`](docs/START-HERE.md) · [`AGENTS.md`](AGENTS.md) · [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md)
+## License
 
----
-
-## 🔐 Privacy & security
-
-- Everything runs locally; the UI bridge is limited to this PC.
-- AI keys and proxy passwords are encrypted with Windows DPAPI.
-- Settings and stores are written atomically.
-- External links from the embedded shell are allowlisted.
-
-See [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md).
-
----
-
-## ⚠️ Known limits
-
-- Status/story upload, AI telephony, Google People OAuth, multi-account inbox routing and code signing need external accounts, APIs or certificates.
-- Auto-reply timing, voice notes and native buttons inside WhatsApp Web need a live connected account and real messages.
-- A WhatsApp Terms of Service applies to automation; use responsibly.
-
----
-
-## 📄 License
-
-© Yajes Plus. All rights reserved. Third-party components keep their own licenses; the bundled Google Maps engine is MIT (`gosom/google-maps-scraper`) and its notices ship with the app.
+© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices ship with the app.
