@@ -31,7 +31,7 @@ jobs:
           node --check YajesPlus\WebUI\i18n.js
 
       - name: Install WiX
-        run: dotnet tool install --global wix
+        run: dotnet tool install --global wix --version 6.0.2
 
       - name: Generate installer sources
         run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
