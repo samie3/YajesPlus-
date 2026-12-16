@@ -1,6 +1,17 @@
 # Yajes Plus - release status
 
-## 1.0.4 (current)
+## 1.0.5 (current)
+- Download: https://github.com/samie3/YajesPlus-/releases/latest
+- Assets: `YajesPlus-1.0.5.msi`, `YajesPlus-1.0.5.zip`, `SHA256SUMS.txt`, `update.json`
+- MSI size: `154,619,904` bytes
+- ZIP size: `180,690,296` bytes
+- SHA-256:
+  - `F4786AB202D6C7AA4EA939684E3B464D123C1953A8257324B493864AC57C43DD  YajesPlus-1.0.5.msi`
+  - `74BF1AE7A834D0BC3060B29D112D1C343EF347640C6773BB71424FD832B08B15  YajesPlus-1.0.5.zip`
+- What changed: the legacy activation form was replaced by a modern WebView2 activation window (English and Arabic with RTL, 4x4 license key entry with paste support, dark theme, support links to yaajes.com, help@yaajes.com and WhatsApp activation); a visible lightweight startup splash now appears while the app starts; the license check starts in parallel with data-folder preparation (startup trace ~7 s to a loaded workspace); the boot handshake is hardened with a WebShell watchdog and a WebUI retry screen instead of an endless "Preparing your workspace" state.
+- Verification: Release build 0 errors; activation window checked in English and Arabic in light and dark themes over the WebView2 DevTools protocol; invalid-key error round-trip; language switch persisted; MSI upgrade over 1.0.4 exit 0 with matching executable hash and working shortcuts. See "1.0.5 checks" below.
+
+## 1.0.4
 - Download: https://github.com/samie3/YajesPlus-/releases/latest
 - Assets: `YajesPlus-1.0.4.msi`, `YajesPlus-1.0.4.zip`, `SHA256SUMS.txt`, `update.json`
 - MSI size: `154,574,848` bytes
@@ -29,7 +40,7 @@
 - Activation and verification are handled by the configured license server (`activate_license`, `verify_license`).
 - Activation with a key typed into the app opens the main window and writes the license file; startup with a saved license opens the main window through the verify path.
 - A license is accepted only when the server reports `status:true` AND the vendor validator returns a non-null value. Missing files, server errors and rejections are invalid.
-- Startup license wait is 20 s; public-IP lookup has a 3 s timeout.
+- Startup license wait is 15 s (the check runs in parallel with data-folder preparation); public-IP lookup has a 3 s timeout and is cached per process.
 
 ## Verified in the installed app (1.0.3 baseline)
 - Main window, Tools page (navy), Get Group Member, Groups Joiner (1000x560, no clipping), embedded browser (WhatsApp Web login page loads, no WebView2 loader error, no NullReference), Settings (General tab with Language: English/Arabic), Connected WhatsApp accounts dialog.
@@ -97,3 +108,14 @@ Fixed in early passes:
 - ZIP: 169 files; contains `YajesPlus.exe`, `WebUI\index.html` (v1.0.4), `languages\`, `drivers\chromedriver.exe`, `x86\SQLite.Interop.dll`, `x86\sqlite3.dll`, `gosom\`, templates and assets.
 - Updater manifest: `YAJES_UPDATE_URL` / settings override still win; otherwise defaults to `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json`.
 - Release v1.0.4 published with MSI, ZIP, `SHA256SUMS.txt`, `update.json`; the standalone `dist/YajesPlus.exe` launcher was removed because it is not installable on its own.
+
+## 1.0.5 checks
+- Release build (`dotnet build YajesPlus.csproj -c Release`): 0 errors, 102 legacy warnings; built executable reports 1.0.5.0.
+- Startup trace (`YAJES_TRACE=1`): process start to web workspace ready in ~7.0 s; visible splash at ~2.0 s; license check runs in parallel with data-folder preparation (license result at 4.7 s instead of 8.2 s sequential).
+- Activation window checked over the WebView2 DevTools protocol: Arabic RTL default from the saved language, English switch updates direction and text, 16 key inputs, paste fills all groups, an invalid key returns "This license key is not valid. Check the key and try again.", close button goes through the bridge; light and dark theme screenshots reviewed.
+- MSI build with WiX 5.0.2 (`wix build Installer\YajesPlus.wxs -o ..\Release\YajesPlus-1.0.5.msi -arch x86`): OK.
+- MSI upgrade over installed 1.0.4: `msiexec /i YajesPlus-1.0.5.msi /qn` exit 0; installed `YajesPlus.exe` version 1.0.5.0 with the same SHA-256 as the build output (`10EB1E42...F0F9`); Desktop and Start Menu shortcuts recreated; installed app launched, responding, no crash log.
+- Installed WebUI contains `activate.html`, `activate.css`, `activate.js`; sidebar version label shows `v1.0.5`.
+- ZIP: 170 files; contains `YajesPlus.exe`, `WebUI\index.html` (v1.0.5), `WebUI\activate.html`, `languages\`, `drivers\chromedriver.exe`, `x86\SQLite.Interop.dll`, `x86\sqlite3.dll`, `gosom\`, templates and assets.
+- `SHA256SUMS.txt` (2 lines) and `update.json` (version 1.0.5, MSI URL, lowercase hash, notes) staged in `Release\v1.0.5`.
+- Updater manifest: `YAJES_UPDATE_URL` / settings override still win; otherwise defaults to `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json`.

@@ -180,12 +180,15 @@ public partial class YajesForm
 		Resize += (sender, e) => LayoutMainWindow();
 		Shown += (sender, e) =>
 		{
+			StartupTrace.Mark("Shown start");
 			ApplyPostThemeStyle();
 			navRail.Visible = false;
 			topBar.Visible = false;
 			tabMain.Visible = false;
 			InitializeWebShell();
+			StartupTrace.Mark("InitializeWebShell called");
 			StartBackgroundServices();
+			StartupTrace.Mark("StartBackgroundServices done");
 		};
 		navRail.Visible = false;
 		topBar.Visible = false;

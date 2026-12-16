@@ -27,16 +27,16 @@ dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=fals
 
 # Installer
 pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.4.msi -arch x86
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.5.msi -arch x86
 
 # Portable ZIP
-Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
+Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.5.zip -CompressionLevel Optimal
 ```
 
 A clean checkout of tracked files builds on its own: runtime templates/widgets live under `assets\` and are copied to the output root with the same file names.
 
 ## Versioning and releases
-- Current version: 1.0.4. Bump `YajesPlus.csproj`, `Properties\AssemblyInfo.cs`, `Installer\make-wxs.ps1`, `YajesPlus\WebUI\index.html` (`#version-label`), CI artifact names and README together.
+- Current version: 1.0.5. Bump `YajesPlus.csproj`, `Properties\AssemblyInfo.cs`, `Installer\make-wxs.ps1`, `YajesPlus\WebUI\index.html` (`#version-label`), CI artifact names and README together.
 - Release assets: `YajesPlus-<version>.msi`, `YajesPlus-<version>.zip`, `SHA256SUMS.txt`, `update.json` updated with the MSI hash and tag URL.
 - Every rebuilt MSI gets a new product code. Do not re-publish the same version with different bytes; bump the version first.
 

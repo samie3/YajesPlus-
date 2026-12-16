@@ -90,7 +90,11 @@ public partial class YajesForm
 			}
 			if (type == "ready")
 			{
-				Reply(id, new { state = BuildWebState() });
+				StartupTrace.Mark("bridge ready start");
+				object readyState = BuildWebState();
+				StartupTrace.Mark("bridge ready state built");
+				Reply(id, new { state = readyState });
+				StartupTrace.Mark("bridge ready replied");
 				RefreshWebConnection();
 				return;
 			}

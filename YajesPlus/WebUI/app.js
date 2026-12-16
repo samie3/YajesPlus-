@@ -3296,23 +3296,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (def.actions) Object.assign(window.YAJES.toolActions, def.actions);
   };
 
+  const bootWatchdog = setTimeout(() => {
+    if (!document.querySelector(".boot-screen")) return;
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("boot.slow"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+  }, 20000);
+  const bootFailed = (error) => {
+    clearTimeout(bootWatchdog);
+    content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc((error && error.message) || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
+  };
   if (!bridge.init()) {
+    clearTimeout(bootWatchdog);
     content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(t("toast.bridge"))}</p></div>`;
   } else {
     const initial = (location.hash || "").replace(/^#/, "");
     if (initial && knownRoute(initial)) route = initial;
     bridge.send("ready", { route: route }).then((data) => {
-      if (data && data.state) applyState(data.state);
-      else if (data) applyState(data);
-      const initialRoute = (location.hash || "").replace(/^#/, "");
-      if (initialRoute && !knownRoute(initialRoute)) {
-        route = "home";
-        history.replaceState(null, "", "#home");
+      try {
+        if (data && data.state) applyState(data.state);
+        else if (data) applyState(data);
+        const initialRoute = (location.hash || "").replace(/^#/, "");
+        if (initialRoute && !knownRoute(initialRoute)) {
+          route = "home";
+          history.replaceState(null, "", "#home");
+        }
+        render();
+        clearTimeout(bootWatchdog);
+      } catch (error) {
+        bootFailed(error);
       }
-      render();
-    }).catch((error) => {
-      content.innerHTML = `<div class="boot-screen"><div class="boot-mark"><img src="logo.svg" alt="Yajes" width="30" height="30"></div><p>${esc(error.message || t("toast.error"))}</p><button class="button secondary mt-12" onclick="location.reload()">${esc(t("common.retry"))}</button></div>`;
-    });
+    }).catch(bootFailed);
   }
 })();
 

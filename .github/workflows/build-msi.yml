@@ -39,23 +39,23 @@ jobs:
       - name: Build MSI
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.4.msi -arch x86
+          wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.5.msi -arch x86
 
       - name: Package ZIP and hashes
         run: |
-          Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
-          $msi = (Get-FileHash YajesPlus-1.0.4.msi -Algorithm SHA256).Hash
-          $zip = (Get-FileHash YajesPlus-1.0.4.zip -Algorithm SHA256).Hash
-          "$msi  YajesPlus-1.0.4.msi`n$zip  YajesPlus-1.0.4.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
-          $manifest = @{ version = '1.0.4'; url = "https://github.com/${{ github.repository }}/releases/download/v1.0.4/YajesPlus-1.0.4.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
+          Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.5.zip -CompressionLevel Optimal
+          $msi = (Get-FileHash YajesPlus-1.0.5.msi -Algorithm SHA256).Hash
+          $zip = (Get-FileHash YajesPlus-1.0.5.zip -Algorithm SHA256).Hash
+          "$msi  YajesPlus-1.0.5.msi`n$zip  YajesPlus-1.0.5.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
+          $manifest = @{ version = '1.0.5'; url = "https://github.com/${{ github.repository }}/releases/download/v1.0.5/YajesPlus-1.0.5.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
           $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
           Get-Content SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: yajes-plus-1.0.4
+          name: yajes-plus-1.0.5
           path: |
-            YajesPlus-1.0.4.msi
-            YajesPlus-1.0.4.zip
+            YajesPlus-1.0.5.msi
+            YajesPlus-1.0.5.zip
             SHA256SUMS.txt
             update.json

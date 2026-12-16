@@ -614,7 +614,9 @@ public partial class YajesForm : MaterialForm
 
 	public YajesForm(string[] args)
 	{
+		StartupTrace.Mark("YajesForm ctor body start");
 		InitializeComponent();
+		StartupTrace.Mark("InitializeComponent done");
 		base.Icon = Strings.AppIcon;
 		checkBrowserType();
 		ValidatorOptions.LanguageManager.Enabled = false;
@@ -629,7 +631,9 @@ public partial class YajesForm : MaterialForm
 		dataGridView9.Columns[3].Visible = false;
 		dataGridView10.Columns[3].Visible = false;
 		LoadCustomTheme();
+		StartupTrace.Mark("LoadCustomTheme done");
 		ApplyModernLayout();
+		StartupTrace.Mark("ApplyModernLayout done");
 		buttonsModelList1 = new List<ButtonHolderModel>();
 		buttonsModelList2 = new List<ButtonHolderModel>();
 		buttonsModelList3 = new List<ButtonHolderModel>();
@@ -691,10 +695,12 @@ public partial class YajesForm : MaterialForm
 		{
 		}
 		base.Load += YajesForm_Load;
+		StartupTrace.Mark("YajesForm ctor body end");
 	}
 
 	private void YajesForm_Load(object sender, EventArgs e)
 	{
+		StartupTrace.Mark("YajesForm_Load start");
 		try
 		{
 			List<string> list = new List<string>();
@@ -730,6 +736,7 @@ public partial class YajesForm : MaterialForm
 		catch (Exception)
 		{
 		}
+		StartupTrace.Mark("YajesForm_Load end");
 	}
 
 	private void LoadCustomTheme()
@@ -1168,7 +1175,9 @@ public partial class YajesForm : MaterialForm
 
 	private void Form1_Load(object sender, EventArgs e)
 	{
+		StartupTrace.Mark("Form1_Load start");
 		_Config.KillChromeDriverProcess();
+		StartupTrace.Mark("KillChromeDriverProcess done");
 		SetBrowserEmulationMode();
 		init();
 		setTooltips();
@@ -1182,6 +1191,7 @@ public partial class YajesForm : MaterialForm
 		{
 			runSchedule();
 		}
+		StartupTrace.Mark("Form1_Load end");
 	}
 
 	private void ShowPGBar(string msg = "")

@@ -5,6 +5,7 @@
 
   YAJES.i18n = {
     en: {
+      "boot.slow": "This is taking longer than expected. Reload to try again.",
       "nav.leads": "Leads",
       "leads.title": "Google Maps Leads",
       "leads.subtitle": "Collect businesses from Google Maps on a schedule. New places are added once and refreshed in place, so daily runs never create duplicates.",
@@ -704,6 +705,7 @@
       "toolDesc.SafetyCenter": "Pause automation, set cooldowns and review recent sends."
     },
     ar: {
+      "boot.slow": "يستغرق هذا وقتًا أطول من المتوقع. أعد التحميل للمحاولة مرة أخرى.",
       "nav.leads": "العملاء المحتملون",
       "leads.title": "عملاء Google Maps المحتملون",
       "leads.subtitle": "اجمع الأنشطة التجارية من خرائط Google وفق جدول زمني. يُضاف كل مكان جديد مرة واحدة ويُحدَّث في مكانه، لذا لا تُنشئ التشغيلات اليومية أي تكرار.",

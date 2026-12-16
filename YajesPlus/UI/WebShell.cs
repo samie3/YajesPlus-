@@ -16,6 +16,10 @@ public sealed class WebShell : UserControl
 
 	private WebView2 webView = new WebView2();
 
+	private readonly Timer bootWatchdog = new Timer { Interval = 25000 };
+
+	private bool bootRetryDone;
+
 	private DateTime lastCrashRestart = DateTime.MinValue;
 
 	private readonly Panel loading = new Panel();
@@ -49,6 +53,7 @@ public sealed class WebShell : UserControl
 		webView.NavigationCompleted += WebViewNavigationCompleted;
 		webView.CoreWebView2InitializationCompleted += WebViewInitializationCompleted;
 		Controls.Add(webView);
+		bootWatchdog.Tick += BootWatchdogTick;
 
 		loading.Dock = DockStyle.Fill;
 		loading.BackColor = Color.FromArgb(245, 246, 248);
@@ -103,6 +108,7 @@ public sealed class WebShell : UserControl
 		initializing = true;
 		try
 		{
+			StartupTrace.Mark("WebShell.InitializeAsync start");
 			if (!Utils.EnsureWebView2Runtime())
 			{
 				ShowFallback("Microsoft Edge WebView2 is required to open the workspace.", "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus.");
@@ -111,7 +117,9 @@ public sealed class WebShell : UserControl
 			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
 			Directory.CreateDirectory(userData);
 			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			StartupTrace.Mark("WebShell environment created");
 			await webView.EnsureCoreWebView2Async(environment);
+			StartupTrace.Mark("WebShell core ready");
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
 				ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
@@ -132,6 +140,7 @@ public sealed class WebShell : UserControl
 			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
 			initialized = true;
 			core.Navigate("https://" + HostName + "/index.html");
+			StartupTrace.Mark("WebShell navigated");
 		}
 		catch (Exception ex)
 		{
@@ -183,6 +192,7 @@ public sealed class WebShell : UserControl
 		{
 			return;
 		}
+		bootWatchdog.Stop();
 		CommandReceived?.Invoke(this, json);
 	}
 
@@ -276,6 +286,8 @@ public sealed class WebShell : UserControl
 			Controls.Add(webView);
 			initialized = false;
 			initializing = false;
+			bootRetryDone = false;
+			bootWatchdog.Stop();
 			fallback.Visible = false;
 			loading.Visible = true;
 			loading.BringToFront();
@@ -304,9 +316,30 @@ public sealed class WebShell : UserControl
 			loading.Visible = false;
 			webView.Visible = true;
 			webView.BringToFront();
+			bootWatchdog.Stop();
+			bootWatchdog.Start();
 			return;
 		}
 		ShowFallback("The workspace could not be opened.", "The local interface failed to load. Try reopening the app.");
+	}
+
+	private void BootWatchdogTick(object sender, EventArgs e)
+	{
+		bootWatchdog.Stop();
+		if (bootRetryDone)
+		{
+			return;
+		}
+		bootRetryDone = true;
+		Utils.LogError("WebShell.BootTimeout", new TimeoutException("The web interface did not start in time; reloading once."));
+		try
+		{
+			webView.CoreWebView2?.Reload();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell.BootReload", ex);
+		}
 	}
 
 	private void LayoutLoading()
@@ -341,6 +374,8 @@ public sealed class WebShell : UserControl
 		{
 			try
 			{
+				bootWatchdog.Stop();
+				bootWatchdog.Dispose();
 				webView.Dispose();
 			}
 			catch (Exception)

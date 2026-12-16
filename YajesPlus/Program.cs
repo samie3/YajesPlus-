@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using YajesPlus.Alerts;
 using YajesPlus.Forms;
@@ -24,6 +26,7 @@ internal static class Program
 	[STAThread]
 	private static void Main(string[] args)
 	{
+		StartupTrace.Mark("Program.Main start");
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 		bool createdNew;
 		singleInstanceMutex = new Mutex(true, "YajesPlus.SingleInstance", out createdNew);
@@ -37,8 +40,10 @@ internal static class Program
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
 		Application.ThreadException += OnThreadException;
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+		Task<Dictionary<object, object>> licenseTask = MapsCommandLine.Handles(args) ? null : Task.Run(() => LicenseControl.CheckLicenseFile());
 		PrepareDataFolders();
-		if (MapsCommandLine.Handles(args))
+		StartupTrace.Mark("Data folders prepared");
+		if (licenseTask == null)
 		{
 			Environment.ExitCode = MapsCommandLine.Run(args);
 			return;
@@ -56,10 +61,14 @@ internal static class Program
 
 		try
 		{
-			FrmSplash frmSplash = new FrmSplash();
+			using FrmSplash frmSplash = new FrmSplash(licenseTask);
+			Application.Run(frmSplash);
 			if (frmSplash.CompletadoSucc)
 			{
-				Application.Run(new YajesForm(args));
+				StartupTrace.Mark("YajesForm ctor start");
+				YajesForm mainForm = new YajesForm(args);
+				StartupTrace.Mark("YajesForm ctor done");
+				Application.Run(mainForm);
 			}
 			else
 			{

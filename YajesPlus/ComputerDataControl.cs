@@ -74,6 +74,10 @@ public class ComputerDataControl
 
 	public static IPAddress GetMyIP()
 	{
+		if (LicenseConstants.myIp != null)
+		{
+			return LicenseConstants.myIp;
+		}
 		try
 		{
 			System.Net.HttpWebRequest request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://ip.dablioweb.com/");
