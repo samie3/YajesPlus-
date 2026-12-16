@@ -6,5 +6,7 @@ obj/
 *.suo
 # Reproducible large payload (tools/gosom/fetch-gosom.ps1)
 tools/gosom/payload/
+# Generated installer source (contains absolute paths)
+Installer/YajesPlus.wxs
 # Local logs and scratch
 *.log

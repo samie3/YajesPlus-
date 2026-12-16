@@ -292,7 +292,7 @@
         "value": "2) Clear WhatsApp chat history after 500/1000/1500/2000 messages, depending on your phone"
     },
     {
-        "name": "WaSendertendstosubmitmessagestoyourphoneisnotresponsiblefordeliveryofthemessage",
+        "name": "SendToPhoneDisclaimer",
         "value": "3) The app sends messages to your phone. It cannot guarantee that every message is delivered"
     },
     {
@@ -758,7 +758,7 @@
         "value": "Please Search something"
     },
     {
-        "name": "ImportInWaSender",
+        "name": "ImportNumbersLabel",
         "value": "Import numbers"
     },
     {

@@ -1,7 +1,7 @@
 param(
-    [string]$Src = 'D:\autos\bot\rebrand\Out\YajesPlus',
-    [string]$Out = 'D:\autos\bot\rebrand\Installer\YajesPlus.wxs',
-    [string]$Icon = 'D:\autos\bot\rebrand\YajesPlus\app.ico'
+    [string]$Src = (Join-Path $PSScriptRoot '..\bin\Release\net48'),
+    [string]$Out = (Join-Path $PSScriptRoot 'YajesPlus.wxs'),
+    [string]$Icon = (Join-Path $PSScriptRoot '..\app.ico')
 )
 $ErrorActionPreference = 'Stop'
 $src = $Src
@@ -39,7 +39,7 @@ $refs = ($script:comps | ForEach-Object { '      <ComponentRef Id="' + $_ + '" /
 $xml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="1.0.3.0" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
+  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="1.0.4.0" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Yajes Plus is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="AppIcon" SourceFile="__ICON__" />

@@ -1,0 +1,454 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using YajesPlus.GoogleMaps;
+using Newtonsoft.Json.Linq;
+using WASender;
+
+namespace YajesPlus;
+
+public partial class YajesForm
+{
+	private static readonly string[] MapsExportHeaders =
+	{
+		"Business",
+		"Category",
+		"Phone",
+		"Website",
+		"Emails",
+		"Address",
+		"Rating",
+		"Reviews",
+		"Latitude",
+		"Longitude",
+		"Google Maps link",
+		"Place ID",
+		"First seen",
+		"Last seen",
+		"Times seen"
+	};
+
+	private readonly Dictionary<string, MapsRunControl> mapsRuns = new Dictionary<string, MapsRunControl>();
+
+	private MapsStore mapsStore;
+
+	private MapsStore MapsDb
+	{
+		get
+		{
+			if (mapsStore == null)
+			{
+				mapsStore = new MapsStore();
+			}
+			return mapsStore;
+		}
+	}
+
+	private WebCommandResult ExecuteMapsCommand(string type, JObject payload)
+	{
+		switch (type)
+		{
+		case "maps-state":
+			return new WebCommandResult { Data = new { state = BuildMapsState() } };
+		case "maps-save-job":
+			return SaveMapsJob(payload);
+		case "maps-delete-job":
+			return DeleteMapsJob(payload);
+		case "maps-start":
+			return StartMapsJob(payload);
+		case "maps-pause":
+			return StopMapsJob(payload, "pause");
+		case "maps-cancel":
+			return StopMapsJob(payload, "cancel");
+		case "maps-results":
+			return new WebCommandResult { Data = MapsResultsPage(payload) };
+		case "maps-export":
+			return ExportMapsResults(payload);
+		case "maps-to-contacts":
+			return AddMapsLeadsToContacts(payload);
+		case "maps-schedule-set":
+			return SetMapsSchedule(payload);
+		default:
+			throw new InvalidOperationException("Unknown command: " + type);
+		}
+	}
+
+	private object BuildMapsState()
+	{
+		MapsStore store = MapsDb;
+		bool dailyRunning = MapsDailyRunner.IsRunning();
+		List<MapsJob> jobs = store.ListJobs();
+		foreach (MapsJob job in jobs)
+		{
+			if (job.Status == "running" && !dailyRunning && !IsMapsJobActive(job.Id))
+			{
+				job.Status = string.IsNullOrEmpty(job.ResultsFile) || !File.Exists(job.ResultsFile) ? "failed" : "paused";
+				job.LastError = "The run stopped unexpectedly. Resume to continue from the saved progress.";
+				job.ModifiedAt = MapsStore.Timestamp();
+				store.SaveJob(job);
+			}
+		}
+		MapsScheduleState schedule = MapsSchedule.Read(store);
+		MapsStats stats = store.GetStats();
+		return new
+		{
+			engine = new { installed = MapsEngine.IsInstalled, version = MapsEngine.Version },
+			schedule = new { enabled = schedule.Enabled, time = schedule.Time },
+			stats = new { places = stats.Places, jobs = stats.Jobs, runs = stats.Runs, lastSeen = stats.LastSeen },
+			dailyRunning = dailyRunning,
+			jobs = jobs.Select(job => MapsJobToWeb(job)).ToList()
+		};
+	}
+
+	private WebCommandResult SaveMapsJob(JObject payload)
+	{
+		string id = payload.Value<string>("id") ?? "";
+		MapsJob existing = id.Length > 0 ? MapsDb.GetJob(id) : null;
+		if (existing != null && IsMapsJobActive(existing.Id))
+		{
+			throw new InvalidOperationException("Pause or cancel this search before changing it.");
+		}
+		string scopeBefore = existing == null ? "" : MapsScope(existing);
+		MapsJob job = MapsJobRules.FromPayload(payload, existing);
+		if (existing != null && scopeBefore != MapsScope(job))
+		{
+			job.ResultsFile = "";
+			job.Status = "idle";
+		}
+		MapsDb.SaveJob(job);
+		return new WebCommandResult { Data = new { id = job.Id, state = BuildMapsState() } };
+	}
+
+	private WebCommandResult DeleteMapsJob(JObject payload)
+	{
+		string id = payload.Value<string>("id") ?? "";
+		if (IsMapsJobActive(id))
+		{
+			throw new InvalidOperationException("Pause or cancel this search before deleting it.");
+		}
+		MapsDb.DeleteJob(id);
+		return new WebCommandResult { Data = new { state = BuildMapsState() } };
+	}
+
+	private WebCommandResult StartMapsJob(JObject payload)
+	{
+		string id = payload.Value<string>("id") ?? "";
+		MapsJob job = MapsDb.GetJob(id);
+		if (job == null)
+		{
+			throw new InvalidOperationException("This search no longer exists.");
+		}
+		if (!MapsEngine.IsInstalled)
+		{
+			throw new InvalidOperationException("The Google Maps engine is missing from this installation. Reinstall Yajes Plus.");
+		}
+		bool resume = (job.Status == "paused" || job.Status == "failed" || job.Status == "cancelled")
+			&& !string.IsNullOrEmpty(job.ResultsFile)
+			&& File.Exists(job.ResultsFile);
+		MapsRunControl control = new MapsRunControl();
+		lock (mapsRuns)
+		{
+			if (mapsRuns.ContainsKey(job.Id))
+			{
+				throw new InvalidOperationException("This search is already running.");
+			}
+			mapsRuns[job.Id] = control;
+		}
+		job.Status = "running";
+		job.LastError = string.Empty;
+		job.ModifiedAt = MapsStore.Timestamp();
+		try
+		{
+			MapsDb.SaveJob(job);
+		}
+		catch (Exception)
+		{
+			lock (mapsRuns)
+			{
+				mapsRuns.Remove(job.Id);
+			}
+			throw;
+		}
+		Task.Run(() => RunMapsJobInBackground(job, control, resume));
+		return new WebCommandResult { Data = new { ok = true, resumed = resume, state = BuildMapsState() } };
+	}
+
+	private WebCommandResult StopMapsJob(JObject payload, string reason)
+	{
+		string id = payload.Value<string>("id") ?? "";
+		MapsRunControl control;
+		bool active;
+		lock (mapsRuns)
+		{
+			active = mapsRuns.TryGetValue(id, out control);
+		}
+		if (!active)
+		{
+			throw new InvalidOperationException("This search is not running.");
+		}
+		control.Stop(reason);
+		return new WebCommandResult { Data = new { ok = true } };
+	}
+
+	private void RunMapsJobInBackground(MapsJob job, MapsRunControl control, bool resume)
+	{
+		MapsRunOutcome outcome;
+		try
+		{
+			outcome = MapsJobRunner.Execute(job, "manual", resume, control, PostMapsSnapshot);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("GoogleMaps", ex);
+			outcome = new MapsRunOutcome { Status = "failed", Error = Strings.IsRTL() ? "تعذر إكمال المهمة. يرجى المحاولة مرة أخرى." : "The job could not be completed. Please try again." };
+		}
+		finally
+		{
+			lock (mapsRuns)
+			{
+				mapsRuns.Remove(job.Id);
+			}
+		}
+		PostMapsFinished(job.Id, outcome);
+	}
+
+	private object MapsResultsPage(JObject payload)
+	{
+		string search = payload.Value<string>("q") ?? "";
+		int offset = Math.Max(0, payload.Value<int?>("offset") ?? 0);
+		int limit = Math.Min(200, Math.Max(1, payload.Value<int?>("limit") ?? 50));
+		int total;
+		List<MapsPlaceRow> rows = MapsDb.QueryPlaces(search, offset, limit, out total);
+		return new
+		{
+			total = total,
+			offset = offset,
+			limit = limit,
+			rows = rows.Select(row => MapsRowToWeb(row)).ToList()
+		};
+	}
+
+	private WebCommandResult ExportMapsResults(JObject payload)
+	{
+		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "");
+		if (rows.Count == 0)
+		{
+			throw new InvalidOperationException("There are no leads to export yet.");
+		}
+		using (SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
+		{
+			Title = "Export Google Maps leads",
+			Filter = "CSV file (*.csv)|*.csv",
+			FileName = "yajes-maps-leads-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".csv",
+			OverwritePrompt = true
+		}))
+		{
+			if (dialog.ShowDialog(this) != DialogResult.OK)
+			{
+				return new WebCommandResult { Data = new { cancelled = true, path = "", count = 0 } };
+			}
+			using (StreamWriter writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true)))
+			{
+				writer.WriteLine(string.Join(",", MapsExportHeaders.Select(CsvEscape)));
+				foreach (MapsPlaceRow row in rows)
+				{
+					writer.WriteLine(string.Join(",", MapsExportCells(row).Select(MapsCsvCell).Select(CsvEscape)));
+				}
+			}
+			return new WebCommandResult { Data = new { cancelled = false, path = dialog.FileName, count = rows.Count } };
+		}
+	}
+
+	private WebCommandResult AddMapsLeadsToContacts(JObject payload)
+	{
+		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "")
+			.Where(row => !string.IsNullOrWhiteSpace(row.Phone))
+			.ToList();
+		if (rows.Count == 0)
+		{
+			throw new InvalidOperationException("There are no leads with phone numbers to add.");
+		}
+		HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (DataGridViewRow row in gridTargets.Rows)
+		{
+			if (!row.IsNewRow)
+			{
+				existing.Add(MapsDigits(Convert.ToString(row.Cells[0].Value)));
+			}
+		}
+		int added = 0;
+		foreach (MapsPlaceRow lead in rows)
+		{
+			string digits = MapsDigits(lead.Phone);
+			if (digits.Length == 0 || !existing.Add(digits))
+			{
+				continue;
+			}
+			gridTargets.Rows.Add(lead.Phone.Replace("+", "").Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", ""), lead.Title);
+			added++;
+		}
+		RefreshMainScreens();
+		PushWebState();
+		return new WebCommandResult { Data = new { added = added, count = ContactRowCount() } };
+	}
+
+	private static string MapsDigits(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return "";
+		}
+		return new string(value.Where(char.IsDigit).ToArray());
+	}
+
+	private WebCommandResult SetMapsSchedule(JObject payload)
+	{
+		bool enabled = payload.Value<bool?>("enabled") ?? false;
+		string text = payload.Value<string>("time") ?? "09:00";
+		TimeSpan time = TimeSpan.Zero;
+		if (enabled && !TimeSpan.TryParseExact(text, @"hh\:mm", CultureInfo.InvariantCulture, out time))
+		{
+			throw new InvalidOperationException("Enter the daily time as HH:mm.");
+		}
+		MapsSchedule.Apply(MapsDb, enabled, time);
+		return new WebCommandResult { Data = new { state = BuildMapsState() } };
+	}
+
+	private void PostMapsSnapshot(MapsRunSnapshot snapshot)
+	{
+		if (IsDisposed || !IsHandleCreated)
+		{
+			return;
+		}
+		BeginInvoke(new Action(() => PostMapsEvent(new
+		{
+			type = "maps",
+			kind = "progress",
+			jobId = snapshot.JobId,
+			status = snapshot.Status,
+			found = snapshot.Found,
+			inserted = snapshot.Inserted,
+			updated = snapshot.Updated,
+			unchanged = snapshot.Unchanged
+		})));
+	}
+
+	private void PostMapsFinished(string jobId, MapsRunOutcome outcome)
+	{
+		if (IsDisposed || !IsHandleCreated)
+		{
+			return;
+		}
+		BeginInvoke(new Action(() => PostMapsEvent(new
+		{
+			type = "maps",
+			kind = "finished",
+			jobId = jobId,
+			status = outcome.Status,
+			found = outcome.Found,
+			inserted = outcome.Inserted,
+			updated = outcome.Updated,
+			unchanged = outcome.Unchanged,
+			error = outcome.Error
+		})));
+	}
+
+	private void PostMapsEvent(object payload)
+	{
+		if (webShell != null && webShell.IsReady)
+		{
+			webShell.PostObject(payload);
+		}
+	}
+
+	private bool IsMapsJobActive(string id)
+	{
+		lock (mapsRuns)
+		{
+			return mapsRuns.ContainsKey(id);
+		}
+	}
+
+	private static string MapsScope(MapsJob job)
+	{
+		return string.Join("\n", job.Queries) + "|" + job.Depth.ToString(CultureInfo.InvariantCulture) + "|" + job.Lang + "|" + job.Email.ToString();
+	}
+
+	private static object MapsJobToWeb(MapsJob job)
+	{
+		return new
+		{
+			id = job.Id,
+			name = job.Name,
+			queries = string.Join("\n", job.Queries),
+			depth = job.Depth,
+			lang = job.Lang,
+			email = job.Email,
+			daily = job.Daily,
+			status = job.Status,
+			createdAt = job.CreatedAt,
+			lastRunAt = job.LastRunAt,
+			lastError = job.LastError,
+			found = job.LastFound,
+			inserted = job.LastNew,
+			updated = job.LastUpdated,
+			unchanged = job.LastUnchanged
+		};
+	}
+
+	private static object MapsRowToWeb(MapsPlaceRow row)
+	{
+		return new
+		{
+			key = row.Key,
+			title = row.Title,
+			category = row.Category,
+			address = row.Address,
+			phone = row.Phone,
+			website = row.Website,
+			emails = row.Emails,
+			rating = row.Rating,
+			reviews = row.ReviewCount,
+			latitude = row.Latitude,
+			longitude = row.Longitude,
+			link = row.Link,
+			placeId = row.PlaceId,
+			firstSeen = row.FirstSeen,
+			lastSeen = row.LastSeen,
+			seenRuns = row.SeenRuns
+		};
+	}
+
+	private static string[] MapsExportCells(MapsPlaceRow row)
+	{
+		return new[]
+		{
+			row.Title,
+			row.Category,
+			row.Phone,
+			row.Website,
+			row.Emails,
+			row.Address,
+			row.Rating,
+			row.ReviewCount,
+			row.Latitude,
+			row.Longitude,
+			row.Link,
+			row.PlaceId,
+			row.FirstSeen,
+			row.LastSeen,
+			row.SeenRuns.ToString(CultureInfo.InvariantCulture)
+		};
+	}
+
+	private static string MapsCsvCell(string value)
+	{
+		string text = value ?? "";
+		return text.Length > 0 && (text[0] == '=' || text[0] == '@') ? "'" + text : text;
+	}
+}

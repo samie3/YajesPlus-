@@ -292,7 +292,7 @@
         "value": "2) امسح سجل دردشة واتساب بعد 500/1000/1500/20000 رسالة حسب إعدادات هاتفك"
     },
     {
-        "name": "WaSendertendstosubmitmessagestoyourphoneisnotresponsiblefordeliveryofthemessage",
+        "name": "SendToPhoneDisclaimer",
         "value": "3) البرنامج يرسل الرسائل إلى هاتفك، ولا يتحمل مسؤولية تسليم الرسالة"
     },
     {
@@ -752,7 +752,7 @@
         "value": "يرجى البحث عن شيء ما"
     },
     {
-        "name": "ImportInWaSender",
+        "name": "ImportNumbersLabel",
         "value": "استيراد الأرقام"
     },
     {

@@ -1,6 +1,6 @@
 # Security and Dependency Audit: Yajes Plus
 
-- Scope: `HelloWhats\*.cs`, `HelloWhats.*\*.cs`, `Security\*.cs`, `HelloWhats.csproj`, `app.config`, `lib\*.dll`, `languages\*.json`
+- Scope: `YajesPlus\*.cs`, `YajesPlus.*\*.cs`, `Security\*.cs`, `YajesPlus.csproj`, `app.config`, `lib\*.dll`, `languages\*.json`
 - Method: read-only static review of source. No source files were edited. No network requests were made and no bypass was attempted. Nothing was built or run.
 - Limits: `lib\*.dll` files were inspected by file version and by string extraction only (no decompiler). Logic inside `ProjectCommon.dll`, `KeySecurity.dll`, `SystemTask.Tacked.dll` (`MethodoInfo`), `WPPHelper.dll`, `WAPIHelper`, `Config`, and `SqLiteBaseRepository` could not be verified. Items that depend on them are marked **UNVERIFIED**.
 - Audit date: 2026-12-03
@@ -11,15 +11,15 @@
 
 | # | Sev | Risk | Where |
 |---|-----|------|-------|
-| 1 | **Critical** | Code and files are downloaded over plain **HTTP** from `shivjagar.in` and written into the app folder with no hash or signature check. Browser-driver executables are also fetched over HTTP and then run. Any network attacker on the path can deliver arbitrary code. | `WaSenderForm.cs:1159-1177`, `GeneralSettings.cs:338`, `GeneralSettings.cs:409`, `GeneralSettings.cs:521` |
+| 1 | **Critical** | Code and files are downloaded over plain **HTTP** from `shivjagar.in` and written into the app folder with no hash or signature check. Browser-driver executables are also fetched over HTTP and then run. Any network attacker on the path can deliver arbitrary code. | `YajesForm.cs:1159-1177`, `GeneralSettings.cs:338`, `GeneralSettings.cs:409`, `GeneralSettings.cs:521` |
 | 2 | **High** | Hardcoded master value `"masterkey"` accepted as a valid activation code. The `Activate` form is not instantiated in current source, but the code is compiled into the binary. | `Activate.cs:106` |
 | 3 | **High** | The startup license gate does not enforce anything. The splash marks the app as licensed before any check, and the license helper always returns a result containing the success key. Closing or failing the activation dialog still starts the app. | `FrmSplash.cs:22`, `FrmSplash.cs:26-45`, `LicenseControl.cs:155-158`, `ActivateOnline.cs:143-147`, `Program.cs:26` |
 | 4 | **High** | License server calls go over **plain HTTP**. They carry a hardcoded API key and the license key or token in cleartext, and the response is trusted without signature checking. | `LicenseControl.cs:20-21`, `LicenseConstants.cs:13`, `LicenseConstants.cs:52`, `ComputerDataControl.cs:85` |
 | 5 | **High** | Infrastructure is owned by third parties. Update, driver, license, and blocklist endpoints point at `shivjagar.in`, `dablioweb.com`, and a personal GitHub account (`bracketsApps007/NewRepo`). These are the original vendor's hosts, not controlled by the Yajes Plus rebrand. | Section 3 table |
 | 6 | **Medium** | The license server URL can be overridden by a base64 file (`System.Log.dll`) in the app folder. Anyone who can write there can redirect license checks to a server they control. | `LicenseConstants.cs:43-50` |
-| 7 | **Medium** | Zip-slip check uses a prefix match with no trailing separator, so a sibling folder such as `...\WAPI2\` passes. Extracted files are overwritten unconditionally. | `WaSenderForm.cs:1166-1177`, `GeneralSettings.cs:344-354` |
+| 7 | **Medium** | Zip-slip check uses a prefix match with no trailing separator, so a sibling folder such as `...\WAPI2\` passes. Extracted files are overwritten unconditionally. | `YajesForm.cs:1166-1177`, `GeneralSettings.cs:344-354` |
 | 8 | **Medium** | Update code reads every extracted file as text and writes it back with an extra newline. This corrupts binary files (`.dll`, `.exe`, `.png`) in the manual update path. | `GeneralSettings.cs:355-358` |
-| 9 | **Medium** | Update failures are swallowed, and the local update version is recorded as applied even when extraction failed. | `WaSenderForm.cs:1183-1188` |
+| 9 | **Medium** | Update failures are swallowed, and the local update version is recorded as applied even when extraction failed. | `YajesForm.cs:1183-1188` |
 | 10 | **Medium** | Proxy credentials and the license token are stored in plain text. | `AccountSettings.cs:121-125,155,163`; `LicenseControl.cs:88-90` |
 | 11 | **Low-Med** | Local file `chatTemplate.csv` is run as JavaScript inside the logged-in WhatsApp Web session. | `ProjectCommon.cs:31-35,68` |
 | 12 | **Low** | TLS 1.0 and 1.1 are enabled process-wide. SSL 3 is set and then overwritten. | `LicenseControl.cs:41,68,112`; `HTTPScraper.cs:59,89-90,125` |
@@ -51,10 +51,10 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 
 | Endpoint | Protocol | File:line | Payload | Integrity check |
 |---|---|---|---|---|
-| `https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/internalupdateversion.txt` | HTTPS | `WaSenderForm.cs:1142-1144` | Version number | None (version only) |
-| `http://shivjagar.in/update.zip` | **HTTP** | `WaSenderForm.cs:1159-1160` | ZIP extracted into app folder | **None** |
+| `https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/internalupdateversion.txt` | HTTPS | `YajesForm.cs:1142-1144` | Version number | None (version only) |
+| `http://shivjagar.in/update.zip` | **HTTP** | `YajesForm.cs:1159-1160` | ZIP extracted into app folder | **None** |
 | `http://shivjagar.in/newupdate/update.zip` | **HTTP** | `GeneralSettings.cs:338` | ZIP extracted into app folder (manual button) | **None** |
-| `https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/productv.txt` | HTTPS | `WaSenderForm.cs:1259-1261` | Version string (base64) for UI notice only | None |
+| `https://github.com/bracketsApps007/NewRepo/releases/download/1.0.0/productv.txt` | HTTPS | `YajesForm.cs:1259-1261` | Version string (base64) for UI notice only | None |
 | `http://shivjagar.in/edgedriver/{major}.exe` | **HTTP** | `GeneralSettings.cs:409` | `msedgedriver.exe` | **None** |
 | `https://github.com/.../ms{major}.exe` | HTTPS | `GeneralSettings.cs:443` | Edge driver | **None** |
 | `https://github.com/.../{major}.exe` | HTTPS | `GeneralSettings.cs:478-480` | `chromedriver.exe` | **None** |
@@ -101,12 +101,12 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 | **Hardcoded master activation value** `"masterkey"` | `Activate.cs:106` | High. Accepted when the decoded activation code equals `masterkey` and `EndDate` is in the future. `Activate` has no instantiation in source (`Program.cs` uses `FrmSplash` → `ActivateOnline`), so it is dead code today, but it is compiled and easy to re-enable. Remove. |
 | **Fail-open license gate** | `FrmSplash.cs:22` (`CompletadoSucc = true` before any check), `FrmSplash.cs:45` (set again unconditionally after dialog), `ActivateOnline.cs:143-147`, `Program.cs:26` | High (licensing). A success key is always present in the result (`LicenseControl.cs:155-158`), so the startup check returns early unless the 2-second wait times out. See Section 4. |
 | **Periodic re-validation never runs** | `TimedLicenseValidator.cs:9-251`; `Instance` is never referenced | Dead code. Even if wired, it uses the same always-success `CheckLicenseFile`. |
-| Per-form `CheckForActivation` only probes DLLs | e.g. `WebScrapper.cs:183-200`; `WaSenderForm.cs:1862-1864` (empty) | Gate is informational only. |
-| **Zip-slip check present but weak** | `WaSenderForm.cs:1166-1170`; `GeneralSettings.cs:344-348` | `Path.GetFullPath(...)` checked with `StartsWith(fullName)` and no trailing `\`. `C:\X\WAPI2\evil.dll` passes for base `C:\X\WAPI`. Fix with `fullName + Path.DirectorySeparatorChar`. |
-| Extracted files overwritten unconditionally | `WaSenderForm.cs:1177`; `GeneralSettings.cs:354` | `overwrite: true` with no hash verification. |
+| Per-form `CheckForActivation` only probes DLLs | e.g. `WebScrapper.cs:183-200`; `YajesForm.cs:1862-1864` (empty) | Gate is informational only. |
+| **Zip-slip check present but weak** | `YajesForm.cs:1166-1170`; `GeneralSettings.cs:344-348` | `Path.GetFullPath(...)` checked with `StartsWith(fullName)` and no trailing `\`. `C:\X\WAPI2\evil.dll` passes for base `C:\X\WAPI`. Fix with `fullName + Path.DirectorySeparatorChar`. |
+| Extracted files overwritten unconditionally | `YajesForm.cs:1177`; `GeneralSettings.cs:354` | `overwrite: true` with no hash verification. |
 | **Binary corruption on extraction** | `GeneralSettings.cs:355-358` | Every extracted file is read with `File.ReadAllText` and written back with an added newline. Breaks `.dll`, `.exe`, and `.png`. Functional bug. |
-| Update errors swallowed; version recorded anyway | `WaSenderForm.cs:1183-1188` | Failed extraction still writes the new internal version. |
-| `Process.Start` with a fixed path | `TimedLicenseValidator.cs:187-188` (`Application.ExecutablePath`); `WaSenderForm.cs:718-721`; `WaSenderForm.cs:4237-4243` (`ScheduleChecker.exe`) | Low. No untrusted input in the path or arguments. |
+| Update errors swallowed; version recorded anyway | `YajesForm.cs:1183-1188` | Failed extraction still writes the new internal version. |
+| `Process.Start` with a fixed path | `TimedLicenseValidator.cs:187-188` (`Application.ExecutablePath`); `YajesForm.cs:718-721`; `YajesForm.cs:4237-4243` (`ScheduleChecker.exe`) | Low. No untrusted input in the path or arguments. |
 | `Process.Start` on a generated temp `.html` file | `AllSchedules.cs:154-159`; `RunSingle.cs:1811-1817`; `RunGroup.cs:853-859` | Low. The path is a GUID under the temp folder. Contents are scraped or results HTML. |
 | `Process.Start("explorer.exe", path)` | `AutoGMapForm.cs:86` | Low. Argument is not quoted; the path comes from the app's own export folder. |
 | **Search term concatenated into JavaScript** | `Browser.cs:274` (`value='" + searchQuery + "'`) | Low. A `'` in the term breaks the script. Escape with `JsonSerializer` or `System.Web.HttpUtility.JavaScriptStringEncode`. |
@@ -114,16 +114,16 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 | **License JSON built by concatenation** | `LicenseControl.cs:42` and `:69` (`licenseKey`, `clientName`) | Low. Values are not escaped. Use `JsonConvert.SerializeObject`. |
 | License server override from file | `LicenseConstants.cs:43-50` (`System.Log.dll`, base64) | Medium. Anyone who can write to the app folder can redirect license checks. |
 | License token stored in plain text | `LicenseControl.cs:88-90` (`%LocalAppData%\WASenderOriginalLic\WASenderOriginalLic.lic`, `LicenseConstants.cs:15-21`) | Medium. Token is portable between machines. Protect with DPAPI (`ProtectedData`). |
-| Proxy password stored and reused | `AccountSettings.cs:121-125` (`WebProxy` with credentials), `:155` (read), `:163` (`setProxyDetails` into SQLite), `WaSenderBrowser.cs:105-179` | Medium. Storage format in `SqLiteBaseRepository` is **UNVERIFIED**. Assume plain text until shown otherwise. |
+| Proxy password stored and reused | `AccountSettings.cs:121-125` (`WebProxy` with credentials), `:155` (read), `:163` (`setProxyDetails` into SQLite), `YajesBrowser.cs:105-179` | Medium. Storage format in `SqLiteBaseRepository` is **UNVERIFIED**. Assume plain text until shown otherwise. |
 | **Global TLS policy weakened** | `LicenseControl.cs:41,68,112`; `HTTPScraper.cs:59,90,125`; `HTTPScraper.cs:89` sets `Ssl3` then overwrites it | Low. Enables TLS 1.0/1.1 process-wide. Use `Tls12` only. The `Ssl3` line is dead and should be removed. |
 | Fingerprint fallback constant | `Security\FingerPrint.cs:20` (`C4E8-DA5B-...`) | Low. Machines whose WMI query fails all share the same fingerprint. |
 | Fingerprint uses MD5 | `Security\FingerPrint.cs:27` (`MD5CryptoServiceProvider`) | Low. Fine for identification; not a security boundary. |
 | HWID and public IP sent to vendor on every license check | `LicenseControl.cs:21-22`, `ComputerDataControl.cs:43-65,85` | Disclosure item. Document it for customers. |
-| **SQL built by concatenation** | No raw SQL in `HelloWhats\*.cs`. Only LINQ found. `SqLiteBaseRepository` is in `lib\ProjectCommon.dll` | **UNVERIFIED**. Review the DLL source before shipping. |
+| **SQL built by concatenation** | No raw SQL in `YajesPlus\*.cs`. Only LINQ found. `SqLiteBaseRepository` is in `lib\ProjectCommon.dll` | **UNVERIFIED**. Review the DLL source before shipping. |
 | Deserialization | `JsonConvert.DeserializeObject<T>` throughout (e.g. `GeneralSettings.cs:156`, `WaAutoReplyForm.cs:513-524`, `Browser.cs:189`). No `TypeNameHandling`, no `BinaryFormatter`. | Acceptable. Data from WebView2 `postMessage` is deserialized into fixed models. |
-| Writes to Program Files | None found in source. Writes go to temp, `%LocalAppData%`, and `Application.StartupPath` (`WaSenderForm.cs:712`, `Program.cs:11-13`) | Acceptable. `Config.WAPIFolderFolder()` and `Config.GetChromeDriverFolder()` are in an external DLL, so their location is **UNVERIFIED**. |
+| Writes to Program Files | None found in source. Writes go to temp, `%LocalAppData%`, and `Application.StartupPath` (`YajesForm.cs:712`, `Program.cs:11-13`) | Acceptable. `Config.WAPIFolderFolder()` and `Config.GetChromeDriverFolder()` are in an external DLL, so their location is **UNVERIFIED**. |
 | Certificate validation | No `ServerCertificateValidationCallback`, `RemoteCertificateValidationCallback`, or `CertificatePolicy` found | Good. |
-| Code signing | `HelloWhats.csproj` has no signing configuration. | Gap. Binaries and updates are unsigned. |
+| Code signing | `YajesPlus.csproj` has no signing configuration. | Gap. Binaries and updates are unsigned. |
 
 ---
 
@@ -131,11 +131,11 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 
 ### 4.1 Flow
 
-1. On every main-form load, `WaSenderForm.cs:1112` calls `checkForInternalUpdate()` (method at `WaSenderForm.cs:1134`).
-2. It fetches a version number over HTTPS from GitHub (`WaSenderForm.cs:1142-1144`).
-3. If the remote number is higher than the local `internalUpdateVersion`, it downloads `http://shivjagar.in/update.zip` (`WaSenderForm.cs:1159-1160`).
-4. It extracts the ZIP into `Config.WAPIFolderFolder()` (`WaSenderForm.cs:1157, 1161-1179`), overwriting existing files.
-5. Regardless of whether extraction succeeded, it writes the new version to the settings file (`WaSenderForm.cs:1186-1195`).
+1. On every main-form load, `YajesForm.cs:1112` calls `checkForInternalUpdate()` (method at `YajesForm.cs:1134`).
+2. It fetches a version number over HTTPS from GitHub (`YajesForm.cs:1142-1144`).
+3. If the remote number is higher than the local `internalUpdateVersion`, it downloads `http://shivjagar.in/update.zip` (`YajesForm.cs:1159-1160`).
+4. It extracts the ZIP into `Config.WAPIFolderFolder()` (`YajesForm.cs:1157, 1161-1179`), overwriting existing files.
+5. Regardless of whether extraction succeeded, it writes the new version to the settings file (`YajesForm.cs:1186-1195`).
 6. Separately, `ChromeDriverUpdate()` and `EdgeDriverUpdate()` download `.exe` drivers (`GeneralSettings.cs:390-539`), and Selenium runs them.
 
 ### 4.2 Risks
@@ -148,10 +148,10 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 | Version and payload not bound | High | The version number is fetched from GitHub, but the ZIP is fetched from a different host with no link to that version. |
 | Third-party host ownership | High | Update, driver, and version endpoints live on `shivjagar.in` and a personal GitHub account (`bracketsApps007`). The vendor controls what all customers receive. |
 | Zip-slip prefix bypass | Medium | See Section 3. Requires a malicious archive, which is easy to deliver over HTTP. |
-| Partial or corrupted updates | Medium | Binary corruption (`GeneralSettings.cs:357-358`) and recorded-on-failure version (`WaSenderForm.cs:1183-1188`). |
+| Partial or corrupted updates | Medium | Binary corruption (`GeneralSettings.cs:357-358`) and recorded-on-failure version (`YajesForm.cs:1183-1188`). |
 | Update version gate is one-way | Low | `internalUpdateVersion` only increases. There is no rollback or pinning. |
 | Driver versions chosen by major Chrome version only | Low | Mismatched minor versions can break automation. Not a security risk. |
-| `Blink()` update notice | Low | `WaSenderForm.cs:1251-1281` only shows a red blinking label. It downloads nothing. Gated by `Strings.Blink_Version_Number_after_new_Version_available`. The loop never exits. |
+| `Blink()` update notice | Low | `YajesForm.cs:1251-1281` only shows a red blinking label. It downloads nothing. Gated by `Strings.Blink_Version_Number_after_new_Version_available`. The loop never exits. |
 
 ### 4.3 Overall update risk: **Critical** until HTTP is removed and signing is added.
 
@@ -192,7 +192,7 @@ Classification: (a) license/activation, (b) auto-update or driver download, (c) 
 | `System.ValueTuple.dll` | 4.6.26515.06 | OK. |
 | `Microsoft.IO.RecyclableMemoryStream.dll` | 1.4.1 | OK. |
 
-### 5b. PackageReference (`HelloWhats.csproj:76-78`)
+### 5b. PackageReference (`YajesPlus.csproj:76-78`)
 
 | Package | Version | Concern |
 |---|---|---|
@@ -204,7 +204,7 @@ Note: `app.config` binding-redirects `System.Text.Json` to 10.0.0.0 and `Microso
 
 ### 5c. Target and tooling
 
-- Target: `net48` (`HelloWhats.csproj:7`). .NET Framework 4.8 is supported on Windows but gets no new features. Consider this for long-term maintenance.
+- Target: `net48` (`YajesPlus.csproj:7`). .NET Framework 4.8 is supported on Windows but gets no new features. Consider this for long-term maintenance.
 - No Authenticode signing configured. No SourceLink or deterministic-build setting found.
 
 ---
@@ -215,10 +215,10 @@ Note: `app.config` binding-redirects `System.Text.Json` to 10.0.0.0 and `Microso
 
 1. **Remove the `"masterkey"` branch and delete `Activate.cs`** (`Activate.cs:106`). Also remove the `KeySecurity` reference if no other code uses it. Ship blocker.
 2. **Remove HTTP driver fallbacks.** Delete `GeneralSettings.cs:520-521` and change `GeneralSettings.cs:409` to HTTPS. If `shivjagar.in` does not serve HTTPS, stop using it. Ship blocker.
-3. **Switch the update URLs to HTTPS** (`WaSenderForm.cs:1159`, `GeneralSettings.cs:338`). This is only a partial fix; see item 7.
-4. **Fix the zip-slip check.** Use `fullName + Path.DirectorySeparatorChar` for the prefix comparison, reject entries that resolve to links, and fail the whole update if any entry fails (`WaSenderForm.cs:1166-1170`, `GeneralSettings.cs:344-348`).
+3. **Switch the update URLs to HTTPS** (`YajesForm.cs:1159`, `GeneralSettings.cs:338`). This is only a partial fix; see item 7.
+4. **Fix the zip-slip check.** Use `fullName + Path.DirectorySeparatorChar` for the prefix comparison, reject entries that resolve to links, and fail the whole update if any entry fails (`YajesForm.cs:1166-1170`, `GeneralSettings.cs:344-348`).
 5. **Remove the newline rewrite** (`GeneralSettings.cs:355-358`). It corrupts binaries.
-6. **Only record the update version on success** (`WaSenderForm.cs:1186-1188`). Surface errors instead of swallowing them.
+6. **Only record the update version on success** (`YajesForm.cs:1186-1188`). Surface errors instead of swallowing them.
 7. **Set TLS to `Tls12` only.** Remove `Tls` and `Tls11` at `LicenseControl.cs:41,68,112` and `HTTPScraper.cs:59,90,125`. Delete the dead `Ssl3` line at `HTTPScraper.cs:89`.
 8. **Escape the search term** in `Browser.cs:274`.
 9. **Serialize the license JSON body** with `JsonConvert.SerializeObject` (`LicenseControl.cs:42,69`).
@@ -251,7 +251,7 @@ Note: `app.config` binding-redirects `System.Text.Json` to 10.0.0.0 and `Microso
 
 - Item 1 (critical): `"masterkey"` branch (`Activate.cs:106`). Remove the file.
 - Item 2 (critical): HTTP driver fallbacks (`GeneralSettings.cs:409, 521`).
-- Item 3 (critical): HTTP update channel (`WaSenderForm.cs:1159`, `GeneralSettings.cs:338`). Fix with item 12 (signed, hashed manifest) before shipping. HTTPS alone is not enough if payloads are unverified.
+- Item 3 (critical): HTTP update channel (`YajesForm.cs:1159`, `GeneralSettings.cs:338`). Fix with item 12 (signed, hashed manifest) before shipping. HTTPS alone is not enough if payloads are unverified.
 - Item 4 (zip-slip fix) and item 5 (binary corruption fix). These are correctness and safety bugs.
 - Item 15 (fail-closed license gate). Shipping without it means the license has no effect, which is a business risk. Decide the policy before release.
 - Item 17 (license traffic over HTTPS, API key rotation). Customer license data and the key are sent in cleartext today.

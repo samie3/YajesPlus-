@@ -1,17 +1,17 @@
 # Web tool page contract (1.0.1 redesign)
 
 You are converting one legacy WinForms tool into a modern WebView page. The WebUI is a single
-WebView2 page (`https://yajes.local/index.html`) served from `HelloWhats\WebUI`. The C# side is a
-WinForms app (`HelloWhats` namespace, `WaSenderForm` partial class).
+WebView2 page (`https://yajes.local/index.html`) served from `YajesPlus\WebUI`. The C# side is a
+WinForms app (`YajesPlus` namespace, `YajesForm` partial class).
 
 ## Files you may create or edit
 
 Only the files assigned to you:
-- `HelloWhats\WaSenderForm.<Tool>.cs` (new C# partial, `<Tool>` = your tool name)
-- `HelloWhats\WebUI\pages\<route>.js` (new page file)
+- `YajesPlus\YajesForm.<Tool>.cs` (new C# partial, `<Tool>` = your tool name)
+- `YajesPlus\WebUI\pages\<route>.js` (new page file)
 
-Do **not** edit `app.js`, `i18n.js`, `styles.css`, `index.html`, `WaSenderForm.cs`,
-`WaSenderForm.WebBridge.cs`, `WaSenderForm.ToolCommands.cs` or any other tool's files. Do not
+Do **not** edit `app.js`, `i18n.js`, `styles.css`, `index.html`, `YajesForm.cs`,
+`YajesForm.WebBridge.cs`, `YajesForm.ToolCommands.cs` or any other tool's files. Do not
 build or run the project: another agent compiles everything at the end.
 
 ## C# side

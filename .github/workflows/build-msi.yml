@@ -1,9 +1,9 @@
-name: Build Yajes Plus MSI
+name: Build Yajes Plus
 
 on:
   push:
     branches: [main, master, release/**]
-    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -19,13 +19,16 @@ jobs:
       - name: Add .NET Framework reference assemblies
         run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net48 -Version 1.0.3 -OutputDirectory packages
 
+      - name: Fetch offline Google Maps payload
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\gosom\fetch-gosom.ps1
+
       - name: Build
-        run: dotnet build HelloWhats.csproj -c Release -v minimal -p:UseSharedCompilation=false
+        run: dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
 
       - name: Check Web UI scripts
         run: |
-          node --check HelloWhats\WebUI\app.js
-          node --check HelloWhats\WebUI\i18n.js
+          node --check YajesPlus\WebUI\app.js
+          node --check YajesPlus\WebUI\i18n.js
 
       - name: Install WiX
         run: dotnet tool install --global wix
@@ -36,33 +39,23 @@ jobs:
       - name: Build MSI
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.3.msi
+          wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.4.msi -arch x86
 
       - name: Package ZIP and hashes
         run: |
-          Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.3.zip -CompressionLevel Optimal
-          $msi = (Get-FileHash YajesPlus-1.0.3.msi -Algorithm SHA256).Hash
-          $zip = (Get-FileHash YajesPlus-1.0.3.zip -Algorithm SHA256).Hash
-          "1.0.3`n$msi  YajesPlus-1.0.3.msi`n$zip  YajesPlus-1.0.3.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
-          $manifest = @{ version = '1.0.3'; url = "https://github.com/${{ github.repository }}/releases/download/v1.0.3/YajesPlus-1.0.3.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
+          Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
+          $msi = (Get-FileHash YajesPlus-1.0.4.msi -Algorithm SHA256).Hash
+          $zip = (Get-FileHash YajesPlus-1.0.4.zip -Algorithm SHA256).Hash
+          "1.0.4`n$msi  YajesPlus-1.0.4.msi`n$zip  YajesPlus-1.0.4.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
+          $manifest = @{ version = '1.0.4'; url = "https://github.com/${{ github.repository }}/releases/download/v1.0.4/YajesPlus-1.0.4.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
           $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
           Get-Content SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: yajes-plus-1.0.3
+          name: yajes-plus-1.0.4
           path: |
-            YajesPlus-1.0.3.msi
-            YajesPlus-1.0.3.zip
-            SHA256SUMS.txt
-            update.json
-
-      - name: Publish release assets
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            YajesPlus-1.0.3.msi
-            YajesPlus-1.0.3.zip
+            YajesPlus-1.0.4.msi
+            YajesPlus-1.0.4.zip
             SHA256SUMS.txt
             update.json

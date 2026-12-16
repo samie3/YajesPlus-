@@ -1,0 +1,352 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Newtonsoft.Json;
+
+namespace YajesPlus.UI;
+
+public sealed class WebShell : UserControl
+{
+	private const string HostName = "yajes.local";
+
+	private WebView2 webView = new WebView2();
+
+	private DateTime lastCrashRestart = DateTime.MinValue;
+
+	private readonly Panel loading = new Panel();
+
+	private readonly Label loadingMark = new Label();
+
+	private readonly Label loadingText = new Label();
+
+	private readonly Panel fallback = new Panel();
+
+	private readonly Label fallbackTitle = new Label();
+
+	private readonly Label fallbackDetail = new Label();
+
+	private bool initializing;
+
+	private bool initialized;
+
+	public event EventHandler<string> CommandReceived;
+
+	public string RuntimeVersion { get; private set; } = "";
+
+	public bool IsReady => initialized && webView.CoreWebView2 != null;
+
+	public WebShell()
+	{
+		BackColor = Color.FromArgb(245, 246, 248);
+		webView.Dock = DockStyle.Fill;
+		webView.DefaultBackgroundColor = Color.FromArgb(245, 246, 248);
+		webView.Visible = false;
+		webView.NavigationCompleted += WebViewNavigationCompleted;
+		webView.CoreWebView2InitializationCompleted += WebViewInitializationCompleted;
+		Controls.Add(webView);
+
+		loading.Dock = DockStyle.Fill;
+		loading.BackColor = Color.FromArgb(245, 246, 248);
+		loadingMark.Text = "Y";
+		loadingMark.Font = new Font("Segoe UI", 18F, FontStyle.Bold);
+		loadingMark.ForeColor = Color.White;
+		loadingMark.BackColor = Color.FromArgb(12, 122, 99);
+		loadingMark.TextAlign = ContentAlignment.MiddleCenter;
+		loadingMark.Size = new Size(46, 46);
+		loadingMark.Location = new Point(0, 0);
+		loadingText.Text = "Preparing your workspace...";
+		loadingText.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+		loadingText.ForeColor = Color.FromArgb(102, 112, 133);
+		loadingText.TextAlign = ContentAlignment.MiddleCenter;
+		loadingText.AutoSize = false;
+		loadingMark.Paint += (sender, e) =>
+		{
+			using Pen border = new Pen(Color.FromArgb(12, 122, 99));
+			e.Graphics.DrawRectangle(border, 0, 0, loadingMark.Width - 1, loadingMark.Height - 1);
+		};
+		loading.Controls.Add(loadingMark);
+		loading.Controls.Add(loadingText);
+		loading.Resize += (sender, e) => LayoutLoading();
+		Controls.Add(loading);
+
+		fallback.Dock = DockStyle.Fill;
+		fallback.BackColor = Color.FromArgb(245, 246, 248);
+		fallback.Visible = false;
+		fallbackTitle.Text = "The workspace could not be loaded";
+		fallbackTitle.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
+		fallbackTitle.ForeColor = Color.FromArgb(16, 24, 40);
+		fallbackTitle.TextAlign = ContentAlignment.MiddleCenter;
+		fallbackTitle.AutoSize = false;
+		fallbackDetail.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+		fallbackDetail.ForeColor = Color.FromArgb(102, 112, 133);
+		fallbackDetail.TextAlign = ContentAlignment.MiddleCenter;
+		fallbackDetail.AutoSize = false;
+		fallback.Controls.Add(fallbackTitle);
+		fallback.Controls.Add(fallbackDetail);
+		fallback.Resize += (sender, e) => LayoutFallback();
+		Controls.Add(fallback);
+		LayoutLoading();
+		LayoutFallback();
+	}
+
+	public async Task InitializeAsync()
+	{
+		if (initialized || initializing)
+		{
+			return;
+		}
+		initializing = true;
+		try
+		{
+			if (!Utils.EnsureWebView2Runtime())
+			{
+				ShowFallback("Microsoft Edge WebView2 is required to open the workspace.", "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus.");
+				return;
+			}
+			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
+			Directory.CreateDirectory(userData);
+			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			await webView.EnsureCoreWebView2Async(environment);
+			if (webView.IsDisposed || webView.CoreWebView2 == null)
+			{
+				ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
+				return;
+			}
+			CoreWebView2 core = webView.CoreWebView2;
+			RuntimeVersion = CoreWebView2Environment.GetAvailableBrowserVersionString() ?? "";
+			core.Settings.AreDefaultContextMenusEnabled = false;
+			core.Settings.AreDevToolsEnabled = false;
+			core.Settings.IsStatusBarEnabled = false;
+			core.Settings.IsZoomControlEnabled = false;
+			core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+			core.Settings.IsSwipeNavigationEnabled = false;
+			core.WebMessageReceived += CoreWebMessageReceived;
+			core.NavigationStarting += CoreNavigationStarting;
+			core.NewWindowRequested += CoreNewWindowRequested;
+			core.ProcessFailed += CoreProcessFailed;
+			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+			initialized = true;
+			core.Navigate("https://" + HostName + "/index.html");
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell", ex);
+			ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
+		}
+		finally
+		{
+			initializing = false;
+		}
+	}
+
+	public void PostObject(object payload)
+	{
+		if (!IsReady)
+		{
+			return;
+		}
+		try
+		{
+			webView.CoreWebView2.PostWebMessageAsJson(JsonConvert.SerializeObject(payload));
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell.Post", ex);
+		}
+	}
+
+	public void Reload()
+	{
+		try
+		{
+			webView.CoreWebView2?.Reload();
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	private void CoreWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+	{
+		if (e.Source == null || !e.Source.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		{
+			Utils.LogError("WebShell.Origin", new InvalidOperationException("Rejected web message from " + (e.Source ?? "(null)")));
+			return;
+		}
+		string json = e.WebMessageAsJson;
+		if (string.IsNullOrWhiteSpace(json))
+		{
+			return;
+		}
+		CommandReceived?.Invoke(this, json);
+	}
+
+	private void CoreNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+	{
+		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		{
+			return;
+		}
+		e.Cancel = true;
+		OpenExternal(e.Uri);
+	}
+
+	private void CoreNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+	{
+		e.Handled = true;
+		OpenExternal(e.Uri);
+	}
+
+	private static void OpenExternal(string uri)
+	{
+		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target) || (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
+		{
+			return;
+		}
+		try
+		{
+			Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	private void CoreProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+	{
+		try
+		{
+			Utils.LogError("WebShell.ProcessFailed", new InvalidOperationException("WebView2 process failed: " + e.ProcessFailedKind));
+			if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+			{
+				if ((DateTime.UtcNow - lastCrashRestart).TotalSeconds < 15.0)
+				{
+					return;
+				}
+				lastCrashRestart = DateTime.UtcNow;
+				BeginInvoke((MethodInvoker)RecreateWebView);
+				return;
+			}
+			if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+			{
+				return;
+			}
+			BeginInvoke((MethodInvoker)delegate
+			{
+				try
+				{
+					webView.Reload();
+				}
+				catch (Exception ex)
+				{
+					Utils.LogError("WebShell.ProcessFailed.Reload", ex);
+					ShowFallback("The workspace stopped responding.", "It was restarted. If this keeps happening, reopen Yajes Plus.");
+				}
+			});
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell.ProcessFailed", ex);
+		}
+	}
+
+	private void RecreateWebView()
+	{
+		if (IsDisposed || Disposing)
+		{
+			return;
+		}
+		try
+		{
+			Controls.Remove(webView);
+			webView.Dispose();
+			webView = new WebView2
+			{
+				Dock = DockStyle.Fill,
+				DefaultBackgroundColor = Color.FromArgb(245, 246, 248),
+				Visible = false
+			};
+			webView.NavigationCompleted += WebViewNavigationCompleted;
+			webView.CoreWebView2InitializationCompleted += WebViewInitializationCompleted;
+			Controls.Add(webView);
+			initialized = false;
+			initializing = false;
+			fallback.Visible = false;
+			loading.Visible = true;
+			loading.BringToFront();
+			_ = InitializeAsync();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebShell.Recreate", ex);
+			ShowFallback("The workspace could not be reopened.", "Please close and reopen Yajes Plus.");
+		}
+	}
+
+	private void WebViewInitializationCompleted(object sender, CoreWebView2InitializationCompletedEventArgs e)
+	{
+		if (!e.IsSuccess)
+		{
+			Utils.LogError("WebShell.Init", e.InitializationException);
+			ShowFallback("The workspace could not be loaded.", "Please close any other copy of Yajes Plus and open it again.");
+		}
+	}
+
+	private void WebViewNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+	{
+		if (e.IsSuccess)
+		{
+			loading.Visible = false;
+			webView.Visible = true;
+			webView.BringToFront();
+			return;
+		}
+		ShowFallback("The workspace could not be opened.", "The local interface failed to load. Try reopening the app.");
+	}
+
+	private void LayoutLoading()
+	{
+		int x = Math.Max(0, (loading.ClientSize.Width - 46) / 2);
+		int y = Math.Max(0, (loading.ClientSize.Height - 46) / 2 - 24);
+		loadingMark.SetBounds(x, y, 46, 46);
+		loadingText.SetBounds(0, y + 62, loading.ClientSize.Width, 24);
+	}
+
+	private void LayoutFallback()
+	{
+		int width = Math.Max(0, fallback.ClientSize.Width);
+		fallbackTitle.SetBounds(0, Math.Max(0, fallback.ClientSize.Height / 2 - 44), width, 34);
+		fallbackDetail.SetBounds(24, fallback.ClientSize.Height / 2 + 6, Math.Max(0, width - 48), 56);
+	}
+
+	private void ShowFallback(string title, string detail)
+	{
+		loading.Visible = false;
+		webView.Visible = false;
+		fallback.Visible = true;
+		fallbackTitle.Text = title;
+		fallbackDetail.Text = detail;
+		fallback.BringToFront();
+		LayoutFallback();
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			try
+			{
+				webView.Dispose();
+			}
+			catch (Exception)
+			{
+			}
+		}
+		base.Dispose(disposing);
+	}
+}

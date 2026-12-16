@@ -3,34 +3,27 @@
 Yajes Plus is a Windows desktop WhatsApp campaign and lead-collection app (.NET Framework 4.8, WinForms shell with a WebView2 UI). One window, English and Arabic.
 
 ## Run it
+- Download the latest installer or portable ZIP from the [GitHub releases](https://github.com/samie3/YajesPlus-/releases/latest).
 - Installed copy: `%LOCALAPPDATA%\Programs\Yajes Plus\YajesPlus.exe` (per-user MSI, no admin needed).
-- Development build: `D:\autos\bot\rebrand\Out\YajesPlus\YajesPlus.exe`.
-- User data lives in `C:\ProgramData\WaSender_original`. The Google Maps leads store is `SysFiles\maps.db`. Logs are `maps-engine.log` and `%LOCALAPPDATA%\YajesPlus\yajesplus_crash.log`.
+- User data lives under `%PROGRAMDATA%\YajesPlus\SysFiles`; the Google Maps leads store is `SysFiles\maps.db`. Logs are `maps-engine.log` and `%LOCALAPPDATA%\YajesPlus\yajesplus_crash.log`.
 
 ## Build
 ```powershell
-$env:DOTNET_ROOT = 'C:\Users\2ww\.dotnet-sdk'
-$env:PATH = "C:\Users\2ww\.dotnet-sdk;$env:PATH"
-dotnet build HelloWhats.csproj -c Release
-robocopy bin\Release\net48 ..\Out\YajesPlus /MIR
+dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
 ```
+
+Output runs from `bin\Release\net48\YajesPlus.exe`. The small template/asset files needed by the build are tracked under `assets\`. The offline Google Maps payload (`tools\gosom\payload`, about 326 MB) is not in Git; run `pwsh tools\gosom\fetch-gosom.ps1` once before building a complete package.
 
 ## Release package
 ```powershell
-pwsh ..\Installer\make-wxs.ps1
-C:\Users\2ww\.dotnet\tools\wix.exe build ..\Installer\YajesPlus.wxs -o ..\Installer\YajesPlus-1.0.0.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.4.msi -arch x86
+Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
 ```
-Then rebuild the portable ZIP and `Release\SHA256SUMS.txt`, and update `Release\VERIFICATION.md`.
 
-## Test
-- `tests\ui-smoke\browser-smoke-test.ps1`: WhatsApp browser opens in the frame.
-- `tests\ui-smoke\web-routes-test.ps1`: all 9 routes in English and Arabic.
-- `tests\ui-smoke\tools-open-test.ps1`: all 21 legacy tools open and return.
-- `tests\ui-smoke\leads-ui-test.mjs`: drives the Leads page over the WebView2 DevTools protocol (needs `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` at launch).
-- `tests\ui-smoke\gmap-e2e-test.ps1`: legacy Google Maps extractor.
-- See `tests\ui-smoke\README.md` for details.
+Attach the MSI, ZIP, `SHA256SUMS.txt` and `update.json` to the GitHub release tag `v1.0.4`. The in-app updater reads `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json` by default.
 
-Headless Google Maps commands:
+## Headless Google Maps commands
 ```
 YajesPlus.exe --maps-daily                 # run every daily job (used by the Windows task)
 YajesPlus.exe --maps-stats <json path>     # store counts per job
@@ -40,10 +33,11 @@ YajesPlus.exe --maps-schedule <HH:mm|off>  # create or remove the "YajesPlus Dai
 ```
 
 ## What is done
-- The Leads workspace (Google Maps): create, edit, start, pause, cancel and resume searches. Results are stored in SQLite, keyed by Google's place ID. Re-running a search updates existing places in place, so nothing is duplicated. The table is searchable and exports to CSV.
-- Daily refresh: `YajesPlus.exe --maps-daily` runs every search marked "daily" through a per-user Windows task at a chosen time. Each run re-fetches the source, merges and dedupes. Results were verified over two runs (20 found, 0 new, 20 unchanged).
+- Leads workspace (Google Maps): create, edit, start, pause, cancel and resume searches. Results are stored in SQLite, keyed by Google's place ID. Re-running a search updates existing places in place, so nothing is duplicated. The table is searchable and exports to CSV.
+- Daily refresh: `YajesPlus.exe --maps-daily` runs every search marked "daily" through a per-user Windows task at a chosen time. Each run re-fetches the source, merges and dedupes.
 - The Google Maps engine (`gosom/google-maps-scraper` 1.30.1, MIT, SHA-256 verified) and its browser set are bundled under `gosom\`. It never downloads at runtime.
-- Per-user MSI install, upgrade and uninstall are verified on a standard user account. The WhatsApp browser and all 21 tools open inside the main frame.
+- Per-user MSI install, upgrade and uninstall are verified on a standard user account. The WhatsApp browser and all tools open inside the main frame.
+- License activation (`LicenseGate`, `LicenseControl`, `ActivateOnline`, `Security\FingerPrint.cs`) is part of the product source.
 
 ## Rules not to break
 1. Never modify or delete existing customer data. New stores get new files and idempotent upserts.

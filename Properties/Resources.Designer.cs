@@ -6,7 +6,7 @@ using System.Globalization;
 using System.Resources;
 using System.Runtime.CompilerServices;
 
-namespace HelloWhats.Properties;
+namespace YajesPlus.Properties;
 
 [GeneratedCode("System.Resources.Tools.StronglyTypedResourceBuilder", "18.0.0.0")]
 [DebuggerNonUserCode]
@@ -24,7 +24,7 @@ public class Resources
 		{
 			if (resourceMan == null)
 			{
-				ResourceManager resourceManager = new ResourceManager("HelloWhats.Properties.Resources", typeof(Resources).Assembly);
+				ResourceManager resourceManager = new ResourceManager("YajesPlus.Properties.Resources", typeof(Resources).Assembly);
 				resourceMan = resourceManager;
 			}
 			return resourceMan;

@@ -14075,7 +14075,7 @@ window.FMARK.getGroupParent = function (group) {
   return [];
 };
 
-/* HelloWhats */
+/* YajesPlus */
 
 window.customEventTriggered = false;
 
@@ -16027,14 +16027,14 @@ window.FMARK.getPollResults = async function () {
       results.push({ pollName: "No PollFound" });
     }
 
-    console.log(`[FMARK] Setting window._HelloWhatsTemp with ${results.length} results`);
-    window._HelloWhatsTemp = JSON.stringify(results);
-    console.log(`[FMARK] window._HelloWhatsTemp set, length: ${window._HelloWhatsTemp.length}`);
+    console.log(`[FMARK] Setting window._YajesPlusTemp with ${results.length} results`);
+    window._YajesPlusTemp = JSON.stringify(results);
+    console.log(`[FMARK] window._YajesPlusTemp set, length: ${window._YajesPlusTemp.length}`);
     return results;
   } catch (err) {
     console.error("[FMARK] Error in getPollResults:", err);
     const fallback = [{ pollName: "No PollFound" }];
-    window._HelloWhatsTemp = JSON.stringify(fallback);
+    window._YajesPlusTemp = JSON.stringify(fallback);
     return fallback;
   }
 };

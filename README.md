@@ -9,7 +9,23 @@ A Windows desktop app that runs WhatsApp Web inside the app, with a modern WebVi
 ![C#](https://img.shields.io/badge/language-C%23%2012-239120?logo=csharp&logoColor=white)
 ![WebView2](https://img.shields.io/badge/UI-WebView2-0078D4)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20العربية-0b7265)
-![Version](https://img.shields.io/badge/version-1.0.3-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.4-0b7265)
+
+---
+
+## ⬇️ Download
+
+**[Download the latest release for Windows](https://github.com/samie3/YajesPlus-/releases/latest)**
+
+- **Installer (recommended):** [YajesPlus-1.0.4.msi](https://github.com/samie3/YajesPlus-/releases/download/v1.0.4/YajesPlus-1.0.4.msi) — per-user install, no admin needed. It installs the app, a **Desktop** shortcut and a **Start menu** shortcut.
+- **Portable:** [YajesPlus-1.0.4.zip](https://github.com/samie3/YajesPlus-/releases/download/v1.0.4/YajesPlus-1.0.4.zip) — unzip the whole folder and run `YajesPlus.exe` inside it.
+- Every release includes [SHA256SUMS.txt](https://github.com/samie3/YajesPlus-/releases/download/v1.0.4/SHA256SUMS.txt) and `update.json` for in-app updates.
+
+> Do not download `YajesPlus.exe` by itself: it needs the DLLs, `WebUI\` and `languages\` folders that come with the MSI or ZIP.
+
+**Install in three steps:** download and run `YajesPlus-1.0.4.msi`, open **Yajes Plus** from the Desktop or Start menu, then scan the WhatsApp QR code inside the app and activate your license. Windows may show a SmartScreen prompt because the build is unsigned: choose **More info → Run anyway**.
+
+Requirements: Windows 10/11 and the WebView2 Evergreen Runtime (preinstalled on Windows 11).
 
 ---
 
@@ -51,48 +67,31 @@ More screens are in [`docs/screenshots/`](docs/screenshots).
 
 ---
 
-## 🚀 Quick start
-
-**Installed app:** run **Yajes Plus** from the Start menu (per-user install, no admin needed).
-
-**Portable build:** `..\Out\YajesPlus\YajesPlus.exe` next to the project, or the released ZIP.
-
-**Final executable:** [`dist/YajesPlus.exe`](dist/YajesPlus.exe) · version `1.0.3.0` · SHA-256 `D69566062DECBA6B78090F17F625142C94C7DF4BCEE5FFAC55465745F4AAE6EF`.
-
-> The executable is the launcher; the `WebUI\` folder and the DLLs next to it are part of the app. Use the MSI/ZIP for a complete install.
-
----
-
 ## 🛠️ Build from source
 
-Requirements: Windows 10/11, .NET SDK 8 (or newer) with the .NET Framework 4.8 targeting pack, WebView2 Evergreen Runtime.
+Requirements: Windows 10/11, .NET SDK 8 (or newer) with the .NET Framework 4.8 targeting pack, WebView2 Evergreen Runtime, and WiX v4 (`dotnet tool install --global wix`) for the installer.
 
 ```powershell
-$env:DOTNET_ROOT = 'C:\Users\2ww\.dotnet-sdk'
-$env:PATH = "C:\Users\2ww\.dotnet-sdk;$env:PATH"
-dotnet build HelloWhats.csproj -c Release -v minimal -p:UseSharedCompilation=false
+dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
 ```
 
-Output: `bin\Release\net48\YajesPlus.exe`.
+Output: `bin\Release\net48\YajesPlus.exe` with the `WebUI\`, `languages\` and `drivers\` folders next to it.
 
-Deploy the runnable folder (close the app first):
+The offline Google Maps engine payload (`tools\gosom\payload`) is not stored in Git because of its size. Run `pwsh tools\gosom\fetch-gosom.ps1` once before packaging a complete bundle.
 
-```powershell
-robocopy bin\Release\net48 ..\Out\YajesPlus /MIR
-```
-
-Installer (WiX):
+Installer and portable ZIP:
 
 ```powershell
-pwsh Installer\make-wxs.ps1
-C:\Users\2ww\.dotnet\tools\wix.exe build Installer\YajesPlus.wxs -o Installer\YajesPlus-1.0.3.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.4.msi -arch x86
+Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
 ```
 
 ---
 
 ## ✅ Verification
 
-The shipped build was verified end-to-end: every UI route in English and Arabic, all 27 tool pages, EN/AR dictionary parity, live WhatsApp checks, DPAPI key storage, updater hash rejection and installer byte-identity. Release evidence is recorded in [`docs/RELEASE-STATUS.md`](docs/RELEASE-STATUS.md).
+Release 1.0.3 was verified end-to-end: every UI route in English and Arabic, all 27 tool pages, EN/AR dictionary parity, live WhatsApp checks, DPAPI key storage, updater hash rejection and installer byte-identity. Release 1.0.4 carries the same application with cleaned repository naming, build-ready runtime assets and an enabled update channel. Details are recorded in [`docs/RELEASE-STATUS.md`](docs/RELEASE-STATUS.md).
 
 ---
 
@@ -109,9 +108,9 @@ YajesPlus.exe
 └─ Installer ................ WiX per-user MSI
 ```
 
-- **UI:** `HelloWhats\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`)
-- **Bridge:** `HelloWhats\WaSenderForm.WebBridge.cs`
-- **Entry form:** `HelloWhats\WaSenderForm.cs`
+- **UI:** `YajesPlus\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`)
+- **Bridge:** `YajesPlus\YajesForm.WebBridge.cs`
+- **Entry form:** `YajesPlus\YajesForm.cs`
 - **Data:** `C:\ProgramData\YajesPlus\SysFiles` (SQLite + JSON)
 - **Docs:** [`docs/START-HERE.md`](docs/START-HERE.md) · [`AGENTS.md`](AGENTS.md) · [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md)
 
