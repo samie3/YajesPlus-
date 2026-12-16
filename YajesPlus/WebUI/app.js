@@ -58,8 +58,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let paletteOpen = false;
   let modalFocusBefore = null;
   let paletteFocusBefore = null;
-  let profileMenuOpen = false;
-  let profileMenuFocusBefore = null;
   let composerSaveTimer = null;
   let composerButtons = {};
   let composerButtonsRestored = false;
@@ -67,9 +65,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
   let reportsCampaignsLoading = false;
-  let reportsKeepHistory = true;
-  let reportsKeepHistoryLoaded = false;
-  let reportsKeepHistoryLoading = false;
   let stateReceived = false;
   let updateInfo = null;
   let updateCheckInFlight = false;
@@ -111,6 +106,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     chevron: '<path d="m9 6 6 6-6 6"/>',
     more: '<circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
     upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>',
     paste: '<rect x="7" y="4" width="10" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 11h6M9 15h6"/>',
     download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>',
@@ -307,6 +304,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     maybeAutoCheckUpdates();
     if (typeof next.language === "string") {
       state.language = next.language.toLowerCase().startsWith("ar") ? "ar" : "en";
+      // Remembered so the next launch's loading screen is already in the right language.
+      if (prefs.language !== state.language) { prefs.language = state.language; saveJson(PREFS_KEY, prefs); }
     }
     if (next.versions && typeof next.versions === "object") {
       state.versions = Object.assign({}, state.versions, next.versions);
@@ -345,9 +344,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       renderLeadsLive();
       return;
     }
-    if (!stateReceived || route !== "composer" || !document.activeElement || !content.contains(document.activeElement)) {
+    const typing = document.activeElement && content.contains(document.activeElement) && isEditable(document.activeElement);
+    if (!stateReceived || !typing || (route !== "composer" && route !== "settings")) {
       render();
-    } else {
+    } else if (route === "composer") {
       updateComposerPreview();
     }
   }
@@ -434,9 +434,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (dot) dot.className = "connection-dot";
     if (card) {
       card.className = "connection-card " + key;
+      card.setAttribute("aria-label", conn.title + " · " + conn.sub);
+      card.setAttribute("data-tip", conn.title);
     }
-    const topbarPing = document.querySelector("#topbar-connection .status-ping");
-    if (topbarPing) topbarPing.className = "status-ping " + key;
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) contactCount.textContent = num(state.counts.contacts);
     const toolCount = document.getElementById("nav-tool-count");
@@ -453,23 +453,39 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
       favoritesGroup.hidden = items.length === 0;
     }
-    const profileAvatar = document.querySelector(".profile-row .avatar img");
-    if (profileAvatar) profileAvatar.src = prefs.avatar || "logo.png";
+    const profileAvatar = document.getElementById("sidebar-avatar");
+    if (profileAvatar) profileAvatar.innerHTML = avatarHtml();
     const profileName = document.getElementById("profile-name-label");
     if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
-    const profileButton = profileMenuTrigger();
+    const profileButton = document.getElementById("profile-trigger");
     if (profileButton) {
-      profileButton.title = t("settings.profile");
-      profileButton.setAttribute("aria-label", t("profile.menu"));
+      profileButton.setAttribute("aria-label", t("profile.edit"));
+      profileButton.setAttribute("data-tip", t("profile.edit"));
     }
-    const profileMenuElement = profileMenu();
-    if (profileMenuElement) profileMenuElement.setAttribute("aria-label", t("profile.menu"));
     document.querySelectorAll(".lang-button").forEach((button) => {
       button.classList.toggle("active", button.getAttribute("data-lang") === state.language);
     });
     document.querySelectorAll(".nav-item").forEach((item) => {
-      item.classList.toggle("active", item.getAttribute("data-route") === route);
+      item.classList.toggle("active", item.getAttribute("data-route") === route || (route === "activity" && item.getAttribute("data-route") === "settings"));
+      const label = item.querySelector("span:not(.icon):not(.nav-badge)");
+      if (label) item.setAttribute("data-tip", label.textContent.trim());
     });
+  }
+
+  function initials(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "";
+    const first = Array.from(parts[0])[0] || "";
+    // Arabic initials read as a word when joined, so Arabic names show one letter.
+    const second = parts.length > 1 && !/[\u0600-\u06FF]/.test(first) ? (Array.from(parts[parts.length - 1])[0] || "") : "";
+    return (first + second).toUpperCase();
+  }
+
+  // The user's photo, else their initials, else the app mark.
+  function avatarHtml() {
+    if (prefs.avatar) return `<img src="${esc(prefs.avatar)}" alt="" draggable="false">`;
+    const letters = initials(prefs.profileName);
+    return `<span class="avatar-initials">${letters ? esc(letters) : icon("accounts")}</span>`;
   }
 
   function routeTitle(key) {
@@ -498,10 +514,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function render() {
+    // The activity log lives in Settings; old links and the palette still say "activity".
+    if (route === "activity") {
+      route = "settings";
+      settingsTab = "activity";
+      if (location.hash !== "#settings") history.replaceState(null, "", "#settings");
+    }
     applyStaticText();
     renderChrome();
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, activity: activityPage, settings };
+    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
     if (external[route]) {
       content.innerHTML = external[route].render();
       if (typeof external[route].bind === "function") external[route].bind();
@@ -542,6 +564,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const circumference = 2 * Math.PI * 31;
     const offset = circumference - (circumference * pct) / 100;
     const ready = done === total;
+    // The hero's one button is always the next unfinished step.
+    const nextStep = contacts <= 0
+      ? `<button class="button primary" data-route="contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`
+      : !hasMessage
+        ? `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`
+        : !connected
+          ? `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`
+          : `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button>`;
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
     const logRows = activity.slice(0, 4).map(activityRow).join("") || `<div class="empty-inline">${esc(t("home.activityEmpty"))}</div>`;
     const recentChips = recent.length
@@ -549,20 +579,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       : `<div class="empty-inline">${esc(t("home.recentToolsEmpty"))}</div>`;
 
     return `<div class="page">
-      ${header(greetingKey(), "home.subtitle", `
-        <button class="button secondary" data-route="contacts">${icon("upload")}${esc(t("contacts.import"))}</button>
-        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("nav.composer"))}</button>`,
-        `${icon("spark")}<span>${esc(formatDay(Date.now()))}</span>`)}
+      ${header(greetingKey(), "home.subtitle", "", `${icon("spark")}<span>${esc(formatDay(Date.now()))}</span>`)}
 
       <section class="hero">
         <div class="hero-copy">
           <div class="eyebrow">${icon(ready ? "check" : "target")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.notReady"))}</span></div>
           <h2>${esc(t(ready ? "home.hero.title" : "home.hero.titleSetup"))}</h2>
           <p>${esc(t(ready ? "home.hero.body" : "home.hero.bodySetup"))}</p>
-          <div class="hero-actions">
-            <button class="button primary" data-route="${ready ? "campaigns" : "contacts"}">${icon(ready ? "campaigns" : "upload")}${esc(t(ready ? "home.hero.review" : "home.hero.continue"))}</button>
-            <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>
-          </div>
+          <div class="hero-actions">${nextStep}</div>
         </div>
         <div class="hero-side">
           <div class="readiness-ring">
@@ -585,12 +609,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
       <div class="home-grid">
         <div class="card">
-          <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2><p>${esc(t("home.quick.subtitle"))}</p></div><button class="text-link" data-route="campaigns">${esc(t("home.hero.review"))}</button></div>
+          <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2><p>${esc(t("home.quick.subtitle"))}</p></div></div>
           <div class="card-body quick-list">
-            ${quickRow("upload", t("home.quick.import"), t("home.quick.importSub"), "import-contacts", "")}
-            ${quickRow("compose", t("home.quick.compose"), t("home.quick.composeSub"), "", "composer")}
-            ${quickRow("plug", t("home.quick.connect"), t("home.quick.connectSub"), "connect", "")}
-            ${quickRow("campaigns", t("home.quick.launch"), t("home.quick.launchSub"), "", "campaigns")}
+            ${quickRow("upload", t("home.quick.import"), t("home.quick.importSub"), "import-contacts", "", contacts > 0)}
+            ${quickRow("compose", t("home.quick.compose"), t("home.quick.composeSub"), "", "composer", hasMessage)}
+            ${quickRow("plug", t("home.quick.connect"), t("home.quick.connectSub"), connected ? "" : "connect", connected ? "accounts" : "", connected)}
+            ${quickRow("campaigns", t("home.quick.launch"), t("home.quick.launchSub"), "", "campaigns", false)}
           </div>
         </div>
         <div>
@@ -599,7 +623,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-body"><div class="recent-tools">${recentChips}</div></div>
           </div>
           <div class="card">
-            <div class="card-header"><div><h2>${esc(t("home.activity"))}</h2></div><button class="text-link" data-route="activity">${esc(t("home.viewActivity"))}</button></div>
+            <div class="card-header"><div><h2>${esc(t("home.activity"))}</h2></div><button class="text-link" data-action="open-activity">${esc(t("home.viewActivity"))}</button></div>
             <div class="card-body activity-list">${logRows}</div>
           </div>
         </div>
@@ -615,11 +639,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </button>`;
   }
 
-  function quickRow(iconName, title, sub, action, routeName) {
+  function quickRow(iconName, title, sub, action, routeName, done) {
     const routeAttribute = routeName ? ` data-route="${routeName}"` : "";
     const actionAttribute = action ? ` data-action="${action}"` : "";
-    return `<button class="quick-row"${routeAttribute}${actionAttribute}>
-      <span class="quick-icon">${icon(iconName)}</span>
+    return `<button class="quick-row${done ? " done" : ""}"${routeAttribute}${actionAttribute}>
+      <span class="quick-icon">${icon(done ? "check" : iconName)}</span>
       <span class="quick-copy"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></span>
       ${icon("chevron", "chevron")}
     </button>`;
@@ -1153,7 +1177,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const showSections = !toolFavoritesOnly && toolCategory === "all" && !query;
     const cards = list.map(toolCard).join("");
     return `<div class="page">
-      ${header("tools.title", "tools.subtitle", `<button class="button secondary" data-route="accounts"><span class="status-dot ${esc(connectionKey())}"></span>${esc(connectionCopy().title)}</button>`)}
+      ${header("tools.title", "tools.subtitle", "")}
       <div class="toolbar">
         <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("tools.search"))}" autocomplete="off"></label></div>
         <div class="toolbar-right"><button class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites">${icon("star")}${esc(t("tools.favorites"))}</button></div>
@@ -1195,30 +1219,42 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function accounts() {
     const list = accountsCache || [];
     const conn = connectionCopy();
-    const rows = list.length ? list.map((account) => {
+    const key = connectionKey();
+    const connected = key === "connected";
+    const chipKind = connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "neutral";
+    const chip = `<span class="status-chip ${chipKind}"><span class="status-dot ${key}"></span>${esc(connectionValue())}</span>`;
+    const rows = list.map((account) => {
       const name = account.name || account.sessionName || "—";
+      // Skip the Arabic article so "المبيعات" shows م, not ا.
+      const letter = Array.from(name.trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?";
       return `<div class="account-card">
-        <div class="account-avatar">${esc(name.charAt(0).toUpperCase())}</div>
-        <div class="account-copy"><strong>${esc(name)} ${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong><small>${esc(account.proxy ? t("accounts.proxy") + ": " + account.proxy : t("accounts.healthNote"))}</small></div>
+        <div class="account-avatar">${esc(letter.toUpperCase())}</div>
+        <div class="account-copy"><strong><span class="truncate">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>${account.proxy ? `<small>${esc(t("accounts.proxy"))}: <bdi dir="ltr">${esc(account.proxy)}</bdi></small>` : ""}</div>
+        ${account.isDefault ? chip : ""}
         <div class="account-actions">
-          <button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" ${account.isDefault ? "disabled" : ""}>${icon("star")}</button>
-          <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxy"))}">${icon("settings")}</button>
-          <button class="icon-button" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}</button>
-          <button class="icon-button" data-action="delete-account" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.delete"))}" ${account.isDefault ? "disabled" : ""}>${icon("trash")}</button>
+          ${account.isDefault ? "" : `<button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" aria-label="${esc(t("accounts.setDefault"))}">${icon("star")}</button>`}
+          <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxyTitle"))}" aria-label="${esc(t("accounts.proxyTitle"))}">${icon("server")}</button>
+          <button class="icon-button" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}" aria-label="${esc(t("accounts.openSession"))}">${icon("external")}</button>
+          ${account.isDefault ? "" : `<button class="icon-button danger" data-action="delete-account" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.delete"))}" aria-label="${esc(t("accounts.delete"))}">${icon("trash")}</button>`}
         </div>
       </div>`;
-    }).join("") : emptyState("accounts", t("accounts.empty"), t("accounts.emptyBody"), `<button class="button primary" data-action="open-browser">${icon("qr")}${esc(t("accounts.openBrowser"))}</button>`);
+    }).join("");
+    const body = loadingAccounts && !list.length
+      ? `<div class="card pad muted">${esc(t("common.loading"))}</div>`
+      : list.length
+        ? `<div class="account-list">${rows}</div>`
+        : `<div class="card">${emptyState("accounts", t("accounts.empty"), t("accounts.emptyBody"), `<button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>`)}</div>`;
     return `<div class="page narrow">
-      ${header("accounts.title", "accounts.subtitle", `
-        <button class="button secondary" data-action="open-browser">${icon("qr")}${esc(t("accounts.openBrowser"))}</button>
-        <button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>`)}
-      <div class="health-strip">
-        <div class="account-avatar">${conn.title === t("connection.connected") ? icon("check") : icon("wifi")}</div>
+      ${header("accounts.title", "accounts.subtitle", list.length ? `<button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>` : "")}
+      <div class="health-strip ${key}">
+        <div class="account-avatar">${icon(connected ? "check" : "wifi")}</div>
         <div class="account-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div>
-        <button class="button secondary small" data-action="connect">${esc(conn.title === t("connection.connected") ? t("common.open") : t("home.quick.connect"))}</button>
+        ${connected
+          ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
+          : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2><span class="text-xs subtle">${loadingAccounts ? esc(t("common.loading")) : esc(t("accounts.intro"))}</span></div>
-      ${loadingAccounts ? `<div class="card pad muted">${esc(t("common.loading"))}</div>` : (list.length ? `<div class="account-list">${rows}</div>` : `<div class="card">${rows}</div>`)}
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2>${list.length ? `<span class="text-xs subtle">${esc(t("accounts.intro"))}</span>` : ""}</div>
+      ${body}
     </div>`;
   }
 
@@ -1616,21 +1652,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     render();
   }
 
-  function activityPage() {
-    const rows = activity.length ? activity.map(activityRowFull).join("") : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
-    const summary = activity.length ? `<details class="summary-box">
-      <summary>${icon("activity")}${esc(t("reports.summary"))}</summary>
-      <div class="card pad">${activitySummary()}</div>
-    </details>` : "";
-    return `<div class="page narrow">
-      ${header("activity.title", "activity.subtitle", `
-        <button class="button secondary" data-action="export-activity" ${activity.length ? "" : "disabled"}>${icon("download")}${esc(t("reports.export"))}</button>
-        <button class="button danger" data-action="clear-activity" ${activity.length ? "" : "disabled"}>${icon("trash")}${esc(t("activity.clear"))}</button>`)}
-      ${summary}
-      ${activity.length ? `<div class="card"><div class="card-body activity-list">${rows}</div></div>` : `<div class="card">${rows}</div>`}
-    </div>`;
-  }
-
   function activityRow(entry) {
     return `<div class="activity-item"><span class="activity-dot"></span><span class="activity-copy"><strong>${esc(activityText(entry))}</strong><small>${esc(formatTime(entry.ts))}</small></span></div>`;
   }
@@ -1728,20 +1749,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
-  function loadReportsKeepHistory() {
-    if (reportsKeepHistoryLoaded || reportsKeepHistoryLoading) return;
-    reportsKeepHistoryLoading = true;
-    bridge.send("schedules.list", {}, 15000).then((data) => {
-      reportsKeepHistory = !data || data.keepReports !== false;
-    }).catch(() => {
-      reportsKeepHistory = true;
-    }).finally(() => {
-      reportsKeepHistoryLoading = false;
-      reportsKeepHistoryLoaded = true;
-      if (route === "settings" && settingsTab === "activity") render();
-    });
-  }
-
   function maybeAutoCheckUpdates() {
     if (updateAutoChecked) return;
     updateAutoChecked = true;
@@ -1779,166 +1786,115 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
+  function settingRow(title, desc, control, extraClass) {
+    return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}</strong>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
+  }
+
+  function settingsCard(title, desc, rows, actions) {
+    const head = title ? `<div class="card-header"><div><h2>${esc(title)}</h2>${desc ? `<p>${esc(desc)}</p>` : ""}</div>${actions ? `<div class="card-actions">${actions}</div>` : ""}</div>` : "";
+    return `<section class="card settings-card">${head}<div class="card-body">${rows}</div></section>`;
+  }
+
+  function switchControl(id, checked, label) {
+    return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
+  }
+
   function settings() {
     const tabs = [
       { id: "general", label: t("settings.general") },
       { id: "appearance", label: t("settings.appearance") },
-      { id: "advanced", label: t("settings.advanced") },
       { id: "activity", label: t("settings.activity") },
+      { id: "advanced", label: t("settings.advanced") },
       { id: "about", label: t("settings.about") }
     ];
     if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
     let body = "";
     if (settingsTab === "general") {
-      body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.profile"))}</h2><p>${esc(t("settings.profileDesc"))}</p></div><button class="button secondary small" data-route="accounts">${icon("accounts")}${esc(t("accounts.manage"))}</button></div>
-        <div class="card-body">
-          <label class="field"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>
-          <div class="setting-row mt-12"><div class="setting-copy"><strong>${esc(t("settings.profileAvatar"))}</strong><small>${esc(t("settings.profileAvatarHint"))}</small></div>
-            <div class="flex gap-8">
-              ${prefs.avatar ? `<button type="button" class="button ghost small" id="profile-avatar-reset">${esc(t("common.remove"))}</button>` : ""}
-              <label class="button secondary small">${icon("upload")}${esc(t("settings.profileAvatarChoose"))}<input id="profile-avatar" type="file" accept="image/*" hidden></label>
+      const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
+          <div class="avatar-preview">${avatarHtml()}</div>
+          <div class="avatar-copy">
+            <strong>${esc(t("settings.profileAvatar"))}</strong>
+            <small>${esc(t("settings.profileAvatarHint"))}</small>
+            <div class="avatar-actions">
+              <button type="button" class="button secondary small" data-action="avatar-choose">${icon("upload")}${esc(t(prefs.avatar ? "settings.profileAvatarChange" : "settings.profileAvatarChoose"))}</button>
+              ${prefs.avatar ? `<button type="button" class="button ghost small" data-action="avatar-remove">${icon("trash")}${esc(t("common.remove"))}</button>` : ""}
             </div>
           </div>
+          <input id="profile-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
         </div>
-      </div>
-      <div class="card">
-        <div class="card-body">
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.language"))}</strong><small>${esc(t("settings.languageDesc"))}</small></div>
-            <div class="segmented"><button data-language="en" class="${state.language === "en" ? "active" : ""}">English</button><button data-language="ar" class="${state.language === "ar" ? "active" : ""}">العربية</button></div>
-          </div>
-        </div>
-      </div>`;
+        <label class="field mt-16"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" dir="auto" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>`;
+      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
+        + settingsCard("", "", settingRow(t("settings.language"), t("settings.languageDesc"),
+          `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`));
     } else if (settingsTab === "appearance") {
-      body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.appearance"))}</h2></div></div>
-        <div class="card-body">
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.accent"))}</strong><small>${esc(t("settings.accentDesc"))}</small></div>
-            <div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
-              const selected = accentId(prefs.accent) === accent.id;
-              const label = t("accent." + accent.id);
-              return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
-            }).join("")}</div>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.darkTheme"))}</strong><small>${esc(t("settings.darkThemeDesc"))}</small></div>
-            <button class="segmented" data-action="toggle-theme"><span class="${prefs.theme === "dark" ? "active" : ""}">${esc(t("common.on"))}</span><span class="${prefs.theme === "dark" ? "" : "active"}">${esc(t("common.off"))}</span></button>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.reduceMotion"))}</strong><small>${esc(t("settings.reduceMotionDesc"))}</small></div>
-            <button class="segmented" data-action="toggle-motion"><span class="${prefs.reduceMotion ? "active" : ""}">${esc(t("common.on"))}</span><span class="${!prefs.reduceMotion ? "active" : ""}">${esc(t("common.off"))}</span></button>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.compact"))}</strong><small>${esc(t("settings.compactDesc"))}</small></div>
-            <button class="segmented" data-action="toggle-compact"><span class="${prefs.compact ? "active" : ""}">${esc(t("common.on"))}</span><span class="${!prefs.compact ? "active" : ""}">${esc(t("common.off"))}</span></button>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.reset"))}</strong><small>${esc(t("settings.resetDone"))}</small></div><button class="button secondary small" data-action="reset-prefs">${esc(t("settings.reset"))}</button></div>
-        </div>
-      </div>`;
+      const dark = prefs.theme === "dark";
+      const swatches = `<div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
+        const selected = accentId(prefs.accent) === accent.id;
+        const label = t("accent." + accent.id);
+        return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+      }).join("")}</div>`;
+      const mode = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div>`;
+      body = settingsCard("", "",
+          settingRow(t("settings.theme"), "", mode)
+          + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
+          + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
+          + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
+        + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
     } else if (settingsTab === "advanced") {
       const adv = state.advanced || {};
-      body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.behaviour"))}</h2><p>${esc(t("settings.advancedDesc"))}</p></div></div>
-        <div class="card-body">
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.hideLinkPreviews"))}</strong><small>${esc(t("settings.hideLinkPreviewsDesc"))}</small></div>
-            <label class="switch"><input id="adv-link-previews" type="checkbox" ${adv.disableLinkPreview ? "checked" : ""}><span></span></label>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.skipMissing"))}</strong><small>${esc(t("settings.skipMissingDesc"))}</small></div>
-            <label class="switch"><input id="adv-filter-numbers" type="checkbox" ${adv.filterNumbers ? "checked" : ""}><span></span></label>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.mapsLayout"))}</strong><small>${esc(t("settings.mapsLayoutDesc"))}</small></div>
-            <select class="select" id="adv-maps-layout"><option value="1" ${Number(adv.mapsLayout) !== 2 ? "selected" : ""}>${esc(t("settings.mapsNew"))}</option><option value="2" ${Number(adv.mapsLayout) === 2 ? "selected" : ""}>${esc(t("settings.mapsClassic"))}</option></select>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.scrollDelay"))}</strong><small>${esc(t("settings.scrollDelayDesc"))}</small></div>
-            <div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px"><span class="text-xs subtle">${esc(t("settings.seconds"))}</span></div>
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.countryCode"))}</strong><small>${esc(t("settings.countryCodeDesc"))}</small></div>
-            <input class="select" id="adv-country-code" type="text" dir="ltr" maxlength="4" value="${esc(adv.countryCode || "966")}" style="width:74px">
-          </div>
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("settings.autoPrefix"))}</strong><small>${esc(t("settings.autoPrefixDesc"))}</small></div>
-            <label class="switch"><input id="adv-auto-prefix" type="checkbox" ${adv.autoPrefixLocalNumbers !== false ? "checked" : ""}><span></span></label>
-          </div>
-          <div class="flex" style="justify-content:flex-end;padding-top:14px"><button class="button primary" data-action="save-advanced-settings">${esc(t("settings.saveAdvanced"))}</button></div>
-        </div>
-      </div>`;
+      body = settingsCard(t("settings.sending"), "",
+          settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
+          + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"))))
+        + settingsCard(t("settings.phoneNumbers"), "",
+          settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
+          + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
+        + settingsCard(t("settings.mapsSection"), "",
+          settingRow(t("settings.mapsLayout"), t("settings.mapsLayoutDesc"), `<select class="select" id="adv-maps-layout" aria-label="${esc(t("settings.mapsLayout"))}"><option value="1" ${Number(adv.mapsLayout) !== 2 ? "selected" : ""}>${esc(t("settings.mapsNew"))}</option><option value="2" ${Number(adv.mapsLayout) === 2 ? "selected" : ""}>${esc(t("settings.mapsClassic"))}</option></select>`)
+          + settingRow(t("settings.scrollDelay"), t("settings.scrollDelayDesc"), `<div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px" aria-label="${esc(t("settings.scrollDelay"))}"><span class="text-sm muted">${esc(t("settings.seconds"))}</span></div>`));
     } else if (settingsTab === "activity") {
       loadReportsCampaigns();
-      loadReportsKeepHistory();
-      const rows = activity.length ? activity.map(activityRowFull).join("") : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
+      const list = activity.length
+        ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
+        : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
       const campaignsBody = !reportsCampaignsLoaded
         ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
         : reportsCampaigns.length
-          ? reportsCampaigns.map(reportCampaignRow).join("")
+          ? `<div class="account-list">${reportsCampaigns.map(reportCampaignRow).join("")}</div>`
           : `<div class="empty-inline">${esc(t("reports.campaignsEmpty"))}</div>`;
-      body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.activity"))}</h2><p>${esc(t("settings.activityDesc"))}</p></div><button class="button secondary small" data-action="clear-activity" ${activity.length ? "" : "disabled"}>${icon("trash")}${esc(t("activity.clear"))}</button></div>
-        <div class="card-body activity-list">${rows}</div>
-      </div>
-      <div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("reports.summary"))}</h2><p>${esc(t("reports.summaryHint"))}</p></div><button class="button secondary small" data-action="export-activity">${icon("download")}${esc(t("reports.export"))}</button></div>
-        <div class="card-body">${activitySummary()}
-          <div class="setting-row"><div class="setting-copy"><strong>${esc(t("reports.keepHistory"))}</strong><small>${esc(t("reports.keepHistoryDesc"))}</small></div>
-            <label class="switch"><input id="reports-keep-history" type="checkbox" ${reportsKeepHistory ? "checked" : ""}><span></span></label>
-          </div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-header"><div><h2>${esc(t("reports.campaigns"))}</h2><p>${esc(t("reports.campaignsHint"))}</p></div></div>
-        <div class="card-body">${campaignsBody}</div>
-      </div>`;
+      body = settingsCard(t("activity.title"), t("activity.subtitle"), list, activity.length
+          ? `<button class="button secondary small" data-action="export-activity">${icon("download")}${esc(t("reports.export"))}</button><button class="button ghost small danger-text" data-action="clear-activity">${icon("trash")}${esc(t("activity.clear"))}</button>`
+          : "")
+        + settingsCard(t("reports.campaigns"), t("reports.campaignsHint"),
+          campaignsBody);
     } else {
       const info = updateInfo;
-      let updateStatus = "";
-      if (updateCheckInFlight) updateStatus = `<span class="text-xs subtle">${esc(t("settings.updateChecking"))}</span>`;
-      else if (info && info.configured === false) updateStatus = `<span class="text-xs subtle">${esc(t("settings.updateNotConfigured"))}</span>`;
-      else if (info && info.available) updateStatus = `<span class="text-xs" style="color:var(--primary);font-weight:600">${esc(t("settings.updateAvailable").replace("{version}", info.latest || ""))}</span>`;
-      else if (info) updateStatus = `<span class="text-xs subtle">${esc(t("settings.upToDate"))}</span>`;
-      const updateNotes = info && info.available && info.notes ? `<p class="muted" style="margin:8px 0 0">${esc(info.notes)}</p>` : "";
-      body = `<div class="card mb-16">
-        <div class="card-header"><div><h2>${esc(t("settings.about"))}</h2></div></div>
-        <div class="card-body">
-          <p class="muted" style="margin-top:0">${esc(t("settings.aboutText"))}</p>
-          <dl class="kv"><dt>${esc(t("settings.version"))}</dt><dd>${esc(state.version)}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.webview"))}</dt><dd>${esc(state.webviewVersion || "-")}</dd></dl>
-          <dl class="kv"><dt>${esc(t("settings.dataFolder"))}</dt><dd>${esc(t("settings.workspaceName"))} <button class="text-link" data-action="open-folder">${esc(t("settings.openFolder"))}</button></dd></dl>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-header"><div><h2>${esc(t("settings.updateTitle"))}</h2><p>${esc(t("settings.updateDesc"))}</p></div></div>
-        <div class="card-body">
-          ${updateStatus}${updateNotes}
-          <div class="flex gap-8 mt-12">
-            <button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("download")}${esc(t("settings.updateCheck"))}</button>
-            ${info && info.available ? `<button class="button primary small" data-action="install-update">${icon("check")}${esc(t("settings.updateInstall"))}</button>` : ""}
-          </div>
-        </div>
-      </div>`;
+      let updateStatus = t("settings.updateAuto");
+      if (updateCheckInFlight) updateStatus = t("settings.updateChecking");
+      else if (info && info.configured === false) updateStatus = t("settings.updateNotConfigured");
+      else if (info && info.available) updateStatus = t("settings.updateAvailable").replace("{version}", info.latest || "");
+      else if (info) updateStatus = t("settings.upToDate");
+      const updateButton = info && info.available
+        ? `<button class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
+        : `<button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
+      const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";
+      body = `<section class="card settings-card"><div class="card-body">
+          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>Yajes Plus</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
+          ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight" : "")}
+          ${notes}
+          ${settingRow(t("settings.dataFolder"), t("settings.dataFolderDesc"), `<button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button>`)}
+          ${settingRow(t("settings.webview"), "", `<span class="text-sm muted selectable" dir="ltr">${esc(state.webviewVersion || "—")}</span>`)}
+        </div></section>`;
     }
     return `<div class="page narrow">
       ${header("settings.title", "settings.subtitle", "")}
       <div class="settings-layout">
-        <div class="settings-nav">${tabs.map((tab) => `<button class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}</button>`).join("")}</div>
-        <div>${body}</div>
+        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}</button>`).join("")}</div>
+        <div class="settings-body">${body}</div>
       </div>
     </div>`;
   }
 
   function bindSettings() {
-    const keepHistory = document.getElementById("reports-keep-history");
-    if (keepHistory) {
-      keepHistory.addEventListener("change", () => {
-        const wanted = !!keepHistory.checked;
-        keepHistory.disabled = true;
-        bridge.send("schedules.savesettings", { keepReports: wanted, deleteExisting: false }).then(() => {
-          reportsKeepHistory = wanted;
-          reportsKeepHistoryLoaded = true;
-          toast(t("reports.keepHistorySaved"), "success");
-          if (!wanted) toast(t("reports.keepHistoryOff"), "info");
-        }).catch((error) => {
-          keepHistory.checked = !wanted;
-          toast(error.message || t("toast.error"), "error");
-        }).finally(() => {
-          keepHistory.disabled = false;
-        });
-      });
-    }
     const nameInput = document.getElementById("profile-name");
     if (nameInput) {
       nameInput.addEventListener("change", () => {
@@ -1946,30 +1902,47 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         delete prefs.profileCompany;
         saveJson(PREFS_KEY, prefs);
         renderChrome();
+        const preview = document.querySelector(".avatar-preview");
+        if (preview) preview.innerHTML = avatarHtml();
         toast(t("settings.profileSaved"), "success");
       });
     }
     const avatarInput = document.getElementById("profile-avatar");
-    if (avatarInput) {
-      avatarInput.addEventListener("change", () => {
-        const file = avatarInput.files && avatarInput.files[0];
-        if (!file) return;
-        shrinkImage(file, 96).then((dataUrl) => {
-          prefs.avatar = dataUrl;
-          saveJson(PREFS_KEY, prefs);
-          render();
-          toast(t("settings.profileSaved"), "success");
-        }).catch(() => toast(t("settings.profileAvatarFailed"), "error"));
+    if (avatarInput) avatarInput.addEventListener("change", () => useAvatarFile(avatarInput.files && avatarInput.files[0]));
+    const drop = document.getElementById("avatar-drop");
+    if (drop) {
+      const has = (event) => event.dataTransfer && Array.from(event.dataTransfer.types || []).indexOf("Files") >= 0;
+      drop.addEventListener("dragenter", (event) => { if (has(event)) { event.preventDefault(); drop.classList.add("dragging"); } });
+      drop.addEventListener("dragover", (event) => { if (has(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } });
+      drop.addEventListener("dragleave", (event) => { if (!drop.contains(event.relatedTarget)) drop.classList.remove("dragging"); });
+      drop.addEventListener("drop", (event) => {
+        event.preventDefault();
+        drop.classList.remove("dragging");
+        useAvatarFile(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
       });
     }
-    const avatarReset = document.getElementById("profile-avatar-reset");
-    if (avatarReset) {
-      avatarReset.addEventListener("click", () => {
-        delete prefs.avatar;
-        saveJson(PREFS_KEY, prefs);
-        render();
-      });
+    [["pref-compact", "compact"], ["pref-motion", "reduceMotion"]].forEach(([id, key]) => {
+      const input = document.getElementById(id);
+      if (input) input.addEventListener("change", () => setPreference(key, !!input.checked));
+    });
+    ["adv-link-previews", "adv-filter-numbers", "adv-maps-layout", "adv-scroll-delay", "adv-country-code", "adv-auto-prefix"].forEach((id) => {
+      const input = document.getElementById(id);
+      if (input) input.addEventListener("change", saveAdvancedSettings);
+    });
+  }
+
+  function useAvatarFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || "")) {
+      toast(t("settings.profileAvatarFailed"), "error");
+      return;
     }
+    shrinkImage(file, 128).then((dataUrl) => {
+      prefs.avatar = dataUrl;
+      saveJson(PREFS_KEY, prefs);
+      render();
+      toast(t("settings.profileSaved"), "success");
+    }).catch(() => toast(t("settings.profileAvatarFailed"), "error"));
   }
 
   function shrinkImage(file, size) {
@@ -2512,43 +2485,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     try { element.focus(); } catch (error) {}
   }
 
-  function profileMenu() {
-    return document.getElementById("profile-menu");
-  }
-
-  function profileMenuTrigger() {
-    return document.getElementById("profile-trigger");
-  }
-
-  function openProfileMenu() {
-    const menu = profileMenu();
-    const trigger = profileMenuTrigger();
-    if (!menu || !trigger || profileMenuOpen) return;
-    profileMenuFocusBefore = trigger;
-    menu.hidden = false;
-    profileMenuOpen = true;
-    trigger.setAttribute("aria-expanded", "true");
-    const first = menu.querySelector('[role="menuitem"]');
-    if (first) first.focus();
-  }
-
-  function closeProfileMenu(restore) {
-    if (!profileMenuOpen) return;
-    const menu = profileMenu();
-    const trigger = profileMenuTrigger();
-    profileMenuOpen = false;
-    if (menu) menu.hidden = true;
-    if (trigger) trigger.setAttribute("aria-expanded", "false");
-    const target = profileMenuFocusBefore || trigger;
-    profileMenuFocusBefore = null;
-    if (restore !== false) restoreFocus(target);
-  }
-
-  function toggleProfileMenu() {
-    if (profileMenuOpen) closeProfileMenu();
-    else openProfileMenu();
-  }
-
   function confirmAction(title, body, label, callback) {
     showModal(title, body, [
       { label: t("modal.cancel") },
@@ -2613,18 +2549,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const scrollDelay = document.getElementById("adv-scroll-delay");
     const countryCode = document.getElementById("adv-country-code");
     const autoPrefix = document.getElementById("adv-auto-prefix");
+    const adv = state.advanced || {};
     const payload = {
-      disableLinkPreview: linkPreviews ? linkPreviews.checked : true,
-      filterNumbers: filterNumbers ? filterNumbers.checked : true,
-      mapsLayout: mapsLayout ? Number(mapsLayout.value) || 1 : 1,
-      scrollDelay: scrollDelay ? Math.max(1, Math.min(60, Number(scrollDelay.value) || 2)) : 2,
-      countryCode: countryCode ? countryCode.value.replace(/[^0-9]/g, "").slice(0, 4) || "966" : "966",
-      autoPrefixLocalNumbers: autoPrefix ? autoPrefix.checked : true
+      disableLinkPreview: linkPreviews ? linkPreviews.checked : adv.disableLinkPreview !== false,
+      filterNumbers: filterNumbers ? filterNumbers.checked : adv.filterNumbers !== false,
+      mapsLayout: mapsLayout ? Number(mapsLayout.value) || 1 : Number(adv.mapsLayout) || 1,
+      scrollDelay: scrollDelay ? Math.max(1, Math.min(60, Number(scrollDelay.value) || 2)) : Number(adv.scrollDelay) || 2,
+      countryCode: countryCode ? countryCode.value.replace(/[^0-9]/g, "").slice(0, 4) || "966" : String(adv.countryCode || "966"),
+      autoPrefixLocalNumbers: autoPrefix ? autoPrefix.checked : adv.autoPrefixLocalNumbers !== false
     };
+    if (scrollDelay) scrollDelay.value = payload.scrollDelay;
+    if (countryCode) countryCode.value = payload.countryCode;
     bridge.send("save-advanced", payload).then(() => {
       state.advanced = Object.assign({}, state.advanced, payload);
       toast(t("settings.advancedSaved"), "success");
-      render();
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
@@ -2827,7 +2765,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     saveJson(PREFS_KEY, prefs);
     applyPreferences();
     render();
-    toast(t("settings.saved"), "success");
   }
 
   function resetPreferences() {
@@ -2886,16 +2823,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "search": openPalette(); break;
       case "connect": connect(); break;
       case "open-browser": openBrowser(); break;
-      case "toggle-profile-menu": toggleProfileMenu(); break;
-      case "open-settings": closeProfileMenu(); navigate("settings"); break;
-      case "open-profile": closeProfileMenu(); settingsTab = "general"; navigate("settings"); break;
-      case "open-accounts": closeProfileMenu(); navigate("accounts"); break;
+      case "open-settings": navigate("settings"); break;
+      case "open-profile": settingsTab = "general"; navigate("settings"); break;
+      case "open-accounts": navigate("accounts"); break;
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
-      case "toggle-motion": setPreference("reduceMotion", !prefs.reduceMotion); break;
-      case "toggle-compact": setPreference("compact", !prefs.compact); break;
-      case "toggle-theme": setPreference("theme", prefs.theme === "dark" ? "light" : "dark"); break;
+      case "set-theme": setPreference("theme", element.getAttribute("data-theme") === "dark" ? "dark" : "light"); break;
+      case "avatar-choose": { const input = document.getElementById("profile-avatar"); if (input) { input.value = ""; input.click(); } break; }
+      case "avatar-remove": delete prefs.avatar; saveJson(PREFS_KEY, prefs); render(); break;
+      case "open-activity": settingsTab = "activity"; navigate("settings"); break;
       case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
       case "save-template": saveTemplate(); break;
@@ -2914,7 +2851,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         break;
       case "clear-message": clearMessage(); break;
       case "save-pacing": updatePacing(); break;
-      case "save-advanced-settings": saveAdvancedSettings(); break;
       case "launch-campaign": launchCampaign(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
@@ -2942,7 +2878,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "check-updates": checkForUpdates(false); break;
       case "install-update": installUpdate(); break;
       case "open-advanced": openAdvanced(); break;
-      case "manage-accounts": openAddAccount(); break;
       case "add-account": openAddAccount(); break;
       case "account-proxy": openAccountProxy(element.getAttribute("data-account-session"), element.getAttribute("data-account-name")); break;
       case "set-default-account": setDefaultAccount(element.getAttribute("data-account-id")); break;
@@ -3171,10 +3106,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   document.addEventListener("click", (event) => {
-    if (profileMenuOpen && !event.target.closest("#profile-menu") && !event.target.closest("#profile-trigger")) {
-      const nextFocus = event.target.closest("button, a, input, select, textarea, [tabindex]");
-      closeProfileMenu(!nextFocus);
-    }
     const routeButton = event.target.closest("[data-route]");
     if (routeButton) {
       event.preventDefault();
@@ -3277,19 +3208,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      if (profileMenuOpen) closeProfileMenu(false);
       if (paletteOpen) closePalette(); else openPalette();
       return;
     }
     if (event.key === "Escape") {
       if (paletteOpen) closePalette();
       else if (modalLayer.classList.contains("open")) closeModal();
-      else if (profileMenuOpen) closeProfileMenu();
       else closeMobileNav();
-      return;
-    }
-    if (profileMenuOpen && event.key === "Tab") {
-      trapFocus(profileMenu(), event);
       return;
     }
   });
@@ -3338,6 +3263,120 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     route = next;
     render();
   });
+
+  // One primary action per screen. A page header button that repeats the empty state's call to action is hidden
+  // while the empty state shows; otherwise the empty state's (or the first enabled) primary stays primary and the
+  // rest become secondary. Re-runs whenever the page changes, so it follows enabled/disabled updates too.
+  function buttonKey(button) {
+    return button.getAttribute("data-action") || button.getAttribute("data-route") || button.getAttribute("data-leads-action") || (button.textContent || "").trim();
+  }
+  function normalizePrimaries() {
+    content.querySelectorAll("[data-dup-hidden]").forEach((button) => { button.hidden = false; button.removeAttribute("data-dup-hidden"); });
+    content.querySelectorAll(".button[data-demoted]").forEach((button) => { button.classList.add("primary"); button.classList.remove("secondary"); button.removeAttribute("data-demoted"); });
+    const visible = (button) => button.offsetParent !== null && !button.closest(".modal");
+    const empties = Array.from(content.querySelectorAll(".empty-state .button.primary")).filter(visible);
+    const emptyKeys = empties.map(buttonKey);
+    content.querySelectorAll(".page-header .button.primary").forEach((button) => {
+      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
+    });
+    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter(visible);
+    if (primaries.length < 2) return;
+    const keep = empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
+    primaries.forEach((button) => {
+      if (button === keep) return;
+      button.classList.remove("primary");
+      button.classList.add("secondary");
+      button.setAttribute("data-demoted", "");
+    });
+  }
+  let primariesQueued = false;
+  const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
+  const primariesObserver = new MutationObserver(() => {
+    if (primariesQueued) return;
+    primariesQueued = true;
+    requestAnimationFrame(() => {
+      primariesQueued = false;
+      primariesObserver.disconnect();
+      try { normalizePrimaries(); } finally { primariesObserver.observe(content, primariesWatch); }
+    });
+  });
+  primariesObserver.observe(content, primariesWatch);
+
+  // Desktop feel: interface text is not selectable, copyable or draggable. Fields the user types in
+  // (inputs, textareas, selects, contenteditable, anything marked .selectable) keep normal behaviour.
+  function isEditable(node) {
+    const el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!el || !el.closest) return false;
+    return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .selectable');
+  }
+  document.addEventListener("contextmenu", (event) => { if (!isEditable(event.target)) event.preventDefault(); });
+  document.addEventListener("selectstart", (event) => { if (!isEditable(event.target)) event.preventDefault(); });
+  document.addEventListener("dragstart", (event) => {
+    const el = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+    if (!isEditable(el) && !(el && el.closest && el.closest('[draggable="true"]'))) event.preventDefault();
+  });
+  // A file dropped outside a drop zone would make the web view navigate away from the app.
+  document.addEventListener("dragover", (event) => { if (!(event.target.closest && event.target.closest("[data-dropzone]"))) { event.preventDefault(); event.dataTransfer.dropEffect = "none"; } });
+  document.addEventListener("drop", (event) => { if (!(event.target.closest && event.target.closest("[data-dropzone]"))) event.preventDefault(); });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a" && !isEditable(document.activeElement)) event.preventDefault();
+  });
+
+  // Tooltips for icon-only and collapsed controls, in the interface language. Reads data-tip, then title
+  // (moved to data-tip so the native tooltip never doubles up), then aria-label, then the button's own label.
+  const tooltip = document.createElement("div");
+  tooltip.className = "tooltip";
+  tooltip.setAttribute("role", "tooltip");
+  document.body.appendChild(tooltip);
+  let tooltipTimer = null;
+  let tooltipFor = null;
+  function hideTooltip() {
+    clearTimeout(tooltipTimer);
+    tooltipFor = null;
+    tooltip.classList.remove("show");
+  }
+  function tooltipText(el) {
+    if (el.hasAttribute("title")) {
+      const title = el.getAttribute("title");
+      el.removeAttribute("title");
+      if (title && !el.hasAttribute("data-tip")) el.setAttribute("data-tip", title);
+    }
+    const text = (el.getAttribute("data-tip") || el.getAttribute("aria-label") || el.textContent || "").trim();
+    const shown = (el.innerText || "").replace(/\s+/g, " ").trim();
+    // Skip when the same words are already on screen (expanded nav items, labelled buttons).
+    if (!text || (shown && shown.indexOf(text) >= 0)) return "";
+    return text;
+  }
+  document.addEventListener("mouseover", (event) => {
+    const el = event.target.closest && event.target.closest("[data-tip], [title], button, [role='button'], a[href]");
+    if (el === tooltipFor) return;
+    hideTooltip();
+    if (!el || el.closest("#ytour") || el.closest(".tooltip")) return;
+    const text = tooltipText(el);
+    if (!text) return;
+    tooltipFor = el;
+    tooltipTimer = setTimeout(() => {
+      if (!document.contains(el)) return;
+      tooltip.textContent = text;
+      tooltip.classList.add("show");
+      const box = el.getBoundingClientRect();
+      const tip = tooltip.getBoundingClientRect();
+      let top = box.bottom + 8;
+      if (top + tip.height > innerHeight - 6) top = box.top - tip.height - 8;
+      let left = box.left + box.width / 2 - tip.width / 2;
+      // Rail items: show beside the icon, towards the content.
+      if (el.closest(".sidebar") && box.width < 80) {
+        top = box.top + box.height / 2 - tip.height / 2;
+        left = document.documentElement.dir === "rtl" ? box.left - tip.width - 10 : box.right + 10;
+      }
+      tooltip.style.top = Math.max(6, top) + "px";
+      tooltip.style.left = Math.max(6, Math.min(left, innerWidth - tip.width - 6)) + "px";
+    }, 380);
+  });
+  document.addEventListener("mousedown", hideTooltip, true);
+  document.addEventListener("keydown", hideTooltip, true);
+  document.addEventListener("scroll", hideTooltip, true);
+  window.addEventListener("blur", hideTooltip);
 
   window.YAJES = window.YAJES || {};
   window.YAJES.toolPages = window.YAJES.toolPages || {};

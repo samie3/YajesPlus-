@@ -10,7 +10,7 @@
   YAJES.i18n.add("en", {
     "saveContacts.title": "Save My Contacts",
     "saveContacts.subtitle": "Save your WhatsApp contacts and groups to a table, then export it to Excel.",
-    "saveContacts.back": "Back to tools",
+    "saveContacts.back": "All tools",
     "saveContacts.open": "Open WhatsApp",
     "saveContacts.connect": "Connect",
     "saveContacts.connected": "WhatsApp connected",
@@ -82,7 +82,7 @@
   YAJES.i18n.add("ar", {
     "saveContacts.title": "حفظ جهات الاتصال",
     "saveContacts.subtitle": "احفظ جهات اتصال واتساب والمجموعات في جدول، ثم صدّره إلى Excel.",
-    "saveContacts.back": "العودة إلى الأدوات",
+    "saveContacts.back": "كل الأدوات",
     "saveContacts.open": "فتح واتساب",
     "saveContacts.connect": "اتصال",
     "saveContacts.connected": "واتساب متصل",

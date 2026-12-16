@@ -6,7 +6,7 @@
   window.YAJES.i18n.add("en", {
     "activeMembers.title": "Active Group Members",
     "activeMembers.subtitle": "See who is actually posting in a WhatsApp group and save the member list to Excel.",
-    "activeMembers.back": "Tools",
+    "activeMembers.back": "All tools",
     "activeMembers.connect": "Connect WhatsApp",
     "activeMembers.reconnect": "Check connection",
     "activeMembers.connected": "WhatsApp connected",
@@ -76,7 +76,7 @@
   window.YAJES.i18n.add("ar", {
     "activeMembers.title": "أعضاء المجموعة النشطون",
     "activeMembers.subtitle": "اعرف من يرسل الرسائل فعليًا في مجموعة واتساب واحفظ قائمة الأعضاء في ملف Excel.",
-    "activeMembers.back": "الأدوات",
+    "activeMembers.back": "كل الأدوات",
     "activeMembers.connect": "ربط واتساب",
     "activeMembers.reconnect": "تحقق من الاتصال",
     "activeMembers.connected": "واتساب متصل",
@@ -574,7 +574,7 @@
       .am-group:hover { border-color: var(--brand); }
       .am-group.selected { border-color: var(--brand); background: var(--brand-soft); }
       .am-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-      .am-group-id { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+      .am-group-id { font-family: "Cascadia Mono", Consolas, Cairo, monospace; font-size: 11px; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
       .am-progress { display: flex; gap: 12px; align-items: center; }
       .am-progress > .icon { animation: am-spin 1.2s linear infinite; flex: none; }
       @keyframes am-spin { to { transform: rotate(360deg); } }

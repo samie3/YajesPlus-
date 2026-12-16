@@ -13,7 +13,7 @@
   YAJES.i18n.add("en", {
     "googleSync.title": "Google Contacts Sync",
     "googleSync.subtitle": "Pull WhatsApp contacts, import a Google Contacts CSV, then export or send them to your contact list.",
-    "googleSync.back": "Tools",
+    "googleSync.back": "All tools",
     "googleSync.refresh": "Refresh",
     "googleSync.busy": "Working…",
     "googleSync.loading": "Loading the saved state…",
@@ -95,7 +95,7 @@
   YAJES.i18n.add("ar", {
     "googleSync.title": "مزامنة جهات Google",
     "googleSync.subtitle": "اسحب جهات واتساب، واستورد ملف Google Contacts، ثم صدّرها أو أرسلها إلى قائمة جهات الاتصال.",
-    "googleSync.back": "الأدوات",
+    "googleSync.back": "كل الأدوات",
     "googleSync.refresh": "تحديث",
     "googleSync.busy": "جارٍ العمل…",
     "googleSync.loading": "جارٍ تحميل الحالة المحفوظة…",

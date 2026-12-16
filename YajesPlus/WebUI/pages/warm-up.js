@@ -11,7 +11,7 @@
   Y.i18n.add("en", {
     "warmUp.title": "Account Warm-up",
     "warmUp.subtitle": "Build up activity safely by chatting between your own WhatsApp accounts.",
-    "warmUp.tools": "Tools",
+    "warmUp.tools": "All tools",
     "warmUp.refresh": "Refresh",
     "warmUp.connect": "Open WhatsApp",
     "warmUp.connected": "WhatsApp connected",
@@ -94,7 +94,7 @@
   Y.i18n.add("ar", {
     "warmUp.title": "تهيئة الحساب",
     "warmUp.subtitle": "ابنِ نشاطًا آمنًا عبر المحادثة بين حساباتك في واتساب.",
-    "warmUp.tools": "الأدوات",
+    "warmUp.tools": "كل الأدوات",
     "warmUp.refresh": "تحديث",
     "warmUp.connect": "افتح واتساب",
     "warmUp.connected": "واتساب متصل",
@@ -232,7 +232,7 @@
       .wu-account input { width:16px; height:16px; accent-color:var(--brand); flex:0 0 16px; }
       .wu-account-main { flex:1; min-width:0; display:flex; flex-direction:column; }
       .wu-account-main strong { font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .wu-account-main small { color:var(--subtle); font-size:10.5px; font-family:ui-monospace, SFMono-Regular, Consolas, monospace; direction:ltr; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .wu-account-main small { color:var(--subtle); font-size:10.5px; font-family:ui-monospace, SFMono-Regular, Consolas, Cairo, monospace; direction:ltr; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .wu-flag { font-size:10.5px; font-weight:600; color:var(--subtle); }
       .wu-flag.ok { color:var(--success); }
       .wu-textarea { width:100%; min-height:220px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12.5px; line-height:1.6; resize:vertical; outline:none; font-family:inherit; }

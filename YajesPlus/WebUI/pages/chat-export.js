@@ -10,7 +10,7 @@
   YAJES.i18n.add("en", {
     "chatExport.title": "Chat List Export",
     "chatExport.subtitle": "Collect your chats, filter them by label, then export the list to Excel.",
-    "chatExport.back": "Back to tools",
+    "chatExport.back": "All tools",
     "chatExport.open": "Open WhatsApp",
     "chatExport.connect": "Connect",
     "chatExport.connected": "WhatsApp connected",
@@ -83,7 +83,7 @@
   YAJES.i18n.add("ar", {
     "chatExport.title": "تصدير قائمة المحادثات",
     "chatExport.subtitle": "اجمع محادثاتك، وصفِّها بالتصنيف، ثم صدّر القائمة إلى Excel.",
-    "chatExport.back": "العودة إلى الأدوات",
+    "chatExport.back": "كل الأدوات",
     "chatExport.open": "فتح واتساب",
     "chatExport.connect": "اتصال",
     "chatExport.connected": "واتساب متصل",

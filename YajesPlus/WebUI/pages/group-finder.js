@@ -8,7 +8,7 @@
   YAJES.i18n.add("en", {
     "groupFinder.title": "Group Finder",
     "groupFinder.subtitle": "Search public WhatsApp invite links for Saudi cities and topics. Queries are generated automatically and only real invite links are kept.",
-    "groupFinder.back": "Tools",
+    "groupFinder.back": "All tools",
     "groupFinder.citiesTitle": "Cities",
     "groupFinder.citiesHint": "Pick one or more Saudi cities. All are selected by default.",
     "groupFinder.citiesAll": "Select all",
@@ -70,7 +70,7 @@
   YAJES.i18n.add("ar", {
     "groupFinder.title": "البحث عن المجموعات",
     "groupFinder.subtitle": "ابحث عن روابط دعوة واتساب العامة لمدن ومجالات سعودية. تُولَّد الاستعلامات تلقائيًا ولا تُحفظ إلا روابط الدعوة الحقيقية.",
-    "groupFinder.back": "الأدوات",
+    "groupFinder.back": "كل الأدوات",
     "groupFinder.citiesTitle": "المدن",
     "groupFinder.citiesHint": "اختر مدينة سعودية أو أكثر. جميع المدن محددة افتراضيًا.",
     "groupFinder.citiesAll": "تحديد الكل",
@@ -290,7 +290,7 @@
       ".gf-city{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:12px;user-select:none;background:var(--surface)}",
       ".gf-city.active{border-color:var(--brand-line);background:var(--brand-soft);color:var(--brand-ink)}",
       ".gf-city input{accent-color:var(--brand);margin:0}",
-      ".gf-keywords{width:100%;min-height:96px;resize:vertical;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);outline:none;font:12.5px/1.6 ui-monospace,SFMono-Regular,Consolas,\"Courier New\",monospace}",
+      ".gf-keywords{width:100%;min-height:96px;resize:vertical;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);outline:none;font:12.5px/1.6 ui-monospace,SFMono-Regular,Consolas, Cairo, \"Courier New\",monospace}",
       ".gf-keywords:focus{border-color:var(--brand-line);box-shadow:0 0 0 3px var(--brand-soft)}",
       ".gf-dorks{max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);padding:8px 10px}",
       ".gf-dork-list{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:4px}",

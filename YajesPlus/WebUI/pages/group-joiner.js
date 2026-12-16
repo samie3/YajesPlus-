@@ -9,7 +9,7 @@
   window.YAJES.i18n.add("en", {
     "groupJoiner.title": "Group Joiner",
     "groupJoiner.subtitle": "Join many WhatsApp groups from a list of invite links, with safe pauses between joins.",
-    "groupJoiner.back": "Back to tools",
+    "groupJoiner.back": "All tools",
     "groupJoiner.open": "Open WhatsApp",
     "groupJoiner.linksTitle": "Group links",
     "groupJoiner.linksCount": "{count} links loaded",
@@ -81,7 +81,7 @@
   window.YAJES.i18n.add("ar", {
     "groupJoiner.title": "منضم المجموعات",
     "groupJoiner.subtitle": "انضم إلى عدة مجموعات واتساب من قائمة روابط دعوة، مع فواصل آمنة بين كل انضمام.",
-    "groupJoiner.back": "العودة إلى الأدوات",
+    "groupJoiner.back": "كل الأدوات",
     "groupJoiner.open": "فتح واتساب",
     "groupJoiner.linksTitle": "روابط المجموعات",
     "groupJoiner.linksCount": "{count} رابطًا محمّلًا",

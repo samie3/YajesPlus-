@@ -6,11 +6,11 @@
   // route -> steps; a step is "selector|fallback" (first visible match) or "" for a centred caption.
   var TOURS = {
     home: ["", "#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="composer"]', '.nav-item[data-route="campaigns"]', '.nav-item[data-route="leads"]', ".hero-actions .button.primary", ".ytour-btn"],
-    accounts: [".health-strip", '.page-header [data-action="open-browser"]', '.page-header [data-action="add-account"]', ".section-heading"],
-    contacts: ['.page-header [data-action="import-contacts"]', '[data-action="download-template"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
+    accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
+    contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="download-template"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
     campaigns: [".panel-tabs", ".card:has(.steps)", ".card:has(#pace-every)", '.page-header [data-action="launch-campaign"]', ".card:has([data-action=stop-campaign])"],
-    "auto-reply": ['.page-header [data-action="auto-reply-add"]', ".ar-summary", ".ar-toggle-grid", ".ar-advanced > summary", "#ar-engine-toggle"],
+    "auto-reply": ['.page-header [data-action="auto-reply-add"]|.empty-state [data-action="auto-reply-add"]', ".ar-summary", ".ar-toggle-grid", ".ar-advanced > summary", "#ar-engine-toggle"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
     settings: [".settings-nav", ".card:has(#profile-name)", ".segmented:has([data-language])", ".lang-switch"]
   };
