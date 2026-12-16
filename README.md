@@ -9,7 +9,7 @@ A Windows desktop app that runs WhatsApp Web inside the app, with a modern WebVi
 ![C#](https://img.shields.io/badge/language-C%23%2012-239120?logo=csharp&logoColor=white)
 ![WebView2](https://img.shields.io/badge/UI-WebView2-0078D4)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20العربية-0b7265)
-![Version](https://img.shields.io/badge/version-1.0.5-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.6-0b7265)
 
 ---
 
@@ -17,13 +17,13 @@ A Windows desktop app that runs WhatsApp Web inside the app, with a modern WebVi
 
 **[Download the latest release for Windows](https://github.com/samie3/YajesPlus-/releases/latest)**
 
-- **Installer (recommended):** [YajesPlus-1.0.5.msi](https://github.com/samie3/YajesPlus-/releases/download/v1.0.5/YajesPlus-1.0.5.msi) — per-user install, no admin needed. It installs the app, a **Desktop** shortcut and a **Start menu** shortcut.
-- **Portable:** [YajesPlus-1.0.5.zip](https://github.com/samie3/YajesPlus-/releases/download/v1.0.5/YajesPlus-1.0.5.zip) — unzip the whole folder and run `YajesPlus.exe` inside it.
-- Every release includes [SHA256SUMS.txt](https://github.com/samie3/YajesPlus-/releases/download/v1.0.5/SHA256SUMS.txt) and `update.json` for in-app updates.
+- **Installer (recommended):** [YajesPlus-1.0.6.msi](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/YajesPlus-1.0.6.msi) — per-user install, no admin needed. It installs the app, a **Desktop** shortcut and a **Start menu** shortcut.
+- **Portable:** [YajesPlus-1.0.6.zip](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/YajesPlus-1.0.6.zip) — unzip the whole folder and run `YajesPlus.exe` inside it.
+- Every release includes [SHA256SUMS.txt](https://github.com/samie3/YajesPlus-/releases/download/v1.0.6/SHA256SUMS.txt) and `update.json` for in-app updates.
 
 > Do not download `YajesPlus.exe` by itself: it needs the DLLs, `WebUI\` and `languages\` folders that come with the MSI or ZIP.
 
-**Install in three steps:** download and run `YajesPlus-1.0.5.msi`, open **Yajes Plus** from the Desktop or Start menu, then scan the WhatsApp QR code inside the app and activate your license. Windows may show a SmartScreen prompt because the build is unsigned: choose **More info → Run anyway**.
+**Install in three steps:** download and run `YajesPlus-1.0.6.msi`, open **Yajes Plus** from the Desktop or Start menu, then scan the WhatsApp QR code inside the app and activate your license. Windows may show a SmartScreen prompt because the build is unsigned: choose **More info → Run anyway**.
 
 Requirements: Windows 10/11 and the WebView2 Evergreen Runtime (preinstalled on Windows 11).
 
@@ -83,8 +83,8 @@ Installer and portable ZIP:
 
 ```powershell
 pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.5.msi -arch x86
-Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.5.zip -CompressionLevel Optimal
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.6.msi -arch x86
+Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.6.zip -CompressionLevel Optimal
 ```
 
 ---

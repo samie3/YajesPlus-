@@ -36,11 +36,14 @@ public class FrmSplash : Form
 
 	private readonly Task<Dictionary<object, object>> licenseTask;
 
+	private readonly Action prepareData;
+
 	public bool CompletadoSucc { get; set; }
 
-	public FrmSplash(Task<Dictionary<object, object>> _licenseTask)
+	public FrmSplash(Task<Dictionary<object, object>> _licenseTask, Action _prepareData)
 	{
 		licenseTask = _licenseTask;
+		prepareData = _prepareData;
 		StartupTrace.Mark("FrmSplash ctor start");
 		FormBorderStyle = FormBorderStyle.None;
 		StartPosition = FormStartPosition.CenterScreen;
@@ -152,6 +155,7 @@ public class FrmSplash : Form
 	private async Task RunAsync()
 	{
 		StartupTrace.Mark("Splash shown");
+		Task prepareTask = prepareData != null ? Task.Run(prepareData) : Task.CompletedTask;
 		bool valid = false;
 		try
 		{
@@ -173,6 +177,14 @@ public class FrmSplash : Form
 		catch (Exception ex)
 		{
 			StartupTrace.Mark("License check error: " + ex.Message);
+		}
+		try
+		{
+			await prepareTask;
+		}
+		catch (Exception ex)
+		{
+			StartupTrace.Mark("Data folder preparation error: " + ex.Message);
 		}
 		if (valid)
 		{

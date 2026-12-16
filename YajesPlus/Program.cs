@@ -40,14 +40,14 @@ internal static class Program
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
 		Application.ThreadException += OnThreadException;
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
-		Task<Dictionary<object, object>> licenseTask = MapsCommandLine.Handles(args) ? null : Task.Run(() => LicenseControl.CheckLicenseFile());
-		PrepareDataFolders();
-		StartupTrace.Mark("Data folders prepared");
-		if (licenseTask == null)
+		Task<Dictionary<object, object>> licenseTask = null;
+		if (MapsCommandLine.Handles(args))
 		{
+			PrepareDataFolders();
 			Environment.ExitCode = MapsCommandLine.Run(args);
 			return;
 		}
+		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
 		System.Threading.Tasks.Task.Run(delegate
 		{
 			try
@@ -61,7 +61,7 @@ internal static class Program
 
 		try
 		{
-			using FrmSplash frmSplash = new FrmSplash(licenseTask);
+			using FrmSplash frmSplash = new FrmSplash(licenseTask, PrepareDataFolders);
 			Application.Run(frmSplash);
 			if (frmSplash.CompletadoSucc)
 			{
@@ -115,7 +115,7 @@ internal static class Program
 		}
 	}
 
-	private static void PrepareDataFolders()
+	internal static void PrepareDataFolders()
 	{
 		MigrateDataFolder();
 		TightenDataFolderPermissions();
@@ -143,6 +143,7 @@ internal static class Program
 			{
 			}
 		}
+		StartupTrace.Mark("Data folders prepared");
 	}
 
 	private static void TightenDataFolderPermissions()

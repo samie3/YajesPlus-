@@ -18,7 +18,7 @@ public sealed class WebShell : UserControl
 
 	private readonly Timer bootWatchdog = new Timer { Interval = 25000 };
 
-	private bool bootRetryDone;
+	private int bootRecoveryStage;
 
 	private DateTime lastCrashRestart = DateTime.MinValue;
 
@@ -286,7 +286,6 @@ public sealed class WebShell : UserControl
 			Controls.Add(webView);
 			initialized = false;
 			initializing = false;
-			bootRetryDone = false;
 			bootWatchdog.Stop();
 			fallback.Visible = false;
 			loading.Visible = true;
@@ -326,20 +325,26 @@ public sealed class WebShell : UserControl
 	private void BootWatchdogTick(object sender, EventArgs e)
 	{
 		bootWatchdog.Stop();
-		if (bootRetryDone)
+		if (bootRecoveryStage >= 2)
 		{
 			return;
 		}
-		bootRetryDone = true;
-		Utils.LogError("WebShell.BootTimeout", new TimeoutException("The web interface did not start in time; reloading once."));
-		try
+		bootRecoveryStage++;
+		if (bootRecoveryStage == 1)
 		{
-			webView.CoreWebView2?.Reload();
+			Utils.LogError("WebShell.BootTimeout", new TimeoutException("The web interface did not start in time; reloading once."));
+			try
+			{
+				webView.CoreWebView2?.Reload();
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("WebShell.BootReload", ex);
+			}
+			return;
 		}
-		catch (Exception ex)
-		{
-			Utils.LogError("WebShell.BootReload", ex);
-		}
+		Utils.LogError("WebShell.BootTimeout", new TimeoutException("The web interface still did not start; recreating the web view."));
+		RecreateWebView();
 	}
 
 	private void LayoutLoading()

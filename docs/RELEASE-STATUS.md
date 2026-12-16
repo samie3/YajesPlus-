@@ -1,6 +1,17 @@
 # Yajes Plus - release status
 
-## 1.0.5 (current)
+## 1.0.6 (current)
+- Download: https://github.com/samie3/YajesPlus-/releases/latest
+- Assets: `YajesPlus-1.0.6.msi`, `YajesPlus-1.0.6.zip`, `SHA256SUMS.txt`, `update.json`
+- MSI size: `154,583,040` bytes
+- ZIP size: `180,690,473` bytes
+- SHA-256:
+  - `AC6A0D628A81D7974029394DC16125A35322D42B46D5EE3102B61E5D7D346D44  YajesPlus-1.0.6.msi`
+  - `667952414C0F7DE4D7F294A6D46E2C02D87AD5D09C1D07BDF0922ED8C0D01E84  YajesPlus-1.0.6.zip`
+- What changed: the startup splash is shown before data-folder preparation and the preparation now runs in parallel with the license check (splash visible at ~0.8 s); boot recovery escalates from one web view reload to a full WebView recreation if the interface still does not start.
+- Verification: Release build 0 errors; startup trace reviewed; activation window smoke test after the flow change; MSI upgrade over 1.0.5 exit 0 with matching executable hash and a working installed app. See "1.0.6 checks" below.
+
+## 1.0.5
 - Download: https://github.com/samie3/YajesPlus-/releases/latest
 - Assets: `YajesPlus-1.0.5.msi`, `YajesPlus-1.0.5.zip`, `SHA256SUMS.txt`, `update.json`
 - MSI size: `154,619,904` bytes
@@ -119,3 +130,11 @@ Fixed in early passes:
 - ZIP: 170 files; contains `YajesPlus.exe`, `WebUI\index.html` (v1.0.5), `WebUI\activate.html`, `languages\`, `drivers\chromedriver.exe`, `x86\SQLite.Interop.dll`, `x86\sqlite3.dll`, `gosom\`, templates and assets.
 - `SHA256SUMS.txt` (2 lines) and `update.json` (version 1.0.5, MSI URL, lowercase hash, notes) staged in `Release\v1.0.5`.
 - Updater manifest: `YAJES_UPDATE_URL` / settings override still win; otherwise defaults to `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json`.
+## 1.0.6 checks
+- Release build (`dotnet build YajesPlus.csproj -c Release`): 0 errors, 102 legacy warnings; built executable reports 1.0.6.0.
+- Startup trace (`YAJES_TRACE=1`): splash shown at 0.76 s; data-folder preparation overlapped with the license check; web workspace ready in ~8.5 s (license verify is network-bound and varies).
+- Activation smoke test after moving folder preparation into the splash flow: activation page opened in Arabic RTL, then the license file was restored.
+- MSI build with WiX 5.0.2 (`wix build Installer\YajesPlus.wxs -o ..\Release\YajesPlus-1.0.6.msi -arch x86`): OK.
+- MSI upgrade over installed 1.0.5: `msiexec /i YajesPlus-1.0.6.msi /qn` exit 0; installed `YajesPlus.exe` version 1.0.6.0 with the same SHA-256 as the build output; installed app launched, responding, no crash log.
+- ZIP: 170 files; contains `YajesPlus.exe`, `WebUI\index.html` (v1.0.6), `WebUI\activate.html`, `languages\`, `drivers\chromedriver.exe`, `x86\SQLite.Interop.dll`, `x86\sqlite3.dll`, `gosom\`, templates and assets.
+- `SHA256SUMS.txt` (2 lines) and `update.json` (version 1.0.6, MSI URL, lowercase hash, notes) staged in `Release\v1.0.6`.

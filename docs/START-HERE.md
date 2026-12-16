@@ -17,11 +17,11 @@ Output runs from `bin\Release\net48\YajesPlus.exe`. The small template/asset fil
 ## Release package
 ```powershell
 pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.5.msi -arch x86
-Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.5.zip -CompressionLevel Optimal
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.6.msi -arch x86
+Compress-Archive -Path bin\Release\net48\* -DestinationPath YajesPlus-1.0.6.zip -CompressionLevel Optimal
 ```
 
-Attach the MSI, ZIP, `SHA256SUMS.txt` and `update.json` to the GitHub release tag `v1.0.5`. The in-app updater reads `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json` by default.
+Attach the MSI, ZIP, `SHA256SUMS.txt` and `update.json` to the GitHub release tag `v1.0.6`. The in-app updater reads `https://github.com/samie3/YajesPlus-/releases/latest/download/update.json` by default.
 
 ## Headless Google Maps commands
 ```
