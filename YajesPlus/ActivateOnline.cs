@@ -143,7 +143,7 @@ public class ActivateOnline : Form
 		{
 			if (!HasWebView2Runtime())
 			{
-				ShowFallback("Microsoft Edge WebView2 is required", "Install the free WebView2 Evergreen Runtime, then try again.", canRetry: false);
+				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2" : "Microsoft Edge WebView2 is required", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم حاول مجددًا." : "Install the free WebView2 Evergreen Runtime, then try again.", canRetry: false);
 				return;
 			}
 			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
@@ -152,7 +152,7 @@ public class ActivateOnline : Form
 			await webView.EnsureCoreWebView2Async(environment);
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
-				ShowFallback("The activation screen could not be opened", "Close any other copy of Yajes Plus and try again.", canRetry: true);
+				ShowFallback(Strings.IsRTL() ? "تعذر فتح شاشة التفعيل" : "The activation screen could not be opened", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وحاول مجددًا." : "Close any other copy of Yajes Plus and try again.", canRetry: true);
 				return;
 			}
 			CoreWebView2 core = webView.CoreWebView2;
@@ -173,7 +173,7 @@ public class ActivateOnline : Form
 		catch (Exception ex)
 		{
 			Utils.LogError("ActivateOnline.Init", ex);
-			ShowFallback("The activation screen could not be opened", "Close any other copy of Yajes Plus and try again.", canRetry: true);
+			ShowFallback(Strings.IsRTL() ? "تعذر فتح شاشة التفعيل" : "The activation screen could not be opened", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وحاول مجددًا." : "Close any other copy of Yajes Plus and try again.", canRetry: true);
 		}
 		finally
 		{
@@ -234,7 +234,7 @@ public class ActivateOnline : Form
 	{
 		if (!e.IsSuccess)
 		{
-			ShowFallback("The activation screen could not be loaded", "Check the installation and try again.", canRetry: true);
+			ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
 		}
 	}
 
