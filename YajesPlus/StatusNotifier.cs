@@ -1,6 +1,6 @@
 namespace YajesPlus;
 
-public class TestClass
+public class StatusNotifier
 {
 	public delegate void StatusUpdateHandler(object sender, ProgressEventArgs e);
 

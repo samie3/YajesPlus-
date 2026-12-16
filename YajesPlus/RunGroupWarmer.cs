@@ -37,7 +37,7 @@ public class RunGroupWarmer : MyMaterialPopOp
 
 	private int retryAttempt;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -77,12 +77,12 @@ public class RunGroupWarmer : MyMaterialPopOp
 	{
 		InitializeComponent();
 		warmerModel = _warmerModel;
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 		base.Icon = Strings.AppIcon;
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		ChangeCampStatus(CampaignStatusEnum.Stopped);

@@ -59,7 +59,7 @@ public class WaAutoReplyForm : MyMaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private WebView2 wv;
 
@@ -121,11 +121,11 @@ public class WaAutoReplyForm : MyMaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		isWebViewRegistered = false;
 		IsReceiveLoginDataRegistered = false;

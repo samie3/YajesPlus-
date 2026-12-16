@@ -58,7 +58,7 @@ public class NumberFilter : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -178,8 +178,8 @@ public class NumberFilter : MaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
 	private void initWABrowser()
@@ -209,7 +209,7 @@ public class NumberFilter : MaterialForm
 		timerInitChecker.Start();
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		IsStopped = true;

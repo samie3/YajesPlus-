@@ -27,25 +27,25 @@ public static class Utils
 {
 	private static IWebDriver _driver;
 
-	private static TestClass _TestClass;
+	private static StatusNotifier _statusNotifierInstance;
 
 	public static ColorSchemeenum? currentColorscheme;
 
 	private static YajesBrowser _waSenderBrowser { get; set; }
 
-	public static TestClass testClass
+	public static StatusNotifier statusNotifier
 	{
 		get
 		{
-			if (_TestClass == null)
+			if (_statusNotifierInstance == null)
 			{
-				_TestClass = new TestClass();
+				_statusNotifierInstance = new StatusNotifier();
 			}
-			return _TestClass;
+			return _statusNotifierInstance;
 		}
 		set
 		{
-			_TestClass = value;
+			_statusNotifierInstance = value;
 		}
 	}
 

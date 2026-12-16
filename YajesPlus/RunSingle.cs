@@ -55,7 +55,7 @@ public class RunSingle : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private BackgroundWorker backgroundWorker_productChecker;
 
@@ -157,8 +157,8 @@ public class RunSingle : MaterialForm
 		{
 			Utils.waSenderBrowser.Close();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
 	private void initWABrowser()
@@ -188,7 +188,7 @@ public class RunSingle : MaterialForm
 		timerInitChecker.Start();
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		IsStopped = true;

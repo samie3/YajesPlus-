@@ -48,7 +48,7 @@ public class GrabGroupActiveMembers : MaterialForm
 
 	private YajesBrowser browser;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private List<WAPI_GroupModel> wAPI_GroupModel;
 
@@ -121,8 +121,8 @@ public class GrabGroupActiveMembers : MaterialForm
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 	}
 
 	private void initWABrowser()
@@ -152,7 +152,7 @@ public class GrabGroupActiveMembers : MaterialForm
 		timerInitChecker.Start();
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeInitStatus(InitStatusEnum.Stopped);
 		ChangeCampStatus(CampaignStatusEnum.Stopped);

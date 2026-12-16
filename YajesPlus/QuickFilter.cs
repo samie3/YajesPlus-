@@ -33,7 +33,7 @@ public class QuickFilter : MyMaterialPopOp
 
 	private GeneralSettingsModel generalSettingsModel;
 
-	private TestClass _testClass;
+	private StatusNotifier _statusNotifier;
 
 	private IWebDriver driver;
 
@@ -85,8 +85,8 @@ public class QuickFilter : MyMaterialPopOp
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
-		_testClass = Utils.testClass;
-		_testClass.OnUpdateStatus += _testClass_OnUpdateStatus;
+		_statusNotifier = Utils.statusNotifier;
+		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
 		preparGoodNumbers();
 	}
 
@@ -101,7 +101,7 @@ public class QuickFilter : MyMaterialPopOp
 		}
 	}
 
-	private void _testClass_OnUpdateStatus(object sender, ProgressEventArgs e)
+	private void OnStatusUpdate(object sender, ProgressEventArgs e)
 	{
 		ChangeCampStatus(CampaignStatusEnum.Stopped);
 		stopProgressbar();
