@@ -19,7 +19,7 @@ build-msi:
     - Compress-Archive -Path bin/Release/net48/* -DestinationPath YajesPlus-1.0.4.zip -CompressionLevel Optimal
     - $msi = (Get-FileHash YajesPlus-1.0.4.msi -Algorithm SHA256).Hash
     - $zip = (Get-FileHash YajesPlus-1.0.4.zip -Algorithm SHA256).Hash
-    - "1.0.4`n$msi  YajesPlus-1.0.4.msi`n$zip  YajesPlus-1.0.4.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
+    - "$msi  YajesPlus-1.0.4.msi`n$zip  YajesPlus-1.0.4.zip" | Set-Content SHA256SUMS.txt -Encoding UTF8
     - $manifest = @{ version = '1.0.4'; url = "$env:CI_PROJECT_URL/-/releases/v1.0.4/downloads/YajesPlus-1.0.4.msi"; sha256 = $msi.ToLowerInvariant(); notes = '' }
     - $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
   artifacts:

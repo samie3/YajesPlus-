@@ -8,5 +8,8 @@ obj/
 tools/gosom/payload/
 # Generated installer source (contains absolute paths)
 Installer/YajesPlus.wxs
+*.wixpdb
+# CI restore folder and release staging outputs
+packages/
 # Local logs and scratch
 *.log

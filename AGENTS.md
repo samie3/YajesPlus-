@@ -5,14 +5,14 @@ Last updated: 2026-12-16.
 ## Repository
 - GitHub: https://github.com/samie3/YajesPlus- (default branch `release/1.0.0`, releases linked from README).
 - App: `YajesPlus.csproj` (.NET Framework 4.8, WinForms). Output: `bin\Release\net48\YajesPlus.exe`.
-- Tracked tree: application source (`YajesPlus\`, `YajesPlus.*\`), security/licensing (`Security\`), `lib\`, `languages\`, `assets\`, `Installer\`, `docs\`, `dist\`, `tools\gosom\fetch-gosom.ps1`. `bin\`, `obj\` and `tools\gosom\payload\` are ignored.
+- Tracked tree: application source (`YajesPlus\`, `YajesPlus.*\`), security/licensing (`Security\`), `lib\`, `languages\`, `assets\`, `Installer\`, `docs\`, `tools\gosom\fetch-gosom.ps1`. `bin\`, `obj\`, generated `Installer\YajesPlus.wxs`, `*.wixpdb`, `packages\` and `tools\gosom\payload\` are ignored.
 - The offline Maps payload (`tools\gosom\payload`) is not tracked; fetch with `pwsh tools\gosom\fetch-gosom.ps1` before packaging a complete bundle.
 
 ## Architecture
 - UI frame: WebView2 shell (`YajesPlus\UI\WebShell.cs`, `YajesPlus\UI\MainWindow.cs`) hosting `YajesPlus\WebUI\` (`index.html`, `app.js`, `i18n.js`, `styles.css`, `pages\*.js`).
 - C# to WebView2 bridge: `YajesPlus\YajesForm.WebBridge.cs`.
 - WhatsApp: one embedded WebView2 session (`MainUC`, `YajesBrowser.singleMainUC`). Selenium uses `ChromeDriverProvisioner` and bundled `drivers\chromedriver.exe`.
-- Google Maps: `Browser.cs` (`ScrapeGoogleMapsAsync` DOM scraper, dedupe key name|phone|address); tool UI in `NewUI.cs`.
+- Google Maps: `YajesPlus\GoogleMaps\` (`MapsEngine`, `MapsStore`, `MapsCommands`, `MapsSchedule`) using the bundled `gosom\google-maps-scraper.exe`; results are stored in SQLite keyed by place ID.
 - Data: `%PROGRAMDATA%\YajesPlus\SysFiles` (legacy folder migrated automatically at startup). SQLite file `SysFiles\db.db` is accessed through `SqLiteBaseRepository` in `lib\ProjectCommon.dll`; per-tool state is stored as JSON files there. Do not modify existing customer data.
 - Licensing: `YajesPlus\LicenseGate.cs`, `LicenseConstants.cs`, `LicenseControl.cs`, `ActivateOnline.cs`, `KeyMarker.cs`, `AddKeyMarker.cs`, `Security\FingerPrint.cs`, `lib\KeySecurity.dll`.
 - Installer: `Installer\make-wxs.ps1` generates `Installer\YajesPlus.wxs`; WiX builds a per-user MSI to `%LOCALAPPDATA%\Programs\Yajes Plus`.
