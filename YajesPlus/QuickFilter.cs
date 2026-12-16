@@ -291,7 +291,7 @@ public class QuickFilter : MyMaterialPopOp
 			}
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			Thread.Sleep(1000);
 		}

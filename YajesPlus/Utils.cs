@@ -448,7 +448,6 @@ public static class Utils
 
 	public static string exactDatetime()
 	{
-		string text = "";
 		DateTime now = DateTime.Now;
 		return now.Year + "-" + now.Month + "-" + now.Day + " " + now.Hour + ":" + now.Minute + ":" + now.Second;
 	}

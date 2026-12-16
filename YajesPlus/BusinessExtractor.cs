@@ -277,7 +277,7 @@ public class BusinessExtractor : MyMaterialPopOp
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 				await Task.Delay(1000);
 			}
 		}

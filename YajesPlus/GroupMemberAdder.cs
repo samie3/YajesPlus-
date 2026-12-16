@@ -572,7 +572,7 @@ public class GroupMemberAdder : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 				Thread.Sleep(100);
 			}
 		}
@@ -773,7 +773,7 @@ public class GroupMemberAdder : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 			await WAPIHelper.isListReady(driver);
@@ -842,7 +842,6 @@ public class GroupMemberAdder : MaterialForm
 				{
 					if (CheckValidationMessage(wASenderGroupTransModel.contactList[i].validationFailures, Strings.RowNo + "- " + Convert.ToString(i + 1)))
 					{
-						string text = "";
 						continue;
 					}
 					i = wASenderGroupTransModel.contactList.Count;

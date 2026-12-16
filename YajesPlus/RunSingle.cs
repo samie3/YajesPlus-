@@ -1213,7 +1213,7 @@ public class RunSingle : MaterialForm
 						{
 							if (!WAPIHelper.IsWAPIInjected(driver))
 							{
-								ProjectCommon.injectWapi(driver);
+								_ = ProjectCommon.injectWapi(driver);
 							}
 						}
 						catch (Exception ex)
@@ -1598,7 +1598,7 @@ public class RunSingle : MaterialForm
 					{
 						if (!WAPIHelper.IsWAPIInjected(driver))
 						{
-							ProjectCommon.injectWapi(driver);
+							_ = ProjectCommon.injectWapi(driver);
 						}
 					}
 					catch (Exception ex)
@@ -1840,7 +1840,6 @@ public class RunSingle : MaterialForm
 		}
 		catch (Exception)
 		{
-			string text5 = "";
 		}
 		if (schedulesModel != null)
 		{

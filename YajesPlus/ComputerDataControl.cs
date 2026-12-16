@@ -87,7 +87,7 @@ public class ComputerDataControl
 			using System.IO.StreamReader reader = new System.IO.StreamReader(response.GetResponseStream());
 			string json = reader.ReadToEnd();
 			JObject jObject = JObject.Parse(json);
-			string text = (string?)jObject["ip"];
+			string text = (string)jObject["ip"];
 			if (text != null && !string.IsNullOrEmpty(text))
 			{
 				return LicenseConstants.myIp = IPAddress.Parse(text);

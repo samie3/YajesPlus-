@@ -650,7 +650,7 @@ public class WaAutoReplyForm : MyMaterialForm
 			{
 				if (generalSettingsModel.browserType == 1 && !WAPIHelper.IsWAPIInjected(driver))
 				{
-					ProjectCommon.injectWapi(driver);
+					_ = ProjectCommon.injectWapi(driver);
 				}
 				if (generalSettingsModel.browserType == 2)
 				{

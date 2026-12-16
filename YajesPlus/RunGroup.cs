@@ -699,7 +699,7 @@ public class RunGroup : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 		}
 		else if (generalSettingsModel.browserType == 2)
@@ -737,7 +737,7 @@ public class RunGroup : MaterialForm
 			{
 				if (!WAPIHelper.IsWAPIInjected(driver))
 				{
-					ProjectCommon.injectWapi(driver);
+					_ = ProjectCommon.injectWapi(driver);
 				}
 			}
 			else if (generalSettingsModel.browserType == 2)
@@ -882,7 +882,6 @@ public class RunGroup : MaterialForm
 		}
 		catch (Exception)
 		{
-			string text5 = "";
 		}
 		if (e.Error != null)
 		{
@@ -995,7 +994,6 @@ public class RunGroup : MaterialForm
 	{
 		try
 		{
-			int num = 1;
 			foreach (GroupModel group in wASenderGroupTransModel.groupList)
 			{
 				if (group.sendStatusModel.isDone && !group.logged)

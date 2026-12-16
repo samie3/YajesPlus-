@@ -312,7 +312,7 @@ public class GetGroupMember : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 			await WAPIHelper.isListReady(driver);
@@ -484,7 +484,7 @@ public class GetGroupMember : MaterialForm
 		{
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			foreach (WAPI_GroupModel item in p)
 			{
@@ -564,7 +564,7 @@ public class GetGroupMember : MaterialForm
 				{
 					if (!WAPIHelper.IsWAPIInjected(driver))
 					{
-						ProjectCommon.injectWapi(driver);
+						_ = ProjectCommon.injectWapi(driver);
 					}
 					pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 					await WAPIHelper.isListReady(driver);

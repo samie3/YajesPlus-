@@ -324,7 +324,6 @@ public class GrabGroupActiveMembers : MaterialForm
 				logger.WriteLog(ex.Message);
 				logger.WriteLog(ex.StackTrace);
 				ChangeInitStatus(InitStatusEnum.Unable);
-				string text = "";
 				if (ex.Message.Contains("session not created"))
 				{
 					DialogResult dialogResult = MessageBox.Show("Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings", "Error ", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Hand);
@@ -409,7 +408,7 @@ public class GrabGroupActiveMembers : MaterialForm
 		new List<WAPI_GroupModel>();
 		if (!WAPIHelper.IsWAPIInjected(driver))
 		{
-			ProjectCommon.injectWapi(driver);
+			_ = ProjectCommon.injectWapi(driver);
 		}
 		pgbar.materialLabel1.Text = Strings.WaitingforyourWhatsappAccountReadiness;
 		await WAPIHelper.isListReady(driver);

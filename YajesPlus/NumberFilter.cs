@@ -588,7 +588,7 @@ public class NumberFilter : MaterialForm
 			}
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			await Task.Delay(1000);
 		}
@@ -698,7 +698,7 @@ public class NumberFilter : MaterialForm
 			}
 			if (!WAPIHelper.IsWAPIInjected(driver))
 			{
-				ProjectCommon.injectWapi(driver);
+				_ = ProjectCommon.injectWapi(driver);
 			}
 			Thread.Sleep(1000);
 		}
@@ -873,7 +873,6 @@ public class NumberFilter : MaterialForm
 				{
 					if (CheckValidationMessage(wASenderGroupTransModel.contactList[i].validationFailures, Strings.RowNo + "- " + Convert.ToString(i + 1)))
 					{
-						string text = "";
 						continue;
 					}
 					i = wASenderGroupTransModel.contactList.Count;
@@ -958,7 +957,6 @@ public class NumberFilter : MaterialForm
 	{
 		try
 		{
-			int num = 1;
 		}
 		catch (Exception)
 		{
