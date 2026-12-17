@@ -167,6 +167,20 @@
     </ItemGroup>
     <Copy SourceFiles="@(GosomFile)" DestinationFiles="@(GosomFile->'$(OutputPath)gosom\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
+  <!-- Google OAuth client (Desktop app) comes from the environment / CI secrets, never from the repository. -->
+  <Target Name="GenerateGoogleSecrets" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <YajesGoogleClientId>$([System.Text.RegularExpressions.Regex]::Replace('$(YAJES_GOOGLE_CLIENT_ID)', '[^A-Za-z0-9._-]', ''))</YajesGoogleClientId>
+      <YajesGoogleClientSecret>$([System.Text.RegularExpressions.Regex]::Replace('$(YAJES_GOOGLE_CLIENT_SECRET)', '[^A-Za-z0-9._-]', ''))</YajesGoogleClientSecret>
+      <GoogleSecretsFile>$(IntermediateOutputPath)GoogleSecrets.g.cs</GoogleSecretsFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(GoogleSecretsFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace YajesPlus.Google { internal static class GoogleSecrets { internal const string ClientId = &quot;$(YajesGoogleClientId)&quot;%3B internal const string ClientSecret = &quot;$(YajesGoogleClientSecret)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(GoogleSecretsFile)" />
+      <FileWrites Include="$(GoogleSecretsFile)" />
+    </ItemGroup>
+  </Target>
   <Target Name="FixResourceNames" AfterTargets="PrepareResourceNames">
     <ItemGroup>
       <EmbeddedResource Update="@(EmbeddedResource)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('YajesPlus\')) and !$([System.String]::Copy('%(Identity)').StartsWith('YajesPlus\Properties\'))">

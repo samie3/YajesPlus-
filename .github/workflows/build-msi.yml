@@ -39,7 +39,15 @@ jobs:
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\gosom\fetch-gosom.ps1
 
       - name: Build
-        run: dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
+        env:
+          YAJES_GOOGLE_CLIENT_ID: ${{ secrets.YAJES_GOOGLE_CLIENT_ID }}
+          YAJES_GOOGLE_CLIENT_SECRET: ${{ secrets.YAJES_GOOGLE_CLIENT_SECRET }}
+        run: |
+          if (-not $env:YAJES_GOOGLE_CLIENT_ID -or -not $env:YAJES_GOOGLE_CLIENT_SECRET) {
+            if ($env:GITHUB_REF -like 'refs/tags/v*') { throw 'Release builds need the YAJES_GOOGLE_CLIENT_ID and YAJES_GOOGLE_CLIENT_SECRET secrets.' }
+            Write-Host '::warning::Google client secrets are not available; Connect Google will be off in this build.'
+          }
+          dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
 
       - name: Check Web UI scripts
         run: |

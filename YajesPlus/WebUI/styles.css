@@ -1265,3 +1265,44 @@ textarea::placeholder, input::placeholder { unicode-bidi: plaintext; }
 html[lang="ar"] textarea::placeholder { font-family: var(--font-ar); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 [data-dup-hidden] { display: none !important; }
+
+/* Google integration */
+.badge.beta { background: #fff4e5; color: #b54708; border: 1px solid #fedf89; padding: 1px 6px; font-size: 9.5px; letter-spacing: .02em; vertical-align: middle; }
+body.dark .badge.beta { background: rgba(247, 144, 9, .14); color: #fdb022; border-color: rgba(247, 144, 9, .35); }
+.settings-nav button .badge.beta { margin-inline-start: 6px; }
+.g-logo { width: 16px; height: 16px; flex: 0 0 16px; }
+.button .g-logo { width: 15px; height: 15px; flex-basis: 15px; }
+.button.primary .g-logo { width: 18px; height: 18px; flex-basis: 18px; padding: 2px; border-radius: 50%; background: #fff; }
+.google-card .g-head { display: flex; align-items: center; gap: 14px; padding: 6px 0 2px; }
+.g-mark { display: grid; place-items: center; width: 46px; height: 46px; flex: 0 0 46px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line); }
+.g-mark .g-logo { width: 24px; height: 24px; flex-basis: 24px; }
+.g-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.g-copy strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; }
+.g-copy small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.g-action { display: flex; gap: 8px; flex-wrap: wrap; }
+.g-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 16px; }
+.g-feature { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.g-feature-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: var(--surface); color: var(--muted); }
+.g-feature-icon .icon { width: 15px; height: 15px; }
+.g-feature.on .g-feature-icon { background: var(--success-soft); color: var(--success); }
+.g-feature-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.g-feature-copy strong { font-size: 12.5px; }
+.g-feature-copy small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.g-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.g-safe { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+.g-safe .icon { width: 14px; height: 14px; flex: 0 0 14px; }
+.g-busy { display: flex; align-items: center; gap: 12px; padding: 6px 0 4px; color: var(--ink-soft); font-size: 13px; }
+.g-summary { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.g-sum-row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.g-sum-row:last-child { border-bottom: 0; }
+.g-sum-row strong { font-variant-numeric: tabular-nums; }
+.g-sum-row.good strong { color: var(--success); }
+.g-sum-row.bad strong { color: var(--danger); }
+.g-menu { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.g-menu .quick-row { width: 100%; padding-inline: 12px; }
+.g-menu .row-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.bc-switch-row.is-off { opacity: .7; cursor: not-allowed; }
+.cell-main .g-follow { margin-inline-start: auto; flex: 0 0 auto; width: 28px; height: 28px; }
+.cell-main .g-follow .icon { width: 14px; height: 14px; }
+.bc-switch-row strong .badge { display: inline-flex; flex-direction: row; width: auto; margin-inline-start: 6px; vertical-align: 1px; }
+.nowrap { white-space: nowrap; }

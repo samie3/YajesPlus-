@@ -152,7 +152,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     browserOpened: { en: "WhatsApp browser opened", ar: "تم فتح متصفح واتساب" },
     accountsOpened: { en: "Accounts opened", ar: "تم فتح الحسابات" },
     settingsOpened: { en: "Advanced settings opened", ar: "تم فتح الإعدادات المتقدمة" },
-    folderOpened: { en: "Data folder opened", ar: "تم فتح مجلد البيانات" }
+    folderOpened: { en: "Data folder opened", ar: "تم فتح مجلد البيانات" },
+    googleConnected: { en: "Google connected", ar: "تم ربط قوقل" },
+    googleContactsSaved: { en: "Contacts saved to Google", ar: "تم حفظ جهات الاتصال في قوقل" },
+    googleContactsImported: { en: "Contacts imported from Google", ar: "تم استيراد جهات الاتصال من قوقل" },
+    googleSheetExported: { en: "Exported to Google Sheets", ar: "تم التصدير إلى جداول قوقل" },
+    googleFollowUp: { en: "Follow-up added to Google Calendar", ar: "تمت إضافة متابعة إلى تقويم قوقل" }
   };
 
   const bridge = {
@@ -188,6 +193,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       if (message.type === "maps") {
         handleMapsEvent(message);
+        return;
+      }
+      if (message.type === "google") {
+        handleGoogleEvent(message);
         return;
       }
       if (message.type === "navigate" && typeof message.route === "string") {
@@ -676,6 +685,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
         <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
+        ${isGroups ? "" : `<button class="button ghost small g-button" data-action="google-menu" data-source="contacts" title="${esc(t("google.menuTip"))}">${GOOGLE_LOGO}Google</button>`}
         <span class="spacer"></span>
         <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
       </div>`}
@@ -689,7 +699,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
               ${isGroups ? "" : `<th style="width:36%"><button class="th-sort ${contactsSort.key === "phone" ? "active" : ""}" data-sort="phone">${esc(t("contacts.table.number"))}${contactsSort.key === "phone" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>`}
               <th>${esc(t(isGroups ? "contacts.table.sendable" : isRecent ? "contacts.table.type" : "contacts.table.status"))}</th>
-              ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "88px"}">${esc(t("contacts.table.action"))}</th>`}
+              ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "120px"}">${esc(t("contacts.table.action"))}</th>`}
             </tr></thead>
             <tbody id="contacts-rows">${contactsRows(list, isGroups, isRecent)}</tbody>
           </table>
@@ -737,6 +747,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <td><span class="mono num" dir="ltr">${esc(formatPhone(item.phone) || "—")}</span></td>
         <td><span class="badge default">${icon("check")}${esc(t("contacts.ready"))}</span></td>
         <td><div class="row-actions">
+          <button class="icon-button" data-action="google-follow" data-name="${esc(item.name || "")}" data-phone="${esc(item.phone || "")}" title="${esc(t("google.followTip"))}" aria-label="${esc(t("google.followTip"))}">${icon("clock")}</button>
           <button class="icon-button" data-action="contact-edit" data-row="${Number(item.rowIndex)}" title="${esc(t("contacts.edit"))}" aria-label="${esc(t("contacts.edit"))}">${icon("compose")}</button>
           <button class="icon-button" data-action="contact-delete" data-row="${Number(item.rowIndex)}" title="${esc(t("contacts.delete"))}" aria-label="${esc(t("contacts.delete"))}">${icon("trash")}</button>
         </div></td>
@@ -1731,7 +1742,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <small>${esc(t("reports.sent"))}: ${num(campaign.sent)} · ${esc(t("reports.failed"))}: ${num(campaign.failed)} · ${esc(t("reports.skipped"))}: ${num(campaign.skipped)}</small>
       </div>
       <span class="badge ${badge}">${esc(reportStatusLabel(status))}</span>
-      <div class="account-actions"><button class="button secondary small" data-action="save-broadcast-report" data-id="${esc(campaign.id)}">${icon("download")}${esc(t("reports.saveReport"))}</button></div>
+      <div class="account-actions"><button class="icon-button" data-action="google-sheets-campaign" data-id="${esc(campaign.id)}" title="${esc(t("google.sheetsTip"))}" aria-label="${esc(t("google.sheetsTip"))}">${icon("layers")}</button><button class="button secondary small" data-action="save-broadcast-report" data-id="${esc(campaign.id)}">${icon("download")}${esc(t("reports.saveReport"))}</button></div>
     </div>`;
   }
 
@@ -1786,6 +1797,247 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
+  // ----- Google (Settings › Integrations, Contacts, Leads, Calendar, Sheets) -----
+  const GOOGLE_LOGO = '<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  let google = { available: true, connected: false, needsReconnect: false, connecting: false, email: "", name: "", contacts: false, calendar: false, sheets: false, privacyUrl: "" };
+  let googleLoaded = false;
+  let googleReview = false;
+  let googleBusyModal = null;
+
+  function betaBadge() {
+    return `<span class="badge beta">${esc(t("google.beta"))}</span>`;
+  }
+
+  function setGoogleStatus(next) {
+    if (!next || typeof next !== "object") return;
+    google = Object.assign({}, google, next);
+    googleLoaded = true;
+    if (google.connected) googleReview = false;
+    if (route === "settings" && settingsTab === "integrations") render();
+  }
+
+  function loadGoogleStatus() {
+    bridge.send("google.status", {}, 15000).then(setGoogleStatus).catch(() => { googleLoaded = true; });
+  }
+
+  function handleGoogleEvent(message) {
+    if (message.status) setGoogleStatus(message.status);
+    if (message.progress && googleBusyModal) {
+      const line = document.getElementById("google-progress");
+      if (line) line.textContent = t("google.progress", { done: num(message.progress.done), total: num(message.progress.total) });
+    }
+  }
+
+  function googleCard() {
+    const g = google;
+    let status = t("google.statusOff");
+    let action = `<button class="button primary" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.connect"))}</button>`;
+    let chip = "";
+    if (g.available === false) {
+      status = t("google.statusUnavailable");
+      action = "";
+    } else if (g.connecting) {
+      status = t("google.statusWaiting");
+      action = `<button class="button secondary" disabled>${esc(t("google.waiting"))}</button><button class="button ghost" data-action="google-cancel">${esc(t("modal.cancel"))}</button>`;
+    } else if (g.needsReconnect) {
+      status = t("google.statusExpired");
+      chip = `<span class="badge danger">${esc(t("google.chipExpired"))}</span>`;
+      action = `<button class="button primary" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.reconnect"))}</button>`;
+    } else if (g.connected) {
+      status = g.email ? t("google.statusOn", { email: g.email }) : t("google.statusOnNoEmail");
+      chip = `<span class="badge default">${icon("check")}${esc(t("google.chipOn"))}</span>`;
+      action = "";
+    }
+    const feature = (key, ok, iconName) => `<div class="g-feature${g.connected && ok ? " on" : ""}">
+        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : "alert") : iconName)}</span>
+        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? "google.f.missing" : "google.f." + key + "Desc"))}</small></span>
+      </div>`;
+    const notice = g.needsReconnect
+      ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(t("google.expiredNote"))}</span></div>`
+      : googleReview && !g.connected
+        ? `<div class="notice mt-12">${icon("info")}<span>${esc(t("google.review"))}</span></div>`
+        : "";
+    return `<section class="card settings-card google-card">
+      <div class="card-body">
+        <div class="g-head">
+          <span class="g-mark">${GOOGLE_LOGO}</span>
+          <div class="g-copy"><strong>${esc(t("google.menu.title"))} ${betaBadge()} ${chip}</strong><small>${esc(status)}</small></div>
+          ${action ? `<div class="g-action">${action}</div>` : ""}
+        </div>
+        ${notice}
+        <div class="g-features">
+          ${feature("contacts", g.contacts, "contacts")}
+          ${feature("calendar", g.calendar, "clock")}
+          ${feature("sheets", g.sheets, "layers")}
+        </div>
+        <div class="g-foot">
+          <span class="g-safe">${icon("info")}<span>${esc(t("google.safe"))}</span></span>
+          <span class="spacer"></span>
+          <button class="text-link" data-action="google-privacy">${esc(t("google.privacy"))}</button>
+          ${g.connected || g.needsReconnect ? `<button class="button ghost small danger-text" data-action="google-disconnect">${esc(t("google.disconnect"))}</button>` : ""}
+        </div>
+      </div>
+    </section>`;
+  }
+
+  function googleConnect() {
+    if (google.connecting) return;
+    google.connecting = true;
+    googleReview = false;
+    if (route === "settings") render();
+    toast(t("google.openingBrowser"), "info");
+    bridge.send("google.connect", {}, 330000).then((data) => {
+      google.connecting = false;
+      if (data && data.status) setGoogleStatus(data.status);
+      if (data && data.connected) {
+        toast(t("google.connected"), "success");
+        logActivity("googleConnected");
+      } else if (data && data.review) {
+        googleReview = true;
+        if (route !== "settings" || settingsTab !== "integrations") toast(t("google.review"), "info");
+      }
+      if (route === "settings") render();
+    }).catch((error) => {
+      google.connecting = false;
+      if (route === "settings") render();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function googleDisconnect() {
+    confirmAction(t("google.disconnectTitle"), t("google.disconnectBody"), t("google.disconnect"), () => {
+      bridge.send("google.disconnect", {}, 30000).then((data) => {
+        if (data && data.status) setGoogleStatus(data.status);
+        toast(t("google.disconnected"), "success");
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
+  }
+
+  function openIntegrations() {
+    settingsTab = "integrations";
+    if (route === "settings") render();
+    else navigate("settings");
+  }
+
+  // Returns true when Google is ready; otherwise explains and offers to connect.
+  function googleReady() {
+    if (google.connected) return true;
+    showModal(t(google.needsReconnect ? "google.needReconnectTitle" : "google.needTitle"), t(google.needsReconnect ? "google.expiredNote" : "google.needBody"), [
+      { label: t("modal.cancel") },
+      { label: t(google.needsReconnect ? "google.reconnect" : "google.openIntegrations"), kind: "primary", onClick: () => { openIntegrations(); } }
+    ]);
+    return false;
+  }
+
+  function googleBusy(title) {
+    const body = showModal(title, t("google.busyBody"), []);
+    body.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(t("google.working"))}</span></div>`;
+    googleBusyModal = body;
+    modalLayer.onclick = null;
+  }
+
+  function googleBusyDone() {
+    if (googleBusyModal) {
+      googleBusyModal = null;
+      closeModal();
+    }
+  }
+
+  function openGoogleMenu(source) {
+    if (!googleReady()) return;
+    const rows = source === "leads"
+      ? [["google-save", "contacts", "google.menu.saveLeads", "google.menu.saveLeadsDesc"], ["google-sheets", "layers", "google.menu.sheets", "google.menu.sheetsLeadsDesc"]]
+      : [["google-save", "contacts", "google.menu.save", "google.menu.saveDesc"], ["google-import", "download", "google.menu.import", "google.menu.importDesc"], ["google-sheets", "layers", "google.menu.sheets", "google.menu.sheetsDesc"]];
+    const body = showModal(t("google.menu.title"), google.email ? t("google.menu.account", { email: google.email }) : "", [{ label: t("modal.cancel") }]);
+    body.innerHTML = `<div class="g-menu">${rows.map(([action, iconName, title, desc]) => `<button class="quick-row" data-g-menu="${action}"><span class="quick-icon">${icon(iconName)}</span><span class="quick-copy"><span class="row-title">${esc(t(title))}</span><span class="row-sub">${esc(t(desc))}</span></span>${icon("chevron", "chevron")}</button>`).join("")}</div>`;
+    body.querySelectorAll("[data-g-menu]").forEach((button) => button.addEventListener("click", () => {
+      const action = button.getAttribute("data-g-menu");
+      closeModal();
+      if (action === "google-save") googleSaveContacts(source);
+      else if (action === "google-import") googleImportContacts();
+      else googleExportSheet(source);
+    }));
+  }
+
+  function googleSaveContacts(source) {
+    if (!googleReady()) return;
+    googleBusy(t("google.savingTitle"));
+    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsState.query : "" }, 900000).then((data) => {
+      googleBusyDone();
+      logActivity("googleContactsSaved");
+      const line = (key, value, tone) => Number(value) > 0 || key === "added" ? `<div class="g-sum-row${tone ? " " + tone : ""}"><span>${esc(t("google.sum." + key))}</span><strong>${num(value)}</strong></div>` : "";
+      const body = showModal(t(Number(data.added) > 0 ? "google.sum.title" : "google.sum.titleNone"), t("google.sum.label", { label: data.label || "Yajes Plus" }), [
+        { label: t("google.openContacts"), onClick: () => { bridge.send("google.open", { url: data.url || "https://contacts.google.com/" }).catch(() => { }); } },
+        { label: t("google.done"), kind: "primary" }
+      ]);
+      body.innerHTML = `<div class="g-summary">
+        ${line("added", data.added, "good")}${line("already", data.already)}${line("duplicates", data.duplicates)}${line("noNumber", data.noNumber)}${line("failed", data.failed, "bad")}
+      </div>`;
+    }).catch((error) => {
+      googleBusyDone();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function googleImportContacts() {
+    if (!googleReady()) return;
+    googleBusy(t("google.importingTitle"));
+    bridge.send("google.contacts-import", {}, 600000).then((data) => {
+      googleBusyDone();
+      logActivity("googleContactsImported");
+      if (Number(data.added) > 0) toast(t("google.imported", { count: num(data.added) }), "success");
+      else toast(t(Number(data.found) > 0 ? "google.importedNone" : "google.importedEmpty"), "info");
+    }).catch((error) => {
+      googleBusyDone();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function googleExportSheet(source, id) {
+    if (!googleReady()) return;
+    googleBusy(t("google.sheetTitle"));
+    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsState.query : "", id: id || "" }, 900000).then((data) => {
+      googleBusyDone();
+      logActivity("googleSheetExported");
+      toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");
+    }).catch((error) => {
+      googleBusyDone();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function isoDate(date) {
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  function openFollowUp(name, phone) {
+    if (!googleReady()) return;
+    const who = name || formatPhone(phone) || phone;
+    const tomorrow = new Date(Date.now() + 86400000);
+    const body = showModal(t("google.followTitle"), t("google.followBody", { name: who }), [
+      { label: t("modal.cancel") },
+      { label: t("google.followSave"), kind: "primary", onClick: (element) => {
+        const value = (id) => { const input = element.querySelector("#" + id); return input ? input.value.trim() : ""; };
+        const date = value("follow-date");
+        const time = value("follow-time");
+        if (!date || !time) {
+          toast(t("google.followMissing"), "error");
+          return false;
+        }
+        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 120000).then(() => {
+          logActivity("googleFollowUp");
+          toast(t("google.followDone"), "success");
+        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      } }
+    ]);
+    body.innerHTML = `<div class="field-grid">
+        <label class="field"><span>${esc(t("google.followDate"))}</span><input id="follow-date" type="date" value="${isoDate(tomorrow)}" min="${isoDate(new Date())}"></label>
+        <label class="field"><span>${esc(t("google.followTime"))}</span><input id="follow-time" type="time" value="10:00"></label>
+      </div>
+      <label class="field mt-12"><span>${esc(t("google.followNote"))}</span><textarea id="follow-note" rows="3" maxlength="500" dir="auto" placeholder="${esc(t("google.followNoteHint"))}"></textarea></label>`;
+  }
+
   function settingRow(title, desc, control, extraClass) {
     return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}</strong>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
   }
@@ -1803,6 +2055,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const tabs = [
       { id: "general", label: t("settings.general") },
       { id: "appearance", label: t("settings.appearance") },
+      { id: "integrations", label: t("settings.integrations"), beta: true },
       { id: "activity", label: t("settings.activity") },
       { id: "advanced", label: t("settings.advanced") },
       { id: "about", label: t("settings.about") }
@@ -1840,6 +2093,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
           + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
         + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+    } else if (settingsTab === "integrations") {
+      if (!googleLoaded) loadGoogleStatus();
+      body = googleCard();
     } else if (settingsTab === "advanced") {
       const adv = state.advanced || {};
       body = settingsCard(t("settings.sending"), "",
@@ -1888,7 +2144,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<div class="page narrow">
       ${header("settings.title", "settings.subtitle", "")}
       <div class="settings-layout">
-        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}</button>`).join("")}</div>
+        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
         <div class="settings-body">${body}</div>
       </div>
     </div>`;
@@ -2045,6 +2301,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  function leadsDay(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    return isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(locale());
+  }
+
   function leadsDate(value) {
     if (!value) return "";
     try {
@@ -2136,17 +2398,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="empty-inline">${esc(t("leads.resultsEmpty"))}</div>`;
     }
     const rows = leadsState.results.map((row) => `<tr>
-      <td><div class="cell-main"><span class="row-avatar">${esc((row.title || "#").charAt(0).toUpperCase())}</span><span class="cell-name">${esc(row.title)}</span></div><div class="subtle">${esc(row.category || "")}</div></td>
+      <td><div class="cell-main"><span class="row-avatar">${esc((row.title || "#").charAt(0).toUpperCase())}</span><span class="cell-name">${esc(row.title)}</span>${row.phone ? `<button class="icon-button small g-follow" data-action="google-follow" data-name="${esc(row.title || "")}" data-phone="${esc(row.phone)}" title="${esc(t("google.followTip"))}" aria-label="${esc(t("google.followTip"))}">${icon("clock")}</button>` : ""}</div><div class="subtle">${esc(row.category || "")}</div></td>
       <td><span class="mono num cell-clip" dir="ltr" title="${esc(row.phone || "")}">${esc(row.phone || "—")}</span></td>
       <td><span class="mono cell-clip" title="${esc(row.website || "")}">${esc(row.website || "—")}</span></td>
       <td class="cell-wrap">${esc(row.address || "")}</td>
       <td>${row.rating ? `<span class="badge default">${icon("star")}${esc(row.rating)}</span>` : "—"}</td>
-      <td><span class="subtle">${esc(leadsDate(row.lastSeen))}</span></td>
+      <td><span class="subtle nowrap" dir="ltr">${esc(leadsDay(row.lastSeen))}</span></td>
     </tr>`).join("");
     const from = leadsState.offset + 1;
     const to = Math.min(leadsState.offset + leadsState.limit, leadsState.resultsTotal);
     return `<table>
-      <colgroup><col style="width:24%"><col style="width:13%"><col style="width:20%"><col style="width:27%"><col style="width:8%"><col style="width:8%"></colgroup>
+      <colgroup><col style="width:24%"><col style="width:14%"><col style="width:19%"><col style="width:25%"><col style="width:8%"><col style="width:10%"></colgroup>
       <thead><tr>
         <th>${esc(t("leads.colBusiness"))}</th>
         <th>${esc(t("leads.colPhone"))}</th>
@@ -2217,6 +2479,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <label class="search-field">${icon("search")}<input id="leads-results-search" type="search" value="${esc(leadsState.query)}" placeholder="${esc(t("leads.resultsSearch"))}" autocomplete="off"></label>
           <button class="button secondary small" data-leads-action="to-contacts">${icon("contacts")}${esc(t("leads.toContacts"))}</button>
           <button class="button secondary small" data-leads-action="export">${icon("download")}${esc(t("leads.export"))}</button>
+          <button class="button secondary small g-button" data-leads-action="google" title="${esc(t("google.menuTipLeads"))}">${GOOGLE_LOGO}Google</button>
         </div>
       </div>
       <div class="table-wrap" id="leads-results">${leadsResultsTable()}</div>
@@ -2354,6 +2617,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       bridge.send("maps-to-contacts", { q: leadsState.query }).then((data) => {
         toast(t("leads.toContactsDone", { count: num(data.added || 0) }), "success");
       }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      return;
+    }
+    if (action === "google") {
+      openGoogleMenu("leads");
       return;
     }
     if (action === "export") {
@@ -2906,6 +3173,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         activity = []; saveJson(ACTIVITY_KEY, activity); render(); toast(t("activity.cleared"), "success");
       }); break;
       case "export-activity": exportActivityCsv(); break;
+      case "google-connect": googleConnect(); break;
+      case "google-cancel": bridge.send("google.cancel", {}).catch(() => { }); break;
+      case "google-disconnect": googleDisconnect(); break;
+      case "google-privacy": bridge.send("google.open", { url: google.privacyUrl || "https://samie3.github.io/YajesPlus-/privacy.html" }).catch(() => { }); break;
+      case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
+      case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
+      case "google-sheets-campaign": googleExportSheet("campaigns", element.getAttribute("data-id") || ""); break;
       case "save-broadcast-report": saveBroadcastReport(element.getAttribute("data-id")); break;
       default: break;
     }
@@ -3383,7 +3657,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.toolActions = window.YAJES.toolActions || {};
   window.YAJES.ui = {
     t, esc, icon, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
-    state: () => state
+    state: () => state,
+    google: () => google,
+    googleBadge: betaBadge,
+    openIntegrations
   };
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
@@ -3420,6 +3697,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           }
           render();
           clearTimeout(bootWatchdog);
+          loadGoogleStatus();
         } catch (error) {
           bootFailed(error);
         }

@@ -166,7 +166,19 @@ Open **Google Contacts Sync**.
 - **Export** a Google-compatible CSV or vCard.
 - **Push to contacts** - adds the staged rows to your contact list.
 
-Direct sync to your Google account needs your own Google OAuth credentials; CSV import/export works today.
+For a direct link to your Google account, use **Connect Google** below; CSV import/export still works without it.
+
+### Connect Google (beta)
+
+Open **Settings > Integrations** and press **Connect Google**. Your browser opens Google's sign-in page; pick your account and allow the boxes. Back in Yajes Plus the card shows **Connected**.
+
+- **Contacts > Google** - save your list to Google Contacts (numbers already in Google are skipped, new ones get the label "Yajes Plus"), import your Google contacts, or export the list to Google Sheets.
+- **Leads > Google** - save the leads shown to Google Contacts or export them to Google Sheets.
+- **Clock button** on a contact or lead - adds a follow-up reminder to Google Calendar.
+- **Broadcast Studio** - turn on **Add to Google Calendar** in a campaign's schedule to put its date on your calendar.
+- **Settings > Activity** - the sheet button next to a campaign exports its report to Google Sheets.
+
+While Google is still reviewing Yajes Plus, only invited accounts can connect, and Google ends the connection after 7 days. The card then shows **Reconnect Google**. Press **Disconnect** to remove access. See the [privacy policy](privacy.html).
 
 ---
 

@@ -475,6 +475,18 @@
     return t("broadcast.day." + names[Number(index) || 0]);
   }
 
+  function googleOn() {
+    var g = typeof ui.google === "function" ? ui.google() : null;
+    return !!(g && g.connected);
+  }
+
+  function calendarRowHtml(campaign) {
+    var on = googleOn();
+    var checked = on && !!campaign.calendar;
+    var badge = typeof ui.googleBadge === "function" ? " " + ui.googleBadge() : "";
+    return '<label class="bc-switch-row mt-12' + (on ? "" : " is-off") + '" title="' + esc(on ? t("google.calendarTip") : t("google.calendarOffTip")) + '"><input id="bc-f-calendar" type="checkbox"' + (checked ? " checked" : "") + (on ? "" : " disabled") + '><span><strong>' + esc(t("google.calendarToggle")) + badge + "</strong><small>" + esc(on ? t("google.calendarHint") : t("google.calendarOff")) + "</small></span></label>";
+  }
+
   function scheduleText(campaign) {
     var schedule = campaign.schedule || {};
     var mode = String(schedule.mode || "once").toLowerCase();
@@ -1058,6 +1070,7 @@
           return '<label class="bc-day"><input type="checkbox" value="' + day + '"' + (schedule.days.indexOf(day) >= 0 ? " checked" : "") + ">" + esc(dayName(day)) + "</label>";
         }).join("") + "</div></div>" +
         '<p class="bc-hint">' + esc(t("broadcast.scheduleHint")) + "</p>" +
+        calendarRowHtml(campaign) +
       "</div>" +
       '<div class="bc-form-section">' +
         '<div class="bc-form-title"><span class="bc-step">6</span>' + esc(t("broadcast.preview")) + "</div>" +
@@ -1415,6 +1428,7 @@
       message: message,
       targets: targets,
       enabled: readCheckbox(body, "#bc-f-enabled"),
+      calendar: googleOn() ? readCheckbox(body, "#bc-f-calendar") : undefined,
       schedule: {
         mode: mode,
         date: mode === "once" ? date : "",
