@@ -982,7 +982,7 @@ public class NumberFilter : MaterialForm
 		string tempFolderPath = Config.GetTempFolderPath();
 		string text = Path.Combine(tempFolderPath, "Number_Filter_" + Guid.NewGuid().ToString() + ".xlsx");
 		string text2 = text.ToString();
-		File.Copy("MemberListTemplate.xlsx", text2, overwrite: true);
+		File.Copy(AppFiles.PathOf("MemberListTemplate.xlsx"), text2, overwrite: true);
 		FileInfo newFile = new FileInfo(text2);
 		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
 		using (ExcelPackage excelPackage = new ExcelPackage(newFile))
@@ -1026,7 +1026,7 @@ public class NumberFilter : MaterialForm
 		string tempFolderPath = Config.GetTempFolderPath();
 		string text = Path.Combine(tempFolderPath, "Number_Filter_Available_" + Guid.NewGuid().ToString() + ".xlsx");
 		string text2 = text.ToString();
-		File.Copy("MemberListTemplate.xlsx", text2, overwrite: true);
+		File.Copy(AppFiles.PathOf("MemberListTemplate.xlsx"), text2, overwrite: true);
 		FileInfo newFile = new FileInfo(text2);
 		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
 		using (ExcelPackage excelPackage = new ExcelPackage(newFile))

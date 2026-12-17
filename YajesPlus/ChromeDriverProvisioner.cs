@@ -27,7 +27,10 @@ internal static class ChromeDriverProvisioner
 				return resolvedFolder;
 			}
 			attempted = true;
-			string driverFolder = Config.GetChromeDriverFolder();
+			// Not Config.GetChromeDriverFolder(): it copies "chromedriver.exe" from the working directory and throws
+			// when it is not there (the bundled driver lives in drivers\), which stopped provisioning on new installs.
+			string driverFolder = SysFilesBootstrap.SysFolder;
+			Directory.CreateDirectory(driverFolder);
 			string installedChrome = FindChrome();
 			int chromeMajor = MajorVersion(installedChrome);
 			string target = Path.Combine(driverFolder, "chromedriver.exe");

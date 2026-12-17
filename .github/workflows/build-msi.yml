@@ -61,7 +61,7 @@ jobs:
           $out = 'bin\Release\net48'
           $required = @(
             'YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
-            'dataset.txt', 'chatTemplate.csv', 'bootstrap.min.css', 'wapi.js',
+            'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js',
             'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
             'x86\SQLite.Interop.dll', 'drivers\chromedriver.exe', 'languages\English.json', 'languages\Arabic.json',
             'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png',
@@ -111,6 +111,27 @@ jobs:
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
           wix build Installer\YajesPlus.wxs -o "YajesPlus-$env:VERSION.msi" -arch x86
+
+      - name: Test installer and first start on Windows
+        run: |
+          $previous = ''
+          try {
+            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
+            $asset = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
+            if ($asset) { $previous = $asset.browser_download_url }
+          } catch { Write-Host "No previous release to upgrade from: $($_.Exception.Message)" }
+          Write-Host "Previous release MSI: $previous"
+          $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test")
+          if ($previous) { $testArgs += @('-PreviousMsiUrl', $previous) }
+          & powershell @testArgs
+          if ($LASTEXITCODE -ne 0) { throw "Installer tests failed ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-test-logs
+          path: ${{ runner.temp }}/installer-test/*.*
+          if-no-files-found: ignore
 
       - name: Package ZIP and hashes
         run: |

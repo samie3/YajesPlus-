@@ -4,7 +4,7 @@ WhatsApp campaigns, leads and automation in one Windows desktop app. WhatsApp We
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-1.0.7-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.8-0b7265)
 
 ## Download
 
@@ -55,8 +55,8 @@ The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.7
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.7.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.8
+wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.8.msi -arch x86
 ```
 
 The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, checksums and update manifest as artifacts.

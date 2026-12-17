@@ -727,7 +727,8 @@ public partial class YajesForm : MaterialForm
 					Process.Start(new ProcessStartInfo(text)
 					{
 						WindowStyle = ProcessWindowStyle.Hidden,
-						UseShellExecute = true
+						UseShellExecute = true,
+						WorkingDirectory = Application.StartupPath
 					});
 				}
 			}
@@ -1694,7 +1695,7 @@ public partial class YajesForm : MaterialForm
 		savesampleExceldialog.Filter = "Excel Files (*.xlsx)|*.xlsx";
 		if (savesampleExceldialog.ShowDialog() == DialogResult.OK)
 		{
-			File.Copy("templets/SingleSenderTemplate.xlsx", savesampleExceldialog.FileName, overwrite: true);
+			File.Copy(AppFiles.PathOf("templets/SingleSenderTemplate.xlsx"), savesampleExceldialog.FileName, overwrite: true);
 			Utils.showAlert(Strings.Filedownloadedsuccessfully, Alert.enmType.Success);
 		}
 	}
@@ -2253,7 +2254,7 @@ public partial class YajesForm : MaterialForm
 		savesampleExceldialog.Filter = "Excel Files (*.xlsx)|*.xlsx";
 		if (savesampleExceldialog.ShowDialog() == DialogResult.OK)
 		{
-			File.Copy("GroupSenderTemplate.xlsx", savesampleExceldialog.FileName, overwrite: true);
+			File.Copy(AppFiles.PathOf("GroupSenderTemplate.xlsx"), savesampleExceldialog.FileName, overwrite: true);
 			Utils.showAlert(Strings.Filedownloadedsuccessfully, Alert.enmType.Success);
 		}
 	}

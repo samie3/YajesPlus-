@@ -24,9 +24,17 @@ public sealed class WebShell : UserControl
 
 	private readonly Panel loading = new Panel();
 
-	private readonly Label loadingMark = new Label();
+	private readonly Panel loadingMark = new Panel();
+
+	private readonly Label loadingTitle = new Label();
 
 	private readonly Label loadingText = new Label();
+
+	private readonly Label loadingTextArabic = new Label();
+
+	private readonly BrandProgress loadingProgress = new BrandProgress();
+
+	private readonly Timer loadingSlowTimer = new Timer { Interval = 12000 };
 
 	private readonly Panel fallback = new Panel();
 
@@ -46,7 +54,7 @@ public sealed class WebShell : UserControl
 
 	public WebShell()
 	{
-		BackColor = Color.FromArgb(245, 246, 248);
+		BackColor = BrandVisuals.Canvas;
 		webView.Dock = DockStyle.Fill;
 		webView.DefaultBackgroundColor = Color.FromArgb(245, 246, 248);
 		webView.Visible = false;
@@ -56,24 +64,50 @@ public sealed class WebShell : UserControl
 		bootWatchdog.Tick += BootWatchdogTick;
 
 		loading.Dock = DockStyle.Fill;
-		loading.BackColor = Color.FromArgb(245, 246, 248);
-		loadingMark.Text = "Y";
-		loadingMark.Font = new Font("Segoe UI", 18F, FontStyle.Bold);
-		loadingMark.ForeColor = Color.White;
-		loadingMark.BackColor = Color.FromArgb(12, 122, 99);
-		loadingMark.TextAlign = ContentAlignment.MiddleCenter;
-		loadingMark.Size = new Size(46, 46);
-		loadingMark.Location = new Point(0, 0);
-		loadingText.Text = "Preparing your workspace...";
+		loading.BackColor = BrandVisuals.Canvas;
+		loadingMark.Size = new Size(56, 56);
+		loadingMark.BackColor = BrandVisuals.Canvas;
+		loadingMark.Paint += (sender, e) => BrandVisuals.DrawLogo(e.Graphics, new Rectangle(0, 0, loadingMark.Width, loadingMark.Height));
+		loadingTitle.Text = "Yajes Plus";
+		loadingTitle.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
+		loadingTitle.ForeColor = BrandVisuals.Ink;
+		loadingTitle.BackColor = BrandVisuals.Canvas;
+		loadingTitle.TextAlign = ContentAlignment.MiddleCenter;
+		loadingTitle.AutoSize = false;
+		loadingText.Text = "Preparing your workspace…";
 		loadingText.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-		loadingText.ForeColor = Color.FromArgb(102, 112, 133);
+		loadingText.ForeColor = BrandVisuals.Muted;
+		loadingText.BackColor = BrandVisuals.Canvas;
 		loadingText.TextAlign = ContentAlignment.MiddleCenter;
 		loadingText.AutoSize = false;
-		loadingMark.Paint += (sender, e) =>
+		loadingTextArabic.Text = "جارٍ تجهيز مساحة العمل…";
+		loadingTextArabic.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+		loadingTextArabic.ForeColor = BrandVisuals.Muted;
+		loadingTextArabic.BackColor = BrandVisuals.Canvas;
+		loadingTextArabic.TextAlign = ContentAlignment.MiddleCenter;
+		loadingTextArabic.RightToLeft = RightToLeft.Yes;
+		loadingTextArabic.AutoSize = false;
+		loadingProgress.BackColor = BrandVisuals.Canvas;
+		loadingSlowTimer.Tick += (sender, e) =>
 		{
-			using Pen border = new Pen(Color.FromArgb(12, 122, 99));
-			e.Graphics.DrawRectangle(border, 0, 0, loadingMark.Width - 1, loadingMark.Height - 1);
+			loadingSlowTimer.Stop();
+			if (loading.Visible)
+			{
+				loadingText.Text = "Still preparing. The first start can take up to a minute…";
+				loadingTextArabic.Text = "ما زلنا نجهّز مساحة العمل. قد يستغرق التشغيل الأول دقيقة…";
+			}
 		};
+		loading.VisibleChanged += (sender, e) =>
+		{
+			loadingSlowTimer.Stop();
+			if (loading.Visible)
+			{
+				loadingSlowTimer.Start();
+			}
+		};
+		loading.Controls.Add(loadingTitle);
+		loading.Controls.Add(loadingTextArabic);
+		loading.Controls.Add(loadingProgress);
 		loading.Controls.Add(loadingMark);
 		loading.Controls.Add(loadingText);
 		loading.Resize += (sender, e) => LayoutLoading();
@@ -349,10 +383,14 @@ public sealed class WebShell : UserControl
 
 	private void LayoutLoading()
 	{
-		int x = Math.Max(0, (loading.ClientSize.Width - 46) / 2);
-		int y = Math.Max(0, (loading.ClientSize.Height - 46) / 2 - 24);
-		loadingMark.SetBounds(x, y, 46, 46);
-		loadingText.SetBounds(0, y + 62, loading.ClientSize.Width, 24);
+		int width = loading.ClientSize.Width;
+		int center = width / 2;
+		int y = Math.Max(0, loading.ClientSize.Height / 2 - 92);
+		loadingMark.SetBounds(center - 28, y, 56, 56);
+		loadingTitle.SetBounds(0, y + 68, width, 30);
+		loadingText.SetBounds(0, y + 100, width, 22);
+		loadingTextArabic.SetBounds(0, y + 122, width, 22);
+		loadingProgress.SetBounds(center - 120, y + 158, 240, 4);
 	}
 
 	private void LayoutFallback()
@@ -381,6 +419,8 @@ public sealed class WebShell : UserControl
 			{
 				bootWatchdog.Stop();
 				bootWatchdog.Dispose();
+				loadingSlowTimer.Stop();
+				loadingSlowTimer.Dispose();
 				webView.Dispose();
 			}
 			catch (Exception)

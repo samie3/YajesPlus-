@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Src = (Join-Path $PSScriptRoot '..\bin\Release\net48'),
     [string]$Out = (Join-Path $PSScriptRoot 'YajesPlus.wxs'),
     [string]$Icon = (Join-Path $PSScriptRoot '..\app.ico'),
@@ -41,8 +41,28 @@ $refs = ($script:comps | ForEach-Object { '      <ComponentRef Id="' + $_ + '" /
 $xml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="__VERSION__" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Yajes Plus is already installed." />
+  <Package Name="Yajes Plus" Manufacturer="Yajes Plus" Version="__VERSION__" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes" Codepage="1256">
+    <!--
+      Upgrades are authored by hand (instead of MajorUpgrade) so the same version can be detected too:
+        - older version installed  -> YAJES_OLDER_FOUND, removed after InstallValidate, then this one installs (in-place upgrade)
+        - same version installed   -> YAJES_SAME_VERSION_FOUND, launch condition stops with a clear message, nothing changes
+        - newer version installed  -> YAJES_NEWER_FOUND, launch condition stops with a clear message, nothing changes
+      FindRelatedProducts only runs on first-time installs, and running this exact MSI again opens maintenance mode
+      (Installed is set), which the second same-version condition catches while still allowing uninstall and upgrades.
+    -->
+    <Upgrade Code="__UPGRADE__">
+      <UpgradeVersion Minimum="__VERSION__" IncludeMinimum="no" OnlyDetect="yes" Property="YAJES_NEWER_FOUND" />
+      <UpgradeVersion Minimum="__VERSION__" Maximum="__VERSION__" IncludeMinimum="yes" IncludeMaximum="yes" OnlyDetect="yes" Property="YAJES_SAME_VERSION_FOUND" />
+      <UpgradeVersion Maximum="__VERSION__" IncludeMaximum="no" MigrateFeatures="yes" Property="YAJES_OLDER_FOUND" />
+    </Upgrade>
+    <Launch Condition="NOT YAJES_NEWER_FOUND" Message="A newer version of Yajes Plus is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;توجد نسخة أحدث من يجيس بلس مثبتة بالفعل على هذا الجهاز. لم يتم تغيير أي شيء." />
+    <Launch Condition="Installed OR NOT YAJES_SAME_VERSION_FOUND" Message="__SAMEVERSION__" />
+    <Launch Condition="NOT Installed OR REMOVE OR UPGRADINGPRODUCTCODE" Message="__SAMEVERSION__" />
+    <InstallExecuteSequence>
+      <RemoveExistingProducts After="InstallValidate" />
+    </InstallExecuteSequence>
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" MaximumUncompressedMediaSize="2048" />
     <Icon Id="AppIcon" SourceFile="__ICON__" />
     <StandardDirectory Id="LocalAppDataFolder">
@@ -72,6 +92,7 @@ __REFS__
   </Package>
 </Wix>
 '@
-$xml = $xml.Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
+$sameVersion = 'Yajes Plus ' + $Version + ' is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;يجيس بلس ' + $Version + ' مثبت بالفعل على هذا الجهاز. لم يتم تغيير أي شيء.'
+$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
 [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
 Write-Output ('wrote ' + $out + ' components=' + $script:comps.Count)
