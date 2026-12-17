@@ -148,6 +148,12 @@
     <Copy SourceFiles="lib\Microsoft.Bcl.AsyncInterfaces.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\Microsoft.Bcl.AsyncInterfaces.dll')" />
     <Copy SourceFiles="lib\System.Text.Encodings.Web.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\System.Text.Encodings.Web.dll')" />
   </Target>
+  <!-- WaSender.exe: launcher the vendor ScheduleChecker.exe starts for due schedules; it opens YajesPlus.exe (tools\WaSenderShim). -->
+  <Target Name="BuildWaSenderShim" AfterTargets="Build" Inputs="tools\WaSenderShim\Program.cs" Outputs="$(OutputPath)WaSender.exe">
+    <Csc Sources="tools\WaSenderShim\Program.cs" OutputAssembly="$(OutputPath)WaSender.exe" TargetType="winexe" Platform="anycpu"
+         References="@(ReferencePathWithRefAssemblies)" NoStandardLib="true" NoConfig="true" Optimize="true" DebugType="none"
+         Win32Icon="app.ico" UseSharedCompilation="false" ToolExe="$(CscToolExe)" ToolPath="$(CscToolPath)" />
+  </Target>
   <Target Name="CopyWebUiAssets" AfterTargets="Build">
     <ItemGroup>
       <WebUiFile Include="YajesPlus\WebUI\**\*" />

@@ -30,7 +30,15 @@ public class ActivateOnline : Form
 
 	private readonly FrmSplash frmsplash;
 
-	private readonly WebView2 webView;
+	private WebView2 webView;
+
+	// The activation screen must never sit on a blank or loading view: if the page has not said "ready" within
+	// this time, show a bilingual message with Try again, and log the step it was stuck on.
+	private readonly Timer startupWatchdog = new Timer { Interval = StartupStatus.TimeoutMilliseconds };
+
+	private string bootStage = "not started";
+
+	private bool pageReady;
 
 	private readonly Panel fallback;
 
@@ -96,9 +104,25 @@ public class ActivateOnline : Form
 		fallbackClose = MakeFallbackButton("Close", primary: false);
 		fallbackRetry.Click += async delegate
 		{
+			StartupStatus.Mark("activation: retry requested");
+			if (!pageReady)
+			{
+				RecreateWebView();
+			}
 			fallback.Visible = false;
 			webView.Visible = true;
 			await InitializeAsync();
+		};
+		startupWatchdog.Tick += delegate
+		{
+			startupWatchdog.Stop();
+			if (pageReady || IsDisposed)
+			{
+				return;
+			}
+			Utils.LogError("ActivateOnline.StartupTimeout", new TimeoutException("The activation screen did not open within " + startupWatchdog.Interval / 1000 + " s; stuck at: " + bootStage + "."));
+			StartupStatus.Mark("startup-timeout: activation stuck at: " + bootStage);
+			ShowFallback("The activation screen is taking too long\nتأخر فتح شاشة التفعيل", "Click Try again. If it still does not open, restart Windows and make sure Microsoft Edge WebView2 Runtime is installed. Details: " + StartupStatus.FilePath + "\nاضغط \"حاول مرة أخرى\". إذا لم تُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime.", canRetry: true);
 		};
 		fallbackClose.Click += delegate { Close(); };
 		fallback.Controls.Add(fallbackTitle);
@@ -139,8 +163,13 @@ public class ActivateOnline : Form
 			return;
 		}
 		initializing = true;
+		WebView2 view = webView;
+		pageReady = false;
+		startupWatchdog.Stop();
+		startupWatchdog.Start();
 		try
 		{
+			SetStage("checking the WebView2 runtime");
 			if (!HasWebView2Runtime())
 			{
 				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2" : "Microsoft Edge WebView2 is required", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم حاول مجددًا." : "Install the free WebView2 Evergreen Runtime, then try again.", canRetry: false);
@@ -148,8 +177,24 @@ public class ActivateOnline : Form
 			}
 			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
 			Directory.CreateDirectory(userData);
+			if (StartupStatus.SimulateHang)
+			{
+				SetStage("simulated hang (installer test)");
+				return;
+			}
+			SetStage("creating the WebView2 environment (" + userData + ")");
 			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
-			await webView.EnsureCoreWebView2Async(environment);
+			if (view != webView)
+			{
+				return;
+			}
+			SetStage("starting WebView2");
+			await view.EnsureCoreWebView2Async(environment);
+			if (view != webView)
+			{
+				return;
+			}
+			SetStage("loading the activation page");
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
 				ShowFallback(Strings.IsRTL() ? "تعذر فتح شاشة التفعيل" : "The activation screen could not be opened", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وحاول مجددًا." : "Close any other copy of Yajes Plus and try again.", canRetry: true);
@@ -172,12 +217,54 @@ public class ActivateOnline : Form
 		}
 		catch (Exception ex)
 		{
+			if (view != webView)
+			{
+				return;
+			}
 			Utils.LogError("ActivateOnline.Init", ex);
 			ShowFallback(Strings.IsRTL() ? "تعذر فتح شاشة التفعيل" : "The activation screen could not be opened", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وحاول مجددًا." : "Close any other copy of Yajes Plus and try again.", canRetry: true);
 		}
 		finally
 		{
+			if (view == webView)
+			{
+				initializing = false;
+			}
+		}
+	}
+
+	private void SetStage(string stage)
+	{
+		bootStage = stage;
+		StartupStatus.Mark("activation: " + stage);
+	}
+
+	private void RecreateWebView()
+	{
+		try
+		{
+			WebView2 old = webView;
+			webView = new WebView2
+			{
+				Dock = DockStyle.Fill,
+				DefaultBackgroundColor = Color.FromArgb(245, 246, 248)
+			};
+			Controls.Remove(old);
+			Controls.Add(webView);
+			fallback.BringToFront();
+			initialized = false;
 			initializing = false;
+			try
+			{
+				old.Dispose();
+			}
+			catch (Exception)
+			{
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("ActivateOnline.Recreate", ex);
 		}
 	}
 
@@ -208,6 +295,7 @@ public class ActivateOnline : Form
 
 	private void ShowFallback(string title, string detail, bool canRetry)
 	{
+		startupWatchdog.Stop();
 		webView.Visible = false;
 		fallback.Visible = true;
 		fallback.BringToFront();
@@ -222,8 +310,8 @@ public class ActivateOnline : Form
 		int width = fallback.ClientSize.Width;
 		int height = fallback.ClientSize.Height;
 		int center = height / 2;
-		fallbackTitle.SetBounds(24, Math.Max(0, center - 80), Math.Max(0, width - 48), 40);
-		fallbackDetail.SetBounds(24, center - 30, Math.Max(0, width - 48), 60);
+		fallbackTitle.SetBounds(24, Math.Max(0, center - 120), Math.Max(0, width - 48), 60);
+		fallbackDetail.SetBounds(24, Math.Max(0, center - 54), Math.Max(0, width - 48), 92);
 		int buttonsWidth = fallbackRetry.Visible ? 236 : 110;
 		int left = Math.Max(0, (width - buttonsWidth) / 2);
 		fallbackRetry.SetBounds(left, center + 44, 110, 34);
@@ -285,6 +373,12 @@ public class ActivateOnline : Form
 			switch (type)
 			{
 			case "ready":
+				if (!pageReady)
+				{
+					pageReady = true;
+					startupWatchdog.Stop();
+					StartupStatus.Mark("activation-ready");
+				}
 				Reply(id, new { language, version = Application.ProductVersion });
 				break;
 			case "activate":

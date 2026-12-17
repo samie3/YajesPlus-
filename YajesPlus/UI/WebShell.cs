@@ -42,6 +42,21 @@ public sealed class WebShell : UserControl
 
 	private readonly Label fallbackDetail = new Label();
 
+	private readonly Button fallbackRetry = new Button();
+
+	private readonly Button fallbackHelp = new Button();
+
+	// Hard limit for the "Preparing your workspace" screen: if the page has not talked to the app within this time
+	// (WebView2 never initialized, navigation never finished, or the page never sent "ready"), show a clear
+	// bilingual message with Try again / Get help instead of waiting forever, and log which step it was stuck on.
+	private readonly Timer startupWatchdog = new Timer { Interval = StartupStatus.TimeoutMilliseconds };
+
+	private string bootStage = "not started";
+
+	private int startupAttempts;
+
+	private bool pageResponded;
+
 	private bool initializing;
 
 	private bool initialized;
@@ -125,8 +140,17 @@ public sealed class WebShell : UserControl
 		fallbackDetail.ForeColor = Color.FromArgb(102, 112, 133);
 		fallbackDetail.TextAlign = ContentAlignment.MiddleCenter;
 		fallbackDetail.AutoSize = false;
+		StyleFallbackButton(fallbackRetry, "Try again  /  حاول مرة أخرى", primary: true);
+		StyleFallbackButton(fallbackHelp, "Get help  /  المساعدة", primary: false);
+		fallbackRetry.Visible = false;
+		fallbackHelp.Visible = false;
+		fallbackRetry.Click += (sender, e) => RetryStartup();
+		fallbackHelp.Click += (sender, e) => OpenExternal("https://yaajes.com");
+		startupWatchdog.Tick += StartupWatchdogTick;
 		fallback.Controls.Add(fallbackTitle);
 		fallback.Controls.Add(fallbackDetail);
+		fallback.Controls.Add(fallbackRetry);
+		fallback.Controls.Add(fallbackHelp);
 		fallback.Resize += (sender, e) => LayoutFallback();
 		Controls.Add(fallback);
 		LayoutLoading();
@@ -140,20 +164,39 @@ public sealed class WebShell : UserControl
 			return;
 		}
 		initializing = true;
+		pageResponded = false;
+		// A retry replaces the WebView2 control; an older attempt that finishes late must not touch the new one.
+		WebView2 view = webView;
+		if (!startupWatchdog.Enabled)
+		{
+			startupWatchdog.Start();
+		}
 		try
 		{
-			StartupTrace.Mark("WebShell.InitializeAsync start");
+			SetStage("checking the WebView2 runtime");
 			if (!Utils.EnsureWebView2Runtime())
 			{
-				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2 لفتح مساحة العمل." : "Microsoft Edge WebView2 is required to open the workspace.", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم أعد فتح ياجس بلس." : "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus.");
+				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2 لفتح مساحة العمل." : "Microsoft Edge WebView2 is required to open the workspace.", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم أعد فتح ياجس بلس." : "Install the free WebView2 Evergreen Runtime, then reopen Yajes Plus.", canRetry: false);
 				return;
 			}
-			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
+			// After a start that timed out, use a fresh profile folder: a profile still locked by a stuck WebView2
+			// process is the usual reason initialization never completes.
+			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", startupAttempts > 0 ? "WebView2-recovery" : "WebView2");
 			Directory.CreateDirectory(userData);
+			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userData);
+			SetStage("creating the WebView2 environment (" + userData + ")");
 			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
-			StartupTrace.Mark("WebShell environment created");
-			await webView.EnsureCoreWebView2Async(environment);
-			StartupTrace.Mark("WebShell core ready");
+			if (view != webView)
+			{
+				return;
+			}
+			SetStage("starting WebView2");
+			await view.EnsureCoreWebView2Async(environment);
+			if (view != webView)
+			{
+				return;
+			}
+			SetStage("WebView2 ready");
 			if (webView.IsDisposed || webView.CoreWebView2 == null)
 			{
 				ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again.");
@@ -173,17 +216,24 @@ public sealed class WebShell : UserControl
 			core.ProcessFailed += CoreProcessFailed;
 			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
 			initialized = true;
+			SetStage("loading the workspace page");
 			core.Navigate("https://" + HostName + "/index.html");
-			StartupTrace.Mark("WebShell navigated");
 		}
 		catch (Exception ex)
 		{
+			if (view != webView)
+			{
+				return;
+			}
 			Utils.LogError("WebShell", ex);
 			ShowFallback(Strings.IsRTL() ? "تعذر تحميل مساحة العمل." : "The workspace could not be loaded.", Strings.IsRTL() ? "أغلق أي نسخة أخرى من ياجس بلس وافتحه مجددًا." : "Please close any other copy of Yajes Plus and open it again.");
 		}
 		finally
 		{
-			initializing = false;
+			if (view == webView)
+			{
+				initializing = false;
+			}
 		}
 	}
 
@@ -227,6 +277,13 @@ public sealed class WebShell : UserControl
 			return;
 		}
 		bootWatchdog.Stop();
+		if (!pageResponded)
+		{
+			pageResponded = true;
+			startupWatchdog.Stop();
+			SetStage("workspace page responded");
+			StartupStatus.Mark("workspace-ready");
+		}
 		CommandReceived?.Invoke(this, json);
 	}
 
@@ -335,6 +392,10 @@ public sealed class WebShell : UserControl
 
 	private void WebViewInitializationCompleted(object sender, CoreWebView2InitializationCompletedEventArgs e)
 	{
+		if (sender != webView)
+		{
+			return;
+		}
 		if (!e.IsSuccess)
 		{
 			Utils.LogError("WebShell.Init", e.InitializationException);
@@ -344,8 +405,16 @@ public sealed class WebShell : UserControl
 
 	private void WebViewNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
+		if (sender != webView)
+		{
+			return;
+		}
 		if (e.IsSuccess)
 		{
+			if (!pageResponded)
+			{
+				SetStage("workspace page loaded, waiting for it to start");
+			}
 			loading.Visible = false;
 			webView.Visible = true;
 			webView.BringToFront();
@@ -377,8 +446,56 @@ public sealed class WebShell : UserControl
 			}
 			return;
 		}
-		Utils.LogError("WebShell.BootTimeout", new TimeoutException("The web interface still did not start; recreating the web view."));
+		ShowStartupTimeout("the workspace page did not start after a reload");
+	}
+
+	private void SetStage(string stage)
+	{
+		bootStage = stage;
+		StartupStatus.Mark("workspace: " + stage);
+	}
+
+	private void StartupWatchdogTick(object sender, EventArgs e)
+	{
+		startupWatchdog.Stop();
+		if (pageResponded || IsDisposed)
+		{
+			return;
+		}
+		ShowStartupTimeout("stuck at: " + bootStage);
+	}
+
+	private void ShowStartupTimeout(string cause)
+	{
+		startupWatchdog.Stop();
+		bootWatchdog.Stop();
+		string message = "The workspace did not open within " + startupWatchdog.Interval / 1000 + " s (attempt " + (startupAttempts + 1) + "); " + cause + ".";
+		Utils.LogError("WebShell.StartupTimeout", new TimeoutException(message));
+		StartupStatus.Mark("startup-timeout: " + cause);
+		ShowFallback("Yajes Plus is taking too long to open\nتأخر ياجس بلس في الفتح",
+			"Click Try again. If it still does not open, restart Windows, make sure Microsoft Edge WebView2 Runtime is installed, then contact support with the file " + StartupStatus.FilePath + ".\n" +
+			"اضغط \"حاول مرة أخرى\". إذا لم يُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime، ثم تواصل مع الدعم وأرسل الملف أعلاه.",
+			canRetry: true);
+	}
+
+	private void RetryStartup()
+	{
+		startupAttempts++;
+		StartupStatus.Mark("workspace: retry " + startupAttempts + " requested");
+		bootRecoveryStage = 0;
 		RecreateWebView();
+	}
+
+	private static void StyleFallbackButton(Button button, string text, bool primary)
+	{
+		button.Text = text;
+		button.FlatStyle = FlatStyle.Flat;
+		button.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+		button.BackColor = primary ? BrandVisuals.Navy : Color.White;
+		button.ForeColor = primary ? Color.White : BrandVisuals.Ink;
+		button.FlatAppearance.BorderColor = primary ? BrandVisuals.Navy : Color.FromArgb(208, 213, 221);
+		button.Cursor = Cursors.Hand;
+		button.Size = new Size(200, 36);
 	}
 
 	private void LayoutLoading()
@@ -396,12 +513,23 @@ public sealed class WebShell : UserControl
 	private void LayoutFallback()
 	{
 		int width = Math.Max(0, fallback.ClientSize.Width);
-		fallbackTitle.SetBounds(0, Math.Max(0, fallback.ClientSize.Height / 2 - 44), width, 34);
-		fallbackDetail.SetBounds(24, fallback.ClientSize.Height / 2 + 6, Math.Max(0, width - 48), 56);
+		int middle = fallback.ClientSize.Height / 2;
+		bool buttons = fallbackRetry.Visible;
+		int top = buttons ? middle - 110 : middle - 44;
+		fallbackTitle.SetBounds(0, Math.Max(0, top), width, buttons ? 60 : 34);
+		fallbackDetail.SetBounds(24, Math.Max(0, top + (buttons ? 66 : 50)), Math.Max(0, width - 48), buttons ? 90 : 56);
+		int left = Math.Max(0, (width - 416) / 2);
+		fallbackRetry.SetBounds(left, top + 168, 200, 36);
+		fallbackHelp.SetBounds(left + 216, top + 168, 200, 36);
 	}
 
-	private void ShowFallback(string title, string detail)
+	private void ShowFallback(string title, string detail, bool canRetry = true)
 	{
+		startupWatchdog.Stop();
+		bootWatchdog.Stop();
+		StartupStatus.Mark("workspace: showing message: " + title.Replace("\n", " / "));
+		fallbackRetry.Visible = canRetry;
+		fallbackHelp.Visible = true;
 		loading.Visible = false;
 		webView.Visible = false;
 		fallback.Visible = true;
@@ -419,6 +547,8 @@ public sealed class WebShell : UserControl
 			{
 				bootWatchdog.Stop();
 				bootWatchdog.Dispose();
+				startupWatchdog.Stop();
+				startupWatchdog.Dispose();
 				loadingSlowTimer.Stop();
 				loadingSlowTimer.Dispose();
 				webView.Dispose();

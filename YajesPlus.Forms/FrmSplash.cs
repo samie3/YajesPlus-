@@ -154,7 +154,7 @@ public class FrmSplash : Form
 				{
 				}
 			}
-			StartupTrace.Mark("License check finished, valid=" + valid);
+			StartupStatus.Mark(finished == check ? "license checked, valid=" + valid : "license check still running after 15 s, showing activation");
 		}
 		catch (Exception ex)
 		{
@@ -162,7 +162,16 @@ public class FrmSplash : Form
 		}
 		try
 		{
-			await prepareTask;
+			// Data folder preparation is local disk work; never let it hold the splash forever.
+			if (await Task.WhenAny(prepareTask, Task.Delay(TimeSpan.FromSeconds(20))) != prepareTask)
+			{
+				StartupStatus.Mark("data folder preparation still running after 20 s, continuing");
+				Utils.LogError("Splash.PrepareData", new TimeoutException("Preparing the data folders took longer than 20 s; continuing without waiting."));
+			}
+			else
+			{
+				await prepareTask;
+			}
 		}
 		catch (Exception ex)
 		{

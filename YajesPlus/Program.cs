@@ -35,6 +35,7 @@ internal static class Program
 			ActivateExistingInstance();
 			return;
 		}
+		StartupStatus.Begin(Application.ProductVersion);
 		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(DataFolder, "WebView2"));
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);

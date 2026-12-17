@@ -60,7 +60,7 @@ jobs:
         run: |
           $out = 'bin\Release\net48'
           $required = @(
-            'YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
+            'YajesPlus.exe', 'YajesPlus.exe.config', 'WaSender.exe', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
             'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js',
             'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
             'x86\SQLite.Interop.dll', 'drivers\chromedriver.exe', 'languages\English.json', 'languages\Arabic.json',
