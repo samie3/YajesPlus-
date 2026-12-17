@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>شكرًا لاستخدامك ياجس بلس | Thanks for using Yajes Plus</title>
+<link rel="icon" href="brand/yajes-logo-small.svg" type="image/svg+xml">
+<style>
+  :root { --navy: #111159; --navy-2: #17176e; --mint: #7ef5ae; --ink: #101828; --muted: #5b6475; --line: #e4e7ec; --bg: #f4f6f8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif; }
+  .top { background: linear-gradient(135deg, var(--navy-2), var(--navy)); color: #fff; padding: 22px 16px 54px; text-align: center; }
+  .top img { width: 56px; height: 56px; display: block; margin: 0 auto 10px; }
+  .top h1 { margin: 0; font-size: 22px; }
+  .top p { margin: 4px 0 0; color: #c9cbf2; font-size: 14px; }
+  main { max-width: 560px; margin: -36px auto 32px; padding: 0 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: 0 6px 24px rgba(17, 17, 89, .08); }
+  h2 { margin: 0 0 4px; font-size: 18px; }
+  .en { direction: ltr; text-align: left; color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .reasons { display: grid; gap: 8px; margin: 12px 0; }
+  .reason { width: 100%; text-align: start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; font: inherit; color: var(--ink); cursor: pointer; }
+  .reason small { display: block; color: var(--muted); direction: ltr; text-align: left; font-size: 13px; }
+  .reason[aria-pressed="true"] { border-color: var(--navy); background: #f1f1fb; box-shadow: inset -4px 0 0 var(--mint); }
+  textarea { width: 100%; min-height: 76px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; resize: vertical; }
+  .button { display: block; width: 100%; text-align: center; padding: 14px; border-radius: 12px; border: 0; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; text-decoration: none; cursor: pointer; margin-top: 10px; }
+  .primary { background: var(--navy); color: #fff; }
+  .primary:disabled { opacity: .45; cursor: default; }
+  .mint { background: var(--mint); color: var(--navy); }
+  .ghost { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .row .button { margin-top: 0; }
+  .button small { display: block; font-weight: 400; font-size: 12px; opacity: .8; }
+  .note { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 12px; }
+  .thanks { display: none; text-align: center; padding: 6px 0 2px; }
+  .thanks.show { display: block; }
+</style>
+</head>
+<body>
+<header class="top">
+  <img src="brand/yajes-logo-small.svg" alt="Yajes Plus" width="56" height="56">
+  <h1>تمت إزالة ياجس بلس</h1>
+  <p dir="ltr">Yajes Plus has been uninstalled</p>
+</header>
+<main>
+  <div class="card">
+    <h2>لماذا أزلت البرنامج؟</h2>
+    <p class="en">Why did you uninstall? One tap is enough.</p>
+    <div class="reasons" id="reasons">
+      <button class="reason" type="button" data-reason="Did not work or had errors">لم يعمل أو ظهرت أخطاء<small>It did not work or showed errors</small></button>
+      <button class="reason" type="button" data-reason="Hard to use">صعب الاستخدام<small>Hard to use</small></button>
+      <button class="reason" type="button" data-reason="Missing a feature I need">ينقصه ميزة أحتاجها<small>Missing a feature I need</small></button>
+      <button class="reason" type="button" data-reason="Found another tool">وجدت أداة أخرى<small>I found another tool</small></button>
+      <button class="reason" type="button" data-reason="Reinstalling or only needed it for a while">سأعيد التثبيت أو احتجته مؤقتًا<small>Reinstalling, or only needed it for a while</small></button>
+    </div>
+    <textarea id="comment" placeholder="ملاحظة اختيارية… / Optional comment…" maxlength="1000"></textarea>
+    <button class="button primary" id="send" type="button" disabled>إرسال الرأي<small>Send feedback</small></button>
+    <div class="thanks" id="thanks"><strong>شكرًا لك!</strong> <span dir="ltr">Thank you!</span></div>
+    <div class="row">
+      <a class="button mint" href="mailto:i3bdsami@gmail.com?subject=Yajes%20Plus%20help">احصل على مساعدة<small>Get help</small></a>
+      <a class="button ghost" href="https://yaajes.com">زيارة yaajes.com<small>Visit yaajes.com</small></a>
+    </div>
+    <p class="note">يفتح زر الإرسال بريدك برسالة جاهزة، ولا نرسل شيئًا دون موافقتك.<br><span dir="ltr">Send opens your email app with a ready message. Nothing is sent without you.</span></p>
+  </div>
+</main>
+<script>
+  (function () {
+    var version = (new URLSearchParams(location.search).get("v") || "").replace(/[^0-9.]/g, "").slice(0, 20);
+    var chosen = "";
+    var buttons = document.querySelectorAll(".reason");
+    var send = document.getElementById("send");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        for (var j = 0; j < buttons.length; j++) buttons[j].setAttribute("aria-pressed", "false");
+        this.setAttribute("aria-pressed", "true");
+        chosen = this.getAttribute("data-reason");
+        send.disabled = false;
+      });
+    }
+    send.addEventListener("click", function () {
+      var comment = document.getElementById("comment").value.trim();
+      var body = "Reason: " + chosen + "\n" + (comment ? "Comment: " + comment + "\n" : "") + (version ? "Version: " + version + "\n" : "");
+      location.href = "mailto:i3bdsami@gmail.com?subject=" + encodeURIComponent("Yajes Plus uninstall feedback") + "&body=" + encodeURIComponent(body);
+      document.getElementById("thanks").className = "thanks show";
+    });
+  })();
+</script>
+</body>
+</html>

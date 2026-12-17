@@ -242,7 +242,7 @@ public class AddCaption : MyMaterialPopOp
 		base.Controls.Add(this.materialButton13);
 		base.Controls.Add(this.materialButton2);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;

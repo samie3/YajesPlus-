@@ -381,7 +381,7 @@ public class YajesBrowser : Form
 		base.ClientSize = new System.Drawing.Size(1238, 699);
 		base.Controls.Add(this.label1);
 		base.Controls.Add(this.tabControl1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "YajesBrowser";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;

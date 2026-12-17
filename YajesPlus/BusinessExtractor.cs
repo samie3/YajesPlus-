@@ -685,7 +685,7 @@ public class BusinessExtractor : MyMaterialPopOp
 		base.Controls.Add(this.materialCard2);
 		base.Controls.Add(this.materialCard1);
 		base.Controls.Add(this.materialCard3);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "BusinessExtractor";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "BusinessExtractor";

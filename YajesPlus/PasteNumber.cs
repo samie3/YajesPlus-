@@ -143,7 +143,7 @@ public class PasteNumber : MyMaterialPopOp
 		base.ClientSize = new System.Drawing.Size(423, 688);
 		base.Controls.Add(this.materialButton1);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.Name = "PasteNumber";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;

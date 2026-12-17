@@ -638,7 +638,7 @@ public class GeneralSettings : MyMaterialPopOp
 		base.ClientSize = new System.Drawing.Size(760, 580);
 		base.Controls.Add(this.materialTabControl1);
 		base.Controls.Add(footer);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;
 		base.Name = "GeneralSettings";

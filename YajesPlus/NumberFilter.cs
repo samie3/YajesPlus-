@@ -1670,7 +1670,7 @@ public class NumberFilter : MaterialForm
 		base.Controls.Add(this.materialCard5);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
 		base.Name = "NumberFilter";
 		base.Padding = new System.Windows.Forms.Padding(2, 8, 2, 2);

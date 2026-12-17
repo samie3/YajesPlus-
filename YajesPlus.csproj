@@ -141,15 +141,10 @@
       <Link>x86\SQLite.Interop.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="lib\x86\sqlite3.dll" Condition="Exists('lib\x86\sqlite3.dll')">
-      <Link>x86\sqlite3.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
   <Target Name="CopyNativeDeps" AfterTargets="Build">
     <MakeDir Directories="$(OutputPath)x86" Condition="!Exists('$(OutputPath)x86')" />
     <Copy SourceFiles="lib\x86\SQLite.Interop.dll" DestinationFolder="$(OutputPath)x86\" SkipUnchangedFiles="true" Condition="Exists('lib\x86\SQLite.Interop.dll')" />
-    <Copy SourceFiles="lib\x86\sqlite3.dll" DestinationFolder="$(OutputPath)x86\" SkipUnchangedFiles="true" Condition="Exists('lib\x86\sqlite3.dll')" />
     <Copy SourceFiles="lib\Microsoft.Bcl.AsyncInterfaces.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\Microsoft.Bcl.AsyncInterfaces.dll')" />
     <Copy SourceFiles="lib\System.Text.Encodings.Web.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\System.Text.Encodings.Web.dll')" />
   </Target>
@@ -204,6 +199,7 @@
   <ItemGroup>
     <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\chatTemplate.csv" Link="chatTemplate.csv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- x86\sqlite3.dll is not shipped: System.Data.SQLite only loads x86\SQLite.Interop.dll. -->
     <None Include="assets\db.db" Link="db.db" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lib\ScheduleChecker.exe" Link="ScheduleChecker.exe" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lib\ScheduleChecker.exe.config" Link="ScheduleChecker.exe.config" CopyToOutputDirectory="PreserveNewest" />

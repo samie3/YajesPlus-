@@ -6757,7 +6757,7 @@ public partial class YajesForm : MaterialForm
 		base.Controls.Add(this.chkDarkMode);
 		base.Controls.Add(this.lblSection);
 		base.Controls.Add(this.tabMain);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.KeyPreview = true;
 		base.Margin = new System.Windows.Forms.Padding(2);
 		base.Name = "YajesForm";

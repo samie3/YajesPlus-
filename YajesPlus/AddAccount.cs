@@ -116,7 +116,7 @@ public class AddAccount : MyMaterialPopOp
 		page.SendToBack();
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
 		base.ClientSize = new System.Drawing.Size(600, 334);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;
 		base.Name = "AddAccount";

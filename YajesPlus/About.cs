@@ -249,7 +249,7 @@ public class About : MyMaterialPopOp
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		base.ClientSize = new System.Drawing.Size(395, 413);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;

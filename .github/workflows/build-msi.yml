@@ -102,7 +102,11 @@ jobs:
           if ($rows -lt 1) { throw 'The Google Maps engine returned no places.' }
 
       - name: Install WiX
-        run: dotnet tool install --global wix --version 6.0.2
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          wix extension add -g WixToolset.Util.wixext/6.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'Could not add the WiX Util extension.' }
 
       - name: Generate installer sources
         run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version $env:VERSION
@@ -110,7 +114,8 @@ jobs:
       - name: Build MSI
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          wix build Installer\YajesPlus.wxs -o "YajesPlus-$env:VERSION.msi" -arch x86
+          wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o "YajesPlus-$env:VERSION.msi" -arch x86
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
 
       - name: Test installer and first start on Windows
         run: |

@@ -657,7 +657,7 @@ public class RunWarmer : MyMaterialPopOp
 		base.Controls.Add(this.materialButton2);
 		base.Controls.Add(this.materialButton1);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "RunWarmer";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "Run Warmer";

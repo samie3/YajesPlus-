@@ -13,13 +13,42 @@ $upgradeCode = '{6F1C3B2A-8D4E-4B7A-9C21-5E0F7A3D2B11}'
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $Msi = (Resolve-Path $Msi).Path
 $failures = New-Object System.Collections.ArrayList
+$script:timings = New-Object System.Collections.ArrayList
+
+function Msi-Count([string]$path, [string]$table) {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($path, 0))
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT * FROM ``$table``"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $n = 0
+    while ($view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) { $n++ }
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    return $n
+}
+
+function Show-Arp {
+    $userData = @(Get-ChildItem 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Installer\UserData\*\Products' -ErrorAction SilentlyContinue | ForEach-Object { $_.PSPath })
+    foreach ($root in @($userData) + @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+        if (-not (Test-Path $root)) { continue }
+        Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object { $k = $_.PSPath; if (Test-Path "$k\InstallProperties") { Get-ItemProperty "$k\InstallProperties" } else { Get-ItemProperty $k } } | Where-Object { $_.DisplayName -eq 'Yajes Plus' } | ForEach-Object {
+            Write-Host "ARP entry under $root"
+            foreach ($k in 'DisplayName', 'DisplayVersion', 'Publisher', 'DisplayIcon', 'URLInfoAbout', 'HelpLink', 'Contact', 'EstimatedSize', 'NoRepair', 'NoModify') { Write-Host ("  {0,-15} {1}" -f $k, $_.$k) }
+            $script:arp = $_
+        }
+    }
+}
 
 function Fail([string]$message) { [void]$failures.Add($message); Write-Host "::error::$message" }
 
-function Invoke-Msi([string]$what, [string]$path, [string]$name) {
+function Invoke-Msi([string]$what, [string]$path, [string]$name, [string]$ui = '/qn') {
     $log = Join-Path $WorkDir "$name.log"
-    $p = Start-Process msiexec.exe -ArgumentList @($what, "`"$path`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
-    Write-Host ("msiexec {0} {1} -> exit {2}" -f $what, (Split-Path $path -Leaf), $p.ExitCode)
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process msiexec.exe -ArgumentList @($what, "`"$path`"", $ui, '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+    $watch.Stop()
+    Write-Host ("msiexec {0} {1} {2} -> exit {3} in {4:N1} s" -f $what, (Split-Path $path -Leaf), $ui, $p.ExitCode, $watch.Elapsed.TotalSeconds)
+    [void]$script:timings.Add(("{0,-14} {1,6:N1} s  exit {2}" -f $name, $watch.Elapsed.TotalSeconds, $p.ExitCode))
     if ($p.ExitCode -ne 0 -and (Test-Path $log)) {
         $bytes = [IO.File]::ReadAllBytes($log)
         $text = if ($bytes.Length -gt 1 -and $bytes[1] -eq 0) { [Text.Encoding]::Unicode.GetString($bytes) } else { [Text.Encoding]::Default.GetString($bytes) }
@@ -76,11 +105,27 @@ if ($PreviousMsiUrl) {
     }
 }
 
-# 2. Install the new version (upgrade in place).
+# 2. Install the new version (upgrade in place) while the previous version is running.
+Write-Host ("MSI: {0:N1} MiB, {1} files, {2} components" -f ((Get-Item $Msi).Length / 1MB), (Msi-Count $Msi 'File'), (Msi-Count $Msi 'Component'))
+$running = $null
+if ($previousMsi -and (Test-Path $exe)) { $running = Start-Process $exe -PassThru; Start-Sleep -Seconds 8; Write-Host "Previous Yajes Plus running during upgrade: $(-not $running.HasExited)" }
 $r = Invoke-Msi '/i' $Msi 'install'
 if ($r.Code -ne 0) { Fail "New MSI did not install (exit $($r.Code))." }
 $items = Show-Installed 'install'
 if ($items.Count -ne 1 -or $items[0].Version -ne $Version) { Fail "Expected exactly one Yajes Plus $Version after install, found: $(($items | ForEach-Object { $_.Version }) -join ', ')" }
+if ($r.Code -eq 3010) { Fail 'Install asked for a restart.' }
+if ($running -and -not $running.HasExited) { Fail 'The running copy was not closed by the upgrade.'; Stop-Process -Id $running.Id -Force }
+$installedFiles = Get-ChildItem $installDir -Recurse -File
+Write-Host ("Installed: {0} files, {1:N1} MiB" -f $installedFiles.Count, (($installedFiles | Measure-Object Length -Sum).Sum / 1MB))
+if (Test-Path (Join-Path $installDir 'x86\sqlite3.dll')) { Fail 'x86\sqlite3.dll should no longer be installed.' }
+$script:arp = $null
+Show-Arp
+if (-not $script:arp) { Fail 'No Programs and Features entry found.' }
+else {
+    if ($script:arp.Publisher -ne 'Yajes') { Fail "Publisher is '$($script:arp.Publisher)', expected 'Yajes'." }
+    if (-not $script:arp.DisplayIcon) { Fail 'Programs and Features entry has no icon.' }
+    if ($script:arp.URLInfoAbout -ne 'https://yaajes.com') { Fail 'URLInfoAbout is not https://yaajes.com.' }
+}
 foreach ($f in @('YajesPlus.exe', 'db.db', 'chatTemplate.csv', 'wapi.js', 'ScheduleChecker.exe', 'drivers\chromedriver.exe', 'WebUI\index.html', 'WebUI\logo.png')) {
     if (-not (Test-Path (Join-Path $installDir $f))) { Fail "Installed folder is missing $f" }
 }
@@ -156,11 +201,20 @@ if ($checker.WaitForExit(30000)) { Write-Host "ScheduleChecker finished by itsel
 else { Stop-Process -Id $checker.Id -Force; Fail 'ScheduleChecker did not finish within 30 s (likely an error dialog).' }
 Get-Process YajesPlus, ScheduleChecker -ErrorAction SilentlyContinue | Stop-Process -Force
 
-# 8. Uninstall still works.
-$r = Invoke-Msi '/x' $Msi 'uninstall'
+# 8. Uninstall (basic UI, like Settings > Apps) while the app is open: it must close the app, finish, and open the goodbye page.
+$running = Start-Process $exe -PassThru
+Start-Sleep -Seconds 8
+$browsersBefore = @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue).Count
+$r = Invoke-Msi '/x' $Msi 'uninstall' '/qb'
 if ($r.Code -ne 0) { Fail "Uninstall failed (exit $($r.Code))." }
+if (-not $running.HasExited) { Fail 'Uninstall did not close the running app.'; Stop-Process -Id $running.Id -Force }
+if (LogHas $r.Log 'Doing action: YajesGoodbye') { Write-Host 'Goodbye page action ran after removal.' } else { Fail 'Goodbye page action did not run on uninstall.' }
+Start-Sleep -Seconds 6
+Write-Host ("Browser processes before/after uninstall: {0} / {1}" -f $browsersBefore, @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue).Count)
+if (Test-Path $installDir) { $left = @(Get-ChildItem $installDir -Recurse -File); if ($left.Count) { Fail "Uninstall left $($left.Count) files in $installDir" } }
 $items = Show-Installed 'uninstall'
 if ($items.Count -ne 0) { Fail 'Yajes Plus is still registered after uninstall.' }
 
+Write-Host 'Timings:'; $script:timings | ForEach-Object { Write-Host "  $_" }
 if ($failures.Count) { throw ("Installer tests failed:`n" + ($failures -join "`n")) }
 Write-Host 'All installer tests passed.'

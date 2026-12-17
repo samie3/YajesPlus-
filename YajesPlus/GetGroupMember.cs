@@ -746,7 +746,7 @@ public class GetGroupMember : MaterialForm
 		base.Controls.Add(this.lblFootNote);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard2);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "GetGroupMember";
 		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
