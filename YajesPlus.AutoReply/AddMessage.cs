@@ -512,7 +512,7 @@ public class AddMessage : MyMaterialPopOp
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		base.ClientSize = new System.Drawing.Size(948, 689);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;
 		base.Name = "AddMessage";

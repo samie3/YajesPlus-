@@ -139,7 +139,7 @@ public class CountryCodeInput : MyMaterialPopOp
 		base.ClientSize = new System.Drawing.Size(549, 184);
 		base.Controls.Add(this.materialButton1);
 		base.Controls.Add(this.materialMaskedTextBox1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.MinimizeBox = false;
 		base.Name = "CountryCodeInput";

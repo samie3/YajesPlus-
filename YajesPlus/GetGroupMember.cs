@@ -514,7 +514,7 @@ public class GetGroupMember : MaterialForm
 		string tempFolderPath = Config.GetTempFolderPath();
 		string text = Path.Combine(tempFolderPath, "Multiple_" + DownloaType + "_Members" + Guid.NewGuid().ToString() + ".xlsx");
 		string text2 = text.ToString();
-		File.Copy("MemberListTemplate.xlsx", text2, overwrite: true);
+		File.Copy(AppFiles.PathOf("MemberListTemplate.xlsx"), text2, overwrite: true);
 		FileInfo newFile = new FileInfo(text2);
 		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
 		using (ExcelPackage excelPackage = new ExcelPackage(newFile))
@@ -746,7 +746,7 @@ public class GetGroupMember : MaterialForm
 		base.Controls.Add(this.lblFootNote);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard2);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "GetGroupMember";
 		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;

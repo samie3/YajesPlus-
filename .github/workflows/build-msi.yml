@@ -60,8 +60,8 @@ jobs:
         run: |
           $out = 'bin\Release\net48'
           $required = @(
-            'YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
-            'dataset.txt', 'chatTemplate.csv', 'bootstrap.min.css', 'wapi.js',
+            'YajesPlus.exe', 'YajesPlus.exe.config', 'WaSender.exe', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
+            'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js',
             'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
             'x86\SQLite.Interop.dll', 'drivers\chromedriver.exe', 'languages\English.json', 'languages\Arabic.json',
             'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png',
@@ -102,7 +102,11 @@ jobs:
           if ($rows -lt 1) { throw 'The Google Maps engine returned no places.' }
 
       - name: Install WiX
-        run: dotnet tool install --global wix --version 6.0.2
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          wix extension add -g WixToolset.Util.wixext/6.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'Could not add the WiX Util extension.' }
 
       - name: Generate installer sources
         run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version $env:VERSION
@@ -110,7 +114,29 @@ jobs:
       - name: Build MSI
         run: |
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          wix build Installer\YajesPlus.wxs -o "YajesPlus-$env:VERSION.msi" -arch x86
+          wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o "YajesPlus-$env:VERSION.msi" -arch x86
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
+
+      - name: Test installer and first start on Windows
+        run: |
+          $previous = ''
+          try {
+            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
+            $asset = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
+            if ($asset) { $previous = $asset.browser_download_url }
+          } catch { Write-Host "No previous release to upgrade from: $($_.Exception.Message)" }
+          Write-Host "Previous release MSI: $previous"
+          $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test")
+          if ($previous) { $testArgs += @('-PreviousMsiUrl', $previous) }
+          & powershell @testArgs
+          if ($LASTEXITCODE -ne 0) { throw "Installer tests failed ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-test-logs
+          path: ${{ runner.temp }}/installer-test/*.*
+          if-no-files-found: ignore
 
       - name: Package ZIP and hashes
         run: |

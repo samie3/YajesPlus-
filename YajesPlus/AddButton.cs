@@ -342,7 +342,7 @@ public class AddButton : MyMaterialPopOp
 		base.Controls.Add(this.btnDelete);
 		base.Controls.Add(this.btnSave);
 		base.Controls.Add(this.materialCard1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.MaximizeBox = false;
 		base.Name = "AddButton";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;

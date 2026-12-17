@@ -361,7 +361,7 @@ public class BusinessExtractor : MyMaterialPopOp
 		string tempFolderPath = Config.GetTempFolderPath();
 		string text = Path.Combine(tempFolderPath, "Number_Filter_" + Guid.NewGuid().ToString() + ".xlsx");
 		string text2 = text.ToString();
-		File.Copy("MemberListTemplate.xlsx", text2, overwrite: true);
+		File.Copy(AppFiles.PathOf("MemberListTemplate.xlsx"), text2, overwrite: true);
 		FileInfo newFile = new FileInfo(text2);
 		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
 		using (ExcelPackage excelPackage = new ExcelPackage(newFile))
@@ -685,7 +685,7 @@ public class BusinessExtractor : MyMaterialPopOp
 		base.Controls.Add(this.materialCard2);
 		base.Controls.Add(this.materialCard1);
 		base.Controls.Add(this.materialCard3);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "BusinessExtractor";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "BusinessExtractor";

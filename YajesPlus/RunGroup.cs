@@ -1442,7 +1442,7 @@ public class RunGroup : MaterialForm
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.materialCard1);
 		base.Controls.Add(this.materialCard2);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
 		base.Name = "RunGroup";
 		base.Padding = new System.Windows.Forms.Padding(3, 64, 3, 2);

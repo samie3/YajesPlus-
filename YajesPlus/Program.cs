@@ -35,12 +35,14 @@ internal static class Program
 			ActivateExistingInstance();
 			return;
 		}
+		StartupStatus.Begin(Application.ProductVersion);
 		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(DataFolder, "WebView2"));
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
 		Application.ThreadException += OnThreadException;
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		Task<Dictionary<object, object>> licenseTask = null;
+		PrepareSysFiles();
 		if (MapsCommandLine.Handles(args))
 		{
 			PrepareDataFolders();
@@ -111,10 +113,61 @@ internal static class Program
 		}
 	}
 
+	private static bool sysFilesWarningShown;
+
+	/// <summary>
+	/// Runs before anything can call WASender.Config.GetSysFolderPath(): moves an old data folder into place,
+	/// then makes sure SysFiles holds db.db and chatTemplate.csv so that method never has to copy them from
+	/// the working directory (the cause of "Could not find file 'db.db'").
+	/// </summary>
+	private static void PrepareSysFiles()
+	{
+		try
+		{
+			MigrateDataFolder();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("DataFolder.Migrate", ex);
+		}
+		try
+		{
+			SysFilesBootstrap.Ensure();
+			StartupTrace.Mark("SysFiles ready");
+		}
+		catch (Exception ex)
+		{
+			LogCrash(ex);
+			if (!sysFilesWarningShown)
+			{
+				sysFilesWarningShown = true;
+				string folder = "";
+				try
+				{
+					folder = SysFilesBootstrap.SysFolder;
+				}
+				catch (Exception)
+				{
+				}
+				MessageBox.Show("Yajes Plus could not prepare its data folder" + (folder.Length > 0 ? " (" + folder + ")" : "") + ". Accounts and schedules may not open until this is fixed. Check that the folder is not read-only, then reopen Yajes Plus. Details were saved to: " + LogPath
+					+ "\n\nتعذر على ياجس بلس تجهيز مجلد البيانات. قد لا تفتح الحسابات والجداول حتى يُحل ذلك. تأكد أن المجلد غير مخصص للقراءة فقط ثم أعد فتح البرنامج.",
+					"Yajes Plus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+			}
+		}
+	}
+
 	internal static void PrepareDataFolders()
 	{
 		MigrateDataFolder();
 		TightenDataFolderPermissions();
+		try
+		{
+			SysFilesBootstrap.Ensure();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SysFiles.Ensure", ex);
+		}
 		Func<string>[] folderGetters =
 		{
 			WASender.Config.GetSysFolderPath,

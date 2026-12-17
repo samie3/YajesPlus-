@@ -1310,7 +1310,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		base.Controls.Add(this.label2);
 		base.Controls.Add(this.materialCard3);
 		base.Controls.Add(this.tableLayoutPanel1);
-		base.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
+		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "WaAutoReplyForm";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
 		this.Text = "WhatsApp Bot";

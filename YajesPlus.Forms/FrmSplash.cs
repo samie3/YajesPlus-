@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using YajesPlus;
+using YajesPlus.UI;
 
 namespace YajesPlus.Forms;
 
@@ -15,11 +16,9 @@ public class FrmSplash : Form
 
 	private const int BrandHeight = 232;
 
-	private static readonly Color Brand = Color.FromArgb(17, 17, 89);
+	private static readonly Color Brand = BrandVisuals.Navy;
 
-	private static readonly Bitmap Logo = LoadLogo();
-
-	private static readonly Color Canvas = Color.FromArgb(245, 246, 248);
+	private static readonly Color Canvas = BrandVisuals.Canvas;
 
 	private static readonly Color Ink = Color.FromArgb(16, 24, 40);
 
@@ -33,7 +32,7 @@ public class FrmSplash : Form
 
 	private readonly Label subtitleArabic;
 
-	private readonly ProgressBar progress;
+	private readonly BrandProgress progress;
 
 	private bool started;
 
@@ -89,11 +88,9 @@ public class FrmSplash : Form
 			RightToLeft = RightToLeft.Yes,
 			BackColor = Canvas
 		};
-		progress = new ProgressBar
+		progress = new BrandProgress
 		{
-			Style = ProgressBarStyle.Marquee,
-			MarqueeAnimationSpeed = 30,
-			Size = new Size(240, 6)
+			Size = new Size(240, 4)
 		};
 		Controls.Add(mark);
 		Controls.Add(title);
@@ -111,51 +108,9 @@ public class FrmSplash : Form
 		e.Graphics.FillRectangle(brush, 0, 0, Width, 6);
 	}
 
-	private static Bitmap LoadLogo()
-	{
-		try
-		{
-			using Stream stream = typeof(FrmSplash).Assembly.GetManifestResourceStream("YajesPlus.app.ico");
-			if (stream != null)
-			{
-				using Icon icon = new Icon(stream, new Size(64, 64));
-				return icon.ToBitmap();
-			}
-		}
-		catch (Exception)
-		{
-		}
-		return null;
-	}
-
 	private void PaintMark(object sender, PaintEventArgs e)
 	{
-		e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-		if (Logo != null)
-		{
-			e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-			e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-			e.Graphics.DrawImage(Logo, new Rectangle(0, 0, mark.Width, mark.Height));
-			return;
-		}
-		Rectangle bounds = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
-		using GraphicsPath path = RoundedRect(bounds, 15);
-		using SolidBrush brush = new SolidBrush(Brand);
-		e.Graphics.FillPath(brush, path);
-		using Font font = new Font("Segoe UI", 22F, FontStyle.Bold);
-		TextRenderer.DrawText(e.Graphics, "Y", font, mark.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-	}
-
-	private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
-	{
-		int diameter = radius * 2;
-		GraphicsPath path = new GraphicsPath();
-		path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180f, 90f);
-		path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270f, 90f);
-		path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0f, 90f);
-		path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90f, 90f);
-		path.CloseFigure();
-		return path;
+		BrandVisuals.DrawLogo(e.Graphics, new Rectangle(0, 0, mark.Width, mark.Height));
 	}
 
 	private void LayoutSplash()
@@ -165,7 +120,7 @@ public class FrmSplash : Form
 		title.SetBounds(0, 108, ClientSize.Width, 30);
 		subtitle.SetBounds(0, 140, ClientSize.Width, 20);
 		subtitleArabic.SetBounds(0, 160, ClientSize.Width, 20);
-		progress.SetBounds(center - 120, 194, 240, 6);
+		progress.SetBounds(center - 120, 196, 240, 4);
 	}
 
 	protected override async void OnShown(EventArgs e)
@@ -199,7 +154,7 @@ public class FrmSplash : Form
 				{
 				}
 			}
-			StartupTrace.Mark("License check finished, valid=" + valid);
+			StartupStatus.Mark(finished == check ? "license checked, valid=" + valid : "license check still running after 15 s, showing activation");
 		}
 		catch (Exception ex)
 		{
@@ -207,7 +162,16 @@ public class FrmSplash : Form
 		}
 		try
 		{
-			await prepareTask;
+			// Data folder preparation is local disk work; never let it hold the splash forever.
+			if (await Task.WhenAny(prepareTask, Task.Delay(TimeSpan.FromSeconds(20))) != prepareTask)
+			{
+				StartupStatus.Mark("data folder preparation still running after 20 s, continuing");
+				Utils.LogError("Splash.PrepareData", new TimeoutException("Preparing the data folders took longer than 20 s; continuing without waiting."));
+			}
+			else
+			{
+				await prepareTask;
+			}
 		}
 		catch (Exception ex)
 		{
