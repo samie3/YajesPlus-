@@ -357,6 +357,9 @@ $r = Invoke-Msi '/x' $Msi 'uninstall-open' '/qb' 120
 Check-Removed 'Uninstall with app open' $r
 Check 'Uninstall with app open: app closed' ($app.HasExited)
 Check 'Uninstall with app open: goodbye page action ran' (LogHas $r.Log 'Doing action: YajesGoodbye')
+# The goodbye page opened a browser; close it so the next screenshots show Yajes Plus (CI only).
+Start-Sleep -Seconds 3
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Stop-InstallProcs
 
 # 11. Fresh install (nothing installed), basic UI: Yajes Plus opens by itself and reaches its first screen.

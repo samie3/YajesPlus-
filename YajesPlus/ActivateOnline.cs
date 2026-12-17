@@ -122,7 +122,7 @@ public class ActivateOnline : Form
 			}
 			Utils.LogError("ActivateOnline.StartupTimeout", new TimeoutException("The activation screen did not open within " + startupWatchdog.Interval / 1000 + " s; stuck at: " + bootStage + "."));
 			StartupStatus.Mark("startup-timeout: activation stuck at: " + bootStage);
-			ShowFallback("The activation screen is taking too long\nتأخر فتح شاشة التفعيل", "Click Try again. If it still does not open, restart Windows and make sure Microsoft Edge WebView2 Runtime is installed. Details: " + StartupStatus.FilePath + "\nاضغط \"حاول مرة أخرى\". إذا لم تُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime.", canRetry: true);
+			ShowFallback("The activation screen is taking too long\nتأخر فتح شاشة التفعيل", "Click Try again. If it still does not open, restart Windows and make sure Microsoft Edge WebView2 Runtime is installed. Details: " + StartupStatus.FilePath + "\n\u202Bاضغط \"حاول مرة أخرى\". إذا لم تُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime.\u202C", canRetry: true);
 		};
 		fallbackClose.Click += delegate { Close(); };
 		fallback.Controls.Add(fallbackTitle);

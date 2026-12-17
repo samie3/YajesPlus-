@@ -474,7 +474,7 @@ public sealed class WebShell : UserControl
 		StartupStatus.Mark("startup-timeout: " + cause);
 		ShowFallback("Yajes Plus is taking too long to open\nتأخر ياجس بلس في الفتح",
 			"Click Try again. If it still does not open, restart Windows, make sure Microsoft Edge WebView2 Runtime is installed, then contact support with the file " + StartupStatus.FilePath + ".\n" +
-			"اضغط \"حاول مرة أخرى\". إذا لم يُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime، ثم تواصل مع الدعم وأرسل الملف أعلاه.",
+			"\u202Bاضغط \"حاول مرة أخرى\". إذا لم يُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime، ثم تواصل مع الدعم وأرسل الملف أعلاه.\u202C",
 			canRetry: true);
 	}
 
