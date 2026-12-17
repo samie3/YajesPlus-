@@ -98,121 +98,56 @@ public static class ProjectCommon
 
 	public static string ReplaceKeyMarker(string text, List<ParameterModel> parameterModelList = null, string contactNameForNameVariable = null, string recipientNumber = null)
 	{
-		if (text == null)
+		if (string.IsNullOrEmpty(text))
 		{
-			text = "";
+			return "";
 		}
-		string[] array = text.Split('\n');
-		string text2 = "";
-		int num = 1;
-		string[] array2 = array;
-		foreach (string text3 in array2)
+		// Every line is kept, blank lines included, so paragraph breaks reach the recipient as written.
+		string[] lines = text.Replace("\r\n", "\n").Split('\n');
+		for (int index = 0; index < lines.Length; index++)
 		{
-			if (!(text3 != ""))
+			string line = lines[index];
+			if (line.Length == 0)
 			{
 				continue;
 			}
-			string text4 = text3;
-			if (text3.Contains("{{ KEY :"))
+			if (line.Contains("{{ KEY :"))
 			{
-				string text5 = Utils.ExtractBetweenTwoStrings(text3, "{{ KEY :", "}}", IncludeStartString: false, IncludeEndString: false);
-				string[] array3 = text5.Split('|');
-				string newValue = array3[Utils.getRandom(0, array3.Length - 1)];
-				text4 = text3.Replace("{{ KEY :" + text5 + "}}", newValue);
+				string inner = Utils.ExtractBetweenTwoStrings(line, "{{ KEY :", "}}", IncludeStartString: false, IncludeEndString: false);
+				string[] options = inner.Split('|');
+				line = line.Replace("{{ KEY :" + inner + "}}", options[Utils.getRandom(0, options.Length - 1)]);
 			}
-			if (text4.Contains("{{ RANDOM }}"))
+			if (line.Contains("{{ RANDOM }}"))
 			{
-				string newValue2 = Utils.getRandom(10000, 50000).ToString();
-				text4 = text4.Replace("{{ RANDOM }}", newValue2);
+				line = line.Replace("{{ RANDOM }}", Utils.getRandom(10000, 50000).ToString());
 			}
-			if (text4.Contains("{{sys.date}}"))
+			if (line.Contains("{{sys.date}}"))
 			{
-				string text6 = Utils.getRandom(10000, 50000).ToString();
-				text4 = text4.Replace("{{sys.date}}", Utils.exactDatetime());
+				line = line.Replace("{{sys.date}}", Utils.exactDatetime());
 			}
 			if (parameterModelList != null)
 			{
 				foreach (ParameterModel parameterModel in parameterModelList)
 				{
-					if (text4.ToLower().Contains("{{" + parameterModel.ParameterName.ToLower() + "}}"))
+					if (parameterModel == null || string.IsNullOrEmpty(parameterModel.ParameterName))
 					{
-						text4 = text4.Replace("{{" + parameterModel.ParameterName + "}}", parameterModel.ParameterValue);
+						continue;
+					}
+					string marker = "{{" + parameterModel.ParameterName + "}}";
+					int found = line.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+					while (found >= 0)
+					{
+						line = line.Substring(0, found) + (parameterModel.ParameterValue ?? "") + line.Substring(found + marker.Length);
+						found = line.IndexOf(marker, found + (parameterModel.ParameterValue ?? "").Length, StringComparison.OrdinalIgnoreCase);
 					}
 				}
 			}
-			if (text4.Contains("[NAME]"))
-			{
-				text4 = text4.Replace("[NAME]", contactNameForNameVariable ?? "");
-			}
-			text4 = ExpandBracketTokens(text4, contactNameForNameVariable, recipientNumber);
-			if (num < array.Count())
-			{
-				text4 += "\n";
-				text2 += text4;
-			}
-			else
-			{
-				text2 += text4;
-			}
-			num++;
+			lines[index] = MessageVariables.Expand(line, contactNameForNameVariable, recipientNumber, parameterModelList);
 		}
-		return text2.Replace("`", "");
-	}
-
-	private static readonly System.Text.RegularExpressions.Regex BracketTokenPattern = new System.Text.RegularExpressions.Regex(@"\[([^\[\]]+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-	private static string ExpandBracketTokens(string text, string contactName, string recipientNumber)
-	{
-		if (string.IsNullOrEmpty(text))
-		{
-			return text;
-		}
-		return BracketTokenPattern.Replace(text, delegate(System.Text.RegularExpressions.Match match)
-		{
-			string content = match.Groups[1].Value.Trim();
-			if (content.Length == 0)
-			{
-				return match.Value;
-			}
-			if (content.IndexOf('|') >= 0 || content.IndexOf(',') >= 0)
-			{
-				string[] options = content.Split(new char[] { '|', ',' }, StringSplitOptions.RemoveEmptyEntries);
-				List<string> valid = new List<string>();
-				foreach (string option in options)
-				{
-					string trimmed = option.Trim();
-					if (trimmed.Length > 0)
-					{
-						valid.Add(trimmed);
-					}
-				}
-				if (valid.Count > 0)
-				{
-					return valid[Utils.getRandom(0, valid.Count - 1)];
-				}
-				return match.Value;
-			}
-			switch (content.ToUpperInvariant())
-			{
-			case "NAME":
-				return contactName ?? "";
-			case "PHONE":
-			case "NUMBER":
-				return recipientNumber ?? "";
-			case "DATE":
-				return DateTime.Now.ToString("yyyy-MM-dd");
-			case "TIME":
-				return DateTime.Now.ToString("HH:mm");
-			case "DATETIME":
-				return DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-			case "DAY":
-				return DateTime.Now.ToString("dddd");
-			case "RANDOM":
-				return Utils.getRandom(10000, 99999).ToString();
-			default:
-				return match.Value;
-			}
-		});
+		string result = string.Join("\n", lines);
+		// Single backticks break the WhatsApp Web script; ```monospace``` blocks are WhatsApp formatting and stay.
+		result = result.Replace("```", "\u0001").Replace("`", "").Replace("\u0001", "```");
+		return result;
 	}
 
 	public static void initWABrowser(YajesBrowser browser, InitStatusEnum _initStatus, InitStatusEnum initStatusEnum, Label lblInitStatus)

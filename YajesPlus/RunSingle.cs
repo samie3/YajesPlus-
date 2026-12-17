@@ -560,13 +560,10 @@ public class RunSingle : MaterialForm
 			isFirstMessage = false;
 			Thread.Sleep(500);
 			string text = null;
-			if (mesageModel.longMessage.Contains("[NAME]") || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => f.Caption != null && f.Caption.Contains("[NAME]"))))
+			if (MessageVariables.UsesName(mesageModel.longMessage) || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => MessageVariables.UsesName(f.Caption))))
 			{
-				text = ((generalSettingsModel.browserType != 1) ? Task.Run(() => WPPHelper.GetContactNameAsync(wv, item.number)).Result : WAPIHelper.GetContactName(driver, item.number));
-				if (string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(item.name))
-				{
-					text = item.name;
-				}
+				// The name in the imported list wins; WhatsApp's saved name is only a fallback.
+				text = !string.IsNullOrWhiteSpace(item.name) ? item.name : ((generalSettingsModel.browserType != 1) ? Task.Run(() => WPPHelper.GetContactNameAsync(wv, item.number)).Result : WAPIHelper.GetContactName(driver, item.number));
 			}
 			string text2 = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, text, item.number);
 			ButtonHolderModel buttonHolderModel = null;
@@ -575,7 +572,7 @@ public class RunSingle : MaterialForm
 				buttonHolderModel = mesageModel.buttons[0];
 			}
 			ButtonHolderModel escapedButtonHolder = YajesForm.EscapeButtonHolder(buttonHolderModel);
-			foreach (FilesModel file in mesageModel.files)
+			foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 			{
 				file.fileName = Path.GetFileName(file.filePath);
 				byte[] inArray = File.ReadAllBytes(file.filePath);
@@ -594,7 +591,7 @@ public class RunSingle : MaterialForm
 					{
 						if (file.Caption != null)
 						{
-							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text);
+							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text, item.number);
 						}
 						if (file.attachWithMainMessage)
 						{
@@ -629,7 +626,7 @@ public class RunSingle : MaterialForm
 					{
 						if (file.Caption != null)
 						{
-							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text);
+							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text, item.number);
 						}
 						text5 = text5.Replace("data:application/octet-stream;", "data:audio/ogg;codecs=opus;");
 						if (file.attachWithMainMessage)
@@ -666,7 +663,7 @@ public class RunSingle : MaterialForm
 						string caption = file.Caption;
 						if (file.Caption != null)
 						{
-							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text);
+							file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, text, item.number);
 						}
 						if (file.attachWithMainMessage)
 						{
@@ -836,13 +833,9 @@ public class RunSingle : MaterialForm
 			}
 			isFirstMessage = false;
 			string contactNameForName = null;
-			if (mesageModel.longMessage.Contains("[NAME]") || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => f.Caption != null && f.Caption.Contains("[NAME]"))))
+			if (MessageVariables.UsesName(mesageModel.longMessage) || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => MessageVariables.UsesName(f.Caption))))
 			{
-				contactNameForName = ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, item.number)) : WAPIHelper.GetContactName(driver, item.number));
-				if (string.IsNullOrEmpty(contactNameForName) && !string.IsNullOrEmpty(item.name))
-				{
-					contactNameForName = item.name;
-				}
+				contactNameForName = !string.IsNullOrWhiteSpace(item.name) ? item.name : ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, item.number)) : WAPIHelper.GetContactName(driver, item.number));
 			}
 			string NewMessage = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, contactNameForName, item.number);
 			ButtonHolderModel holder = null;
@@ -857,7 +850,7 @@ public class RunSingle : MaterialForm
 			{
 			}
 			ButtonHolderModel escapedHolder = YajesForm.EscapeButtonHolder(holder);
-			foreach (FilesModel file in mesageModel.files)
+			foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 			{
 				if (file.type == StaticMethods.media || file.type == null || file.type == "")
 				{
@@ -882,7 +875,7 @@ public class RunSingle : MaterialForm
 						{
 							if (file.Caption != null)
 							{
-								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName);
+								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName, item.number);
 							}
 							if (file.attachWithMainMessage)
 							{
@@ -917,7 +910,7 @@ public class RunSingle : MaterialForm
 						{
 							if (file.Caption != null)
 							{
-								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName);
+								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName, item.number);
 							}
 							text3 = text3.Replace("data:application/octet-stream;", "data:audio/ogg;codecs=opus;");
 							if (file.attachWithMainMessage)
@@ -954,7 +947,7 @@ public class RunSingle : MaterialForm
 							string OriginalCaption = file.Caption;
 							if (file.Caption != null)
 							{
-								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName);
+								file.Caption = ProjectCommon.ReplaceKeyMarker(file.Caption, item.parameterModelList, contactNameForName, item.number);
 							}
 							if (file.attachWithMainMessage)
 							{

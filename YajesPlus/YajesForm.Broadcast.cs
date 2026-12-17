@@ -1681,8 +1681,8 @@ namespace YajesPlus
 				id = "friday",
 				nameEn = "Friday blessing",
 				nameAr = "جمعة مباركة",
-				textEn = "Friday blessings to you and your family. May your day be filled with peace and joy. 🌿",
-				textAr = "جمعة مباركة لك ولعائلتك، وكل عام وأنتم بخير. 🌿",
+				textEn = "[GREETING] [FIRST_NAME], Friday blessings to you and your family. May your day be filled with peace and joy.",
+				textAr = "[التحية] [الاسم الأول]، جمعة مباركة لك ولعائلتك.",
 				group = "occasion"
 			});
 			templates.Add(new
@@ -1690,8 +1690,8 @@ namespace YajesPlus
 				id = "weekend",
 				nameEn = "Weekend offer",
 				nameAr = "عروض الويكند",
-				textEn = "Weekend offer! Enjoy [a|20%|30%] off selected items until [DATE]. Reply ORDER to reserve yours.",
-				textAr = "عروض الويكند! خصم [a|20%|30%] على مجموعة مختارة حتى [DATE]. أرسل «طلب» لحجز طلبك.",
+				textEn = "Weekend offer! Enjoy [20%|30%] off selected items this weekend. Reply ORDER to reserve yours.",
+				textAr = "عروض نهاية الأسبوع: خصم [20%|30%] على منتجات مختارة حتى نهاية الأسبوع. أرسل «طلب» لنحجز لك طلبك.",
 				group = "offer"
 			});
 			templates.Add(new
@@ -1699,8 +1699,8 @@ namespace YajesPlus
 				id = "eid",
 				nameEn = "Eid greeting",
 				nameAr = "تهنئة العيد",
-				textEn = "Eid Mubarak! May your home be full of joy. [a|Our Eid offer is live|Enjoy our Eid collection] — reply for details.",
-				textAr = "عيد مبارك! أسعد الله أيامكم. [a|عرض العيد متاح الآن|تشكيلة العيد وصلت] — راسلنا للتفاصيل.",
+				textEn = "Eid Mubarak! May your home be full of joy. [Our Eid offer is live|Our Eid collection is here]. Reply for details.",
+				textAr = "عيدكم مبارك، وأسعد الله أيامكم. [عرض العيد متاح الآن|وصلت تشكيلة العيد]، راسلنا للتفاصيل.",
 				group = "occasion"
 			});
 			templates.Add(new
@@ -1708,8 +1708,8 @@ namespace YajesPlus
 				id = "ramadan",
 				nameEn = "Ramadan offer",
 				nameAr = "عرض رمضان",
-				textEn = "Ramadan Kareem! [a|Our Ramadan offers are here|Browse our Ramadan collection]. Delivery is available until [TIME].",
-				textAr = "رمضان كريم! [a|عروض رمضان وصلت|تصفح تشكيلة رمضان]. التوصيل متاح حتى [TIME].",
+				textEn = "Ramadan Kareem! [Our Ramadan offers are here|Our Ramadan collection is here]. Delivery is available until midnight.",
+				textAr = "رمضان كريم. [وصلت عروض رمضان|وصلت تشكيلة رمضان]، والتوصيل متاح حتى منتصف الليل.",
 				group = "occasion"
 			});
 			templates.Add(new
@@ -1717,8 +1717,8 @@ namespace YajesPlus
 				id = "national",
 				nameEn = "National Day",
 				nameAr = "اليوم الوطني",
-				textEn = "Happy National Day! Celebrate with [a|20% off|special prices] on all orders this week. 🇸🇦",
-				textAr = "اليوم الوطني! احتفل معنا [a|بخصم 20%|بأسعار خاصة] على جميع الطلبات هذا الأسبوع. 🇸🇦",
+				textEn = "Happy National Day! Celebrate with [20% off|special prices] on all orders this week.",
+				textAr = "بمناسبة اليوم الوطني، احتفل معنا [بخصم 20%|بأسعار خاصة] على جميع الطلبات هذا الأسبوع.",
 				group = "occasion"
 			});
 			templates.Add(new
@@ -1726,8 +1726,8 @@ namespace YajesPlus
 				id = "price",
 				nameEn = "Price inquiry",
 				nameAr = "استفسار عن السعر",
-				textEn = "Hello [NAME], the price of [a|your requested item|this item] is [a|SAR 99|SAR 149]. Would you like to order?",
-				textAr = "مرحبًا [NAME]، سعر [a|المنتج المطلوب|هذا المنتج] هو [a|99 ريال|149 ريال]. هل ترغب بالطلب؟",
+				textEn = "Hello [FIRST_NAME], the price of the item you asked about is SAR 99. Would you like to order?",
+				textAr = "أهلًا [الاسم الأول]، سعر المنتج الذي سألت عنه 99 ريالًا. هل ترغب في الطلب؟",
 				group = "service"
 			});
 			templates.Add(new
@@ -1735,8 +1735,8 @@ namespace YajesPlus
 				id = "delivery",
 				nameEn = "Delivery details",
 				nameAr = "تفاصيل التوصيل",
-				textEn = "Hello [NAME], we deliver to your area. Orders before [TIME] arrive the same day. Delivery fee is [a|free|SAR 15].",
-				textAr = "مرحبًا [NAME]، نوصل إلى منطقتك. الطلبات قبل [TIME] تصل في نفس اليوم. رسوم التوصيل [a|مجانية|15 ريال].",
+				textEn = "Hello [FIRST_NAME], we deliver to [CITY]. Orders placed before 4 PM arrive the same day.",
+				textAr = "أهلًا [الاسم الأول]، نوصّل إلى [المدينة]. الطلبات قبل الساعة 4 عصرًا تصلك في اليوم نفسه.",
 				group = "service"
 			});
 			templates.Add(new
@@ -1744,8 +1744,8 @@ namespace YajesPlus
 				id = "order",
 				nameEn = "Order confirmed",
 				nameAr = "تأكيد الطلب",
-				textEn = "Hello [NAME], your order is confirmed. We will contact you on [PHONE] when it is ready. Thank you!",
-				textAr = "مرحبًا [NAME]، تم تأكيد طلبك. سنتواصل معك على [PHONE] عند جاهزيته. شكرًا لك!",
+				textEn = "Hello [FIRST_NAME], your order is confirmed. We will contact you on [PHONE] when it is ready. Thank you.",
+				textAr = "أهلًا [الاسم الأول]، تم تأكيد طلبك، وسنتواصل معك على [الهاتف] عندما يجهز. شكرًا لك.",
 				group = "service"
 			});
 			templates.Add(new
@@ -1753,8 +1753,8 @@ namespace YajesPlus
 				id = "reminder",
 				nameEn = "Appointment reminder",
 				nameAr = "تذكير بالموعد",
-				textEn = "Hello [NAME], a friendly reminder about your [a|appointment|order] on [DATE] at [TIME]. Reply YES to confirm.",
-				textAr = "مرحبًا [NAME]، تذكير ودّي بموعد [a|الموعد|الطلب] يوم [DATE] الساعة [TIME]. أرسل «نعم» للتأكيد.",
+				textEn = "Hello [FIRST_NAME], a friendly reminder about your appointment. Reply YES to confirm.",
+				textAr = "أهلًا [الاسم الأول]، نذكّرك بموعدك معنا. أرسل «نعم» للتأكيد.",
 				group = "service"
 			});
 			templates.Add(new
@@ -1762,8 +1762,8 @@ namespace YajesPlus
 				id = "thanks",
 				nameEn = "Thank you",
 				nameAr = "شكر وتقدير",
-				textEn = "Thank you [NAME]! We appreciate your order. If you are happy with us, a review helps a lot. 🌟",
-				textAr = "شكرًا [NAME]! نقدّر طلبك. إذا أعجبتك خدمتنا، تقييمك يساعدنا كثيرًا. 🌟",
+				textEn = "Thank you [FIRST_NAME]. We appreciate your order. If you are happy with us, a short review helps a lot.",
+				textAr = "شكرًا [الاسم الأول]، نقدّر طلبك. إذا أعجبتك خدمتنا فتقييمك يساعدنا كثيرًا.",
 				group = "service"
 			});
 			return templates;

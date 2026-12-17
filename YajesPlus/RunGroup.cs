@@ -392,12 +392,12 @@ public class RunGroup : MaterialForm
 		isFirstMessage = false;
 		Thread.Sleep(500);
 		string contactNameForNameVariable = null;
-		if ((mesageModel.longMessage.Contains("[NAME]") || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => f.Caption != null && f.Caption.Contains("[NAME]")))) && !string.IsNullOrEmpty(item.Name))
+		if ((MessageVariables.UsesName(mesageModel.longMessage) || (mesageModel.files != null && mesageModel.files.Any((FilesModel f) => MessageVariables.UsesName(f.Caption)))) && !string.IsNullOrEmpty(item.Name))
 		{
 			contactNameForNameVariable = item.Name;
 		}
 		string text = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, null, contactNameForNameVariable);
-		foreach (FilesModel file in mesageModel.files)
+		foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 		{
 			if (file.type == null || file.type == "" || file.type == StaticMethods.media)
 			{

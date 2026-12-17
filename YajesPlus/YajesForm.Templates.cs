@@ -853,50 +853,50 @@ public partial class YajesForm
 	{
 		List<MessageTemplate> list = new List<MessageTemplate>();
 		TemplatesAddPair(list, "greeting", "Quick greeting", "تحية سريعة", "greetings",
-			"Hello [NAME] 👋\nHope you're having a [good|great] day. How can we help you today?",
-			"مرحبًا [NAME] 👋\nنتمنى لك يومًا [سعيدًا|مميزًا]. كيف نقدر نساعدك اليوم؟");
+			"[GREETING] [FIRST_NAME],\nHope you are having a [good|great] day. How can we help you today?",
+			"[التحية] [الاسم الأول]،\nنتمنى لك يومًا [سعيدًا|جميلًا]. كيف نقدر نساعدك اليوم؟");
 		TemplatesAddPair(list, "welcome", "Welcome new customer", "ترحيب بعميل جديد", "greetings",
-			"Welcome [NAME]! 🌟\nThank you for choosing us. We're glad to have you with us, and our team is ready to help with anything you need.\nReply to this message anytime — we're here for you.",
-			"أهلًا وسهلًا [NAME]! 🌟\nشكرًا لاختيارك لنا. يسعدنا انضمامك إلينا، وفريقنا جاهز لمساعدتك في أي شيء تحتاجه.\nرد على هذه الرسالة في أي وقت — نحن هنا من أجلك.");
+			"Welcome [FIRST_NAME],\nThank you for choosing us. Our team is ready to help with anything you need.\nReply to this message anytime.",
+			"أهلًا وسهلًا [الاسم الأول]،\nشكرًا لاختيارك لنا. فريقنا جاهز لمساعدتك في كل ما تحتاجه.\nراسلنا على هذا الرقم في أي وقت.");
 		TemplatesAddPair(list, "friday", "Friday blessing", "جمعة مباركة", "seasonal",
-			"Peaceful Friday, [NAME] 🌙\nMay your day be filled with calm, blessings and time with the people you love.\nJumu'ah Mubarak.",
-			"جمعة مباركة [NAME] 🌙\nتقبل الله منا ومنك صالح الأعمال، وجعل يومك مليئًا بالطمأنينة والخير.\nجمعة مباركة.");
-		TemplatesAddPair(list, "weekend-offer", "Weekend offer", "عروض الويكند", "offers",
-			"Weekend offer 🎉\n[NAME], enjoy [15%|20%|25%] off your favourite items this weekend only.\nUse code [WEEKEND|FRIDAY|SAVE] before [DATE].\nDelivery is available in Jeddah, Riyadh and Makkah.",
-			"عروض الويكند 🎉\n[NAME]، استفد من خصم [15%|20%|25%] على منتجاتك المفضلة هذا الويكند فقط.\nاستخدم كود [WEEKEND|FRIDAY|SAVE] قبل [DATE].\nالتوصيل متاح في جدة والرياض ومكة.");
+			"Jumu'ah Mubarak, [FIRST_NAME].\nMay your day be filled with calm, blessings and time with the people you love.",
+			"جمعة مباركة يا [الاسم الأول]،\nتقبّل الله منا ومنكم صالح الأعمال، وجعل يومك مليئًا بالطمأنينة والخير.");
+		TemplatesAddPair(list, "weekend-offer", "Weekend offer", "عروض نهاية الأسبوع", "offers",
+			"Weekend offer\n[FIRST_NAME], enjoy [15%|20%|25%] off your favourite items this weekend only.\nUse code [WEEKEND|FRIDAY|SAVE] at checkout.",
+			"عروض نهاية الأسبوع\n[الاسم الأول]، استفد من خصم [15%|20%|25%] على منتجاتك المفضلة هذا الأسبوع فقط.\nاستخدم كود [WEEKEND|FRIDAY|SAVE] عند الطلب.");
 		TemplatesAddPair(list, "eid", "Eid greeting", "تهنئة العيد", "seasonal",
-			"Eid Mubarak [NAME] 🌙✨\nMay this Eid bring joy, health and blessings to you and your family.\nWith warm wishes from all of us.",
-			"عيد مبارك [NAME] 🌙✨\nأسعد الله عيدك، وكل عام وأنت وأهلك بخير وصحة وسعادة.\nمع أطيب تحياتنا.");
+			"Eid Mubarak, [FIRST_NAME].\nMay this Eid bring joy, health and blessings to you and your family.",
+			"عيدكم مبارك يا [الاسم الأول]،\nأسعد الله أيامكم، وكل عام وأنتم بخير وصحة وسعادة.");
 		TemplatesAddPair(list, "ramadan-offer", "Ramadan offer", "عرض رمضان", "seasonal",
-			"Ramadan Kareem [NAME] 🌙\nOur Ramadan offer is here: [10%|15%|20%] off all orders until [DATE].\nOrder before [TIME] for same-day delivery in Jeddah, Riyadh and Makkah.",
-			"رمضان كريم [NAME] 🌙\nعرض رمضان وصل: خصم [10%|15%|20%] على جميع الطلبات حتى [DATE].\nاطلب قبل [TIME] للتوصيل في نفس اليوم داخل جدة والرياض ومكة.");
+			"Ramadan Kareem, [FIRST_NAME].\nOur Ramadan offer is here: [10%|15%|20%] off all orders this month.\nOrder before 4 PM for same-day delivery.",
+			"رمضان كريم يا [الاسم الأول]،\nوصل عرض رمضان: خصم [10%|15%|20%] على جميع الطلبات طوال الشهر.\nاطلب قبل الساعة 4 عصرًا ليصلك طلبك في اليوم نفسه.");
 		TemplatesAddPair(list, "national-day", "Saudi National Day", "اليوم الوطني السعودي", "seasonal",
-			"Happy Saudi National Day [NAME] 🇸🇦\nCelebrate with us — enjoy [10%|15%|20%] off your order until [DATE].\nProud to serve you across the Kingdom.",
-			"كل عام ووطننا بخير [NAME] 🇸🇦\nاحتفل معنا بعرض اليوم الوطني: خصم [10%|15%|20%] على طلبك حتى [DATE].\nفخورون بخدمتك في جميع مناطق المملكة.");
+			"Happy Saudi National Day, [FIRST_NAME].\nCelebrate with us and enjoy [10%|15%|20%] off your order this week.",
+			"كل عام ووطننا بخير يا [الاسم الأول]،\nاحتفل معنا بعرض اليوم الوطني: خصم [10%|15%|20%] على طلبك هذا الأسبوع.");
 		TemplatesAddPair(list, "price-inquiry", "Price inquiry reply", "رد على استفسار السعر", "support",
-			"Thanks for reaching out, [NAME] 🙌\nTell me which item caught your eye and I'll confirm the exact price and availability right away.\nWe deliver to Jeddah, Riyadh and Makkah.",
-			"شكرًا لتواصلك [NAME] 🙌\nحدد لي المنتج الذي أعجبك وسأؤكد لك السعر النهائي والتوفر مباشرة.\nنوصل إلى جدة والرياض ومكة.");
+			"Thanks for reaching out, [FIRST_NAME].\nTell me which item you are interested in and I will confirm the price and availability right away.",
+			"شكرًا لتواصلك يا [الاسم الأول]،\nأخبرني بالمنتج الذي يهمك وسأؤكد لك السعر والتوفر مباشرة.");
 		TemplatesAddPair(list, "delivery", "Delivery times and areas", "مواعيد ومناطق التوصيل", "support",
-			"Delivery information 🚚\n[NAME], we deliver to Jeddah, Riyadh and Makkah.\nOrders placed before [TIME] arrive the same day; other areas usually take [2|3] days.\nDelivery is free for orders above [150|200|250] SAR.",
-			"معلومات التوصيل 🚚\n[NAME]، نوصل إلى جدة والرياض ومكة.\nالطلبات قبل [TIME] تصل في نفس اليوم، وباقي المناطق عادة خلال [2|3] أيام.\nالتوصيل مجاني للطلبات فوق [150|200|250] ريال.");
+			"Delivery information\n[FIRST_NAME], orders placed before 4 PM arrive the same day; other areas usually take [2|3] days.\nDelivery is free for orders above [150|200|250] SAR.",
+			"معلومات التوصيل\n[الاسم الأول]، الطلبات قبل الساعة 4 عصرًا تصل في اليوم نفسه، وباقي المناطق عادةً خلال [2|3] أيام.\nالتوصيل مجاني للطلبات فوق [150|200|250] ريال.");
 		TemplatesAddPair(list, "order-confirm", "Order confirmation", "تأكيد الطلب", "orders",
-			"Order confirmed ✅\nThank you [NAME], we've received order #[RANDOM] and started preparing it.\nWe'll message you again as soon as it's ready. Expected delivery: [DAY] at [TIME].",
-			"تم تأكيد الطلب ✅\nشكرًا [NAME]، استلمنا طلبك رقم #[RANDOM] وبدأنا بتجهيزه.\nسنراسلك فور جاهزيته. موعد التسليم المتوقع: [DAY] الساعة [TIME].");
+			"Order confirmed\nThank you [FIRST_NAME], we received order #[RANDOM] on [DATE] and started preparing it.\nWe will message you again as soon as it is ready.",
+			"تم تأكيد الطلب\nشكرًا يا [الاسم الأول]، استلمنا طلبك رقم [رقم عشوائي] بتاريخ [التاريخ] وبدأنا تجهيزه.\nسنراسلك فور جاهزيته.");
 		TemplatesAddPair(list, "order-ready", "Order ready", "الطلب جاهز", "orders",
-			"Your order is ready 🎉\n[NAME], your order is packed and ready for delivery.\nOur driver will contact you on [PHONE] before arriving. Please keep your phone nearby.",
-			"طلبك جاهز 🎉\n[NAME]، تم تجهيز طلبك وتغليفه وهو جاهز للتوصيل.\nسيتواصل معك المندوب على [PHONE] قبل الوصول. نرجو إبقاء الجوال قريبًا.");
+			"Your order is ready\n[FIRST_NAME], your order is packed and ready for delivery.\nOur driver will call you on [PHONE] before arriving.",
+			"طلبك جاهز\n[الاسم الأول]، تم تجهيز طلبك وتغليفه وهو جاهز للتوصيل.\nسيتصل بك المندوب على [الهاتف] قبل الوصول.");
 		TemplatesAddPair(list, "appointment", "Appointment reminder", "تذكير بالموعد", "reminders",
-			"Appointment reminder ⏰\nHi [NAME], this is a friendly reminder of your appointment on [DAY] at [TIME].\nReply YES to confirm or message us to reschedule. See you soon!",
-			"تذكير بموعدك ⏰\nمرحبًا [NAME]، نذكّرك بموعدك يوم [DAY] الساعة [TIME].\nرد بـ نعم للتأكيد أو راسلنا لتغيير الموعد. نراك قريبًا!");
+			"Appointment reminder\nHi [FIRST_NAME], this is a friendly reminder of your upcoming appointment.\nReply YES to confirm or message us to reschedule.",
+			"تذكير بموعدك\nأهلًا [الاسم الأول]، نذكّرك بموعدك القادم معنا.\nأرسل «نعم» للتأكيد، أو راسلنا لتغيير الموعد.");
 		TemplatesAddPair(list, "thanks", "Thank you after purchase", "شكر بعد الشراء", "orders",
-			"Thank you for your order [NAME] 💚\nWe hope you're enjoying it. Your feedback means a lot to us, and a quick review helps other customers find us.\nIf anything isn't perfect, reply here and we'll make it right.",
-			"شكرًا لطلبك [NAME] 💚\nنتمنى أنك استمتعت به. رأيك يهمنا كثيرًا، وتقييمك السريع يساعد عملاء آخرين على الوصول إلينا.\nإذا احتجت أي مساعدة، رد هنا وسنصلح الأمر فورًا.");
+			"Thank you for your order, [FIRST_NAME].\nWe hope you are enjoying it. A quick review helps other customers find us.\nIf anything is not right, reply here and we will fix it.",
+			"شكرًا لطلبك يا [الاسم الأول]،\nنتمنى أن يكون قد أعجبك. تقييمك السريع يساعد عملاء آخرين على الوصول إلينا.\nإذا احتجت أي مساعدة فراسلنا هنا وسنعالج الأمر فورًا.");
 		TemplatesAddPair(list, "restock", "Back in stock", "توفر المنتج مجددًا", "offers",
-			"Back in stock 🔔\nGood news [NAME] — the item you asked about is available again.\nQuantities are limited, so reply now to reserve yours before [DATE].",
-			"وصل مجددًا 🔔\nخبر سعيد [NAME] — المنتج الذي سألت عنه متوفر مرة أخرى.\nالكميات محدودة، رد الآن لحجز طلبك قبل [DATE].");
+			"Back in stock\nGood news, [FIRST_NAME]: the item you asked about is available again.\nQuantities are limited, so reply now to reserve yours.",
+			"توفر المنتج من جديد\nخبر سعيد يا [الاسم الأول]: المنتج الذي سألت عنه متوفر مرة أخرى.\nالكمية محدودة، فراسلنا الآن لحجز طلبك.");
 		TemplatesAddPair(list, "follow-up", "Polite follow-up", "متابعة ودية", "reminders",
-			"Just checking in 👋\nHi [NAME], I wanted to follow up on your last message. Is there anything I can help you with today?\nNo pressure at all — I'm here whenever you're ready.",
-			"متابعة ودية 👋\nمرحبًا [NAME]، حبيت أتابع معك بخصوص رسالتك الأخيرة. هل تحتاج أي مساعدة اليوم؟\nلا يوجد أي ضغط — أنا هنا وقت ما تكون جاهز.");
+			"Hi [FIRST_NAME], I wanted to follow up on your last message.\nIs there anything I can help you with today?",
+			"أهلًا [الاسم الأول]، أحببت أن أتابع معك بخصوص رسالتك الأخيرة.\nهل تحتاج أي مساعدة اليوم؟");
 		return list;
 	}
 
