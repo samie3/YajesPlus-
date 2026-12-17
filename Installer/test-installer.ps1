@@ -123,7 +123,9 @@ Show-Arp
 if (-not $script:arp) { Fail 'No Programs and Features entry found.' }
 else {
     if ($script:arp.Publisher -ne 'Yajes') { Fail "Publisher is '$($script:arp.Publisher)', expected 'Yajes'." }
-    if (-not $script:arp.DisplayIcon) { Fail 'Programs and Features entry has no icon.' }
+    $icon = Get-ChildItem 'HKCU:\Software\Microsoft\Installer\Products' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.ProductName -eq 'Yajes Plus' } | Select-Object -First 1 -ExpandProperty ProductIcon
+    Write-Host "Programs and Features icon (ProductIcon): $icon"
+    if (-not $icon -or -not (Test-Path $icon)) { Fail 'Programs and Features has no product icon.' }
     if ($script:arp.URLInfoAbout -ne 'https://yaajes.com') { Fail 'URLInfoAbout is not https://yaajes.com.' }
 }
 foreach ($f in @('YajesPlus.exe', 'db.db', 'chatTemplate.csv', 'wapi.js', 'ScheduleChecker.exe', 'drivers\chromedriver.exe', 'WebUI\index.html', 'WebUI\logo.png')) {
@@ -138,23 +140,30 @@ if (-not (LogHas $r.Log "is already installed on this PC")) { Fail 'Same MSI aga
 # 4. Same version, different build (new ProductCode and PackageCode): must also be blocked.
 $copy = Join-Path $WorkDir "YajesPlus-$Version-rebuild.msi"
 Copy-Item $Msi $copy -Force
-$installer = New-Object -ComObject WindowsInstaller.Installer
-$db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($copy, 1))
-$newCode = '{' + ([guid]::NewGuid().ToString().ToUpperInvariant()) + '}'
-$view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("UPDATE ``Property`` SET ``Value``='$newCode' WHERE ``Property``='ProductCode'"))
-[void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
-[void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
-$summary = $db.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $db, @(4))
-$summary.GetType().InvokeMember('Property', 'SetProperty', $null, $summary, @(9, ('{' + ([guid]::NewGuid().ToString().ToUpperInvariant()) + '}')))
-[void]$summary.GetType().InvokeMember('Persist', 'InvokeMethod', $null, $summary, $null)
-[void]$db.GetType().InvokeMember('Commit', 'InvokeMethod', $null, $db, $null)
-[System.Runtime.InteropServices.Marshal]::ReleaseComObject($summary) | Out-Null
-[System.Runtime.InteropServices.Marshal]::ReleaseComObject($view) | Out-Null
-[System.Runtime.InteropServices.Marshal]::ReleaseComObject($db) | Out-Null
-[GC]::Collect(); [GC]::WaitForPendingFinalizers()
+$patched = $false
+try {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @([string]$copy, [int]1))
+    $newCode = '{' + ([guid]::NewGuid().ToString().ToUpperInvariant()) + '}'
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @([string]"UPDATE ``Property`` SET ``Value``='$newCode' WHERE ``Property``='ProductCode'"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    [void]$db.GetType().InvokeMember('Commit', 'InvokeMethod', $null, $db, $null)
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    $summary = $installer.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $installer, @([string]$copy, [int]4))
+    [void]$summary.GetType().InvokeMember('Property', 'SetProperty', $null, $summary, @([int]9, [string]('{' + ([guid]::NewGuid().ToString().ToUpperInvariant()) + '}')))
+    [void]$summary.GetType().InvokeMember('Persist', 'InvokeMethod', $null, $summary, $null)
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($summary)
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    $patched = $true
+    Write-Host "Rebuild copy has ProductCode $newCode and a new PackageCode."
+} catch { Fail "Could not make a same-version rebuild copy: $($_.Exception.Message)" }
+if ($patched) {
 $r = Invoke-Msi '/i' $copy 'same-rebuild'
 if ($r.Code -eq 0) { Fail 'A rebuild of the same version installed; it should have been blocked.' }
 if (-not (LogHas $r.Log "is already installed on this PC")) { Fail 'Same version rebuild: the already-installed message is not in the log.' } else { Write-Host 'Same version rebuild: blocked with the already-installed message.' }
+}
 $items = Show-Installed 'same-version attempts'
 if ($items.Count -ne 1 -or $items[0].Version -ne $Version) { Fail 'Same-version attempts changed what is installed.' }
 
