@@ -150,6 +150,12 @@ namespace YajesPlus
 
 			[JsonProperty("createdAt")]
 			public string CreatedAt { get; set; } = "";
+
+			[JsonProperty("calendar")]
+			public bool Calendar { get; set; }
+
+			[JsonProperty("calendarEventId")]
+			public string CalendarEventId { get; set; } = "";
 		}
 
 		private sealed class BroadcastSchedule
@@ -581,7 +587,9 @@ namespace YajesPlus
 					kind = BroadcastAttachmentKind(campaign.Attach),
 					size = (long)((campaign.Attach.Base64 ?? "").Length * 3L / 4L)
 				},
-				createdAt = campaign.CreatedAt
+				createdAt = campaign.CreatedAt,
+				calendar = campaign.Calendar,
+				calendarLinked = !string.IsNullOrEmpty(campaign.CalendarEventId)
 			};
 		}
 
@@ -709,6 +717,8 @@ namespace YajesPlus
 			campaign.Schedule = schedule;
 			campaign.Attach = attach;
 			campaign.Enabled = campaignJson.Value<bool?>("enabled") ?? campaign.Enabled;
+			bool calendarBefore = campaign.Calendar || !string.IsNullOrEmpty(campaign.CalendarEventId);
+			campaign.Calendar = campaignJson.Value<bool?>("calendar") ?? campaign.Calendar;
 			if (isNew || wasPaused || string.Equals(campaign.Status, BroadcastError, StringComparison.Ordinal) || string.Equals(campaign.Status, BroadcastDone, StringComparison.Ordinal))
 			{
 				campaign.Status = BroadcastIdle;
@@ -739,6 +749,11 @@ namespace YajesPlus
 				BroadcastApplySettings(settingsJson, store.Settings);
 			}
 			BroadcastPersist();
+			if (campaign.Calendar || calendarBefore)
+			{
+				string calendarId = campaign.Id;
+				BeginInvoke(new Action(() => GoogleSyncCampaignEvent(calendarId)));
+			}
 			return new WebCommandResult
 			{
 				Data = new
@@ -1242,6 +1257,7 @@ namespace YajesPlus
 				throw new InvalidOperationException(BroadcastText("Stop the campaign before deleting it.", "أوقف الحملة قبل حذفها."));
 			}
 			store.Campaigns.Remove(campaign);
+			GoogleDeleteCampaignEvent(campaign.CalendarEventId);
 			if (string.Equals(broadcastRequestedRunId, campaign.Id, StringComparison.OrdinalIgnoreCase))
 			{
 				broadcastRequestedRunId = "";

@@ -7,7 +7,7 @@
   I18N.add("en", {
     "pollResults.title": "Poll Results",
     "pollResults.subtitle": "Read the answers from polls in your WhatsApp chats and save the full report.",
-    "pollResults.back": "Tools",
+    "pollResults.back": "All tools",
     "pollResults.open": "Open WhatsApp",
     "pollResults.connected": "WhatsApp connected",
     "pollResults.notConnected": "WhatsApp not connected",
@@ -52,7 +52,7 @@
   I18N.add("ar", {
     "pollResults.title": "نتائج التصويت",
     "pollResults.subtitle": "اقرأ إجابات التصويتات من محادثات واتساب واحفظ التقرير كاملًا.",
-    "pollResults.back": "الأدوات",
+    "pollResults.back": "كل الأدوات",
     "pollResults.open": "فتح واتساب",
     "pollResults.connected": "واتساب متصل",
     "pollResults.notConnected": "واتساب غير متصل",

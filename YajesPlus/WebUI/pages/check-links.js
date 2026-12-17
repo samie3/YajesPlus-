@@ -12,7 +12,7 @@
   window.YAJES.i18n.add("en", {
     "checkLinks.title": "Check Group Links",
     "checkLinks.subtitle": "Verify WhatsApp group invite links and see the group name, member count and whether you can send to them.",
-    "checkLinks.back": "Back to tools",
+    "checkLinks.back": "All tools",
     "checkLinks.refresh": "Refresh",
     "checkLinks.connected": "WhatsApp connected",
     "checkLinks.notConnected": "WhatsApp not connected",
@@ -98,7 +98,7 @@
   window.YAJES.i18n.add("ar", {
     "checkLinks.title": "فحص روابط المجموعات",
     "checkLinks.subtitle": "تحقّق من روابط دعوة مجموعات واتساب واطّلع على اسم المجموعة وعدد الأعضاء وإمكانية الإرسال.",
-    "checkLinks.back": "العودة إلى الأدوات",
+    "checkLinks.back": "كل الأدوات",
     "checkLinks.refresh": "تحديث",
     "checkLinks.connected": "واتساب متصل",
     "checkLinks.notConnected": "واتساب غير متصل",

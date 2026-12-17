@@ -13,7 +13,7 @@
   YAJES.i18n.add("en", {
     "webContacts.title": "Website Contact Finder",
     "webContacts.subtitle": "Crawl websites and collect phone numbers and email addresses from every page.",
-    "webContacts.back": "Tools",
+    "webContacts.back": "All tools",
     "webContacts.urlsTitle": "Website URLs",
     "webContacts.urlsHint": "One address per line. http:// and https:// are added automatically.",
     "webContacts.urlsPlaceholder": "https://example.com\nhttps://another-site.com",
@@ -72,7 +72,7 @@
   YAJES.i18n.add("ar", {
     "webContacts.title": "مستخرج بيانات المواقع",
     "webContacts.subtitle": "افحص المواقع واجمع أرقام الهاتف وعناوين البريد الإلكتروني من كل صفحة.",
-    "webContacts.back": "الأدوات",
+    "webContacts.back": "كل الأدوات",
     "webContacts.urlsTitle": "روابط المواقع",
     "webContacts.urlsHint": "عنوان واحد في كل سطر. تُضاف http:// و https:// تلقائيًا.",
     "webContacts.urlsPlaceholder": "https://example.com\nhttps://another-site.com",

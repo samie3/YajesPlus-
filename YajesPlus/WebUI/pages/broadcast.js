@@ -475,6 +475,18 @@
     return t("broadcast.day." + names[Number(index) || 0]);
   }
 
+  function googleOn() {
+    var g = typeof ui.google === "function" ? ui.google() : null;
+    return !!(g && g.connected);
+  }
+
+  function calendarRowHtml(campaign) {
+    var on = googleOn();
+    var checked = on && !!campaign.calendar;
+    var badge = typeof ui.googleBadge === "function" ? " " + ui.googleBadge() : "";
+    return '<label class="bc-switch-row mt-12' + (on ? "" : " is-off") + '" title="' + esc(on ? t("google.calendarTip") : t("google.calendarOffTip")) + '"><input id="bc-f-calendar" type="checkbox"' + (checked ? " checked" : "") + (on ? "" : " disabled") + '><span><strong>' + esc(t("google.calendarToggle")) + badge + "</strong><small>" + esc(on ? t("google.calendarHint") : t("google.calendarOff")) + "</small></span></label>";
+  }
+
   function scheduleText(campaign) {
     var schedule = campaign.schedule || {};
     var mode = String(schedule.mode || "once").toLowerCase();
@@ -586,7 +598,7 @@
       ".bc-page .bc-log-list{max-height:330px;overflow:auto;background:var(--surface-soft);border-top:1px solid var(--line)}",
       ".bc-page .bc-log-line{display:flex;align-items:flex-start;gap:10px;padding:7px 15px;border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.5}",
       ".bc-page .bc-log-line:last-child{border-bottom:0}",
-      ".bc-page .bc-log-time{flex:0 0 auto;color:var(--subtle);font-family:'Cascadia Mono',Consolas,monospace;font-size:10px;direction:ltr;padding-top:1px}",
+      ".bc-page .bc-log-time{flex:0 0 auto;color:var(--subtle);font-family:'Cascadia Mono',Consolas, Cairo, monospace;font-size:10px;direction:ltr;padding-top:1px}",
       ".bc-page .bc-log-text{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}",
       ".bc-page .bc-log-empty{padding:30px 18px;text-align:center;color:var(--muted);font-size:12px}",
       ".bc-page .bc-log-empty .icon{width:22px;height:22px;color:var(--subtle);display:block;margin:0 auto 7px}",
@@ -605,14 +617,14 @@
       ".bc-editor .field input,.bc-editor .field select,.bc-editor .field textarea{width:100%}",
       ".bc-editor .field textarea{min-height:96px;resize:vertical;line-height:1.55}",
       ".bc-editor .bc-message-area{min-height:150px!important}",
-      ".bc-editor .bc-targets{min-height:112px!important;font-family:'Cascadia Mono',Consolas,monospace;font-size:12px;line-height:1.65}",
+      ".bc-editor .bc-targets{min-height:112px!important;font-family:'Cascadia Mono',Consolas, Cairo, monospace;font-size:12px;line-height:1.65}",
       ".bc-editor-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}",
       ".bc-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);flex-wrap:wrap}",
       ".bc-seg button{border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:11.5px;font-weight:600;padding:6px 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}",
       ".bc-seg button .icon{width:13px;height:13px}",
       ".bc-seg button.active{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-xs)}",
       ".bc-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}",
-      ".bc-chip{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink-soft);border-radius:6px;padding:3px 7px;font-size:10px;font-family:'Cascadia Mono',Consolas,monospace;cursor:pointer}",
+      ".bc-chip{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink-soft);border-radius:6px;padding:3px 7px;font-size:10px;font-family:'Cascadia Mono',Consolas, Cairo, monospace;cursor:pointer}",
       ".bc-chip:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-ink)}",
       ".bc-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}",
       ".bc-inline select{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 8px;font-size:11.5px;max-width:100%}",
@@ -1058,6 +1070,7 @@
           return '<label class="bc-day"><input type="checkbox" value="' + day + '"' + (schedule.days.indexOf(day) >= 0 ? " checked" : "") + ">" + esc(dayName(day)) + "</label>";
         }).join("") + "</div></div>" +
         '<p class="bc-hint">' + esc(t("broadcast.scheduleHint")) + "</p>" +
+        calendarRowHtml(campaign) +
       "</div>" +
       '<div class="bc-form-section">' +
         '<div class="bc-form-title"><span class="bc-step">6</span>' + esc(t("broadcast.preview")) + "</div>" +
@@ -1415,6 +1428,7 @@
       message: message,
       targets: targets,
       enabled: readCheckbox(body, "#bc-f-enabled"),
+      calendar: googleOn() ? readCheckbox(body, "#bc-f-calendar") : undefined,
       schedule: {
         mode: mode,
         date: mode === "once" ? date : "",

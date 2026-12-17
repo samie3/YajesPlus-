@@ -162,11 +162,7 @@
       ".sch-page .sch-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
       ".sch-page .sch-date{white-space:nowrap}",
       ".sch-page .sch-report iframe{width:100%;height:min(65vh,560px);border:1px solid var(--line);border-radius:10px;background:#fff}",
-      ".sch-page .sch-report-setting{padding:14px 16px;margin-bottom:12px}",
-      ".sch-page .sch-toggle{display:flex;align-items:flex-start;gap:10px;cursor:pointer}",
-      ".sch-page .sch-toggle input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#1a73e8}",
-      ".sch-page .sch-toggle span{display:flex;flex-direction:column;gap:2px}",
-      ".sch-page .sch-toggle small{font-weight:400}",
+      ".sch-page .sch-report-setting{padding:2px 16px;margin-bottom:12px}",
       ".sch-form .field input{width:100%}"
     ].join("\n");
     document.head.appendChild(style);
@@ -270,10 +266,10 @@
   }
 
   function keepReportsHtml() {
-    return '<div class="card sch-report-setting"><label class="sch-toggle">' +
-      '<input type="checkbox" id="sch-keep-reports"' + (state.keepReports ? " checked" : "") + ">" +
-      "<span><strong>" + esc(t("schedules.keepReports")) + '</strong><small class="muted">' + esc(t("schedules.keepReportsHint")) + "</small></span>" +
-    "</label></div>";
+    return '<div class="card sch-report-setting"><div class="setting-row">' +
+      '<div class="setting-copy"><strong>' + esc(t("schedules.keepReports")) + "</strong><small>" + esc(t("schedules.keepReportsHint")) + "</small></div>" +
+      '<label class="switch"><input type="checkbox" id="sch-keep-reports"' + (state.keepReports ? " checked" : "") + ' aria-label="' + esc(t("schedules.keepReports")) + '"><span></span></label>' +
+    "</div></div>";
   }
 
   function pageHtml() {

@@ -159,7 +159,7 @@
   });
 
   var CSS = [
-    ".cg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }",
+    ".cg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }",
     ".cg-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }",
     ".cg-step-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }",
     ".cg-step { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }",

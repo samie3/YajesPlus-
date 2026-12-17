@@ -9,7 +9,7 @@
   window.YAJES.i18n.add("en", {
     "groupLinks.title": "Find Group Links on the Web",
     "groupLinks.subtitle": "Search Google for WhatsApp group invite links, review the results and save them to Excel.",
-    "groupLinks.back": "Back to tools",
+    "groupLinks.back": "All tools",
     "groupLinks.open": "Open browser",
     "groupLinks.keyword": "Keyword (optional)",
     "groupLinks.keywordPlaceholder": "e.g. قهوة, restaurants, real estate, fitness",
@@ -71,7 +71,7 @@
   window.YAJES.i18n.add("ar", {
     "groupLinks.title": "البحث عن روابط المجموعات في الويب",
     "groupLinks.subtitle": "ابحث في Google عن روابط دعوة مجموعات واتساب، وراجع النتائج واحفظها في Excel.",
-    "groupLinks.back": "العودة إلى الأدوات",
+    "groupLinks.back": "كل الأدوات",
     "groupLinks.open": "فتح المتصفح",
     "groupLinks.keyword": "كلمة مفتاحية (اختياري)",
     "groupLinks.keywordPlaceholder": "مثال: قهوة، مطاعم، عقارات، لياقة",

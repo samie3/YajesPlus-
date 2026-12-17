@@ -150,7 +150,7 @@
     const paused = snapshot.paused === true;
     const recent = snapshot.recent || [];
     return '<div class="page">' +
-      header("safety.title", "safety.subtitle", '<button class="button ghost" data-route="tools">' + icon("arrow") + esc(t("nav.tools")) + "</button>") +
+      header("safety.title", "safety.subtitle", '<button class="button ghost" data-route="tools">' + icon("arrow") + esc(t("common.allTools")) + "</button>") +
       '<div class="card pad mb-16" style="border-color:' + (paused ? "var(--warning)" : "var(--line)") + '">' +
         '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.statusTitle")) + "</h2><p>" + esc(paused ? t("safety.pausedBody") : t("safety.runningBody")) + "</p></div>" +
         '<span class="badge ' + (paused ? "proxy" : "default") + '">' + esc(paused ? t("safety.pausedBadge") : t("safety.runningBadge")) + "</span></div>" +

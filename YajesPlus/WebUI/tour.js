@@ -6,14 +6,20 @@
   // route -> steps; a step is "selector|fallback" (first visible match) or "" for a centred caption.
   var TOURS = {
     home: ["", "#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="composer"]', '.nav-item[data-route="campaigns"]', '.nav-item[data-route="leads"]', ".hero-actions .button.primary", ".ytour-btn"],
-    accounts: [".health-strip", '.page-header [data-action="open-browser"]', '.page-header [data-action="add-account"]', ".section-heading"],
-    contacts: ['.page-header [data-action="import-contacts"]', '[data-action="download-template"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
+    accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
+    contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="download-template"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
     campaigns: [".panel-tabs", ".card:has(.steps)", ".card:has(#pace-every)", '.page-header [data-action="launch-campaign"]', ".card:has([data-action=stop-campaign])"],
-    "auto-reply": ['.page-header [data-action="auto-reply-add"]', ".ar-summary", ".ar-toggle-grid", ".ar-advanced > summary", "#ar-engine-toggle"],
+    "auto-reply": ['.page-header [data-action="auto-reply-add"]|.empty-state [data-action="auto-reply-add"]', ".ar-summary", ".ar-toggle-grid", ".ar-advanced > summary", "#ar-engine-toggle"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
-    settings: [".settings-nav", ".card:has(#profile-name)", ".segmented:has([data-language])", ".lang-switch"]
+    settings: [".settings-nav", ".card:has(#profile-name)", ".segmented:has([data-language])", ".lang-switch"],
+    // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
+    integrations: ['.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"]
   };
+  function tourKey(route) {
+    if (route === "settings" && document.querySelector('.settings-nav [data-settings-tab="integrations"].active')) return "integrations";
+    return route;
+  }
   var CSS = ".ytour-btn{gap:6px}.ytour-btn svg{width:14px;height:14px}" +
     "#ytour{position:fixed;inset:0;z-index:300;cursor:pointer}" +
     "#ytour .yt-hole{position:fixed;border-radius:12px;box-shadow:0 0 0 2px var(--brand),0 0 0 9999px rgba(16,24,40,.58);transition:all .6s var(--ease);pointer-events:none}" +
@@ -186,15 +192,16 @@
 
   // Called by app.js after every render.
   function onRender(route, lang) {
-    if (cur && (lang !== "ar" || route !== cur.route)) stop();
+    var key = tourKey(route);
+    if (cur && (lang !== "ar" || key !== cur.route)) stop();
     var host = document.querySelector("#content .page-header .header-actions");
-    if (lang !== "ar" || !TOURS[route] || !host) return;
+    if (lang !== "ar" || !TOURS[key] || !host) return;
     if (!host.querySelector(".ytour-btn")) {
       style();
       var btn = document.createElement("button");
       btn.type = "button"; btn.className = "button ghost ytour-btn"; btn.title = t("tour.ui.title");
       btn.innerHTML = I.play + "<span>" + t("tour.ui.button") + "</span>";
-      btn.addEventListener("click", function (e) { e.stopPropagation(); start(route); });
+      btn.addEventListener("click", function (e) { e.stopPropagation(); start(tourKey(route)); });
       host.insertBefore(btn, host.firstChild);
     }
     if (route === "home" && !cur) {

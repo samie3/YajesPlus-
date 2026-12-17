@@ -11,7 +11,7 @@
   Y.i18n.add("en", {
     "groupWarmUp.title": "Group Warm-up",
     "groupWarmUp.subtitle": "Keep accounts active by chatting inside a WhatsApp group that every selected account shares.",
-    "groupWarmUp.tools": "Tools",
+    "groupWarmUp.tools": "All tools",
     "groupWarmUp.refresh": "Refresh",
     "groupWarmUp.connect": "Open WhatsApp",
     "groupWarmUp.connected": "WhatsApp connected",
@@ -89,7 +89,7 @@
   Y.i18n.add("ar", {
     "groupWarmUp.title": "تهيئة عبر المجموعات",
     "groupWarmUp.subtitle": "حافظ على نشاط الحسابات عبر المحادثة داخل مجموعة واتساب تشترك فيها كل الحسابات المحددة.",
-    "groupWarmUp.tools": "الأدوات",
+    "groupWarmUp.tools": "كل الأدوات",
     "groupWarmUp.refresh": "تحديث",
     "groupWarmUp.connect": "افتح واتساب",
     "groupWarmUp.connected": "واتساب متصل",
@@ -221,7 +221,7 @@
       .wu-account input { width:16px; height:16px; accent-color:var(--brand); flex:0 0 16px; }
       .wu-account-main { flex:1; min-width:0; display:flex; flex-direction:column; }
       .wu-account-main strong { font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .wu-account-main small { color:var(--subtle); font-size:10.5px; font-family:ui-monospace, SFMono-Regular, Consolas, monospace; direction:ltr; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .wu-account-main small { color:var(--subtle); font-size:10.5px; font-family:ui-monospace, SFMono-Regular, Consolas, Cairo, monospace; direction:ltr; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .wu-flag { font-size:10.5px; font-weight:600; color:var(--subtle); }
       .wu-flag.ok { color:var(--success); }
       .wu-textarea { width:100%; min-height:220px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12.5px; line-height:1.6; resize:vertical; outline:none; font-family:inherit; }

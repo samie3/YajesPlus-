@@ -49,26 +49,17 @@
 
       <div class="sidebar-footer">
         <button class="connection-card" id="connection-card" data-action="open-accounts">
-          <span class="connection-dot" id="connection-dot"></span>
+          <span class="connection-icon"><span class="icon" data-icon="wifi"></span><span class="connection-dot" id="connection-dot"></span></span>
           <span class="connection-copy">
             <strong id="connection-title">WhatsApp</strong>
             <small id="connection-subtitle">Checking connection…</small>
           </span>
           <span class="icon" data-icon="chevron"></span>
         </button>
-        <div class="profile-row">
-          <button type="button" class="profile-trigger" id="profile-trigger" data-action="toggle-profile-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu" title="Profile">
-            <span class="avatar"><img src="logo.png" alt="" width="26" height="26"></span>
-            <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong><small id="version-label">v1.0.7</small></span>
-          </button>
-          <button class="icon-button" data-action="open-settings" data-i18n-aria="nav.settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
-          <div class="profile-menu" id="profile-menu" role="menu" data-i18n-aria="profile.menu" aria-label="Account menu" hidden>
-            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-profile"><span class="icon" data-icon="accounts"></span><span data-i18n="profile.profile">Profile</span></button>
-            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-settings"><span class="icon" data-icon="settings"></span><span data-i18n="profile.settings">Settings</span></button>
-            <div class="profile-menu-sep" role="separator"></div>
-            <button type="button" class="profile-menu-item" role="menuitem" data-action="open-accounts"><span class="icon" data-icon="layers"></span><span data-i18n="profile.accounts">Manage accounts</span></button>
-          </div>
-        </div>
+        <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
+          <span class="avatar" id="sidebar-avatar"></span>
+          <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong><small id="version-label">v1.0.7</small></span>
+        </button>
       </div>
     </aside>
 
@@ -80,12 +71,10 @@
         </div>
         <div class="topbar-actions">
           <button class="search-trigger" data-action="search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
-          <button class="icon-button" data-action="connect" id="topbar-connection" data-i18n-aria="top.connection" aria-label="WhatsApp connection"><span class="icon" data-icon="wifi"></span><span class="status-ping"></span></button>
           <div class="lang-switch" role="group" data-i18n-aria="top.language" aria-label="Language">
-            <button data-lang="en" class="lang-button">EN</button>
-            <button data-lang="ar" class="lang-button">ع</button>
+            <button data-lang="en" class="lang-button" title="English" aria-label="English">EN</button>
+            <button data-lang="ar" class="lang-button" title="العربية" aria-label="العربية">ع</button>
           </div>
-          <button class="icon-button" data-action="open-settings" data-i18n-aria="nav.settings" aria-label="Settings"><span class="icon" data-icon="settings"></span></button>
           <div class="window-controls" data-i18n-aria="window.controls" aria-label="Window controls">
             <button class="window-button" data-action="window-minimize" data-i18n-aria="window.minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
             <button class="window-button" data-action="window-toggle-maximize" data-i18n-aria="window.maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
@@ -96,10 +85,11 @@
 
       <div class="content" id="content">
         <div class="boot-screen">
-          <div class="boot-mark">Y</div>
+          <div class="boot-mark"><img src="logo.png" alt="" width="30" height="30"></div>
           <div class="spinner"></div>
-          <p>Preparing your workspace…</p>
+          <p id="boot-text">Preparing your workspace…</p>
         </div>
+        <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).language==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl";document.getElementById("boot-text").textContent="جارٍ تجهيز مساحة العمل…";}}catch(e){}</script>
       </div>
     </main>
   </div>

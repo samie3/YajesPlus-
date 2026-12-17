@@ -316,7 +316,7 @@
       <div class="section-head" style="margin-top:0"><div><h2>${esc(t("aiReply.setupTitle"))}</h2><p>${esc(t("aiReply.keyOnly"))}</p></div></div>
       ${field("ai-key", "aiReply.apiKey", `<input id="ai-key" type="password" dir="ltr" placeholder="${esc(configValue("apiKeyMasked", "") || t("aiReply.apiKeyPlaceholder"))}" autocomplete="off" spellcheck="false">`)}
       <div class="mt-12 text-xs subtle" id="ai-detect-line">${esc(readyLine)}</div>
-      <div class="field mt-12"><label class="switch-row"><input id="ai-enabled" type="checkbox" ${configValue("enabled", false) ? "checked" : ""}><span>${esc(t("aiReply.enabled"))}</span></label></div>
+      <div class="setting-row mt-8"><div class="setting-copy"><strong>${esc(t("aiReply.enabled"))}</strong></div><label class="switch"><input id="ai-enabled" type="checkbox" ${configValue("enabled", false) ? "checked" : ""} aria-label="${esc(t("aiReply.enabled"))}"><span></span></label></div>
       ${field("ai-prompt", "aiReply.systemPrompt", `<textarea id="ai-prompt" class="paste-area" style="min-height:90px" spellcheck="false">${esc(configValue("systemPrompt", ""))}</textarea>`)}
       <div class="toolbar-right mt-12">
         <button class="button primary" data-action="ai-save">${esc(t("aiReply.save"))}</button>
@@ -848,7 +848,7 @@
 
   function page() {
     return `<div class="page">
-      ${header("aiReply.title", "aiReply.subtitle", `<button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("nav.tools"))}</button>`)}
+      ${header("aiReply.title", "aiReply.subtitle", `<button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("common.allTools"))}</button>`)}
       ${statusLine()}
       ${setupCard()}
       ${promptCard()}
