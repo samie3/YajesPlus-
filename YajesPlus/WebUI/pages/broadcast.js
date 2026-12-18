@@ -1029,6 +1029,7 @@
         '<div class="bc-target-tools" id="bc-target-tools">' +
           '<button type="button" class="button secondary small" id="bc-import">' + icon("refresh") + esc(t("broadcast.import")) + "</button>" +
           '<button type="button" class="button ghost small" id="bc-csv">' + icon("upload") + esc(t("broadcast.importCsv")) + "</button>" +
+          '<span id="bc-crm-segment"></span>' + // feat/crm: "From segment" picker
           '<span class="bc-count" id="bc-target-count"></span>' +
         "</div>" +
         '<p class="bc-hint" id="bc-target-hint">' + esc(t("broadcast.numbersHint")) + "</p>" +
@@ -1101,6 +1102,8 @@
     if (textarea) textarea.placeholder = kind === "group" ? t("broadcast.groupsPlaceholder") : t("broadcast.targetsPlaceholder");
     var importButton = body.querySelector("#bc-import");
     if (importButton) importButton.style.display = kind === "broadcast" ? "" : "none";
+    var crmSlot = body.querySelector("#bc-crm-segment"); // feat/crm
+    if (crmSlot) crmSlot.style.display = kind === "broadcast" ? "" : "none";
     var csvButton = body.querySelector("#bc-csv");
     if (csvButton) csvButton.style.display = kind === "status" ? "none" : "";
     refreshAttachBox(body, editor);
@@ -1250,6 +1253,15 @@
     if (importButton) importButton.onclick = function () { importTargets(body, editor); };
     var csvButton = body.querySelector("#bc-csv");
     if (csvButton) csvButton.onclick = function () { importCsv(body, editor); };
+    // feat/crm: fill the targets from a saved Pipeline segment, then normalise them with the usual import.
+    if (YAJES.crm && YAJES.crm.attachSegmentPicker) {
+      YAJES.crm.attachSegmentPicker(body.querySelector("#bc-crm-segment"), function (numbers) {
+        if (!textarea || editor.kind !== "broadcast") return;
+        textarea.value = numbers.join("\n");
+        updateTargetCount(body);
+        importTargets(body, editor);
+      });
+    }
     body.querySelectorAll("[data-token]").forEach(function (button) {
       button.onclick = function () {
         var message = body.querySelector("#bc-f-message");

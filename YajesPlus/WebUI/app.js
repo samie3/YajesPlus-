@@ -1118,6 +1118,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               ${stepRow(3, done[2], t(done[2] ? "campaigns.step.connection" : "campaigns.step.connectionPending"), t(done[2] ? "campaigns.step.connectionDesc" : "campaigns.step.connectionEmpty"), "connect", "wifi")}
             </div>
           </div>
+          ${window.YAJES.crm ? window.YAJES.crm.campaignAudienceHtml(isGroups) : "" /* feat/crm: audience from a saved segment */}
           <div class="card mb-16">
             <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t("campaigns.messagesDesc"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
             <div class="card-body message-summary">${summary}</div>
@@ -2060,6 +2061,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "advanced", label: t("settings.advanced") },
       { id: "about", label: t("settings.about") }
     ];
+    // feat/crm: tabs added by page scripts (YAJES.settingsTabs: { id, labelKey, render, bind }), placed before About.
+    const extraSettingsTabs = (window.YAJES && window.YAJES.settingsTabs) || [];
+    extraSettingsTabs.forEach((tab) => tabs.splice(tabs.length - 1, 0, { id: tab.id, label: t(tab.labelKey) }));
+    const extraSettingsTab = extraSettingsTabs.find((tab) => tab.id === settingsTab);
+    // end feat/crm
     if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
     let body = "";
     if (settingsTab === "general") {
@@ -2093,6 +2099,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
           + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
         + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+    } else if (extraSettingsTab) { // feat/crm
+      body = extraSettingsTab.render();
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = googleCard();
@@ -2185,6 +2193,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
     });
+    // feat/crm: let a page-script settings tab bind its controls.
+    const extraSettingsTab = ((window.YAJES && window.YAJES.settingsTabs) || []).find((tab) => tab.id === settingsTab);
+    if (extraSettingsTab && typeof extraSettingsTab.bind === "function") extraSettingsTab.bind();
   }
 
   function useAvatarFile(file) {
@@ -3661,6 +3672,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     google: () => google,
     googleBadge: betaBadge,
     openIntegrations
+  };
+  // feat/crm: open Settings on a given tab (used by page scripts that add one).
+  window.YAJES.openSettingsTab = function (id) {
+    settingsTab = id || "general";
+    navigate("settings");
   };
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
