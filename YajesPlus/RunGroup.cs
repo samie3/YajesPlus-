@@ -1004,6 +1004,7 @@ public class RunGroup : MaterialForm
 					gridStatus.Rows[index].Cells[1].Value = group.sendStatusModel.sendStatusEnum;
 					gridStatus.FirstDisplayedScrollingRowIndex = gridStatus.RowCount - 1;
 					group.logged = true;
+					waSenderForm?.ReportsRecordEngineTarget(wASenderGroupTransModel, wASenderGroupTransModel.CampaignName, group.GroupId, group.Name, group.sendStatusModel.sendStatusEnum.ToString(), true, schedulesModel != null, wASenderGroupTransModel.messages); // rpt: delivery reports
 				}
 			}
 		}

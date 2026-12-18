@@ -1515,6 +1515,7 @@ public class RunSingle : MaterialForm
 				gridStatus.Rows[index].Cells[1].Value = contact.sendStatusModel.sendStatusEnum.ToString() + (contact.isFriendly ? (" - " + Strings.FriendlyNumber) : "");
 				gridStatus.FirstDisplayedScrollingRowIndex = gridStatus.RowCount - 1;
 				contact.logged = true;
+				waSenderForm?.ReportsRecordEngineTarget(wASenderSingleTransModel, wASenderSingleTransModel.CampaignName, contact.number, contact.name, contact.sendStatusModel.sendStatusEnum.ToString(), false, schedulesModel != null, wASenderSingleTransModel.messages); // rpt: delivery reports
 			}
 		}
 		int num = wASenderSingleTransModel.contactList.Count();
@@ -1954,6 +1955,7 @@ public class RunSingle : MaterialForm
 					gridStatus.Rows[index].Cells[1].Value = contact.sendStatusModel.sendStatusEnum.ToString() + (contact.isFriendly ? (" - " + Strings.FriendlyNumber) : "");
 					gridStatus.FirstDisplayedScrollingRowIndex = gridStatus.RowCount - 1;
 					contact.logged = true;
+					waSenderForm?.ReportsRecordEngineTarget(wASenderSingleTransModel, wASenderSingleTransModel.CampaignName, contact.number, contact.name, contact.sendStatusModel.sendStatusEnum.ToString(), false, schedulesModel != null, wASenderSingleTransModel.messages); // rpt: delivery reports
 				}
 			}
 		}
