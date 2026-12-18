@@ -383,6 +383,7 @@ public partial class YajesForm
 				groups = new[] { txtMsgOneGroup.Text ?? "", txtMsgTwoGroup.Text ?? "", txtMsgTHreeGroup.Text ?? "", txtMsgFourGroup.Text ?? "", txtMsgFiveGroup.Text ?? "" }
 			},
 			savedButtons = ReadSavedButtonsForWeb(),
+			campaign = CampaignWebState(),
 			pacing = new
 			{
 				contacts = new

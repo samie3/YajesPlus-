@@ -31,10 +31,6 @@ namespace YajesPlus
 
 		private const int BroadcastMaxLogLines = 200;
 
-		private const int BroadcastPauseEvery = 20;
-
-		private const int BroadcastCooldownSeconds = 300;
-
 		private const long BroadcastMaxAttachmentBytes = 16L * 1024L * 1024L;
 
 		private static readonly object broadcastStoreLock = new object();
@@ -539,8 +535,9 @@ namespace YajesPlus
 			return new
 			{
 				dailyCap = settings.DailyCap,
-				minDelay = settings.MinDelay,
-				maxDelay = settings.MaxDelay,
+				minDelay = CurrentSendingPace().WaitFrom,
+				maxDelay = CurrentSendingPace().WaitTo,
+				pace = CurrentSendingPace().Preset,
 				validateNumbers = settings.ValidateNumbers,
 				pauseOnDisconnect = settings.PauseOnDisconnect
 			};
@@ -768,8 +765,6 @@ namespace YajesPlus
 		private static void BroadcastApplySettings(JObject json, BroadcastSettings settings)
 		{
 			settings.DailyCap = BroadcastClamp(json.Value<int?>("dailyCap") ?? settings.DailyCap, 1, 1000);
-			settings.MinDelay = BroadcastClamp(json.Value<int?>("minDelay") ?? settings.MinDelay, 5, 600);
-			settings.MaxDelay = BroadcastClamp(json.Value<int?>("maxDelay") ?? settings.MaxDelay, settings.MinDelay, 600);
 			settings.ValidateNumbers = json.Value<bool?>("validateNumbers") ?? settings.ValidateNumbers;
 			settings.PauseOnDisconnect = json.Value<bool?>("pauseOnDisconnect") ?? settings.PauseOnDisconnect;
 		}
@@ -1793,13 +1788,11 @@ namespace YajesPlus
 
 		private int BroadcastRandomDelay(BroadcastSettings settings)
 		{
-			int min = settings == null ? 20 : settings.MinDelay;
-			int max = settings == null ? 45 : settings.MaxDelay;
-			min = BroadcastClamp(min, 5, 600);
-			max = BroadcastClamp(max, min, 600);
+			// The wait between messages follows the sending pace chosen in Settings.
+			SendingPace pace = CurrentSendingPace();
 			lock (broadcastRandom)
 			{
-				return broadcastRandom.Next(min, max + 1);
+				return broadcastRandom.Next(pace.WaitFrom, pace.WaitTo + 1);
 			}
 		}
 
@@ -2182,11 +2175,18 @@ namespace YajesPlus
 			{
 				return true;
 			}
-			if (attempts > 0 && attempts % BroadcastPauseEvery == 0)
+			SendingPace pace = CurrentSendingPace();
+			if (attempts > 0 && attempts % pace.PauseEvery == 0)
 			{
-				BroadcastLog(campaign, BroadcastText("Cooling down for 5 minutes after 20 messages.", "استراحة 5 دقائق بعد 20 رسالة."));
+				int seconds;
+				lock (broadcastRandom)
+				{
+					seconds = broadcastRandom.Next(pace.PauseFrom, pace.PauseTo + 1);
+				}
+				int minutes = Math.Max(1, (int)Math.Round(seconds / 60.0));
+				BroadcastLog(campaign, BroadcastText("Taking a " + minutes + " min break after " + pace.PauseEvery + " messages.", "استراحة " + SendingPace.ArabicCount(minutes, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة") + " بعد " + SendingPace.ArabicCount(pace.PauseEvery, "رسالة واحدة", "رسالتين", "رسائل", "رسالة") + "."));
 				BroadcastPersist();
-				return await BroadcastWait(BroadcastCooldownSeconds, campaign);
+				return await BroadcastWait(seconds, campaign);
 			}
 			return await BroadcastWait(BroadcastRandomDelay(settings), campaign);
 		}

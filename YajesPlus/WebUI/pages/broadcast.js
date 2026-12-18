@@ -76,8 +76,6 @@
     "broadcast.schedule.once": "Once",
     "broadcast.schedule.daily": "Daily",
     "broadcast.schedule.weekly": "Weekly",
-    "broadcast.minDelay": "Minimum delay",
-    "broadcast.maxDelay": "Maximum delay",
     "broadcast.logs": "Log",
     "broadcast.export": "Export report",
     "broadcast.selectForLog": "Select a campaign to see its activity.",
@@ -164,8 +162,9 @@
     "broadcast.limitsTitle": "Safety limits",
     "broadcast.limitsSubtitle": "These limits apply to every campaign.",
     "broadcast.limitsCapHint": "Maximum successful messages per day (1–1000).",
-    "broadcast.limitsDelayHint": "Random wait in seconds between each message (5–600).",
-    "broadcast.limitsInvalid": "Check the limits: minimum delay cannot exceed maximum delay.",
+    "broadcast.limitsPace": "The wait between messages follows the sending pace in Settings.",
+    "broadcast.limitsPaceChange": "Change sending pace",
+    "broadcast.limitsInvalid": "Enter a daily cap between 1 and 1000.",
     "broadcast.note": "Campaigns are saved on this computer. Status posting depends on the current WhatsApp Web version.",
     "broadcast.statusCaveat": "Status posting does not work on every WhatsApp Web version. If it fails, the campaign stops and shows the error.",
     "broadcast.listSeparator": ", ",
@@ -249,8 +248,6 @@
     "broadcast.schedule.once": "مرة واحدة",
     "broadcast.schedule.daily": "يوميًا",
     "broadcast.schedule.weekly": "أسبوعيًا",
-    "broadcast.minDelay": "أدنى فاصل",
-    "broadcast.maxDelay": "أقصى فاصل",
     "broadcast.logs": "السجل",
     "broadcast.export": "تصدير التقرير",
     "broadcast.selectForLog": "اختر حملة لعرض سجلها.",
@@ -337,8 +334,9 @@
     "broadcast.limitsTitle": "حدود الأمان",
     "broadcast.limitsSubtitle": "تُطبّق هذه الحدود على كل الحملات.",
     "broadcast.limitsCapHint": "أقصى عدد رسائل ناجحة في اليوم (1–1000).",
-    "broadcast.limitsDelayHint": "فاصل عشوائي بالثواني بين كل رسالتين (5–600).",
-    "broadcast.limitsInvalid": "تحقق من الحدود: لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى.",
+    "broadcast.limitsPace": "الانتظار بين الرسائل يتبع سرعة الإرسال المحددة في الإعدادات.",
+    "broadcast.limitsPaceChange": "تغيير سرعة الإرسال",
+    "broadcast.limitsInvalid": "أدخل حدًا يوميًا بين 1 و1000.",
     "broadcast.note": "تُحفظ الحملات على هذا الجهاز. يعتمد نشر الحالة على إصدار واتساب ويب الحالي.",
     "broadcast.statusCaveat": "نشر الحالة لا يعمل على كل إصدارات واتساب ويب. إذا فشل، تتوقف الحملة وتعرض الخطأ.",
     "broadcast.listSeparator": "، ",
@@ -1473,17 +1471,13 @@
         kind: "primary",
         onClick: function () {
           var cap = Number(readValue(body, "#bc-l-cap"));
-          var min = Number(readValue(body, "#bc-l-min"));
-          var max = Number(readValue(body, "#bc-l-max"));
-          if (!cap || cap < 1 || cap > 1000 || !min || min < 5 || min > 600 || !max || max < 5 || max > 600 || min > max) {
+          if (!cap || cap < 1 || cap > 1000) {
             ui.toast(t("broadcast.limitsInvalid"), "warning");
             return false;
           }
           ui.bridge.send("broadcast.save", {
             settings: {
               dailyCap: Math.round(cap),
-              minDelay: Math.round(min),
-              maxDelay: Math.round(max),
               validateNumbers: readCheckbox(body, "#bc-l-validate"),
               pauseOnDisconnect: readCheckbox(body, "#bc-l-disconnect")
             }
@@ -1502,11 +1496,7 @@
     if (modal) modal.classList.add("bc-modal", "bc-limits-modal");
     body.innerHTML = '<div class="bc-editor">' +
       '<label class="field"><span>' + esc(t("broadcast.dailyCap")) + '</span><input id="bc-l-cap" type="number" min="1" max="1000" step="1" value="' + esc(settings.dailyCap) + '"><small class="bc-hint">' + esc(t("broadcast.limitsCapHint")) + "</small></label>" +
-      '<div class="bc-editor-row mt-12">' +
-        '<label class="field"><span>' + esc(t("broadcast.minDelay")) + '</span><input id="bc-l-min" type="number" min="5" max="600" step="1" value="' + esc(settings.minDelay) + '"></label>' +
-        '<label class="field"><span>' + esc(t("broadcast.maxDelay")) + '</span><input id="bc-l-max" type="number" min="5" max="600" step="1" value="' + esc(settings.maxDelay) + '"></label>' +
-      "</div>" +
-      '<p class="bc-hint">' + esc(t("broadcast.limitsDelayHint")) + "</p>" +
+      '<div class="bc-pace-row mt-12"><span>' + esc(t("broadcast.delay")) + ": <strong>" + esc(t("broadcast.delayValue", { min: num(settings.minDelay), max: num(settings.maxDelay) })) + "</strong><small>" + esc(t("broadcast.limitsPace")) + '</small></span><button type="button" class="text-link" data-action="open-pace-settings">' + esc(t("broadcast.limitsPaceChange")) + "</button></div>" +
       '<label class="bc-switch-row mt-12"><input id="bc-l-validate" type="checkbox"' + (settings.validateNumbers ? " checked" : "") + '><span><strong>' + esc(t("broadcast.validateNumbers")) + "</strong><small>" + esc(settings.validateNumbers ? t("broadcast.validateOn") : t("broadcast.validateOff")) + "</small></span></label>" +
       '<label class="bc-switch-row mt-12"><input id="bc-l-disconnect" type="checkbox"' + (settings.pauseOnDisconnect ? " checked" : "") + '><span><strong>' + esc(t("broadcast.pauseOnDisconnect")) + "</strong><small>" + esc(settings.pauseOnDisconnect ? t("broadcast.pauseOnDisconnectOn") : t("broadcast.pauseOnDisconnectOff")) + "</small></span></label>" +
     "</div>";
