@@ -2458,6 +2458,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const snap = leadsSnapshot();
     return `<div class="page">
       ${header("leads.title", "leads.subtitle", `
+        ${window.YAJES.toolPages["maps-plus"] ? `<button class="button secondary" data-action="maps-plus-open" title="${esc(t("mapsPlus.openTip"))}">${icon("layers")}${esc(t("mapsPlus.open"))}</button>` /* feat/maps (1.1.0) */ : ""}
         <button class="button secondary" data-leads-action="refresh">${icon("refresh")}${esc(t("leads.refresh"))}</button>
         <button class="button primary" data-leads-action="new">${icon("plus")}${esc(t("leads.newJob"))}</button>`)}
       <div id="leads-engine">${snap.engine.installed ? "" : leadsEngineNotice()}</div>

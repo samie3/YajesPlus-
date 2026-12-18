@@ -240,6 +240,12 @@ internal static class MapsEngine
 		{
 			builder.Append(" -email");
 		}
+		// feat/maps (1.1.0): a whole-city grid run searches from one tile centre at a time.
+		if (!string.IsNullOrEmpty(job.GeoCoordinates) && job.Zoom >= 1 && job.Zoom <= 21)
+		{
+			builder.Append(" -geo ").Append(Quote(job.GeoCoordinates));
+			builder.Append(" -zoom ").Append(job.Zoom.ToString(CultureInfo.InvariantCulture));
+		}
 		if (resume)
 		{
 			builder.Append(" -resume");
@@ -412,7 +418,19 @@ internal static class MapsJobRunner
 		}
 
 		MapsRunOutcome outcome = null;
-		for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+		// feat/maps (1.1.0): whole-city grid jobs run tile by tile; every run ends with phone/duplicate clean-up.
+		string runStartedAt = MapsStore.Timestamp();
+		YajesPlus.MapsPlus.MapsPlusJobOptions grid = YajesPlus.MapsPlus.MapsPlusPipeline.GridOptions(job);
+		if (grid != null)
+		{
+			if (!File.Exists(resultsPath))
+			{
+				Directory.CreateDirectory(workFolder);
+				File.WriteAllText(resultsPath, string.Empty);
+			}
+			outcome = YajesPlus.MapsPlus.MapsPlusPipeline.RunGrid(job, grid, workFolder, resume, runId, store, control, progress);
+		}
+		for (int attempt = 1; grid == null && attempt <= MaxAttempts; attempt++)
 		{
 			outcome = MapsEngine.Run(job, workFolder, resultsPath, resume || attempt > 1, runId, store, control, progress);
 			if (outcome.Status != "failed" || control.StopReason != null)
@@ -439,6 +457,7 @@ internal static class MapsJobRunner
 			outcome.Status = "cancelled";
 		}
 		outcome.ResultsFile = resultsPath;
+		YajesPlus.MapsPlus.MapsPlusPipeline.AfterRun(job, runId, runStartedAt, outcome, control, progress);
 		job.Status = outcome.Status;
 		job.LastError = outcome.Error ?? string.Empty;
 		job.LastFound = outcome.Found;
@@ -452,6 +471,7 @@ internal static class MapsJobRunner
 			+ " new=" + outcome.Inserted.ToString(CultureInfo.InvariantCulture)
 			+ " updated=" + outcome.Updated.ToString(CultureInfo.InvariantCulture)
 			+ " unchanged=" + outcome.Unchanged.ToString(CultureInfo.InvariantCulture)
+			+ " merged=" + outcome.Merged.ToString(CultureInfo.InvariantCulture)
 			+ (outcome.Error.Length > 0 ? " error=" + outcome.Error : string.Empty));
 		return outcome;
 	}
