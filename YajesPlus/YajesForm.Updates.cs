@@ -56,6 +56,11 @@ public partial class YajesForm
 	{
 		Version currentVersion = SafeUpdateVersion(Application.ProductVersion);
 		string current = currentVersion.ToString(3);
+		if (AppPackage.IsPackaged)
+		{
+			// Microsoft Store install: the Store delivers updates; never download or run an installer.
+			return new { configured = false, store = true, current };
+		}
 		string manifestUrl = ResolveUpdateManifestUrl();
 		if (manifestUrl.Length == 0)
 		{
@@ -87,6 +92,10 @@ public partial class YajesForm
 
 	private WebCommandResult UpdatesInstall(JObject payload)
 	{
+		if (AppPackage.IsPackaged)
+		{
+			throw new InvalidOperationException(UpdateText("Updates for this copy come from the Microsoft Store.", "تصل تحديثات هذه النسخة من متجر مايكروسوفت."));
+		}
 		string url = (payload.Value<string>("url") ?? "").Trim();
 		string sha256 = (payload.Value<string>("sha256") ?? "").Trim();
 		string version = (payload.Value<string>("version") ?? "").Trim();

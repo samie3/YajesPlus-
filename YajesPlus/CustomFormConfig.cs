@@ -22,15 +22,20 @@ public class CustomFormConfig
 
 	public string AppName { get; set; } = "Yajes Plus";
 
-	private static string ConfigFilePath => Path.Combine(Application.StartupPath, "theme_config.json");
+	// Next to the exe in classic installs; the Microsoft Store install folder is read-only, so packaged builds keep it
+	// in the per-user data folder and still read a theme shipped next to the exe as the default.
+	private static string ConfigFilePath => Path.Combine(AppPackage.WritableAppFolder, "theme_config.json");
+
+	private static string ShippedConfigFilePath => Path.Combine(Application.StartupPath, "theme_config.json");
 
 	public static CustomFormConfig LoadConfig()
 	{
 		try
 		{
-			if (File.Exists(ConfigFilePath))
+			string path = File.Exists(ConfigFilePath) ? ConfigFilePath : ShippedConfigFilePath;
+			if (File.Exists(path))
 			{
-				string value = File.ReadAllText(ConfigFilePath);
+				string value = File.ReadAllText(path);
 				CustomFormConfig customFormConfig = JsonConvert.DeserializeObject<CustomFormConfig>(value) ?? new CustomFormConfig();
 				if (string.IsNullOrWhiteSpace(customFormConfig.AppName))
 				{
@@ -55,6 +60,7 @@ public class CustomFormConfig
 				AppName = "Yajes Plus";
 			}
 			string contents = JsonConvert.SerializeObject(this, Formatting.Indented);
+			Directory.CreateDirectory(Path.GetDirectoryName(ConfigFilePath));
 			File.WriteAllText(ConfigFilePath, contents);
 		}
 		catch (Exception ex)
