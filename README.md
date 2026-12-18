@@ -47,19 +47,22 @@ The [user guide](docs/USER-GUIDE.md) covers every page and tool.
 Requirements: Windows, the .NET 8 SDK (or newer) with the .NET Framework 4.8 targeting pack, and PowerShell 7.
 
 ```powershell
-pwsh tools\gosom\fetch-gosom.ps1          # once: downloads the Google Maps engine payload (not stored in Git)
-dotnet build YajesPlus.csproj -c Release
+pwsh tools\gosom\fetch-gosom.ps1                 # once: downloads the Google Maps engine payload (not stored in Git)
+python tools\gosom\pack-engine.py               # packs it into the zip the app downloads on first Google Maps use
+dotnet build YajesPlus.csproj -c Release -p:RequireMapsEngine=true
 ```
+
+The Google Maps engine (about 400 MB) is not in the installer. The app downloads `YajesPlus-MapsEngine-*.zip` once, from the release that `YajesPlus/ReleaseFeed.cs` points to, checks it against the SHA-256 compiled into `YajesPlus.exe`, and keeps it in `%LOCALAPPDATA%\YajesPlus\maps-engine`. Release builds attach that zip to the GitHub release.
 
 The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.8
-wix build Installer\YajesPlus.wxs -o YajesPlus-1.0.8.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.9 -EngineId 1.30.1-1248
+wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.9.msi -arch x86
 ```
 
-The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, checksums and update manifest as artifacts.
+The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, Google Maps engine zip, checksums and update manifest as artifacts.
 
 ## Project layout
 
@@ -71,7 +74,7 @@ The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of thi
 | `languages/` | Strings for the remaining native dialogs. |
 | `lib/`, `assets/` | Third-party libraries, helper executables, templates and data files copied next to the app. |
 | `Installer/` | WiX source generator for the per-user MSI. |
-| `tools/gosom/` | Script that builds the offline Google Maps engine payload. |
+| `tools/gosom/` | Scripts that build and pack the Google Maps engine download. |
 
 App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documents\Yajes Plus\Exports`.
 
@@ -82,4 +85,4 @@ App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documen
 
 ## License
 
-© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices ship with the app.
+© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices come with the engine download.

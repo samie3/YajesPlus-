@@ -1,13 +1,15 @@
 <#
 .SYNOPSIS
-Builds the offline google-maps-scraper payload that Yajes Plus ships with.
+Builds the Google Maps engine payload (google-maps-scraper, Playwright driver, Chrome headless shell).
 
 .DESCRIPTION
 Downloads the pinned gosom/google-maps-scraper Windows release, verifies its SHA-256,
 installs the Playwright driver into .\payload\ms-playwright-go and the headless Chromium shell
 into .\payload\ms-playwright, and writes the license notices. The full (headed) Chromium build is
-removed because the app always runs the scraper headless. Run it once on the build machine before
-packaging; the shipped application does not download anything at run time.
+removed because the app always runs the scraper headless. tools\gosom\pack-engine.py then packs the
+payload into the zip that Yajes Plus downloads once, on first Google Maps use (it is not in the installer).
+The notices text and file layout must stay byte-identical while the pinned versions do not change: an upgrade
+from 1.0.8 keeps that version's engine only when every file matches the packed file list.
 #>
 [CmdletBinding()]
 param(

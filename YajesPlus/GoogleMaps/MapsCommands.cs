@@ -22,6 +22,11 @@ internal static class MapsCommandLine
 	{
 		try
 		{
+			if (string.Equals(args[0], "--maps-engine-install", StringComparison.OrdinalIgnoreCase))
+			{
+				// Downloading the engine needs no license: it is the same public file for everyone and runs nothing.
+				return InstallEngine(args.Length > 1 ? args[1] : string.Empty);
+			}
 			if (!IsActivated())
 			{
 				MapsLog.Write("cli", "The application is not activated. Google Maps automation did not start.");
@@ -62,6 +67,43 @@ internal static class MapsCommandLine
 		{
 			return false;
 		}
+	}
+
+	/// <summary>
+	/// Prepares the Google Maps engine without the UI (CI and support). Writes { ok, source, folder, executable,
+	/// browsers, driver, error } as JSON to resultPath when given. Exit code 0 when the engine is ready.
+	/// </summary>
+	private static int InstallEngine(string resultPath)
+	{
+		int lastPercent = -10;
+		MapsEngineResult result = MapsEngineSetup.EnsureReady(step =>
+		{
+			if (step.Phase != "download" || step.Percent >= lastPercent + 10 || step.Percent == 100)
+			{
+				if (step.Phase == "download")
+				{
+					lastPercent = step.Percent;
+				}
+				MapsLog.Write("engine-install", step.Phase + " " + step.Percent.ToString(CultureInfo.InvariantCulture) + "%");
+			}
+		}, null);
+		MapsLog.Write("engine-install", result.Ok ? "ready (" + result.Source + "): " + MapsEngine.EngineFolder : "failed: " + result.Error);
+		if (!string.IsNullOrWhiteSpace(resultPath))
+		{
+			object report = new
+			{
+				ok = result.Ok,
+				source = result.Source,
+				id = MapsEngineInfo.Id,
+				folder = MapsEngine.EngineFolder,
+				executable = MapsEngine.ExecutablePath,
+				browsers = MapsEngine.BrowsersPath,
+				driver = MapsEngine.DriverPath,
+				error = result.Error
+			};
+			File.WriteAllText(resultPath, JsonConvert.SerializeObject(report, Formatting.Indented), new UTF8Encoding(false));
+		}
+		return result.Ok ? 0 : 1;
 	}
 
 	private static int WriteStats(string path)
@@ -178,16 +220,21 @@ internal static class MapsDailyRunner
 
 		using (guard)
 		{
-			if (!MapsEngine.IsInstalled)
-			{
-				MapsLog.Write("daily", "Skipped: the Google Maps engine is missing from this installation.");
-				return 4;
-			}
 			List<MapsJob> jobs = new MapsStore().ListJobs().Where(job => job.Daily).ToList();
 			if (jobs.Count == 0)
 			{
 				MapsLog.Write("daily", "No daily jobs are configured.");
 				return 0;
+			}
+			if (!MapsEngine.IsInstalled)
+			{
+				MapsLog.Write("daily", "Preparing the Google Maps engine (first use).");
+				MapsEngineResult engine = MapsEngineSetup.EnsureReady(null, null);
+				if (!engine.Ok)
+				{
+					MapsLog.Write("daily", "Skipped: the Google Maps engine is not ready. " + engine.Error);
+					return 4;
+				}
 			}
 			MapsLog.Write("daily", "Started " + jobs.Count.ToString(CultureInfo.InvariantCulture) + " daily job(s).");
 			int failures = 0;

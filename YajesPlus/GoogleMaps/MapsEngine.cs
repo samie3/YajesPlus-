@@ -52,19 +52,17 @@ internal sealed class MapsRunControl
 
 internal static class MapsEngine
 {
-	private const string FolderName = "gosom";
-	private const string EngineVersion = "1.30.1";
 	private static readonly TimeSpan RunTimeout = TimeSpan.FromHours(3);
 	private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
 	public static string Version
 	{
-		get { return EngineVersion; }
+		get { return MapsEngineSetup.Version; }
 	}
 
 	public static string EngineFolder
 	{
-		get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FolderName); }
+		get { return MapsEngineSetup.InstallFolder; }
 	}
 
 	public static string ExecutablePath
@@ -82,9 +80,10 @@ internal static class MapsEngine
 		get { return Path.Combine(EngineFolder, "ms-playwright-go"); }
 	}
 
+	/// <summary>The engine is on this PC and can run now (see <see cref="MapsEngineSetup"/> for the one-time download).</summary>
 	public static bool IsInstalled
 	{
-		get { return File.Exists(ExecutablePath) && Directory.Exists(BrowsersPath); }
+		get { return MapsEngineSetup.IsReady; }
 	}
 
 	public static MapsRunOutcome Run(MapsJob job, string workFolder, string resultsPath, bool resume, string runId, MapsStore store, MapsRunControl control, Action<MapsRunSnapshot> progress)
@@ -93,7 +92,7 @@ internal static class MapsEngine
 		if (!IsInstalled)
 		{
 			outcome.Status = "failed";
-			outcome.Error = MapsJobRules.Text("Google Maps search is missing from this installation. Reinstall Yajes Plus to restore it.", "بحث Google Maps غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته.");
+			outcome.Error = MapsEngineSetup.MissingText();
 			return outcome;
 		}
 
@@ -120,10 +119,7 @@ internal static class MapsEngine
 		};
 		startInfo.EnvironmentVariables["PLAYWRIGHT_BROWSERS_PATH"] = BrowsersPath;
 		startInfo.EnvironmentVariables["SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL"] = "1";
-		if (Directory.Exists(DriverPath))
-		{
-			startInfo.EnvironmentVariables["PLAYWRIGHT_DRIVER_PATH"] = DriverPath;
-		}
+		startInfo.EnvironmentVariables["PLAYWRIGHT_DRIVER_PATH"] = DriverPath;
 
 		ResultsTail tail = new ResultsTail(resultsPath, canResume);
 		using (Process process = new Process { StartInfo = startInfo })
@@ -299,6 +295,8 @@ internal static class MapsEngine
 			{
 				JobId = job.Id,
 				Status = "running",
+				Phase = "search",
+				Percent = -1,
 				Found = outcome.Found,
 				Inserted = outcome.Inserted,
 				Updated = outcome.Updated,
@@ -390,6 +388,11 @@ internal static class MapsJobRunner
 	public static MapsRunOutcome Execute(MapsJob job, string trigger, bool resume, MapsRunControl control, Action<MapsRunSnapshot> progress)
 	{
 		MapsStore store = new MapsStore();
+		MapsRunOutcome prepared = PrepareEngine(job, store, control, progress);
+		if (prepared != null)
+		{
+			return prepared;
+		}
 		string runId = Guid.NewGuid().ToString("N");
 		string workFolder = Path.Combine(Config.GetSysFolderPath(), "maps-jobs", job.Id);
 		string resultsPath = resume && !string.IsNullOrEmpty(job.ResultsFile)
@@ -403,6 +406,10 @@ internal static class MapsJobRunner
 		job.ModifiedAt = job.LastRunAt;
 		store.SaveJob(job);
 		MapsLog.Write("job", trigger + " run started: " + job.Name);
+		if (progress != null)
+		{
+			progress(new MapsRunSnapshot { JobId = job.Id, Status = "running", Phase = "search", Percent = -1 });
+		}
 
 		MapsRunOutcome outcome = null;
 		for (int attempt = 1; attempt <= MaxAttempts; attempt++)
@@ -446,6 +453,54 @@ internal static class MapsJobRunner
 			+ " updated=" + outcome.Updated.ToString(CultureInfo.InvariantCulture)
 			+ " unchanged=" + outcome.Unchanged.ToString(CultureInfo.InvariantCulture)
 			+ (outcome.Error.Length > 0 ? " error=" + outcome.Error : string.Empty));
+		return outcome;
+	}
+
+	/// <summary>
+	/// Downloads the engine first when this is its first use (the job shows it as phase "engine"). Returns null when the
+	/// engine is ready, otherwise the outcome of the job (failed with the reason, or paused/cancelled by the user).
+	/// </summary>
+	private static MapsRunOutcome PrepareEngine(MapsJob job, MapsStore store, MapsRunControl control, Action<MapsRunSnapshot> progress)
+	{
+		if (MapsEngineSetup.IsReady)
+		{
+			return null;
+		}
+		MapsLog.Write("job", "Preparing the Google Maps engine before " + job.Name);
+		MapsEngineResult result = MapsEngineSetup.EnsureReady(step =>
+		{
+			if (progress == null)
+			{
+				return;
+			}
+			progress(new MapsRunSnapshot
+			{
+				JobId = job.Id,
+				Status = "running",
+				Phase = step.Phase == "ready" ? "search" : "engine",
+				Percent = step.Percent,
+				Message = step.Message
+			});
+		}, () => control.StopReason != null);
+		if (result.Ok)
+		{
+			return null;
+		}
+		MapsRunOutcome outcome = new MapsRunOutcome { ResultsFile = job.ResultsFile };
+		if (control.StopReason == "pause" || control.StopReason == "cancel")
+		{
+			outcome.Status = control.StopReason == "pause" ? "paused" : "cancelled";
+		}
+		else
+		{
+			outcome.Status = "failed";
+			outcome.Error = result.Cancelled ? MapsJobRules.Text("The run stopped.", "توقف التشغيل.") : result.Error;
+		}
+		job.Status = outcome.Status;
+		job.LastError = outcome.Error ?? string.Empty;
+		job.ModifiedAt = MapsStore.Timestamp();
+		store.SaveJob(job);
+		MapsLog.Write("job", job.Name + " did not start: " + outcome.Status + (outcome.Error.Length > 0 ? " " + outcome.Error : string.Empty));
 		return outcome;
 	}
 }

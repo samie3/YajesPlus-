@@ -16,7 +16,7 @@ public partial class YajesForm
 
 	private const string UpdateManifestEnvironmentKey = "YAJES_UPDATE_URL";
 
-	private const string DefaultUpdateManifestUrl = "https://github.com/samie3/YajesPlus-/releases/latest/download/update.json";
+	private const string DefaultUpdateManifestUrl = ReleaseFeed.UpdateManifestUrl;
 
 	private static readonly HttpClient updateHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
 

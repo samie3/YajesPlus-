@@ -14,9 +14,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Product>Yajes Plus</Product>
     <Company>Yajes Plus</Company>
-    <Version>1.0.8</Version>
-    <FileVersion>1.0.8.0</FileVersion>
-    <InformationalVersion>1.0.8</InformationalVersion>
+    <Version>1.0.9</Version>
+    <FileVersion>1.0.9.0</FileVersion>
+    <InformationalVersion>1.0.9</InformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
@@ -76,9 +76,6 @@
       <HintPath>lib\TradeWright.TabControlExtra.dll</HintPath>
     </Reference>
     <Reference Include="System.IO.Compression" />
-    <Reference Include="RestSharp">
-      <HintPath>lib\RestSharp.dll</HintPath>
-    </Reference>
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="SystemTask.Tacked">
       <HintPath>lib\SystemTask.Tacked.dll</HintPath>
@@ -88,9 +85,6 @@
     </Reference>
     <Reference Include="WPPHelper">
       <HintPath>lib\WPPHelper.dll</HintPath>
-    </Reference>
-    <Reference Include="KeySecurity">
-      <HintPath>lib\KeySecurity.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.IO.Compression.FileSystem" />
@@ -157,16 +151,25 @@
   <Target Name="CopyWebUiAssets" AfterTargets="Build">
     <ItemGroup>
       <WebUiFile Include="YajesPlus\WebUI\**\*" />
-      <DriverFile Include="YajesPlus\drivers\**\*" />
     </ItemGroup>
     <Copy SourceFiles="@(WebUiFile)" DestinationFiles="@(WebUiFile->'$(OutputPath)WebUI\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(DriverFile)" DestinationFiles="@(DriverFile->'$(OutputPath)drivers\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="CopyGosomAssets" AfterTargets="Build" Condition="Exists('tools\gosom\payload\google-maps-scraper.exe')">
+  <!-- The Google Maps engine is downloaded on first use (MapsEngineSetup). tools\gosom\pack-engine.py writes the engine's
+       id, SHA-256 and file list to tools\gosom\out\MapsEngineInfo.g.cs; without it (no payload packed) the build says
+       Google Maps search is unavailable. Release builds pass -p:RequireMapsEngine=true so that can never ship. -->
+  <Target Name="MapsEngineInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <MapsEngineInfoFile>tools\gosom\out\MapsEngineInfo.g.cs</MapsEngineInfoFile>
+      <MapsEngineStubFile>$(IntermediateOutputPath)MapsEngineInfo.g.cs</MapsEngineStubFile>
+    </PropertyGroup>
+    <Error Condition="'$(RequireMapsEngine)' == 'true' And !Exists('$(MapsEngineInfoFile)')" Text="$(MapsEngineInfoFile) is missing. Run tools\gosom\fetch-gosom.ps1 and tools\gosom\pack-engine.py first." />
+    <WriteLinesToFile Condition="!Exists('$(MapsEngineInfoFile)')" File="$(MapsEngineStubFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace YajesPlus.GoogleMaps { internal static class MapsEngineInfo { internal const bool Available = false%3B internal const string Id = &quot;&quot;%3B internal const string AssetName = &quot;&quot;%3B internal const string Sha256 = &quot;&quot;%3B internal const long DownloadBytes = 0L%3B internal const long InstalledBytes = 0L%3B internal const string FilesSha256 = &quot;&quot;%3B internal static readonly string[] Files = new string[0]%3B } }" />
     <ItemGroup>
-      <GosomFile Include="tools\gosom\payload\**\*" />
+      <Compile Include="$(MapsEngineInfoFile)" Condition="Exists('$(MapsEngineInfoFile)')" />
+      <Compile Include="$(MapsEngineStubFile)" Condition="!Exists('$(MapsEngineInfoFile)')" />
+      <FileWrites Include="$(MapsEngineStubFile)" Condition="!Exists('$(MapsEngineInfoFile)')" />
     </ItemGroup>
-    <Copy SourceFiles="@(GosomFile)" DestinationFiles="@(GosomFile->'$(OutputPath)gosom\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <!-- Google OAuth client (Desktop app) comes from the environment / CI secrets, never from the repository. -->
   <Target Name="GenerateGoogleSecrets" BeforeTargets="CoreCompile">

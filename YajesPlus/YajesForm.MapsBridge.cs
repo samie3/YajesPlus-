@@ -37,6 +37,10 @@ public partial class YajesForm
 
 	private MapsStore mapsStore;
 
+	private bool mapsEngineEventsHooked;
+
+	private string mapsEngineLastEvent = "";
+
 	private MapsStore MapsDb
 	{
 		get
@@ -51,8 +55,11 @@ public partial class YajesForm
 
 	private WebCommandResult ExecuteMapsCommand(string type, JObject payload)
 	{
+		HookMapsEngineEvents();
 		switch (type)
 		{
+		case "maps-engine-prepare":
+			return PrepareMapsEngine();
 		case "maps-state":
 			return new WebCommandResult { Data = new { state = BuildMapsState() } };
 		case "maps-save-job":
@@ -97,7 +104,7 @@ public partial class YajesForm
 		MapsStats stats = store.GetStats();
 		return new
 		{
-			engine = new { installed = MapsEngine.IsInstalled, version = MapsEngine.Version },
+			engine = BuildMapsEngineState(),
 			schedule = new { enabled = schedule.Enabled, time = schedule.Time },
 			stats = new { places = stats.Places, jobs = stats.Jobs, runs = stats.Runs, lastSeen = stats.LastSeen },
 			dailyRunning = dailyRunning,
@@ -143,9 +150,9 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(MapsJobRules.Text("This search no longer exists.", "لم يعد هذا البحث موجودًا."));
 		}
-		if (!MapsEngine.IsInstalled)
+		if (!MapsEngineSetup.IsAvailable)
 		{
-			throw new InvalidOperationException(MapsJobRules.Text("Google Maps search is missing from this installation. Reinstall Yajes Plus to restore it.", "بحث Google Maps غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته."));
+			throw new InvalidOperationException(MapsEngineSetup.MissingText());
 		}
 		bool resume = (job.Status == "paused" || job.Status == "failed" || job.Status == "cancelled")
 			&& !string.IsNullOrEmpty(job.ResultsFile)
@@ -319,6 +326,104 @@ public partial class YajesForm
 		return new WebCommandResult { Data = new { state = BuildMapsState() } };
 	}
 
+	/// <summary>The engine part of maps-state (names documented for the WebUI in ENGINE-API.md).</summary>
+	private static object BuildMapsEngineState()
+	{
+		bool ready = MapsEngineSetup.IsReady;
+		bool preparing = !ready && MapsEngineSetup.IsPreparing;
+		MapsEngineProgress step = MapsEngineSetup.LastProgress;
+		long total = MapsEngineInfo.DownloadBytes;
+		long received = preparing && step.Phase.Length > 0 ? step.Received : MapsEngineSetup.PartialBytes;
+		string phase = ready ? "ready" : preparing ? (step.Phase.Length > 0 && step.Phase != "failed" && step.Phase != "stopped" ? step.Phase : "download") : (MapsEngineSetup.LastError.Length > 0 ? "failed" : "");
+		int percent = ready ? 100 : preparing && step.Phase.Length > 0 ? step.Percent : (total > 0 ? (int)Math.Min(100, received * 100 / total) : 0);
+		return new
+		{
+			installed = ready,
+			ready = ready,
+			available = MapsEngineSetup.IsAvailable,
+			preparing = preparing,
+			phase = phase,
+			percent = percent,
+			received = ready ? total : received,
+			total = total,
+			downloadMb = MapsEngineSetup.DownloadMegabytes,
+			installMb = MapsEngineSetup.InstalledMegabytes,
+			version = MapsEngine.Version,
+			error = ready || preparing ? "" : MapsEngineSetup.LastError
+		};
+	}
+
+	private WebCommandResult PrepareMapsEngine()
+	{
+		if (!MapsEngineSetup.IsAvailable)
+		{
+			throw new InvalidOperationException(MapsEngineSetup.MissingText());
+		}
+		bool start = !MapsEngineSetup.IsReady && !MapsEngineSetup.IsPreparing;
+		if (start)
+		{
+			Task.Run(() =>
+			{
+				try
+				{
+					MapsEngineSetup.EnsureReady(null, null);
+				}
+				catch (Exception ex)
+				{
+					Utils.LogError("GoogleMaps", ex);
+				}
+			});
+		}
+		return new WebCommandResult { Data = new { started = start, state = BuildMapsState() } };
+	}
+
+	private void HookMapsEngineEvents()
+	{
+		if (mapsEngineEventsHooked)
+		{
+			return;
+		}
+		mapsEngineEventsHooked = true;
+		MapsEngineSetup.Changed += PostMapsEngineProgress;
+	}
+
+	private void PostMapsEngineProgress(MapsEngineProgress step)
+	{
+		if (IsDisposed || !IsHandleCreated)
+		{
+			return;
+		}
+		bool final = step.Phase == "ready" || step.Phase == "failed" || step.Phase == "stopped";
+		string key = step.Phase + "|" + step.Percent.ToString(CultureInfo.InvariantCulture);
+		lock (mapsRuns)
+		{
+			if (!final && step.Message.Length == 0 && key == mapsEngineLastEvent)
+			{
+				return;
+			}
+			mapsEngineLastEvent = key;
+		}
+		try
+		{
+			BeginInvoke(new Action(() => PostMapsEvent(new
+			{
+				type = "maps",
+				kind = "engine",
+				phase = step.Phase,
+				percent = step.Percent,
+				received = step.Received,
+				total = step.Total,
+				ready = step.Phase == "ready",
+				preparing = !final,
+				message = step.Message,
+				error = step.Error
+			})));
+		}
+		catch (InvalidOperationException)
+		{
+		}
+	}
+
 	private void PostMapsSnapshot(MapsRunSnapshot snapshot)
 	{
 		if (IsDisposed || !IsHandleCreated)
@@ -331,6 +436,9 @@ public partial class YajesForm
 			kind = "progress",
 			jobId = snapshot.JobId,
 			status = snapshot.Status,
+			phase = snapshot.Phase,
+			percent = snapshot.Percent,
+			message = snapshot.Message,
 			found = snapshot.Found,
 			inserted = snapshot.Inserted,
 			updated = snapshot.Updated,

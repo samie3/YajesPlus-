@@ -81,6 +81,15 @@ internal sealed class MapsRunSnapshot
 
 	public string Status { get; set; } = "";
 
+	/// <summary>engine (waiting for the one-time engine download) or search.</summary>
+	public string Phase { get; set; } = "search";
+
+	/// <summary>Download percent while Phase is engine; -1 (unknown) while searching.</summary>
+	public int Percent { get; set; } = -1;
+
+	/// <summary>A status line in the app language, empty when nothing new.</summary>
+	public string Message { get; set; } = "";
+
 	public int Found { get; set; }
 
 	public int Inserted { get; set; }

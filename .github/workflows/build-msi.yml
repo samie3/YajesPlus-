@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Public repository that hosts the releases (installer, update.json, Google Maps engine). The app reads the same
+  # location from YajesPlus/ReleaseFeed.cs; keep the two in step.
+  RELEASES_REPO: samie3/YajesPlus-
+
 jobs:
   build:
     runs-on: windows-latest
@@ -35,8 +40,21 @@ jobs:
       - name: Add .NET Framework reference assemblies
         run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net48 -Version 1.0.3 -OutputDirectory packages
 
-      - name: Fetch offline Google Maps payload
+      - name: Fetch the Google Maps engine
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\gosom\fetch-gosom.ps1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pack the Google Maps engine (downloaded by the app on first use, not in the MSI)
+        run: |
+          python tools\gosom\pack-engine.py tools\gosom\payload tools\gosom\out
+          if ($LASTEXITCODE -ne 0) { throw "pack-engine.py failed ($LASTEXITCODE)" }
+          $engine = Get-Content tools\gosom\out\maps-engine.json -Raw | ConvertFrom-Json
+          "ENGINE_ID=$($engine.id)" >> $env:GITHUB_ENV
+          "ENGINE_ASSET=$($engine.asset)" >> $env:GITHUB_ENV
+          Write-Host ("Engine {0}: {1} ({2:N1} MiB download, {3:N1} MiB installed)" -f $engine.id, $engine.asset, ($engine.size / 1MB), ($engine.installedSize / 1MB))
 
       - name: Build
         env:
@@ -47,7 +65,7 @@ jobs:
             if ($env:GITHUB_REF -like 'refs/tags/v*') { throw 'Release builds need the YAJES_GOOGLE_CLIENT_ID and YAJES_GOOGLE_CLIENT_SECRET secrets.' }
             Write-Host '::warning::Google client secrets are not available; Connect Google will be off in this build.'
           }
-          dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false
+          dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false -p:RequireMapsEngine=true
 
       - name: Check Web UI scripts
         run: |
@@ -63,13 +81,19 @@ jobs:
             'YajesPlus.exe', 'YajesPlus.exe.config', 'WaSender.exe', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
             'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js',
             'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
-            'x86\SQLite.Interop.dll', 'drivers\chromedriver.exe', 'languages\English.json', 'languages\Arabic.json',
-            'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png',
-            'gosom\google-maps-scraper.exe', 'gosom\ms-playwright-go\node.exe',
-            'gosom\ms-playwright\chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe'
+            'x86\SQLite.Interop.dll', 'languages\English.json', 'languages\Arabic.json',
+            'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png'
           )
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $out $_)) }
           if ($missing) { throw "Missing from build output: $($missing -join ', ')" }
+          # Downloaded on first use (Google Maps engine) or matched to the installed Chrome (chromedriver), never shipped.
+          $shipped = Get-ChildItem $out -Recurse -File | Where-Object { @('google-maps-scraper.exe', 'node.exe', 'chrome-headless-shell.exe', 'chromedriver.exe', 'RestSharp.dll', 'KeySecurity.dll') -contains $_.Name -or $_.FullName -like '*\gosom\*' }
+          if ($shipped) { throw "Must not be in the build output: $(($shipped | ForEach-Object { $_.Name }) -join ', ')" }
+          $engineSha = (Get-Content tools\gosom\out\maps-engine.json -Raw | ConvertFrom-Json).sha256
+          $latin1 = [Text.Encoding]::GetEncoding(28591)
+          $exeText = $latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path "$out\YajesPlus.exe")))
+          $needle = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($engineSha))
+          if ($exeText.IndexOf($needle, [StringComparison]::Ordinal) -lt 0) { throw 'YajesPlus.exe does not carry the SHA-256 of the packed Google Maps engine.' }
           $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
           if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
           $unwanted = Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Where-Object { $_.Name -notlike '*.exe.config' }
@@ -79,28 +103,6 @@ jobs:
           Write-Host 'Largest files:'
           Get-ChildItem $out -Recurse -File | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ("  {0,8:N1} MiB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path $out).Path.Length + 1)) }
 
-      - name: Smoke-test Google Maps search offline payload
-        run: |
-          $engine = (Resolve-Path 'bin\Release\net48\gosom').Path
-          $work = Join-Path $env:RUNNER_TEMP 'maps-smoke'
-          $profileDir = Join-Path $work 'home'
-          New-Item -ItemType Directory -Force -Path $work, "$profileDir\AppData\Local" | Out-Null
-          Set-Content -Path "$work\queries.txt" -Value 'coffee in Riyadh' -Encoding UTF8
-          # Same environment the app uses, with an empty profile so nothing cached on the runner can help.
-          $env:PLAYWRIGHT_BROWSERS_PATH = "$engine\ms-playwright"
-          $env:PLAYWRIGHT_DRIVER_PATH = "$engine\ms-playwright-go"
-          $env:SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL = '1'
-          $env:USERPROFILE = $profileDir
-          $env:LOCALAPPDATA = "$profileDir\AppData\Local"
-          $arguments = "-input `"$work\queries.txt`" -results `"$work\results.json`" -json -depth 1 -lang en -c 1 -exit-on-inactivity 3m"
-          $process = Start-Process -FilePath "$engine\google-maps-scraper.exe" -ArgumentList $arguments -WorkingDirectory $work -RedirectStandardOutput "$work\out.log" -RedirectStandardError "$work\err.log" -NoNewWindow -PassThru
-          if (-not $process.WaitForExit(600000)) { Stop-Process -Id $process.Id -Force; Write-Host 'Timed out after 10 minutes.' }
-          Get-Content "$work\out.log", "$work\err.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
-          if (Test-Path "$profileDir\AppData\Local\ms-playwright-go") { throw 'The Playwright driver was downloaded at run time.' }
-          $rows = if (Test-Path "$work\results.json") { @(Get-Content "$work\results.json" | Where-Object { $_.Trim() }).Count } else { 0 }
-          Write-Host "Places found: $rows"
-          if ($rows -lt 1) { throw 'The Google Maps engine returned no places.' }
-
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 6.0.2
@@ -109,7 +111,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not add the WiX Util extension.' }
 
       - name: Generate installer sources
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version $env:VERSION
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version $env:VERSION -EngineId $env:ENGINE_ID
 
       - name: Build MSI
         run: |
@@ -121,12 +123,12 @@ jobs:
         run: |
           $previous = ''
           try {
-            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
+            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:RELEASES_REPO/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
             $asset = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
             if ($asset) { $previous = $asset.browser_download_url }
           } catch { Write-Host "No previous release to upgrade from: $($_.Exception.Message)" }
           Write-Host "Previous release MSI: $previous"
-          $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test")
+          $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test", '-EngineZip', "tools\gosom\out\$env:ENGINE_ASSET")
           if ($previous) { $testArgs += @('-PreviousMsiUrl', $previous) }
           & powershell @testArgs
           if ($LASTEXITCODE -ne 0) { throw "Installer tests failed ($LASTEXITCODE)" }
@@ -135,7 +137,9 @@ jobs:
         if: always()
         with:
           name: installer-test-logs
-          path: ${{ runner.temp }}/installer-test/*.*
+          path: |
+            ${{ runner.temp }}/installer-test/*.*
+            !${{ runner.temp }}/installer-test/*.msi
           if-no-files-found: ignore
 
       - name: Package ZIP and hashes
@@ -144,14 +148,21 @@ jobs:
           $zipName = "YajesPlus-$env:VERSION.zip"
           & "$env:ProgramFiles\7-Zip\7z.exe" a -tzip -mx=9 -mm=Deflate -mfb=258 -mpass=15 -bso0 -bsp0 $zipName .\bin\Release\net48\*
           if ($LASTEXITCODE -ne 0) { throw "7-Zip exited with $LASTEXITCODE" }
+          Copy-Item "tools\gosom\out\$env:ENGINE_ASSET" . -Force
           $msi = (Get-FileHash $msiName -Algorithm SHA256).Hash.ToLowerInvariant()
           $zip = (Get-FileHash $zipName -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Join-Path $PWD 'SHA256SUMS.txt'), "$msi  $msiName`n$zip  $zipName`n")
+          $engine = Get-Content tools\gosom\out\maps-engine.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash $env:ENGINE_ASSET -Algorithm SHA256).Hash.ToLowerInvariant() -ne $engine.sha256) { throw 'The engine zip does not match maps-engine.json.' }
+          [IO.File]::WriteAllText((Join-Path $PWD 'SHA256SUMS.txt'), "$msi  $msiName`n$zip  $zipName`n$($engine.sha256)  $env:ENGINE_ASSET`n")
           $notesFile = "docs\release-notes\$env:VERSION.md"
           $notes = if (Test-Path $notesFile) { ((Get-Content $notesFile -Encoding UTF8) | Where-Object { $_ -like '- *' } | ForEach-Object { $_.Substring(2) }) -join "`n" } else { '' }
-          $manifest = [ordered]@{ version = $env:VERSION; url = "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/$msiName"; sha256 = $msi; notes = $notes }
-          $manifest | ConvertTo-Json | Set-Content update.json -Encoding UTF8
-          Get-ChildItem $msiName, $zipName | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
+          $releaseBase = "https://github.com/$env:RELEASES_REPO/releases/download/v$env:VERSION"
+          $manifest = [ordered]@{
+            version = $env:VERSION; url = "$releaseBase/$msiName"; sha256 = $msi; notes = $notes
+            mapsEngine = [ordered]@{ id = $engine.id; url = "$releaseBase/$env:ENGINE_ASSET"; sha256 = $engine.sha256; size = $engine.size }
+          }
+          [IO.File]::WriteAllText((Join-Path $PWD 'update.json'), ($manifest | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+          Get-ChildItem $msiName, $zipName, $env:ENGINE_ASSET | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
           Get-Content SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
@@ -160,6 +171,7 @@ jobs:
           path: |
             YajesPlus-${{ env.VERSION }}.msi
             YajesPlus-${{ env.VERSION }}.zip
+            ${{ env.ENGINE_ASSET }}
             SHA256SUMS.txt
             update.json
 
@@ -184,8 +196,10 @@ jobs:
           ls -l dist
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.msi"
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.zip"
+          test "$(ls dist/YajesPlus-MapsEngine-*.zip | wc -l)" = 1
           (cd dist && tr -d '\r' < SHA256SUMS.txt | sha256sum -c -)
-          grep -q "releases/download/${GITHUB_REF_NAME}/YajesPlus-${{ needs.build.outputs.version }}.msi" dist/update.json
+          grep -q "github.com/${RELEASES_REPO}/releases/download/${GITHUB_REF_NAME}/YajesPlus-${{ needs.build.outputs.version }}.msi" dist/update.json
+          grep -q "releases/download/${GITHUB_REF_NAME}/$(basename dist/YajesPlus-MapsEngine-*.zip)" dist/update.json
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -198,5 +212,6 @@ jobs:
           files: |
             dist/YajesPlus-${{ needs.build.outputs.version }}.msi
             dist/YajesPlus-${{ needs.build.outputs.version }}.zip
+            dist/YajesPlus-MapsEngine-*.zip
             dist/SHA256SUMS.txt
             dist/update.json
