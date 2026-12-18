@@ -2,13 +2,18 @@ param(
     [Parameter(Mandatory = $true)][string]$Msi,
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$PreviousMsiUrl = '',
-    [string]$WorkDir = (Join-Path $env:RUNNER_TEMP 'installer-test')
+    [string]$WorkDir = (Join-Path $env:RUNNER_TEMP 'installer-test'),
+    # The packed Google Maps engine (tools\gosom\pack-engine.py): the zip and maps-engine.json next to it.
+    [Parameter(Mandatory = $true)][string]$EngineZip
 )
 # Real install tests on a clean Windows runner (writes results.md and screenshots to $WorkDir):
 #   previous release install, upgrade with the old app open (basic UI, auto-start after install), same version blocked
 #   (exact MSI and a rebuild), downgrade blocked, first start from System32 reaching the activation screen, the startup
 #   timeout message, ScheduleChecker and the WaSender.exe launcher, uninstall with the app open, fresh install with
 #   auto-start, uninstall with the app closed. Every msiexec run has a hard timeout so a hang fails fast with its log.
+#   Google Maps engine (not in the MSI, downloaded on first use): installed size under 199 MB with no engine files, an
+#   upgrade from 1.0.8 keeps its engine and uses it without downloading, a damaged download is rejected, an interrupted
+#   download resumes, a real Google Maps search runs from the downloaded engine, and uninstall removes the engine.
 $ErrorActionPreference = 'Stop'
 $upgradeCode = '{6F1C3B2A-8D4E-4B7A-9C21-5E0F7A3D2B11}'
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
@@ -17,6 +22,12 @@ $failures = New-Object System.Collections.ArrayList
 $script:timings = New-Object System.Collections.ArrayList
 $script:results = New-Object System.Collections.ArrayList
 $uninstallLimit = 20
+$EngineZip = (Resolve-Path $EngineZip).Path
+$engine = Get-Content (Join-Path (Split-Path $EngineZip) 'maps-engine.json') -Raw | ConvertFrom-Json
+if ($engine.asset -ne (Split-Path $EngineZip -Leaf)) { throw "maps-engine.json describes $($engine.asset), not $(Split-Path $EngineZip -Leaf)." }
+$engineRoot = Join-Path $env:LOCALAPPDATA 'YajesPlus\maps-engine'
+$engineDir = Join-Path $engineRoot $engine.id
+$sizeLimitMB = 199
 
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Yajes Plus'
 $exe = Join-Path $installDir 'YajesPlus.exe'
@@ -108,10 +119,11 @@ function Show-Installed([string]$label) {
     return , $items
 }
 
-# Every process running from the install folder (the app, ScheduleChecker, WaSender, the Maps engine, node, chromedriver).
+# Every process running from the install folder (the app, ScheduleChecker, WaSender, chromedriver) or from the
+# downloaded Google Maps engine (google-maps-scraper, node, chrome-headless-shell).
 function Get-InstallProcs {
-    $prefix = $installDir.TrimEnd('\') + '\'
-    return , @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+    $prefixes = @(($installDir.TrimEnd('\') + '\'), ($engineRoot.TrimEnd('\') + '\'))
+    return , @(Get-CimInstance Win32_Process | Where-Object { $path = $_.ExecutablePath; $path -and @($prefixes | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 })
 }
 
 function Stop-InstallProcs {
@@ -161,6 +173,107 @@ function Save-Screen([string]$name) {
     } catch { Write-Host "Screenshot not available: $($_.Exception.Message)" }
 }
 
+# Local download server for the engine (supports Range, logs each request), like the release download it stands in for.
+$serverScript = @'
+import http.server, os, sys
+root, log = sys.argv[2], sys.argv[3]
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = os.path.join(root, os.path.basename(self.path))
+        rng = self.headers.get("Range") or ""
+        with open(log, "a") as out:
+            out.write("GET %s range=%s\n" % (self.path, rng))
+        if not os.path.isfile(path):
+            self.send_error(404)
+            return
+        size = os.path.getsize(path)
+        start = int(rng[6:].split("-")[0]) if rng.startswith("bytes=") else 0
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(size - start))
+        if start:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, size - 1, size))
+        self.end_headers()
+        with open(path, "rb") as data:
+            data.seek(start)
+            while True:
+                block = data.read(1 << 20)
+                if not block:
+                    break
+                self.wfile.write(block)
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+'@
+$serverPy = Join-Path $WorkDir 'engine-server.py'
+[IO.File]::WriteAllText($serverPy, $serverScript)
+$serverLog = Join-Path $WorkDir 'engine-server.log'
+$serverPort = 8765
+$serverRoot = Join-Path $WorkDir 'engine-feed'
+New-Item -ItemType Directory -Force -Path $serverRoot | Out-Null
+$script:server = $null
+function Start-EngineServer {
+    if ($script:server -and -not $script:server.HasExited) { return }
+    $script:server = Start-Process python -ArgumentList @("`"$serverPy`"", $serverPort, "`"$serverRoot`"", "`"$serverLog`"") -WindowStyle Hidden -PassThru
+    Start-Sleep -Seconds 2
+}
+function Stop-EngineServer { if ($script:server -and -not $script:server.HasExited) { Stop-Process -Id $script:server.Id -Force } }
+
+# YajesPlus.exe --maps-engine-install (what the app does on first Maps use, without the UI). Returns the result JSON
+# with Exit and Seconds added.
+function Invoke-EngineInstall([string]$name, [string]$url, [int]$timeoutSec = 300) {
+    $json = Join-Path $WorkDir "$name.json"
+    Remove-Item $json -Force -ErrorAction SilentlyContinue
+    $env:YAJES_MAPS_ENGINE_URL = $url
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    try { $p = Start-Process $exe -ArgumentList @('--maps-engine-install', "`"$json`"") -WorkingDirectory "$env:SystemRoot\System32" -PassThru }
+    finally { Remove-Item Env:\YAJES_MAPS_ENGINE_URL }
+    $done = $p.WaitForExit($timeoutSec * 1000)
+    $watch.Stop()
+    if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    $result = if (Test-Path $json) { Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{ ok = $false; source = ''; error = 'no result file' } }
+    $result | Add-Member -NotePropertyName Exit -NotePropertyValue $(if ($done) { $p.ExitCode } else { -1 }) -Force
+    $result | Add-Member -NotePropertyName Seconds -NotePropertyValue ([math]::Round($watch.Elapsed.TotalSeconds, 1)) -Force
+    [void]$script:timings.Add([pscustomobject]@{ Step = $name; Seconds = $result.Seconds; Exit = $result.Exit; UI = 'cli' })
+    Write-Host ("{0}: exit {1}, ok {2}, source {3}, {4} s {5}" -f $name, $result.Exit, $result.ok, $result.source, $result.Seconds, $result.error)
+    return $result
+}
+
+function Save-MapsLog([string]$name) {
+    Get-ChildItem $env:ProgramData, (Join-Path $env:LOCALAPPDATA 'YajesPlus') -Recurse -Filter 'maps-engine.log' -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $WorkDir $name) -Force
+        Get-Content $_.FullName -Tail 25 | ForEach-Object { Write-Host "    $_" }
+    }
+}
+
+# A real Google Maps search with the engine the app prepared, the way MapsEngine.Run starts it, on an empty profile
+# so nothing cached on the runner can help. Returns the number of places found.
+function Invoke-EngineSearch($installResult) {
+    $work = Join-Path $WorkDir 'maps-search'
+    $profileDir = Join-Path $work 'home'
+    New-Item -ItemType Directory -Force -Path $work, "$profileDir\AppData\Local" | Out-Null
+    Set-Content -Path "$work\queries.txt" -Value 'coffee in Riyadh' -Encoding UTF8
+    $saved = @{ USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA }
+    $env:PLAYWRIGHT_BROWSERS_PATH = $installResult.browsers
+    $env:PLAYWRIGHT_DRIVER_PATH = $installResult.driver
+    $env:SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL = '1'
+    $env:USERPROFILE = $profileDir
+    $env:LOCALAPPDATA = "$profileDir\AppData\Local"
+    try {
+        $arguments = "-input `"$work\queries.txt`" -results `"$work\results.json`" -json -depth 1 -lang en -c 1 -exit-on-inactivity 3m"
+        $process = Start-Process -FilePath $installResult.executable -ArgumentList $arguments -WorkingDirectory $work -RedirectStandardOutput "$work\out.log" -RedirectStandardError "$work\err.log" -NoNewWindow -PassThru
+        if (-not $process.WaitForExit(600000)) { Stop-Process -Id $process.Id -Force; Write-Host 'Search timed out after 10 minutes.' }
+    }
+    finally {
+        $env:USERPROFILE = $saved.USERPROFILE; $env:LOCALAPPDATA = $saved.LOCALAPPDATA
+        Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH, Env:\PLAYWRIGHT_DRIVER_PATH, Env:\SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL -ErrorAction SilentlyContinue
+    }
+    Get-Content "$work\out.log", "$work\err.log" -ErrorAction SilentlyContinue | Select-Object -Last 15 | ForEach-Object { Write-Host "    $_" }
+    if (Test-Path "$profileDir\AppData\Local\ms-playwright-go") { Fail 'The Playwright driver was downloaded at run time.' }
+    $rows = if (Test-Path "$work\results.json") { @(Get-Content "$work\results.json" | Where-Object { $_.Trim() }).Count } else { 0 }
+    Copy-Item "$work\results.json" (Join-Path $WorkDir 'maps-search-results.json') -ErrorAction SilentlyContinue
+    return $rows
+}
+
 function Test-RunEntry { return [bool](Get-ItemProperty -Path $runKey -Name $runValue -ErrorAction SilentlyContinue) }
 
 function Check-Shortcuts([string]$label) {
@@ -187,9 +300,11 @@ function Check-Removed([string]$label, $r) {
     $items = Show-Installed $label
     Check "$label`: no longer registered" ($items.Count -eq 0)
     Check "$label`: closed Yajes Plus before InstallValidate (no files-in-use wait)" ((LogHas $r.Log 'Doing action: YajesCloseApps') -and -not (LogHas $r.Log 'had been reported to have files in use'))
+    Check "$label`: Google Maps engine removed" (-not (Test-Path $engineRoot)) $(if (Test-Path $engineRoot) { "left: $engineRoot" } else { '' })
 }
 
 Remove-ItemProperty -Path $runKey -Name $runValue -ErrorAction SilentlyContinue
+if (Test-Path $engineRoot) { Remove-Item $engineRoot -Recurse -Force }
 
 # 1. Previous release first, so the upgrade path is real. Reproduce the old ScheduleChecker crash on it.
 $previousMsi = $null
@@ -198,6 +313,9 @@ if ($PreviousMsiUrl) {
     Invoke-WebRequest -Uri $PreviousMsiUrl -OutFile $previousMsi -UseBasicParsing
     $r = Invoke-Msi '/i' $previousMsi 'previous-install'
     Check 'Previous release installs' ($r.Code -eq 0) "exit $($r.Code), $(Split-Path $PreviousMsiUrl -Leaf)"
+    $previousEngine = Test-Path (Join-Path $installDir 'gosom\google-maps-scraper.exe')
+    $previousFiles = Get-ChildItem $installDir -Recurse -File
+    Write-Host ("Previous release installed: {0} files, {1:N1} MiB, bundled Google Maps engine: {2}" -f $previousFiles.Count, (($previousFiles | Measure-Object Length -Sum).Sum / 1MB), $previousEngine)
     [void](Show-Installed 'previous release')
     $oldChecker = Join-Path $installDir 'ScheduleChecker.exe'
     if (Test-Path $oldChecker) {
@@ -233,7 +351,18 @@ if ($app) {
     Save-Screen 'after-upgrade.png'
 }
 $installedFiles = Get-ChildItem $installDir -Recurse -File
-Write-Host ("Installed: {0} files, {1:N1} MiB" -f $installedFiles.Count, (($installedFiles | Measure-Object Length -Sum).Sum / 1MB))
+$installedBytes = ($installedFiles | Measure-Object Length -Sum).Sum
+Write-Host ("Installed: {0} files, {1:N1} MiB" -f $installedFiles.Count, ($installedBytes / 1MB))
+Check "Installed size under $sizeLimitMB MB" ($installedBytes -lt $sizeLimitMB * 1000000) ("{0:N1} MB ({1:N1} MiB), {2} files; MSI {3:N1} MiB" -f ($installedBytes / 1000000), ($installedBytes / 1MB), $installedFiles.Count, ((Get-Item $Msi).Length / 1MB))
+$shipped = @($installedFiles | Where-Object { @('google-maps-scraper.exe', 'node.exe', 'chrome-headless-shell.exe', 'chromedriver.exe') -contains $_.Name.ToLowerInvariant() -or $_.FullName -like '*\gosom\*' })
+Check 'Google Maps engine and chromedriver are not in the installer' ($shipped.Count -eq 0) (($shipped | ForEach-Object { $_.FullName.Substring($installDir.Length + 1) }) -join ', ')
+if ($previousMsi -and $previousEngine) {
+    Check 'Upgrade from the previous release kept its Google Maps engine' ((Test-Path (Join-Path $engineDir 'google-maps-scraper.exe')) -and -not (Test-Path (Join-Path $installDir 'gosom'))) $engineDir
+    $e = Invoke-EngineInstall 'engine-adopt' "http://127.0.0.1:9/unreachable/$($engine.asset)" 180
+    Check 'Upgrade: the kept engine is verified and used without downloading' ($e.Exit -eq 0 -and $e.ok -and $e.source -eq 'adopted') ("exit {0}, source {1}, {2} s {3}" -f $e.Exit, $e.source, $e.Seconds, $e.error)
+    Check 'Upgrade: unused files of the kept engine removed' (-not (Get-ChildItem (Join-Path $engineDir 'ms-playwright') -Directory -Filter 'ffmpeg-*' -ErrorAction SilentlyContinue)) ''
+    if (-not $e.ok) { Save-MapsLog 'maps-engine-adopt.log' }
+}
 if (Test-Path (Join-Path $installDir 'x86\sqlite3.dll')) { Fail 'x86\sqlite3.dll should no longer be installed.' }
 $script:arp = $null
 Show-Arp
@@ -242,7 +371,7 @@ else {
     $icon = Get-ChildItem 'HKCU:\Software\Microsoft\Installer\Products' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.ProductName -eq 'Yajes Plus' } | Select-Object -First 1 -ExpandProperty ProductIcon
     Check 'Programs and Features: publisher, link, icon' ($script:arp.Publisher -eq 'Yajes' -and $script:arp.URLInfoAbout -eq 'https://yaajes.com' -and $icon -and (Test-Path $icon)) "publisher $($script:arp.Publisher), icon $icon"
 }
-$missing = @('YajesPlus.exe', 'WaSender.exe', 'db.db', 'chatTemplate.csv', 'wapi.js', 'ScheduleChecker.exe', 'drivers\chromedriver.exe', 'WebUI\index.html', 'WebUI\logo.png') | Where-Object { -not (Test-Path (Join-Path $installDir $_)) }
+$missing = @('YajesPlus.exe', 'WaSender.exe', 'db.db', 'chatTemplate.csv', 'wapi.js', 'ScheduleChecker.exe', 'x86\SQLite.Interop.dll', 'WebUI\index.html', 'WebUI\logo.png') | Where-Object { -not (Test-Path (Join-Path $installDir $_)) }
 Check 'Installed folder has the expected files' ($missing.Count -eq 0) (($missing) -join ', ')
 Check-Shortcuts 'After install'
 
@@ -349,8 +478,8 @@ Stop-InstallProcs
 $since = Get-Date
 $app = Start-Process $exe -PassThru
 [void](Wait-StartupStatus $since 60)
-$node = Join-Path $installDir 'gosom\ms-playwright-go\node.exe'
-if (Test-Path $node) { $engine = Start-Process $node -ArgumentList '-e "setInterval(function(){},1000)"' -WindowStyle Hidden -PassThru }
+$node = Join-Path $engineDir 'ms-playwright-go\node.exe'
+if (Test-Path $node) { [void](Start-Process $node -ArgumentList '-e "setInterval(function(){},1000)"' -WindowStyle Hidden -PassThru) }
 Start-Sleep -Seconds 2
 Write-Host ("Running from the install folder before uninstall: {0}" -f (((Get-InstallProcs) | ForEach-Object { "$($_.Name) $($_.ProcessId)" }) -join ', '))
 $r = Invoke-Msi '/x' $Msi 'uninstall-open' '/qb' 120
@@ -374,8 +503,41 @@ Save-Screen 'fresh-install.png'
 Check 'Fresh install: first screen reached' ($st.State -eq 'activation-ready' -or $st.State -eq 'workspace-ready') "$($st.State) after $($st.Seconds) s of waiting"
 Check-Shortcuts 'Fresh install'
 
-# 12. Uninstall in basic UI with the app closed.
+# 11b. Google Maps on a fresh install: nothing is there until first use; then the one-time download is checked against
+#      the SHA-256 compiled into the app (a damaged file is rejected), continues an interrupted download, unpacks, and
+#      runs a real search.
+Check 'Fresh install: no Google Maps engine before first use' (-not (Test-Path $engineDir))
+Start-EngineServer
+$fake = Join-Path $serverRoot 'damaged.zip'
+$stream = [IO.File]::Create($fake); $stream.SetLength([int64]$engine.size); $stream.Close()
+$e = Invoke-EngineInstall 'engine-damaged' "http://127.0.0.1:$serverPort/damaged.zip"
+Check 'Engine download: a damaged file is rejected and nothing is installed' ($e.Exit -ne 0 -and -not $e.ok -and -not (Test-Path $engineDir) -and -not (Test-Path (Join-Path $engineRoot "$($engine.asset).part"))) ("exit {0}: {1}" -f $e.Exit, $e.error)
+Remove-Item $fake -Force
+Copy-Item $EngineZip $serverRoot -Force
+$part = Join-Path $engineRoot "$($engine.asset).part"
+$half = [int64]([math]::Floor($engine.size * 0.4))
+New-Item -ItemType Directory -Force -Path $engineRoot | Out-Null
+$in = [IO.File]::OpenRead($EngineZip); $out = [IO.File]::Create($part)
+$buffer = New-Object byte[] (1MB); $left = $half
+while ($left -gt 0) { $n = $in.Read($buffer, 0, [int][math]::Min($buffer.Length, $left)); $out.Write($buffer, 0, $n); $left -= $n }
+$in.Close(); $out.Close()
+$e = Invoke-EngineInstall 'engine-download' "http://127.0.0.1:$serverPort/$($engine.asset)"
+$resumed = (Get-Content $serverLog -ErrorAction SilentlyContinue) -match ("range=bytes=$half-")
+Check 'Engine download: verified, unpacked and ready' ($e.Exit -eq 0 -and $e.ok -and $e.source -eq 'downloaded' -and (Test-Path (Join-Path $engineDir 'engine.ok'))) ("exit {0}, {1} s {2}" -f $e.Exit, $e.Seconds, $e.error)
+Check 'Engine download: an interrupted download continues where it stopped' ([bool]$resumed) "resumed at byte $half"
+$engineBytes = (Get-ChildItem $engineDir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+Write-Host ("Google Maps engine on disk: {0:N1} MiB (expected {1:N1} MiB + marker)" -f ($engineBytes / 1MB), ($engine.installedSize / 1MB))
+Check 'Engine download: no partial file left' (-not (Test-Path $part))
+$e = Invoke-EngineInstall 'engine-ready' "http://127.0.0.1:9/unreachable/$($engine.asset)" 60
+Check 'Engine download: second use needs no download' ($e.Exit -eq 0 -and $e.ok -and $e.source -eq 'ready') ("source {0}, {1} s" -f $e.source, $e.Seconds)
+if (-not $e.ok) { Save-MapsLog 'maps-engine-download.log' }
+Stop-EngineServer
+$rows = if ($e.ok) { Invoke-EngineSearch $e } else { 0 }
+Check 'Engine download: a real Google Maps search finds places' ($rows -ge 1) "$rows places for 'coffee in Riyadh'"
+
+# 12. Uninstall in basic UI with the app closed (the downloaded engine must go too).
 Stop-InstallProcs
+Check 'Before uninstall: the downloaded engine is present' (Test-Path (Join-Path $engineDir 'google-maps-scraper.exe'))
 Set-ItemProperty -Path $runKey -Name $runValue -Value (Join-Path $installDir 'ScheduleChecker.exe')
 $r = Invoke-Msi '/x' $Msi 'uninstall-closed' '/qb' 120
 Check-Removed 'Uninstall with app closed' $r

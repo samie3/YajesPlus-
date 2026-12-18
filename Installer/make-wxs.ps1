@@ -2,13 +2,18 @@
     [string]$Src = (Join-Path $PSScriptRoot '..\bin\Release\net48'),
     [string]$Out = (Join-Path $PSScriptRoot 'YajesPlus.wxs'),
     [string]$Icon = (Join-Path $PSScriptRoot '..\app.ico'),
-    [Parameter(Mandatory = $true)][string]$Version
+    [Parameter(Mandatory = $true)][string]$Version,
+    # Google Maps engine id (tools\gosom\out\maps-engine.json "id"): an upgrade from 1.0.8 moves its bundled engine
+    # (the gosom folder) to %LOCALAPPDATA%\YajesPlus\maps-engine\<id>, where 1.0.9 and later keep the downloaded engine.
+    [Parameter(Mandatory = $true)][string]$EngineId
 )
 $ErrorActionPreference = 'Stop'
 $src = $Src
 $out = $Out
 $icon = $Icon
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "Version must look like 1.2.3, got '$Version'." }
+if ($EngineId -notmatch '^[0-9A-Za-z._-]+$') { throw "EngineId must be a folder name like 1.30.1-1248, got '$EngineId'." }
+if (Test-Path -LiteralPath (Join-Path $src 'gosom')) { throw 'The Google Maps engine (gosom) must not be in the installer; it is downloaded on first use.' }
 $upgradeCode = '6F1C3B2A-8D4E-4B7A-9C21-5E0F7A3D2B11'
 
 $script:idx = 0
@@ -65,10 +70,13 @@ $xml = @'
       Closing first means there is nothing left to wait for:
         1. taskkill /F /T for our own executables (the /T tree also ends WebView2, chromedriver, Chrome and the Maps
            engine started by the app). Exit code 128 (nothing running) is ignored.
-        2. A hidden PowerShell pass ends anything still running from the install folder (orphaned Maps engine:
-           google-maps-scraper.exe, node.exe, chrome-headless-shell.exe, chromedriver.exe), matched by path.
+        2. A hidden PowerShell pass ends anything still running from the install folder or from the Google Maps engine
+           folder (%LOCALAPPDATA%\YajesPlus\maps-engine: google-maps-scraper.exe, node.exe, chrome-headless-shell.exe),
+           matched by path. On an upgrade from 1.0.8 it then moves the engine that version bundled (the gosom folder)
+           to maps-engine\<id>, before the old version is removed, so the new version uses it without downloading it.
       Both are immediate, quiet (no console window), bounded, and Return="ignore", so they can never fail or stall setup.
       They run for a real uninstall in every UI level and for an upgrade from an older version.
+      A real uninstall also removes the downloaded engine (YajesRemoveMapsEngine, after InstallFinalize).
     -->
     <SetProperty Action="SetYajesCloseCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]taskkill.exe&quot; /F /T /IM YajesPlus.exe /IM ScheduleChecker.exe /IM WaSender.exe /IM google-maps-scraper.exe" Before="YajesCloseApps" Sequence="execute" />
     <CustomAction Id="YajesCloseApps" BinaryRef="Wix4UtilCA_X86" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
@@ -77,6 +85,9 @@ $xml = @'
     <!-- ScheduleChecker adds itself to HKCU\...\Run as RUnONStartUpScheduleChecker; remove it on a real uninstall. -->
     <SetProperty Action="SetYajesRemoveRunCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v RUnONStartUpScheduleChecker /f" Before="YajesRemoveRunEntry" Sequence="execute" />
     <CustomAction Id="YajesRemoveRunEntry" BinaryRef="Wix4UtilCA_X86" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
+    <!-- The Google Maps engine downloaded on first use lives outside the install folder; remove it on a real uninstall. -->
+    <SetProperty Action="SetYajesRemoveMapsEngineCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]cmd.exe&quot; /d /c rd /s /q &quot;[LocalAppDataFolder]YajesPlus\maps-engine&quot;" Before="YajesRemoveMapsEngine" Sequence="execute" />
+    <CustomAction Id="YajesRemoveMapsEngine" BinaryRef="Wix4UtilCA_X86" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
     <!-- After a real uninstall (not an upgrade, not a silent /qn uninstall), open a short goodbye page in the browser.
          Fire and forget: asynchronous, after InstallFinalize, result ignored, so it can never slow or fail the uninstall. -->
@@ -92,7 +103,8 @@ $xml = @'
       <Custom Action="YajesCloseLeftovers" After="YajesCloseApps" Condition="(REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE) OR YAJES_OLDER_FOUND" />
       <Custom Action="YajesRemoveRunEntry" After="YajesCloseLeftovers" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <RemoveExistingProducts After="InstallValidate" />
-      <Custom Action="YajesGoodbye" After="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 2 AND NOT YAJES_NO_GOODBYE" />
+      <Custom Action="YajesRemoveMapsEngine" After="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="YajesGoodbye" After="YajesRemoveMapsEngine" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 2 AND NOT YAJES_NO_GOODBYE" />
       <Custom Action="YajesLaunchApp" After="YajesGoodbye" Condition="NOT REMOVE AND UILevel &gt; 2 AND NOT YAJES_NO_LAUNCH" />
     </InstallExecuteSequence>
 
@@ -100,7 +112,7 @@ $xml = @'
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://yaajes.com" />
     <Property Id="ARPHELPLINK" Value="https://yaajes.com" />
-    <Property Id="ARPCONTACT" Value="i3bdsami@gmail.com" />
+    <Property Id="ARPCONTACT" Value="help@yaajes.com" />
     <Property Id="ARPNOREPAIR" Value="1" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
@@ -111,6 +123,7 @@ $xml = @'
     <Property Id="REBOOT" Value="ReallySuppress" />
     <UI>
       <ProgressText Action="YajesCloseApps" Message="Closing Yajes Plus if it is open / إغلاق ياجس بلس إن كان مفتوحًا" />
+      <ProgressText Action="YajesRemoveMapsEngine" Message="Removing Google Maps search / إزالة بحث Google Maps" />
       <ProgressText Action="RemoveExistingProducts" Message="Removing the previous version / إزالة النسخة السابقة" />
       <ProgressText Action="InstallFiles" Message="Copying Yajes Plus files / نسخ ملفات ياجس بلس" Template="[1]" />
       <ProgressText Action="RemoveFiles" Message="Removing Yajes Plus files / إزالة ملفات ياجس بلس" Template="[1]" />
@@ -147,14 +160,25 @@ __REFS__
 $closeScript = @'
 $ErrorActionPreference = 'SilentlyContinue'
 $names = @('yajesplus.exe', 'schedulechecker.exe', 'wasender.exe', 'google-maps-scraper.exe')
+$engineRoot = Join-Path $env:LOCALAPPDATA 'YajesPlus\maps-engine'
 for ($i = 0; $i -lt 3; $i++) {
-    $procs = @(Get-CimInstance Win32_Process -OperationTimeoutSec 5 | Where-Object { ($_.ExecutablePath -like '*\Programs\Yajes Plus\*') -or ($names -contains $_.Name.ToLowerInvariant()) })
+    $procs = @(Get-CimInstance Win32_Process -OperationTimeoutSec 5 | Where-Object { ($_.ExecutablePath -like '*\Programs\Yajes Plus\*') -or ($_.ExecutablePath -like ($engineRoot + '\*')) -or ($names -contains $_.Name.ToLowerInvariant()) })
     if ($procs.Count -eq 0) { break }
     foreach ($p in $procs) { Write-Output ('Closing ' + $p.Name + ' ' + $p.ProcessId); Stop-Process -Id $p.ProcessId -Force }
     Start-Sleep -Milliseconds 400
 }
+$bundled = Join-Path $env:LOCALAPPDATA 'Programs\Yajes Plus\gosom'
+$kept = Join-Path $engineRoot '__ENGINEID__'
+if ((Test-Path -LiteralPath (Join-Path $bundled 'google-maps-scraper.exe')) -and -not (Test-Path -LiteralPath $kept)) {
+    New-Item -ItemType Directory -Force -Path $engineRoot | Out-Null
+    for ($i = 0; $i -lt 10; $i++) {
+        try { Move-Item -LiteralPath $bundled -Destination $kept -ErrorAction Stop; Write-Output ('Kept the Google Maps engine in ' + $kept); break }
+        catch { Write-Output ('Engine move retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 }
+    }
+}
 exit 0
 '@
+$closeScript = $closeScript.Replace('__ENGINEID__', $EngineId)
 $closeEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($closeScript))
 $sameVersion = 'Yajes Plus ' + $Version + ' is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;ياجس بلس ' + $Version + ' مثبت بالفعل على هذا الجهاز. لم يتم تغيير أي شيء.'
 $xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)

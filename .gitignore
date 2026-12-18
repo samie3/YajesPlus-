@@ -13,3 +13,5 @@ Installer/YajesPlus.wxs
 packages/
 # Local logs and scratch
 *.log
+# Packed Google Maps engine (tools/gosom/pack-engine.py)
+tools/gosom/out/

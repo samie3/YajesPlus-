@@ -28,6 +28,15 @@ internal static class Program
 	{
 		StartupTrace.Mark("Program.Main start");
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
+		if (MapsCommandLine.Handles(args))
+		{
+			// Background Google Maps commands (the daily refresh, the engine download) run while the app is open too,
+			// so they come before the single-instance check and never show a window.
+			PrepareSysFiles();
+			PrepareDataFolders();
+			Environment.ExitCode = MapsCommandLine.Run(args);
+			return;
+		}
 		bool createdNew;
 		singleInstanceMutex = new Mutex(true, "YajesPlus.SingleInstance", out createdNew);
 		if (!createdNew)
@@ -43,12 +52,6 @@ internal static class Program
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		Task<Dictionary<object, object>> licenseTask = null;
 		PrepareSysFiles();
-		if (MapsCommandLine.Handles(args))
-		{
-			PrepareDataFolders();
-			Environment.ExitCode = MapsCommandLine.Run(args);
-			return;
-		}
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
 		System.Threading.Tasks.Task.Run(delegate
 		{
