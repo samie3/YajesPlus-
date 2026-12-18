@@ -181,7 +181,7 @@ public sealed class WebShell : UserControl
 			}
 			// After a start that timed out, use a fresh profile folder: a profile still locked by a stuck WebView2
 			// process is the usual reason initialization never completes.
-			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", startupAttempts > 0 ? "WebView2-recovery" : "WebView2");
+			string userData = Path.Combine(AppPackage.LocalDataRoot, startupAttempts > 0 ? "WebView2-recovery" : "WebView2");
 			Directory.CreateDirectory(userData);
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userData);
 			SetStage("creating the WebView2 environment (" + userData + ")");

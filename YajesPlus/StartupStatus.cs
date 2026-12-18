@@ -33,7 +33,7 @@ internal static class StartupStatus
 	/// <summary>Installer tests only: YAJES_SIMULATE_STARTUP_HANG=1 makes the loading screen wait forever, to prove the timeout message appears.</summary>
 	public static bool SimulateHang => Environment.GetEnvironmentVariable("YAJES_SIMULATE_STARTUP_HANG") == "1";
 
-	public static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "startup-status.txt");
+	public static string FilePath => Path.Combine(AppPackage.LocalDataRoot, "startup-status.txt");
 
 	public static void Begin(string version)
 	{

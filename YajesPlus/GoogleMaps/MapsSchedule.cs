@@ -37,7 +37,7 @@ internal static class MapsSchedule
 		}
 
 		string xmlPath = Path.Combine(Path.GetTempPath(), "yajesplus-daily-" + Guid.NewGuid().ToString("N") + ".xml");
-		File.WriteAllText(xmlPath, BuildTaskXml(Application.ExecutablePath, time), Encoding.Unicode);
+		File.WriteAllText(xmlPath, BuildTaskXml(AppPackage.LaunchPath, time), Encoding.Unicode);
 		try
 		{
 			RunSchtasks("/Create /TN \"" + TaskName + "\" /XML \"" + xmlPath + "\" /F", MapsJobRules.Text("The daily refresh could not be scheduled.", "تعذر جدولة التحديث اليومي."));
@@ -93,7 +93,9 @@ internal static class MapsSchedule
 	{
 		string user = WindowsIdentity.GetCurrent().Name;
 		string start = DateTime.Today.Add(time).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-		string workingDirectory = Path.GetDirectoryName(exePath) ?? "";
+		// Packaged (Microsoft Store): exePath is the execution alias in %LOCALAPPDATA%\Microsoft\WindowsApps, which keeps
+		// working across Store updates; the app restores its own working directory at start.
+		string workingDirectory = AppPackage.IsPackaged ? Path.GetTempPath() : Path.GetDirectoryName(exePath) ?? "";
 		return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
 			+ "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
 			+ "  <RegistrationInfo>\r\n"

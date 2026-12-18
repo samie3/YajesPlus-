@@ -1,0 +1,168 @@
+name: Microsoft Store MSIX
+
+# Builds the Microsoft Store package (MSIX). The UNSIGNED .msix is the file to upload in Partner Center, which signs
+# it. A test-signed copy (throwaway self-signed certificate) is only for installing on a test PC.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables), copied from Partner Center >
+# the app > Product management > Product identity:
+#   MSIX_IDENTITY_NAME           Package/Identity/Name
+#   MSIX_PUBLISHER               Package/Identity/Publisher (CN=...)
+#   MSIX_PUBLISHER_DISPLAY_NAME  Package/Properties/PublisherDisplayName
+#   MSIX_DISPLAY_NAME            optional; the reserved app name (default "Yajes Plus")
+# Without them the package is built with PLACEHOLDER values: fine for testing, rejected by Partner Center.
+
+on:
+  push:
+    branches: [store/msix]
+  pull_request:
+    paths:
+      - '.github/workflows/store-msix.yml'
+      - 'Installer/msix/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'PLACEHOLDER.YajesPlus' }}
+  MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=00000000-0000-0000-0000-000000000000' }}
+  MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'PLACEHOLDER Publisher' }}
+  MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME || 'Yajes Plus' }}
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Read version and identity
+        run: |
+          $version = ([xml](Get-Content YajesPlus.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { throw 'No <Version> in YajesPlus.csproj.' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          Write-Host "Version $version"
+          Write-Host "Identity: $env:MSIX_IDENTITY_NAME / $env:MSIX_PUBLISHER / $env:MSIX_PUBLISHER_DISPLAY_NAME / $env:MSIX_DISPLAY_NAME"
+          if ($env:MSIX_IDENTITY_NAME -like 'PLACEHOLDER*' -or $env:MSIX_PUBLISHER -eq 'CN=00000000-0000-0000-0000-000000000000' -or $env:MSIX_PUBLISHER_DISPLAY_NAME -like 'PLACEHOLDER*') {
+            Write-Host '::warning::MSIX_IDENTITY_NAME / MSIX_PUBLISHER / MSIX_PUBLISHER_DISPLAY_NAME repository variables are not set: this package uses PLACEHOLDER identity values and Partner Center will reject it. Copy the real values from Partner Center > Product identity.'
+          }
+
+      - name: Add .NET Framework reference assemblies
+        run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net48 -Version 1.0.3 -OutputDirectory packages
+
+      - name: Fetch the Google Maps engine
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\gosom\fetch-gosom.ps1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pack the Google Maps engine (downloaded by the app on first use, not in the package)
+        run: |
+          python tools\gosom\pack-engine.py tools\gosom\payload tools\gosom\out
+          if ($LASTEXITCODE -ne 0) { throw "pack-engine.py failed ($LASTEXITCODE)" }
+
+      - name: Build
+        env:
+          YAJES_GOOGLE_CLIENT_ID: ${{ secrets.YAJES_GOOGLE_CLIENT_ID }}
+          YAJES_GOOGLE_CLIENT_SECRET: ${{ secrets.YAJES_GOOGLE_CLIENT_SECRET }}
+        run: |
+          if (-not $env:YAJES_GOOGLE_CLIENT_ID -or -not $env:YAJES_GOOGLE_CLIENT_SECRET) { Write-Host '::warning::Google client secrets are not available; Connect Google will be off in this build.' }
+          dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false -p:RequireMapsEngine=true
+          if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
+          $out = 'bin\Release\net48'
+          foreach ($f in 'YajesPlus.exe', 'WaSender.exe', 'ScheduleChecker.exe', 'WebView2Loader.dll', 'db.db', 'x86\SQLite.Interop.dll', 'languages\Arabic.json', 'WebUI\index.html') {
+            if (-not (Test-Path (Join-Path $out $f))) { throw "Missing from build output: $f" }
+          }
+          Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Remove-Item -Force
+
+      - name: Create the throwaway test-signing certificate
+        run: |
+          $password = [guid]::NewGuid().ToString('N')
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:MSIX_PUBLISHER -KeyUsage DigitalSignature -FriendlyName 'Yajes Plus MSIX TEST ONLY' `
+            -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(30) `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          New-Item -ItemType Directory -Force -Path msix-out | Out-Null
+          Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\msix-test.pfx" -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Export-Certificate -Cert $cert -FilePath "msix-out\YajesPlus-TEST-ONLY.cer" | Out-Null
+          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)"
+          "::add-mask::$password"
+          "TEST_PFX_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Pack MSIX (makepri + makeappx)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\make-msix.ps1 -Src bin\Release\net48 -OutDir msix-out -Version $env:VERSION `
+            -IdentityName "$env:MSIX_IDENTITY_NAME" -Publisher "$env:MSIX_PUBLISHER" -PublisherDisplayName "$env:MSIX_PUBLISHER_DISPLAY_NAME" -DisplayName "$env:MSIX_DISPLAY_NAME" `
+            -TestPfx "$env:RUNNER_TEMP\msix-test.pfx" -TestPfxPassword "$env:TEST_PFX_PASSWORD"
+          if ($LASTEXITCODE -ne 0) { throw "make-msix.ps1 failed ($LASTEXITCODE)" }
+          Remove-Item "$env:RUNNER_TEMP\msix-test.pfx" -Force
+          Get-ChildItem msix-out -File | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
+
+      - name: Smoke test (install test-signed MSIX, start, check writes, uninstall)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\test-msix.ps1 -Msix "msix-out\YajesPlus-$env:VERSION-x86-test.msix" -Cer msix-out\YajesPlus-TEST-ONLY.cer -WorkDir "$env:RUNNER_TEMP\msix-test"
+          if ($LASTEXITCODE -ne 0) { throw "MSIX smoke test failed ($LASTEXITCODE)" }
+
+      - name: Windows App Certification Kit
+        id: wack
+        continue-on-error: true
+        run: |
+          $appcert = @("${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe", "$env:ProgramFiles\Windows Kits\10\App Certification Kit\appcert.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\wack" | Out-Null
+          if (-not $appcert) {
+            Write-Host '::warning::appcert.exe (Windows App Certification Kit) is not installed on this runner; WACK was skipped.'
+            'WACK not available on this runner.' | Set-Content "$env:RUNNER_TEMP\wack\wack-result.txt"
+            exit 0
+          }
+          $report = "$env:RUNNER_TEMP\wack\wack-report.xml"
+          & $appcert reset | Out-Host
+          $p = Start-Process $appcert -ArgumentList @('test', '-appxpackagepath', "`"$((Resolve-Path "msix-out\YajesPlus-$env:VERSION-x86-test.msix").Path)`"", '-reportoutputpath', "`"$report`"") -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(45 * 60 * 1000)) { Stop-Process -Id $p.Id -Force; throw 'WACK did not finish in 45 minutes.' }
+          Write-Host "appcert exit code $($p.ExitCode)"
+          if (-not (Test-Path $report)) { throw 'WACK wrote no report.' }
+          [xml]$xml = Get-Content $report
+          $overall = $xml.REPORT.OVERALL_RESULT
+          $lines = @("WACK overall result: $overall", '')
+          foreach ($t in $xml.SelectNodes('//TEST')) {
+            $lines += "{0}: {1}" -f $t.NAME, $t.RESULT.'#cdata-section'
+            if ($t.RESULT.'#cdata-section' -notin 'PASS', 'NOT RUN') {
+              foreach ($m in $t.SelectNodes('MESSAGES/MESSAGE')) { $lines += "    - $($m.TEXT)" }
+            }
+          }
+          $lines | Set-Content "$env:RUNNER_TEMP\wack\wack-result.txt" -Encoding UTF8
+          $lines | Write-Host
+          if ($env:GITHUB_STEP_SUMMARY) { (@('## Windows App Certification Kit', '```') + $lines + @('```')) | Add-Content $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($overall -ne 'PASS') { Write-Host "::warning::WACK overall result: $overall" }
+
+      - name: Remove leftovers of the test certificate
+        if: always()
+        run: |
+          Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object { $_.FriendlyName -eq 'Yajes Plus MSIX TEST ONLY' -or $_.Subject -eq $env:MSIX_PUBLISHER } | Remove-Item -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yajes-plus-${{ env.VERSION }}-store-msix-UNSIGNED-upload-to-partner-center
+          path: msix-out/YajesPlus-${{ env.VERSION }}-x86-store.msix
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yajes-plus-${{ env.VERSION }}-msix-TEST-SIGNED-local-install-only
+          path: |
+            msix-out/YajesPlus-${{ env.VERSION }}-x86-test.msix
+            msix-out/YajesPlus-TEST-ONLY.cer
+            msix-out/layout/AppxManifest.xml
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msix-smoke-test-and-wack-report
+          path: |
+            ${{ runner.temp }}/msix-test/*
+            ${{ runner.temp }}/wack/*
+          if-no-files-found: ignore

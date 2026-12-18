@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft Store (MSIX) manifest template for Yajes Plus. Installer/msix/make-msix.ps1 fills the $TOKENS$ in.
+
+  The Identity Name, Publisher and PublisherDisplayName MUST be the values Partner Center shows for this app under
+  Product management > Product identity. They come from repository variables (Settings > Secrets and variables >
+  Actions > Variables), never from this file:
+    MSIX_IDENTITY_NAME            -> Package/Identity/Name                  e.g. 12345Yajes.YajesPlus
+    MSIX_PUBLISHER                -> Package/Identity/Publisher             e.g. CN=1A2B3C4D-1111-2222-3333-444455556666
+    MSIX_PUBLISHER_DISPLAY_NAME   -> Package/Properties/PublisherDisplayName e.g. Yajes
+    MSIX_DISPLAY_NAME (optional)  -> the reserved app name, default "Yajes Plus"
+  While they are not set, CI builds with clearly fake PLACEHOLDER values; such a package installs for testing but
+  Partner Center rejects it.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+
+  <Identity Name="$IDENTITY_NAME$" Publisher="$PUBLISHER$" Version="$VERSION$" ProcessorArchitecture="x86" />
+
+  <Properties>
+    <DisplayName>$DISPLAY_NAME$</DisplayName>
+    <PublisherDisplayName>$PUBLISHER_DISPLAY_NAME$</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <!-- Windows 10 version 1809 (build 17763) and later. -->
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="ar-SA" />
+  </Resources>
+
+  <Applications>
+    <Application Id="YajesPlus" Executable="YajesPlus.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="$DISPLAY_NAME$"
+        Description="Yajes Plus: messaging, contacts and business leads tools for Windows."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          ShortName="Yajes Plus"
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+            <uap:ShowOn Tile="square310x310Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0d0d4f" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- %LOCALAPPDATA%\Microsoft\WindowsApps\YajesPlus.exe: a stable path for the daily Google Maps task
+             (MapsSchedule), which survives Store updates unlike the versioned WindowsApps folder. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="YajesPlus.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="YajesPlus.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- Replaces ScheduleChecker's HKCU\...\Run entry, which a packaged app cannot create (HKCU writes are
+             virtualized). Off until the user turns it on in Settings > Apps > Startup / Task Manager. -->
+        <desktop:Extension Category="windows.startupTask" Executable="ScheduleChecker.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="YajesPlusScheduleChecker" Enabled="false" DisplayName="Yajes Plus scheduled messages" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

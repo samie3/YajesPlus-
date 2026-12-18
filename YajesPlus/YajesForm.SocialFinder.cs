@@ -868,7 +868,7 @@ public partial class YajesForm
 		{
 			if (socialFinderEnvironment == null)
 			{
-				string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2-SocialFinder");
+				string userData = Path.Combine(AppPackage.LocalDataRoot, "WebView2-SocialFinder");
 				Directory.CreateDirectory(userData);
 				socialFinderEnvironment = await CoreWebView2Environment.CreateAsync(null, userData, null);
 			}

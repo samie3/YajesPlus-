@@ -1021,7 +1021,7 @@ public partial class YajesForm
 		{
 			if (groupFinderEnvironment == null)
 			{
-				string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2-GroupFinder");
+				string userData = Path.Combine(AppPackage.LocalDataRoot, "WebView2-GroupFinder");
 				Directory.CreateDirectory(userData);
 				groupFinderEnvironment = await CoreWebView2Environment.CreateAsync(null, userData, null);
 			}

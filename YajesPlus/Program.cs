@@ -15,9 +15,8 @@ namespace YajesPlus;
 
 internal static class Program
 {
-	private static readonly string DataFolder = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"YajesPlus");
+	// %LOCALAPPDATA%\YajesPlus (its per-package location when installed from the Microsoft Store, see AppPackage).
+	private static readonly string DataFolder = AppPackage.LocalDataRoot;
 
 	private static readonly string LogPath = Path.Combine(DataFolder, "yajesplus_crash.log");
 
