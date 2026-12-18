@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Microsoft Store (MSIX) manifest template for Yajes Plus. Installer/msix/make-msix.ps1 fills the $TOKENS$ in.
+  Microsoft Store (MSIX) manifest template for Yajes Plus. Installer/msix/make-msix.ps1 fills in the dollar-delimited tokens.
 
   The Identity Name, Publisher and PublisherDisplayName MUST be the values Partner Center shows for this app under
   Product management > Product identity. They come from repository variables (Settings > Secrets and variables >
