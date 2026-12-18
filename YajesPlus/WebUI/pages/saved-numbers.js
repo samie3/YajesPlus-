@@ -168,13 +168,7 @@
 
   function stampText(value) {
     if (!value) return "—";
-    var date = new Date(value);
-    if (isNaN(date.getTime())) return String(value);
-    try {
-      return new Intl.DateTimeFormat(ui.state().language === "ar" ? "ar" : "en", { dateStyle: "short", timeStyle: "short" }).format(date);
-    } catch (error) {
-      return date.toLocaleString();
-    }
+    return ui.formatDate(value, "dateTime") || String(value);
   }
 
   function counts() {

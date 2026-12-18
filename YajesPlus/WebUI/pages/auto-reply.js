@@ -157,7 +157,7 @@
     "autoReply.enterToSave": "اضغط Enter للحفظ. استخدم Shift+Enter لسطر جديد.",
     "autoReply.activeOfTotal": "{active} من {total} قاعدة مفعّلة",
     "autoReply.engineTitle": "محرك الرد",
-    "autoReply.engineHint": "يعمل في الخلفية أثناء فتح Yajes Plus. تُحفظ الأرقام حتى عند إيقاف الردود.",
+    "autoReply.engineHint": "يعمل في الخلفية ما دام ياجس بلس مفتوحًا، وتُحفظ الأرقام حتى عند إيقاف الردود.",
     "autoReply.engineStatus": "الحالة",
     "autoReply.engineRunning": "يعمل",
     "autoReply.engineStopped": "متوقف",
@@ -325,13 +325,7 @@
 
   function stampText(value) {
     if (!value) return t("autoReply.engineNever");
-    var date = new Date(value);
-    if (isNaN(date.getTime())) return String(value);
-    try {
-      return new Intl.DateTimeFormat(ui.state().language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(date);
-    } catch (error) {
-      return date.toLocaleString();
-    }
+    return ui.formatDate(value, "dateTime") || String(value);
   }
 
   function headerActionsHtml() {

@@ -143,7 +143,7 @@ public partial class YajesForm
 		{
 			return;
 		}
-		string question = UpdateText("Yajes Plus will close, install the update and reopen. Continue?", "سيتم إغلاق Yajes Plus وتثبيت التحديث ثم إعادة فتحه. هل تريد المتابعة؟");
+		string question = UpdateText("Yajes Plus will close, install the update and reopen. Continue?", "سيُغلق ياجس بلس ويُثبَّت التحديث ثم يُعاد فتحه. هل تريد المتابعة؟");
 		if (MessageBox.Show(this, question, UpdateText("Update", "تحديث"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
 		{
 			return;

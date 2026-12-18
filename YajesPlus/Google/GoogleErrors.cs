@@ -39,27 +39,27 @@ public static class GoogleErrors
 		switch (kind)
 		{
 		case GoogleErrorKind.NotConnected:
-			return arabic ? "اربط حساب قوقل أولًا من الإعدادات ‹ الربط." : "Connect Google first in Settings › Integrations.";
+			return arabic ? "اربط حساب Google أولًا من الإعدادات ‹ الربط." : "Connect Google first in Settings › Integrations.";
 		case GoogleErrorKind.Cancelled:
 			return arabic ? "تم إلغاء الربط." : "Connection cancelled.";
 		case GoogleErrorKind.StillInReview:
 			return arabic
-				? "قوقل ما زالت تراجع ياجس بلس، وبيفتح الربط للجميع قريبًا. إذا ضغطت «إلغاء» في صفحة قوقل، تقدر تحاول مرة ثانية متى ما بغيت."
+				? "ما زالت Google تراجع ياجس بلس، وسيُتاح الربط للجميع قريبًا. إذا ضغطت «إلغاء» في صفحة Google، يمكنك المحاولة مرة أخرى في أي وقت."
 				: "Google is still reviewing Yajes Plus; connection will open for everyone soon. If you pressed Cancel on Google's page, you can try again any time.";
 		case GoogleErrorKind.Reconnect:
-			return arabic ? "انتهى ربط قوقل. اضغط «إعادة ربط قوقل» من الإعدادات ‹ الربط." : "Your Google connection has expired. Press Reconnect Google in Settings › Integrations.";
+			return arabic ? "انتهى ربط Google. اضغط «إعادة ربط Google» من الإعدادات ‹ الربط." : "Your Google connection has expired. Press Reconnect Google in Settings › Integrations.";
 		case GoogleErrorKind.MissingPermission:
-			return arabic ? "قوقل ما أعطت الإذن لهذي الميزة. أعد ربط قوقل وفعّل كل الخيارات في صفحة الموافقة." : "Google didn't give permission for this. Reconnect Google and tick every box on the consent page.";
+			return arabic ? "لم تمنح Google الإذن لهذه الميزة. أعد ربط Google وفعّل كل الخيارات في صفحة الموافقة." : "Google didn't give permission for this. Reconnect Google and tick every box on the consent page.";
 		case GoogleErrorKind.ServiceOff:
-			return arabic ? "هذي الخدمة من قوقل غير مفعّلة لياجس بلس حاليًا. جرّب لاحقًا." : "This Google service isn't switched on for Yajes Plus right now. Please try later.";
+			return arabic ? "هذه الخدمة من Google غير مفعّلة لياجس بلس حاليًا. حاول لاحقًا." : "This Google service isn't switched on for Yajes Plus right now. Please try later.";
 		case GoogleErrorKind.Busy:
-			return arabic ? "قوقل مشغولة الحين. انتظر دقيقة وحاول مرة ثانية." : "Google is busy right now. Wait a minute and try again.";
+			return arabic ? "خدمة Google مشغولة الآن. انتظر دقيقة ثم حاول مرة أخرى." : "Google is busy right now. Wait a minute and try again.";
 		case GoogleErrorKind.Offline:
-			return arabic ? "ما قدرنا نوصل لقوقل. تأكد من اتصال الإنترنت." : "Can't reach Google. Check your internet connection.";
+			return arabic ? "تعذّر الوصول إلى Google. تحقق من اتصال الإنترنت." : "Can't reach Google. Check your internet connection.";
 		case GoogleErrorKind.NotFound:
-			return arabic ? "ما لقينا هذا العنصر في قوقل. ربما انحذف." : "Google couldn't find that item. It may have been deleted.";
+			return arabic ? "لم يُعثر على هذا العنصر في Google، وربما حُذف." : "Google couldn't find that item. It may have been deleted.";
 		default:
-			return arabic ? "قوقل ما قدرت تكمل الطلب. حاول بعد شوي." : "Google couldn't finish this. Please try again in a moment.";
+			return arabic ? "تعذّر على Google إكمال الطلب. حاول مرة أخرى بعد قليل." : "Google couldn't finish this. Please try again in a moment.";
 		}
 	}
 

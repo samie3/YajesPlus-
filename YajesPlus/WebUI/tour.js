@@ -5,7 +5,7 @@
   var SEEN = "yajes.tour.seen.v1";
   // route -> steps; a step is "selector|fallback" (first visible match) or "" for a centred caption.
   var TOURS = {
-    home: ["", "#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="composer"]', '.nav-item[data-route="campaigns"]', '.nav-item[data-route="leads"]', ".hero-actions .button.primary", ".ytour-btn"],
+    home: ["", "#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="composer"]', '.nav-item[data-route="campaigns"]', '.nav-item[data-route="leads"]', ".hm-next-actions .button.primary", ".ytour-btn"],
     accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
     contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="download-template"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],

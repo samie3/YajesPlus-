@@ -233,7 +233,7 @@
     return "<tr>" +
       '<td><div class="sch-name" title="' + esc(item.name) + '">' + esc(item.name || "—") + "</div></td>" +
       '<td><span class="badge proxy">' + esc(typeLabel(item.type)) + "</span></td>" +
-      '<td class="mono sch-date">' + esc(item.date || "") + "</td>" +
+      '<td class="mono sch-date">' + esc(ui.formatDate(item.dateValue, "dateTime") || item.date || "") + "</td>" +
       '<td><span class="badge sch-status ' + statusClass(item.status) + '">' + esc(statusLabel(item.status)) + "</span></td>" +
       '<td><div class="sch-actions">' + actions + "</div></td>" +
     "</tr>";

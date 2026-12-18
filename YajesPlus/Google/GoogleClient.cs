@@ -280,7 +280,7 @@ public sealed class GoogleClient
 	private static string ResultPage(bool ok)
 	{
 		string en = ok ? "Google is connected. You can close this tab and go back to Yajes Plus." : "Google did not finish connecting. Go back to Yajes Plus for details.";
-		string ar = ok ? "تم ربط قوقل. تقدر تقفل هذي الصفحة وترجع لياجس بلس." : "ما اكتمل ربط قوقل. ارجع لياجس بلس للتفاصيل.";
+		string ar = ok ? "تم ربط Google. يمكنك إغلاق هذه الصفحة والعودة إلى ياجس بلس." : "لم يكتمل ربط Google. عد إلى ياجس بلس لمعرفة التفاصيل.";
 		return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Yajes Plus</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7fb;color:#101828}main{background:#fff;padding:32px 36px;border-radius:16px;box-shadow:0 8px 30px rgba(16,24,40,.08);max-width:440px;text-align:center}h1{font-size:20px;margin:0 0 12px}p{margin:8px 0;line-height:1.7}</style></head><body><main><h1>Yajes Plus</h1>"
 			+ "<p dir=\"rtl\" lang=\"ar\">" + ar + "</p><p lang=\"en\">" + en + "</p></main></body></html>";
 	}

@@ -111,13 +111,7 @@
 
   function formatWhen(value) {
     if (!value) return t("safety.never");
-    const date = new Date(value);
-    if (isNaN(date.getTime())) return value;
-    try {
-      return date.toLocaleString(ui.state().language === "ar" ? "ar-SA" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
-    } catch (_) {
-      return date.toLocaleString();
-    }
+    return ui.formatDate(value, "dateTime") || String(value);
   }
 
   function formatNumber(value) {
