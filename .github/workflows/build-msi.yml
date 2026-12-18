@@ -74,6 +74,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($_.Name)" }
           }
 
+      # feat/maps (1.1.0): Google Maps lead rules (phones, duplicates, website parsing, grid, export filters).
+      - name: Test Google Maps lead rules
+        run: |
+          dotnet run --project tools\mapsplus-tests\MapsPlus.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Google Maps lead rule tests failed ($LASTEXITCODE)" }
+
       - name: Verify build output
         run: |
           $out = 'bin\Release\net48'

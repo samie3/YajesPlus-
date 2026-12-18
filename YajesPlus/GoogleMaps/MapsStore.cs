@@ -380,7 +380,9 @@ CREATE TABLE IF NOT EXISTS settings (
 		string sql = insert
 			? "INSERT INTO places (place_key, place_id, cid, link, title, category, address, phone, website, emails, rating, review_count, latitude, longitude, open_hours, content_hash, first_seen, last_seen, seen_runs, last_run_id, job_id) " +
 				"VALUES (@key, @placeId, @cid, @link, @title, @category, @address, @phone, @website, @emails, @rating, @reviews, @latitude, @longitude, @hours, @hash, @now, @now, 1, @run, @job)"
-			: "UPDATE places SET place_id = @placeId, cid = @cid, link = @link, title = @title, category = @category, address = @address, phone = @phone, website = @website, emails = @emails, " +
+			: "UPDATE places SET place_id = @placeId, cid = @cid, link = @link, title = @title, category = @category, address = @address, " +
+				// feat/maps (1.1.0): a run that returns no phone, website or emails (e.g. email search off) keeps the known ones.
+				"phone = CASE WHEN @phone = '' THEN phone ELSE @phone END, website = CASE WHEN @website = '' THEN website ELSE @website END, emails = CASE WHEN @emails = '' THEN emails ELSE @emails END, " +
 				"rating = @rating, review_count = @reviews, latitude = @latitude, longitude = @longitude, open_hours = @hours, content_hash = @hash, last_seen = @now, " +
 				"seen_runs = seen_runs + CASE WHEN last_run_id = @run THEN 0 ELSE 1 END, last_run_id = @run, job_id = @job WHERE place_key = @key";
 		using (SQLiteCommand command = new SQLiteCommand(sql, connection, transaction))

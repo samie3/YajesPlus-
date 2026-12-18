@@ -37,6 +37,11 @@ internal sealed class MapsJob
 	public int LastUpdated { get; set; }
 
 	public int LastUnchanged { get; set; }
+
+	// feat/maps (1.1.0): set for one engine call by a whole-city grid run (MapsPlus), never stored.
+	public string GeoCoordinates { get; set; } = "";
+
+	public int Zoom { get; set; }
 }
 
 internal sealed class MapsUpsertCounts
@@ -65,6 +70,11 @@ internal sealed class MapsRunOutcome
 	public string Error { get; set; } = "";
 
 	public string ResultsFile { get; set; } = "";
+
+	// feat/maps (1.1.0): duplicates merged and places enriched after the run (MapsPlus).
+	public int Merged { get; set; }
+
+	public int Enriched { get; set; }
 
 	public void Add(MapsUpsertCounts counts)
 	{
@@ -97,6 +107,13 @@ internal sealed class MapsRunSnapshot
 	public int Updated { get; set; }
 
 	public int Unchanged { get; set; }
+
+	// feat/maps (1.1.0): grid tile position (0 when the job is not a grid run) and duplicates merged.
+	public int Tile { get; set; }
+
+	public int TileCount { get; set; }
+
+	public int Merged { get; set; }
 }
 
 internal sealed class MapsPlaceRow
