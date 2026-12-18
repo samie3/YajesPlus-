@@ -77,6 +77,10 @@ Push-Location $priStage
 try {
     & $makepri createconfig /cf priconfig.xml /dq en-US_ar-SA /pv 10.0.0 /o | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed ($LASTEXITCODE)" }
+    # One resources.pri with every scale (no split resource packs: this is a single .msix, not a bundle).
+    [xml]$pri = Get-Content priconfig.xml
+    foreach ($node in @($pri.SelectNodes('//packaging'))) { [void]$node.ParentNode.RemoveChild($node) }
+    $pri.Save((Join-Path $priStage 'priconfig.xml'))
     & $makepri new /pr . /cf priconfig.xml /mn AppxManifest.xml /of resources.pri /o | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "makepri new failed ($LASTEXITCODE)" }
 } finally { Pop-Location }
