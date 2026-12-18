@@ -547,6 +547,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       bindLeads();
       if (!leadsState.resultsLoaded && !leadsState.resultsLoading) loadLeadsResults();
     }
+    if (route === "home") bindHomeTiles();
     if (route === "settings") bindSettings();
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
@@ -615,6 +616,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "composer")}
         ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), connected ? "accounts" : "accounts")}
       </div>
+      ${homeTilesHtml()}
 
       <div class="home-grid">
         <div class="card">
@@ -638,6 +640,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
       </div>
     </div>`;
+  }
+
+  // Home tiles added by page scripts through window.YAJES.registerHomeTile({ render, bind }).
+  const homeTiles = [];
+  function homeTilesHtml() {
+    return homeTiles.map((tile) => { try { return tile.render() || ""; } catch (_) { return ""; } }).join("");
+  }
+  function bindHomeTiles() {
+    homeTiles.forEach((tile) => { try { if (typeof tile.bind === "function") tile.bind(); } catch (_) { } });
   }
 
   function statCard(iconName, label, value, foot, action) {
@@ -3660,7 +3671,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     state: () => state,
     google: () => google,
     googleBadge: betaBadge,
+    googleExportSheet,
     openIntegrations
+  };
+  window.YAJES.registerHomeTile = function (definition) {
+    const def = definition || {};
+    if (typeof def.render !== "function") throw new Error("registerHomeTile needs a render function");
+    homeTiles.push(def);
   };
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};

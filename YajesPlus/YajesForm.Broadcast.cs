@@ -1905,6 +1905,7 @@ namespace YajesPlus
 				campaign.Status = BroadcastRunning;
 				campaign.LastRun = BroadcastNowText();
 				campaign.NextRun = "";
+				ReportsBroadcastStarted(campaign, resume); // rpt: delivery reports
 				BroadcastLog(campaign, resume
 					? BroadcastText("Campaign resumed.", "تم استئناف الحملة.")
 					: BroadcastText("Campaign started.", "بدأت الحملة."));
@@ -2042,6 +2043,7 @@ namespace YajesPlus
 					{
 						campaign.Skipped++;
 						campaign.Cursor = index + 1;
+						ReportsBroadcastOutcome(campaign, target, "skipped", "empty_target"); // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Skipped an empty target.", "تم تجاوز هدف فارغ."));
 						BroadcastPersist();
 						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2055,6 +2057,7 @@ namespace YajesPlus
 					{
 						campaign.Skipped++;
 						campaign.Cursor = index + 1;
+						ReportsBroadcastOutcome(campaign, target, "skipped", "cooldown:" + SendGuardReason(target)); // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Skipped ", "تم تجاوز ") + target + ": " + SendGuardReason(target));
 						BroadcastPersist();
 						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2087,6 +2090,7 @@ namespace YajesPlus
 						{
 							campaign.Skipped++;
 							campaign.Cursor = index + 1;
+							ReportsBroadcastOutcome(campaign, target, "skipped", "not_on_whatsapp"); // rpt: delivery reports
 							BroadcastLog(campaign, BroadcastText("Skipped invalid number ", "تم تجاوز رقم غير صالح ") + target);
 							BroadcastPersist();
 							if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2106,6 +2110,7 @@ namespace YajesPlus
 					}
 					string name = string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) ? target : campaign.Name;
 					bool sent = false;
+					string sendError = ""; // rpt: delivery reports
 					try
 					{
 						sent = await BroadcastDeliver(view, campaign, target, attachKind, name, target);
@@ -2113,8 +2118,10 @@ namespace YajesPlus
 					catch (Exception ex)
 					{
 						sent = false;
+						sendError = ex.Message; // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Send error: ", "خطأ في الإرسال: ") + ex.Message);
 					}
+					ReportsBroadcastOutcome(campaign, target, sent ? "sent" : "failed", sent ? "" : (sendError.Length > 0 ? "send_error:" + sendError : "not_accepted")); // rpt: delivery reports
 					if (sent)
 					{
 						campaign.Sent++;
@@ -2315,6 +2322,7 @@ namespace YajesPlus
 				campaign.Cursor = 0;
 				campaign.NextRun = BroadcastComputeNextRun(campaign.Schedule, DateTime.Now);
 			}
+			ReportsBroadcastFinished(campaign); // rpt: delivery reports
 			BroadcastLog(campaign, BroadcastText("Campaign finished. Sent: ", "اكتملت الحملة. أُرسل: ") + campaign.Sent.ToString(CultureInfo.InvariantCulture)
 				+ BroadcastText(", failed: ", "، فشل: ") + campaign.Failed.ToString(CultureInfo.InvariantCulture)
 				+ BroadcastText(", skipped: ", "، تم تجاوزه: ") + campaign.Skipped.ToString(CultureInfo.InvariantCulture));

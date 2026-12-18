@@ -93,6 +93,19 @@ Open **Campaigns** (or the Broadcast Studio tool) to send the same message to ma
 
 The campaign keeps running while you use other pages.
 
+### Delivery reports
+
+Open **Reports** in the sidebar to see what happened to every message of a campaign run (Campaigns page, schedules and Broadcast Studio):
+
+- **Totals and rates**: sent, delivered, read, replied, failed and skipped. Delivered, read and replied are shown as a share of the messages sent; failed and skipped as a share of all recipients.
+- **Over time**: a small chart of sends, ticks and replies per hour (per day for longer runs).
+- **Recipients**: one row per number or group with its status, the times each step was seen, the first reply and the reason for a failure or skip. Search by number, name, reason or reply, and filter by status (click a total to filter by it).
+- **Retry failed** creates a Broadcast Studio campaign for the failed recipients and starts it. Your daily cap, delays and the Safety Center still apply. Runs from the Campaigns page are resent as text only.
+- **Export CSV** saves the report; **Google Sheets** (shown when Connect Google is on) creates a sheet with the same rows.
+- **Overview** shows the last campaign's results and the totals for the last 7 days.
+
+Ticks and replies are read from WhatsApp Web on this PC, so the app must be open with WhatsApp connected. See [Delivery reports: how tracking works](delivery-reports.md) for the limits.
+
 ---
 
 ## 7. Auto Reply and Inbox
