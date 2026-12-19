@@ -18,7 +18,7 @@
     "groupWarmUp.notConnected": "WhatsApp not connected",
     "groupWarmUp.step.accounts": "Select accounts",
     "groupWarmUp.step.conversation": "Conversation",
-    "groupWarmUp.step.pause": "Pause settings",
+    "groupWarmUp.step.pause": "Pace",
     "groupWarmUp.accountsTitle": "Choose the accounts to warm up",
     "groupWarmUp.accountsBody": "Pick one or more accounts. They chat together in a group that every selected account belongs to.",
     "groupWarmUp.selectAll": "Select all",
@@ -36,7 +36,8 @@
     "groupWarmUp.loadDataset": "Load default lines",
     "groupWarmUp.clear": "Clear",
     "groupWarmUp.lineCount": "{count} lines",
-    "groupWarmUp.pauseTitle": "Pause settings",
+    "groupWarmUp.pauseTitle": "Pace",
+    "groupWarmUp.paceGap": "between messages",
     "groupWarmUp.pauseBody": "Control how long the accounts wait between messages and after each full round.",
     "groupWarmUp.waitFrom": "Wait from (seconds)",
     "groupWarmUp.waitTo": "Wait to (seconds)",
@@ -96,7 +97,7 @@
     "groupWarmUp.notConnected": "واتساب غير متصل",
     "groupWarmUp.step.accounts": "اختيار الحسابات",
     "groupWarmUp.step.conversation": "المحادثة",
-    "groupWarmUp.step.pause": "إعدادات الانتظار",
+    "groupWarmUp.step.pause": "الوتيرة",
     "groupWarmUp.accountsTitle": "اختر الحسابات التي ستُهيَّأ",
     "groupWarmUp.accountsBody": "اختر حسابًا واحدًا أو أكثر. تتبادل الحسابات الرسائل في مجموعة تشترك فيها جميعًا.",
     "groupWarmUp.selectAll": "تحديد الكل",
@@ -114,7 +115,8 @@
     "groupWarmUp.loadDataset": "تحميل الأسطر الافتراضية",
     "groupWarmUp.clear": "مسح",
     "groupWarmUp.lineCount": "الأسطر: {count}",
-    "groupWarmUp.pauseTitle": "إعدادات الانتظار",
+    "groupWarmUp.pauseTitle": "الوتيرة",
+    "groupWarmUp.paceGap": "بين كل رسالة وأخرى",
     "groupWarmUp.pauseBody": "تحكم في مدة الانتظار بين الرسائل وبعد كل دورة كاملة.",
     "groupWarmUp.waitFrom": "الانتظار من (ثانية)",
     "groupWarmUp.waitTo": "الانتظار إلى (ثانية)",
@@ -491,16 +493,16 @@
   }
 
   function pauseStep() {
-    const field = (id, key, value) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}"></div>`;
+    const field = (id, key, value, pace) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}" data-pace="${pace}"></div>`;
     return `<div class="wu-step-head"><span class="wu-step-num">3</span><div><h2>${esc(t("groupWarmUp.pauseTitle"))}</h2><p>${esc(t("groupWarmUp.pauseBody"))}</p></div></div>
-      <div class="field-grid">
-        ${field(PREFIX + "-wait-from", "groupWarmUp.waitFrom", S.waitFrom)}
-        ${field(PREFIX + "-wait-to", "groupWarmUp.waitTo", S.waitTo)}
-        ${field(PREFIX + "-pause-from", "groupWarmUp.pauseFrom", S.pauseFrom)}
-        ${field(PREFIX + "-pause-to", "groupWarmUp.pauseTo", S.pauseTo)}
+      <div class="field-grid" data-pace-normal='{"waitFrom":5,"waitTo":10,"pauseFrom":0,"pauseTo":0}' data-pace-gap="${esc(t("groupWarmUp.paceGap"))}">
+        ${field(PREFIX + "-wait-from", "groupWarmUp.waitFrom", S.waitFrom, "waitFrom")}
+        ${field(PREFIX + "-wait-to", "groupWarmUp.waitTo", S.waitTo, "waitTo")}
+        ${field(PREFIX + "-pause-from", "groupWarmUp.pauseFrom", S.pauseFrom, "pauseFrom")}
+        ${field(PREFIX + "-pause-to", "groupWarmUp.pauseTo", S.pauseTo, "pauseTo")}
+        <div class="notice" style="grid-column:1/-1">${icon("info")}<span>${esc(t("groupWarmUp.pauseHint"))}</span></div>
       </div>
-      ${errorHtml("pause")}
-      <div class="notice mt-12">${icon("info")}<span>${esc(t("groupWarmUp.pauseHint"))}</span></div>`;
+      ${errorHtml("pause")}`;
   }
 
   function statusInfo(snap) {

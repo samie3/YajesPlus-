@@ -18,7 +18,7 @@
     "warmUp.notConnected": "WhatsApp not connected",
     "warmUp.step.accounts": "Select accounts",
     "warmUp.step.conversation": "Conversation",
-    "warmUp.step.pause": "Pause settings",
+    "warmUp.step.pause": "Pace",
     "warmUp.accountsTitle": "Choose the accounts to warm up",
     "warmUp.accountsBody": "Pick two or more accounts. Messages are exchanged between them so every account builds activity.",
     "warmUp.selectAll": "Select all",
@@ -41,7 +41,8 @@
     "warmUp.methodOneBody": "Each account chats with the next account in the list. Best for new accounts.",
     "warmUp.methodTwo": "One to many",
     "warmUp.methodTwoBody": "Every pair of accounts exchanges messages in both directions. Best for older accounts.",
-    "warmUp.pauseTitle": "Pause settings",
+    "warmUp.pauseTitle": "Pace",
+    "warmUp.paceGap": "between messages",
     "warmUp.pauseBody": "Control how long the accounts wait between messages and after each full round.",
     "warmUp.waitFrom": "Wait from (seconds)",
     "warmUp.waitTo": "Wait to (seconds)",
@@ -101,7 +102,7 @@
     "warmUp.notConnected": "واتساب غير متصل",
     "warmUp.step.accounts": "اختيار الحسابات",
     "warmUp.step.conversation": "المحادثة",
-    "warmUp.step.pause": "إعدادات الانتظار",
+    "warmUp.step.pause": "الوتيرة",
     "warmUp.accountsTitle": "اختر الحسابات التي ستُهيَّأ",
     "warmUp.accountsBody": "اختر حسابين أو أكثر. تتبادل الحسابات الرسائل بينها لبناء نشاط طبيعي.",
     "warmUp.selectAll": "تحديد الكل",
@@ -124,7 +125,8 @@
     "warmUp.methodOneBody": "كل حساب يحادث الحساب التالي في القائمة. الأنسب للحسابات الجديدة.",
     "warmUp.methodTwo": "واحد إلى متعدد",
     "warmUp.methodTwoBody": "كل زوج من الحسابات يتبادل الرسائل في الاتجاهين. الأنسب للحسابات القديمة.",
-    "warmUp.pauseTitle": "إعدادات الانتظار",
+    "warmUp.pauseTitle": "الوتيرة",
+    "warmUp.paceGap": "بين كل رسالة وأخرى",
     "warmUp.pauseBody": "تحكم في مدة الانتظار بين الرسائل وبعد كل دورة كاملة.",
     "warmUp.waitFrom": "الانتظار من (ثانية)",
     "warmUp.waitTo": "الانتظار إلى (ثانية)",
@@ -525,16 +527,16 @@
   }
 
   function pauseStep() {
-    const field = (id, key, value) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}"></div>`;
-    return `<div class="wu-step-head"><span class="wu-step-num">${IS_GROUP ? 3 : 4}</span><div><h2>${esc(t("warmUp.pauseTitle"))}</h2><p>${esc(t("warmUp.pauseBody"))}</p></div></div>
-      <div class="field-grid">
-        ${field(PREFIX + "-wait-from", "warmUp.waitFrom", S.waitFrom)}
-        ${field(PREFIX + "-wait-to", "warmUp.waitTo", S.waitTo)}
-        ${field(PREFIX + "-pause-from", "warmUp.pauseFrom", S.pauseFrom)}
-        ${field(PREFIX + "-pause-to", "warmUp.pauseTo", S.pauseTo)}
+    const field = (id, key, value, pace) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}" data-pace="${pace}"></div>`;
+    return `<div class="wu-step-head"><span class="wu-step-num">3</span><div><h2>${esc(t("warmUp.pauseTitle"))}</h2><p>${esc(t("warmUp.pauseBody"))}</p></div></div>
+      <div class="field-grid" data-pace-normal='{"waitFrom":5,"waitTo":10,"pauseFrom":0,"pauseTo":0}' data-pace-gap="${esc(t("warmUp.paceGap"))}">
+        ${field(PREFIX + "-wait-from", "warmUp.waitFrom", S.waitFrom, "waitFrom")}
+        ${field(PREFIX + "-wait-to", "warmUp.waitTo", S.waitTo, "waitTo")}
+        ${field(PREFIX + "-pause-from", "warmUp.pauseFrom", S.pauseFrom, "pauseFrom")}
+        ${field(PREFIX + "-pause-to", "warmUp.pauseTo", S.pauseTo, "pauseTo")}
+        <div class="notice" style="grid-column:1/-1">${icon("info")}<span>${esc(t("warmUp.pauseHint"))}</span></div>
       </div>
-      ${errorHtml("pause")}
-      <div class="notice mt-12">${icon("info")}<span>${esc(t("warmUp.pauseHint"))}</span></div>`;
+      ${errorHtml("pause")}`;
   }
 
   function statusInfo(snap) {

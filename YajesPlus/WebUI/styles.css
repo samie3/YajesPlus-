@@ -1405,3 +1405,9 @@ html[dir="rtl"] .hm-metric { padding: 4px 0 4px 10px; }
 .ai-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ai-sub { margin: 22px 0 2px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 650; }
 .advanced-body { padding-top: 12px; }
+
+/* Pace choice (Careful / Normal / Fast / Custom) above a page's delay boxes */
+.pace { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+.pace-summary { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+[data-pace-normal][hidden] { display: none !important; }
+[data-pace-normal]:not([hidden]) { margin-top: 12px; }

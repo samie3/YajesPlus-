@@ -24,7 +24,7 @@
     "checkLinks.paste": "Paste",
     "checkLinks.upload": "Upload Excel",
     "checkLinks.import": "Add links",
-    "checkLinks.delayTitle": "Delay settings",
+    "checkLinks.delayTitle": "Pace",
     "checkLinks.delayBody": "Pause between batches to stay within WhatsApp limits.",
     "checkLinks.every": "Links per batch",
     "checkLinks.from": "Wait from (seconds)",
@@ -110,7 +110,7 @@
     "checkLinks.paste": "لصق",
     "checkLinks.upload": "رفع Excel",
     "checkLinks.import": "إضافة الروابط",
-    "checkLinks.delayTitle": "إعدادات التأخير",
+    "checkLinks.delayTitle": "وتيرة الفحص",
     "checkLinks.delayBody": "توقّف بين الدفعات للبقاء ضمن حدود واتساب.",
     "checkLinks.every": "روابط في كل دفعة",
     "checkLinks.from": "الانتظار من (ثانية)",
@@ -644,10 +644,10 @@
             <div class="section-head" style="margin-top:0">
               <div><h2>${esc(t("checkLinks.delayTitle"))}</h2><p>${esc(t("checkLinks.delayBody"))}</p></div>
             </div>
-            <div class="field-grid">
-              <label class="field"><span>${esc(t("checkLinks.every"))}</span><input id="check-links-every" type="number" min="1" max="1000" value="${prefs.every}"></label>
-              <label class="field"><span>${esc(t("checkLinks.from"))}</span><input id="check-links-from" type="number" min="0" max="86400" value="${prefs.from}"></label>
-              <label class="field"><span>${esc(t("checkLinks.to"))}</span><input id="check-links-to" type="number" min="0" max="86400" value="${prefs.to}"></label>
+            <div class="field-grid" data-pace-normal='{"batch":1,"waitFrom":1,"waitTo":3}'>
+              <label class="field"><span>${esc(t("checkLinks.every"))}</span><input id="check-links-every" type="number" min="1" max="1000" value="${prefs.every}" data-pace="batch"></label>
+              <label class="field"><span>${esc(t("checkLinks.from"))}</span><input id="check-links-from" type="number" min="0" max="86400" value="${prefs.from}" data-pace="waitFrom"></label>
+              <label class="field"><span>${esc(t("checkLinks.to"))}</span><input id="check-links-to" type="number" min="0" max="86400" value="${prefs.to}" data-pace="waitTo"></label>
             </div>
             <div class="toolbar mt-12" style="margin-bottom:0">
               <div class="toolbar-left">

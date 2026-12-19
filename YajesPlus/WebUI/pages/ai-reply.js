@@ -60,7 +60,7 @@
     "aiReply.voiceNote": "Anthropic has no voice service, so voice always uses the voice server above.",
     "aiReply.playground": "Try it",
     "aiReply.playgroundBody": "Write a customer message and see the reply. Nothing is sent to WhatsApp.",
-    "aiReply.messagePlaceholder": "Example: هل التوصيل متاح لجدة؟",
+    "aiReply.messagePlaceholder": "Example: Do you deliver to Jeddah?",
     "aiReply.send": "Generate reply",
     "aiReply.clear": "Clear",
     "aiReply.thinking": "Writing…",
@@ -86,7 +86,8 @@
     "aiReply.download": "Download",
     "aiReply.enabledDesc": "When on, Auto Reply answers messages that match no rule with an AI reply.",
     "aiReply.promptUse": "Use a template",
-    "aiReply.promptSelectFirst": "Choose saved instructions first."
+    "aiReply.promptSelectFirst": "Choose saved instructions first.",
+    "aiReply.providerCustom": "Other (OpenAI-compatible)"
   });
 
   window.YAJES.i18n.add("ar", {
@@ -172,7 +173,8 @@
     "aiReply.download": "تنزيل",
     "aiReply.enabledDesc": "عند التفعيل، يرد الرد التلقائي على الرسائل التي لا تطابق أي قاعدة بردّ من الذكاء الاصطناعي.",
     "aiReply.promptUse": "استخدم قالبًا جاهزًا",
-    "aiReply.promptSelectFirst": "اختر تعليمات محفوظة أولًا."
+    "aiReply.promptSelectFirst": "اختر تعليمات محفوظة أولًا.",
+    "aiReply.providerCustom": "مزوّد آخر (متوافق مع OpenAI)"
   });
 
   const PROVIDERS = [
@@ -239,7 +241,13 @@
     if (input) input.value = value == null ? "" : String(value);
   }
 
+  // The catch-all provider is named in the interface language; every other provider keeps its brand name.
+  function nameFor(id, name) {
+    return id === "custom" ? t("aiReply.providerCustom") : name;
+  }
+
   function providerLabel(id) {
+    if (id === "custom") return t("aiReply.providerCustom");
     const preset = state.presets.find((item) => item.provider === id);
     if (preset) return preset.name;
     const fallback = PROVIDERS.find((item) => item.id === id);
@@ -267,8 +275,8 @@
     const add = (id, label) => {
       if (id && !list.some((item) => item.id === id)) list.push({ id: id, label: label || id });
     };
-    state.presets.forEach((preset) => add(preset.provider, preset.name));
-    PROVIDERS.forEach((provider) => add(provider.id, provider.label));
+    state.presets.forEach((preset) => add(preset.provider, nameFor(preset.provider, preset.name)));
+    PROVIDERS.forEach((provider) => add(provider.id, nameFor(provider.id, provider.label)));
     if (current && !list.some((item) => item.id === current)) add(current, current);
     return list.map((item) => `<option value="${esc(item.id)}" ${item.id === current ? "selected" : ""}>${esc(item.label)}</option>`).join("");
   }
@@ -311,7 +319,7 @@
   }
 
   function setupCard() {
-    const presets = state.presets.map((preset) => `<button type="button" class="button ghost small" data-action="ai-preset" data-provider="${esc(preset.provider)}" data-base="${esc(preset.baseUrl || "")}" data-model="${esc(preset.model || "")}" data-name="${esc(preset.name)}" data-needs-key="${preset.needsKey ? "1" : "0"}">${esc(preset.name)}</button>`).join("");
+    const presets = state.presets.map((preset) => `<button type="button" class="button ghost small" data-action="ai-preset" data-provider="${esc(preset.provider)}" data-base="${esc(preset.baseUrl || "")}" data-model="${esc(preset.model || "")}" data-name="${esc(nameFor(preset.provider, preset.name))}" data-needs-key="${preset.needsKey ? "1" : "0"}">${esc(nameFor(preset.provider, preset.name))}</button>`).join("");
     const provider = providerLabel(configValue("provider", "ollama"));
     const modelRaw = String(configValue("model", "") || "");
     const model = (!modelRaw || modelRaw === "auto") ? "" : modelRaw;
@@ -542,7 +550,7 @@
     }
     state.models = [];
     renderModels();
-    setStatus(t("aiReply.providerChanged", { provider: preset.name }), "info");
+    setStatus(t("aiReply.providerChanged", { provider: nameFor(preset.provider, preset.name) }), "info");
   }
 
   function applyDetection(result) {

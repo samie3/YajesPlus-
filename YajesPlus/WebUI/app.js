@@ -2168,7 +2168,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         : `<button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
       const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";
       body = `<section class="card settings-card"><div class="card-body">
-          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>Yajes Plus</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
+          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>${esc(t("app.name"))}</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
           ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight" : "")}
           ${notes}
           ${settingRow(t("settings.dataFolder"), t("settings.dataFolderDesc"), `<button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button>`)}
@@ -3031,8 +3031,100 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (scope.matches && scope.matches("input")) { upgradeField(scope); return; }
     scope.querySelectorAll("input[type='number'], input[type='time'], input[type='date'], input[type='datetime-local']").forEach(upgradeField);
   }
+  // Pace: delay boxes become one choice (Careful, Normal, Fast) with a plain summary; Custom shows the boxes.
+  // A page marks its delay grid with data-pace-normal='{"waitFrom":4,...}' (its own defaults) and optional
+  // data-pace-gap="between joins" and data-pace-unit="groups", and each box with data-pace="pauseEvery|batch|pauseFrom|pauseTo|waitFrom|waitTo".
+  // Choosing a pace writes the boxes and fires input and change, so the page keeps reading its own fields.
+  const PACE_COUNTS = { pauseEvery: true, batch: true };
+  function pacePresets(normal) {
+    const scaled = (factor) => {
+      const out = {};
+      Object.keys(normal).forEach((key) => {
+        const value = Number(normal[key]) || 0;
+        if (PACE_COUNTS[key]) out[key] = Math.max(1, Math.round(value / factor));
+        else out[key] = value === 0 ? 0 : Math.max(1, Math.round(value * factor));
+      });
+      if (out.waitTo < out.waitFrom) out.waitTo = out.waitFrom;
+      if (out.pauseTo < out.pauseFrom) out.pauseTo = out.pauseFrom;
+      return out;
+    };
+    return { careful: scaled(2), normal: Object.assign({}, normal), fast: scaled(0.5) };
+  }
+  function paceSummary(values, gap, unit) {
+    const range = (a, b) => (a === b ? String(a) : a + "\u2013" + b);
+    const parts = [];
+    if (values.batch === 1 && values.waitFrom != null) parts.push(t("pace.batchOne", { range: range(values.waitFrom, values.waitTo) }));
+    else if (values.batch != null && values.waitFrom != null) parts.push(t("pace.batchWait", { count: values.batch, range: range(values.waitFrom, values.waitTo) }));
+    else if (values.waitFrom != null) parts.push(t("pace.wait", { range: range(values.waitFrom, values.waitTo), gap: gap || t("pace.gap") }));
+    if (values.pauseFrom != null && (values.pauseTo || values.pauseFrom)) {
+      parts.push(values.pauseEvery != null
+        ? t("pace.rest", { range: range(values.pauseFrom, values.pauseTo), count: values.pauseEvery, unit: unit || t("pace.unit") })
+        : t("pace.round", { range: range(values.pauseFrom, values.pauseTo) }));
+    }
+    return parts.join(t("pace.and")) + t("pace.end");
+  }
+  function mountPace(grid) {
+    if (!grid || grid.getAttribute("data-pace-ready")) return;
+    let normal;
+    try { normal = JSON.parse(grid.getAttribute("data-pace-normal") || "{}"); } catch (error) { return; }
+    const inputs = {};
+    grid.querySelectorAll("[data-pace]").forEach((input) => { inputs[input.getAttribute("data-pace")] = input; });
+    const keys = Object.keys(normal).filter((key) => inputs[key]);
+    if (!keys.length) return;
+    grid.setAttribute("data-pace-ready", "1");
+    const presets = pacePresets(normal);
+    const gap = grid.getAttribute("data-pace-gap") || "";
+    const unit = grid.getAttribute("data-pace-unit") || "";
+    const read = () => {
+      const values = {};
+      keys.forEach((key) => {
+        const number = parseInt(latinDigits(inputs[key].value), 10);
+        values[key] = isFinite(number) ? number : 0;
+      });
+      return values;
+    };
+    const matches = (values, preset) => keys.every((key) => Number(preset[key]) === values[key]);
+    const modeOf = (values) => ["careful", "normal", "fast"].find((name) => matches(values, presets[name])) || "custom";
+    const bar = document.createElement("div");
+    bar.className = "pace";
+    bar.innerHTML = `<div class="segmented pace-choice" role="radiogroup" aria-label="${esc(t("pace.label"))}">${["careful", "normal", "fast", "custom"].map((name) =>
+      `<button type="button" role="radio" data-pace-mode="${name}">${esc(t("pace." + name))}</button>`).join("")}</div><p class="pace-summary"></p>`;
+    grid.parentNode.insertBefore(bar, grid);
+    const summary = bar.querySelector(".pace-summary");
+    let mode = modeOf(read());
+    const show = () => {
+      bar.querySelectorAll("[data-pace-mode]").forEach((button) => {
+        const on = button.getAttribute("data-pace-mode") === mode;
+        button.classList.toggle("active", on);
+        button.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      grid.hidden = mode !== "custom";
+      summary.textContent = paceSummary(read(), gap, unit);
+    };
+    bar.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-pace-mode]");
+      if (!button) return;
+      mode = button.getAttribute("data-pace-mode");
+      if (mode !== "custom") {
+        keys.forEach((key) => {
+          inputs[key].value = String(presets[mode][key]);
+          inputs[key].dispatchEvent(new Event("input", { bubbles: true }));
+          inputs[key].dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }
+      show();
+      if (mode === "custom") inputs[keys[0]].focus();
+    });
+    grid.addEventListener("input", () => { summary.textContent = paceSummary(read(), gap, unit); });
+    show();
+  }
+  function mountPaces(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches("[data-pace-normal]")) mountPace(root);
+    root.querySelectorAll("[data-pace-normal]").forEach(mountPace);
+  }
   new MutationObserver((records) => {
-    records.forEach((record) => record.addedNodes.forEach((node) => { if (node.nodeType === 1) upgradeFields(node); }));
+    records.forEach((record) => record.addedNodes.forEach((node) => { if (node.nodeType === 1) { upgradeFields(node); mountPaces(node); } }));
   }).observe(document.documentElement, { childList: true, subtree: true });
   // Typing: Arabic-Indic digits become Latin as they are typed; characters a field cannot take are dropped.
   document.addEventListener("input", (event) => {
@@ -4101,6 +4193,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: () => TERMS_URL,
+    // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
     google: () => google,
     googleBadge: betaBadge,

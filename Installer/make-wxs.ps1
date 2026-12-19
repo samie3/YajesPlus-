@@ -8,6 +8,8 @@
     [Parameter(Mandatory = $true)][string]$EngineId
 )
 $ErrorActionPreference = 'Stop'
+# Page opened after a real uninstall. The only place that names it; change it here if the site moves.
+$GoodbyeUrl = 'https://yaajes.com/p/goodbye'
 $src = $Src
 $out = $Out
 $icon = $Icon
@@ -92,7 +94,7 @@ $xml = @'
     <!-- After a real uninstall (not an upgrade, not a silent /qn uninstall), open a short goodbye page in the browser.
          Fire and forget: asynchronous, after InstallFinalize, result ignored, so it can never slow or fail the uninstall. -->
     <StandardDirectory Id="SystemFolder" />
-    <CustomAction Id="YajesGoodbye" Directory="SystemFolder" ExeCommand="&quot;[SystemFolder]rundll32.exe&quot; url.dll,FileProtocolHandler https://samie3.github.io/YajesPlus-/goodbye.html?v=__VERSION__" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+    <CustomAction Id="YajesGoodbye" Directory="SystemFolder" ExeCommand="&quot;[SystemFolder]rundll32.exe&quot; url.dll,FileProtocolHandler __GOODBYE__?v=__VERSION__" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <!-- After an interactive install or upgrade, open Yajes Plus. Started through explorer.exe so it runs as the signed-in
          user at normal (not elevated) integrity with the normal environment; asyncNoWait so setup never waits on it.
          Silent installs (/qn) and YAJES_NO_LAUNCH=1 skip it. -->
@@ -181,6 +183,6 @@ exit 0
 $closeScript = $closeScript.Replace('__ENGINEID__', $EngineId)
 $closeEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($closeScript))
 $sameVersion = 'Yajes Plus ' + $Version + ' is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;ياجس بلس ' + $Version + ' مثبت بالفعل على هذا الجهاز. لم يتم تغيير أي شيء.'
-$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
+$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__GOODBYE__', $GoodbyeUrl).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
 [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
 Write-Output ('wrote ' + $out + ' components=' + $script:comps.Count)

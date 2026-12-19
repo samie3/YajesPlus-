@@ -166,7 +166,7 @@
         '<div class="card pad">' +
           '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.activityTitle")) + "</h2><p>" + esc(t("safety.howBody")) + "</p></div></div>" +
           '<div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
-            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.sentToday")) + '</span><span class="stat-icon">' + icon("activity") + '</span></div><div class="stat-value">' + esc(String(snapshot.sentToday || 0)) + " / " + esc(String(snapshot.dailyCap || 80)) + "</div></div>" +
+            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.sentToday")) + '</span><span class="stat-icon">' + icon("activity") + '</span></div><div class="stat-value"><bdi dir="ltr">' + esc(String(snapshot.sentToday || 0)) + " / " + esc(String(snapshot.dailyCap || 80)) + "</bdi></div></div>" +
             '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.uniqueNumbers")) + '</span><span class="stat-icon">' + icon("contacts") + '</span></div><div class="stat-value">' + esc(String(snapshot.uniqueNumbers || 0)) + "</div></div>" +
           "</div>" +
           '<dl class="kv mt-12"><dt>' + esc(t("safety.lastSent")) + "</dt><dd>" + esc(formatWhen(snapshot.lastSent)) + "</dd></dl>" +
