@@ -56,7 +56,7 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 
 ## Open items (1.0.11)
 
-- Old campaign run windows (RunSingle, RunGroup), the quick filter dialog and the old Settings window still use the old look; being moved into the main window.
+- Campaign run windows (RunSingle, RunGroup): moved into the main window on `ux/runner` (route `campaign-run`, results in `campaign-results`, C# side `YajesForm.CampaignRun.cs` + `CampaignRun.cs`; the run windows stay hidden and keep the sending logic). The quick filter dialog (shown when "filter numbers before sending" is on) and the old Settings window still use the old look.
 - Activation check to be enforced by the main window itself, not only by the splash screen.
 - Activation page load time to be cut.
 - Terms and goodbye pages on plus.yaajes.com are not confirmed published.

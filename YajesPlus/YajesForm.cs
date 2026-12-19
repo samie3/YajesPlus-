@@ -1171,13 +1171,17 @@ public partial class YajesForm : MaterialForm
 				}
 			}
 			RunSingle runSingle = new RunSingle(wASenderSingleTransModel, this, schedulesModel, forceScheduleRun);
-			OpenTool(runSingle, runSingle.Text);
+			StartRunInApp(runSingle);
 		}
 		if (schedulesModel.Type == "GROUP")
 		{
 			wASenderGroupTransModel = JsonConvert.DeserializeObject<WASenderGroupTransModel>(schedulesModel.JsonString);
+			if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+			{
+				Utils.waSenderBrowser = null;
+			}
 			RunGroup runGroup = new RunGroup(wASenderGroupTransModel, this, schedulesModel, forceScheduleRun);
-			OpenTool(runGroup, runGroup.Text);
+			StartRunInApp(runGroup);
 		}
 	}
 

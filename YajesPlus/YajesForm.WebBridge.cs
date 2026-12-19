@@ -300,6 +300,10 @@ public partial class YajesForm
 			{
 				return ExecuteMapsCommand(type, payload);
 			}
+			if (IsCampaignRunCommand(type))
+			{
+				return ExecuteCampaignRunCommand(type, payload);
+			}
 			if (IsToolCommand(type))
 			{
 				return ExecuteToolCommand(type, payload);

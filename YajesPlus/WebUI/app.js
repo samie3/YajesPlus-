@@ -36,7 +36,7 @@
     running: false,
     advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
     tools: [],
-    campaign: { attachments: {}, pace: { preset: "normal", waitFrom: 12, waitTo: 25, pauseEvery: 20, pauseFrom: 120, pauseTo: 300 } }
+    campaign: { attachments: {}, pace: { preset: "safe", waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 } }
   };
 
   let route = "home";
@@ -217,6 +217,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       if (message.type === "maps") {
         if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        return;
+      }
+      if (message.type === "campaign-run") {
+        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
         return;
       }
       if (message.type === "google") {
@@ -1322,6 +1326,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (launch.audience !== audience && !launch.loading) loadLaunchInfo();
     return `<div class="page">
       ${header("campaigns.title", "campaigns.subtitle", `
+        <button class="button ghost" data-route="campaign-results">${icon("doc")}${esc(t("campaigns.results"))}</button>
         <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.editMessage"))}</button>`)}
       <div class="toolbar">
         <div class="panel-tabs">
@@ -1355,6 +1360,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-body">
               <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(connectionCopy().title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
+              ${state.running ? `<button class="button primary w-full mt-12" data-route="campaign-run">${icon("gauge")}${esc(t("campaigns.openLive"))}</button>` : ""}
               <div class="flex gap-8 mt-12">
                 <button class="button secondary flex-1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
                 <button class="button danger flex-1" data-action="stop-campaign" ${state.running ? "" : "disabled"}>${icon("x")}${esc(t("campaigns.stop"))}</button>
@@ -3334,7 +3340,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const values = Object.assign({ preset }, PACE_PRESETS[preset]);
       const active = pace.preset === preset;
       return `<button type="button" role="radio" aria-checked="${active}" class="pace-option${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
-        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "normal" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
+        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "safe" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
         <small>${esc(t("pace." + preset + "Desc"))}</small>
         <span class="pace-option-detail">${esc(paceDetail(values))}</span>
       </button>`;

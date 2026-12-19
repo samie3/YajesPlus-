@@ -911,8 +911,13 @@ public partial class YajesForm
 		RefreshWebConnection();
 	}
 
-	private static Form FindRunningCampaign()
+	private Form FindRunningCampaign()
 	{
+		// Campaigns now run in the main window's run page; their RunSingle / RunGroup window stays hidden.
+		if (ActiveRunningCampaign() is Form inApp)
+		{
+			return inApp;
+		}
 		foreach (Form form in Application.OpenForms)
 		{
 			if (form is RunGroup && form.Visible && !form.IsDisposed)
@@ -923,11 +928,28 @@ public partial class YajesForm
 		return null;
 	}
 
-	private static void ClickCampaignButton(string buttonName)
+	private void ClickCampaignButton(string buttonName)
 	{
 		Form campaign = FindRunningCampaign();
 		if (campaign == null)
 		{
+			return;
+		}
+		if (campaign is ICampaignRunEngine engine)
+		{
+			if (buttonName == "materialButton2")
+			{
+				engine.Stop();
+			}
+			else if (engine.Status == WASender.enums.CampaignStatusEnum.Paused)
+			{
+				engine.Resume();
+			}
+			else
+			{
+				engine.Pause();
+			}
+			RunTick();
 			return;
 		}
 		Control[] found = campaign.Controls.Find(buttonName, true);
