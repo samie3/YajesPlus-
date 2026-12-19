@@ -28,13 +28,10 @@
     groups: [],
     recentChats: [],
     messages: { contacts: blank(), groups: blank() },
-    pacing: {
-      contacts: { pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 },
-      groups: { pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 }
-    },
     running: false,
     advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
-    tools: []
+    tools: [],
+    campaign: { attachments: {}, pace: { preset: "normal", waitFrom: 12, waitTo: 25, pauseEvery: 20, pauseFrom: 120, pauseTo: 300 } }
   };
 
   let route = "home";
@@ -62,6 +59,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let composerButtons = {};
   let composerButtonsRestored = false;
   let previewExpanded = false;
+  const previewRandom = 1000 + Math.floor(Math.random() * 9000);
+  const captionTimers = {};
+  const launch = { audience: "", info: null, loading: false, failed: false, advancedOpen: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: "", time: "", repeat: "once", name: "", busy: false };
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
   let reportsCampaignsLoading = false;
@@ -95,6 +95,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     compose: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
     contacts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     campaigns: '<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    paperclip: '<path d="m21 11.5-8.6 8.6a5.4 5.4 0 0 1-7.6-7.6l8.6-8.6a3.6 3.6 0 0 1 5.1 5.1l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>',
+    video: '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5Z"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    audio: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M18.5 11a6.5 6.5 0 0 1-13 0"/><path d="M12 17.5V21"/>',
+    gauge: '<path d="M4.9 18a9 9 0 1 1 14.2 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.2"/>',
     tools: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     accounts: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     activity: '<path d="M3 12h4l2.5-7 5 14L17 12h4"/>',
@@ -145,10 +151,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     messageCleared: { en: "Message cleared", ar: "تم مسح الرسالة" },
     templateSaved: { en: "Template saved", ar: "تم حفظ القالب" },
     templateApplied: { en: "Template applied", ar: "تم تطبيق القالب" },
-    pacingSaved: { en: "Sending pace saved", ar: "تم حفظ وتيرة الإرسال" },
+    pacingSaved: { en: "Sending pace saved", ar: "تم حفظ سرعة الإرسال" },
     toolOpened: { en: "Tool opened", ar: "تم فتح أداة" },
     languageChanged: { en: "Language changed", ar: "تم تغيير اللغة" },
-    campaignLaunched: { en: "Campaign launcher opened", ar: "تم فتح نافذة إطلاق الحملة" },
+    campaignLaunched: { en: "Campaign started", ar: "تم بدء الحملة" },
+    campaignScheduled: { en: "Campaign scheduled", ar: "تمت جدولة الحملة" },
     browserOpened: { en: "WhatsApp browser opened", ar: "تم فتح متصفح واتساب" },
     accountsOpened: { en: "Accounts opened", ar: "تم فتح الحسابات" },
     settingsOpened: { en: "Advanced settings opened", ar: "تم فتح الإعدادات المتقدمة" },
@@ -201,6 +208,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       if (message.type === "navigate" && typeof message.route === "string") {
         navigate(message.route);
+        return;
+      }
+      if (message.type === "campaign-launch") {
+        openLaunchPanel(message.audience === "groups" ? "groups" : "contacts");
         return;
       }
       if (message.type === "bridgeResponse") {
@@ -340,7 +351,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       composerButtonsRestored = true;
       restoreComposerButtons(next.savedButtons);
     }
-    state.pacing = normalizePacing(next.pacing);
+    state.campaign = normalizeCampaign(next.campaign);
     state.running = !!next.running;
     if (next.advanced && typeof next.advanced === "object") {
       state.advanced = Object.assign({}, state.advanced, next.advanced);
@@ -377,19 +388,25 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
-  function normalizePacing(value) {
-    const base = () => ({ pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 });
-    const pick = (item) => {
-      const result = base();
-      if (!item) return result;
-      result.pauseEvery = Math.max(1, Number(item.pauseEvery || item.pauseAfter) || 1);
-      result.pauseFrom = Number(item.pauseFrom) || 0;
-      result.pauseTo = Number(item.pauseTo) || 0;
-      result.waitFrom = Number(item.waitFrom) || 0;
-      result.waitTo = Number(item.waitTo) || 0;
-      return result;
-    };
-    return { contacts: pick(value && value.contacts), groups: pick(value && value.groups) };
+  // Mirrors SendingPace.FromPreset in CampaignLogic.cs. Seconds, except pauseEvery (messages).
+  const PACE_PRESETS = {
+    safe: { waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 },
+    normal: { waitFrom: 12, waitTo: 25, pauseEvery: 20, pauseFrom: 120, pauseTo: 300 },
+    fast: { waitFrom: 6, waitTo: 12, pauseEvery: 40, pauseFrom: 60, pauseTo: 120 }
+  };
+
+  function normalizePace(value) {
+    const preset = value && ["safe", "normal", "fast", "custom"].indexOf(value.preset) >= 0 ? value.preset : "normal";
+    if (preset !== "custom") return Object.assign({ preset }, PACE_PRESETS[preset]);
+    const read = (key) => Math.max(0, Math.round(Number(value[key]) || 0));
+    return { preset, waitFrom: read("waitFrom"), waitTo: read("waitTo"), pauseEvery: Math.max(1, read("pauseEvery")), pauseFrom: read("pauseFrom"), pauseTo: read("pauseTo") };
+  }
+
+  function normalizeCampaign(value) {
+    const attachments = {};
+    const source = value && value.attachments && typeof value.attachments === "object" ? value.attachments : {};
+    Object.keys(source).forEach((key) => { if (Array.isArray(source[key])) attachments[key] = source[key]; });
+    return { attachments, pace: normalizePace(value && value.pace) };
   }
 
   function applyPreferences() {
@@ -862,6 +879,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <button type="button" class="format-button" data-format="italic" title="Italic"><em>I</em></button>
               <button type="button" class="format-button" data-format="strike" title="Strikethrough"><s>S</s></button>
               <button type="button" class="format-button" data-format="mono" title="Monospace"><code>{ }</code></button>
+              <div class="attach-wrap">
+                <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
+                <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
+                  ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
+                </div>
+              </div>
               <div class="emoji-wrap">
                 <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
                 <div class="emoji-panel" id="emoji-panel">
@@ -871,13 +894,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             </div>
             <textarea id="composer-text" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
             <div class="composer-meta"><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span><span id="composer-save-state" class="subtle"></span></div>
+            <div class="attach-list" id="attach-list">${attachmentListHtml()}</div>
             <div class="token-row">
               <span class="token-label">${esc(t("composer.variables"))}</span>
-              <button class="token" data-action="insert-var" data-token="[NAME]">${esc(t("composer.varName"))}</button>
-              <button class="token" data-action="insert-var" data-token="[PHONE]">${esc(t("composer.varPhone"))}</button>
-              <button class="token" data-action="insert-var" data-token="[DATE]">${esc(t("composer.varDate"))}</button>
-              <button class="token" data-action="insert-var" data-token="[RANDOM]">${esc(t("composer.varRandom"))}</button>
-              <button class="token" data-action="insert-var" data-token="[GREETING]">${esc(t("composer.varGreeting"))}</button>
+              ${variableChipsHtml()}
             </div>
           </div>
           <div class="composer-actions">
@@ -893,9 +913,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               ${icon("more")}
             </div>
             <div class="phone-canvas" id="composer-preview">
-              <div class="wa-bubble" id="wa-bubble">${previewBubbleHtml(text)}</div>
+              <div class="wa-files" id="wa-files">${previewFilesHtml()}</div>
+              <div class="wa-bubble" id="wa-bubble"${!text.trim() && currentAttachments().length ? " hidden" : ""}>${previewBubbleHtml(text)}</div>
             </div>
-            <div class="phone-note">${esc(t("composer.previewNote"))}</div>
+            <div class="phone-note" id="preview-note">${esc(previewNote())}</div>
           </div>
           <div class="card pad preview-side-card">
             <div class="audience-row"><span>${esc(t("composer.audience"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
@@ -908,14 +929,171 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function previewText(text) {
     if (!text.trim()) return t("composer.placeholder");
-    const name = state.language === "ar" ? "أحمد" : "Ahmed";
-    const greeting = state.language === "ar" ? "السلام عليكم" : "Hello";
-    return text
-      .replace(/\[NAME\]/gi, name)
-      .replace(/\[PHONE\]/gi, "966 55 123 4567")
-      .replace(/\[DATE\]/gi, new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date()))
-      .replace(/\[RANDOM\]/gi, "4827")
-      .replace(/\[GREETING\]/gi, greeting);
+    return previewVariables(text);
+  }
+
+  // The first recipient of the open audience, so the preview fills in what that person receives.
+  function previewRecipient() {
+    if (audience === "groups") {
+      const group = (state.groups || []).find((item) => item && String(item.name || "").trim());
+      return { name: group ? String(group.name) : "", number: "", real: !!group };
+    }
+    const contact = (state.contacts || []).find((item) => item && String(item.phone || "").trim());
+    return { name: contact ? String(contact.name || "") : "", number: contact ? String(contact.phone || "") : "", real: !!contact };
+  }
+
+  // Same rules as sending (message-variables.js mirrors MessageVariables.cs). Only details the list does not
+  // hold are sampled, each in the language of its token.
+  function previewVariables(text) {
+    const variables = window.YAJES.messageVariables;
+    const recipient = previewRecipient();
+    return variables.expand(text, {
+      name: recipient.name,
+      number: recipient.number,
+      params: [],
+      now: new Date(),
+      random: () => previewRandom,
+      sample: (kind, arabic) => {
+        if (kind === "City") return arabic ? "الرياض" : "Riyadh";
+        if (kind === "Company") return arabic ? "مؤسسة النخبة" : "Al Nukhba Trading";
+        if ((kind === "FullName" || kind === "FirstName") && !recipient.name.trim()) {
+          const sampleName = arabic ? "عبد الله القحطاني" : "Abdullah Alqahtani";
+          return kind === "FullName" ? sampleName : variables.firstName(sampleName);
+        }
+        if (kind === "Phone" && audience !== "groups" && !recipient.number) return "+966551234567";
+        return undefined;
+      }
+    });
+  }
+
+  function previewNote() {
+    const recipient = previewRecipient();
+    if (!recipient.real) return t("composer.previewNote");
+    const label = recipient.name.trim() || formatPhone(recipient.number);
+    return t(audience === "groups" ? "composer.previewForGroup" : "composer.previewFor", { name: label });
+  }
+
+  function variableChipsHtml() {
+    const variables = window.YAJES.messageVariables;
+    return variables.chips(state.language).map((name) => {
+      const token = "[" + name + "]";
+      return `<button type="button" class="token" data-action="insert-var" data-token="${esc(token)}" title="${esc(t("composer.varExample", { value: previewVariables(token) || "-" }))}">${esc(token)}</button>`;
+    }).join("");
+  }
+
+  function attachmentIcon(kind) {
+    return kind === "image" ? "image" : kind === "video" ? "video" : kind === "audio" ? "audio" : "file";
+  }
+
+  function currentAttachments() {
+    return (state.campaign.attachments[audience + ":" + variant] || []).filter(Boolean);
+  }
+
+  function fileSize(bytes) {
+    const value = Number(bytes) || 0;
+    const format = (amount) => new Intl.NumberFormat(locale(), { maximumFractionDigits: amount < 10 ? 1 : 0 }).format(amount);
+    if (value >= 1024 * 1024) return t("composer.sizeMb", { size: format(value / 1024 / 1024) });
+    return t("composer.sizeKb", { size: format(Math.max(1, value / 1024)) });
+  }
+
+  function attachmentListHtml() {
+    return currentAttachments().map((item) => {
+      const missing = item.exists === false;
+      const detail = missing ? t("composer.attachMissing") : t("composer.attachKind." + item.kind) + " · " + fileSize(item.size);
+      const caption = item.captionAllowed
+        ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
+        : `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>`;
+      return `<div class="attach-item${missing ? " missing" : ""}">
+        <span class="attach-icon kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}</span>
+        <div class="attach-copy">
+          <div class="attach-name"><strong title="${esc(item.name)}"><bdi>${esc(item.name)}</bdi></strong><small>${esc(detail)}</small></div>
+          ${caption}
+        </div>
+        <button type="button" class="icon-button attach-remove" data-action="attach-remove" data-id="${esc(item.id)}" title="${esc(t("composer.attachRemove"))}" aria-label="${esc(t("composer.attachRemove"))}">${icon("x")}</button>
+      </div>`;
+    }).join("");
+  }
+
+  function previewFilesHtml() {
+    return currentAttachments().map((item) => {
+      const caption = item.captionAllowed && String(item.caption || "").trim() ? `<div class="wa-caption">${formatWhatsApp(previewVariables(item.caption))}</div>` : "";
+      if (item.kind === "audio") {
+        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span><time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+      }
+      if (item.kind === "image" || item.kind === "video") {
+        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+      }
+      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon">${icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc(fileSize(item.size))}</small></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+    }).join("");
+  }
+
+  function refreshAttachmentViews() {
+    const list = document.getElementById("attach-list");
+    if (list) list.innerHTML = attachmentListHtml();
+    updatePreviewBubble();
+  }
+
+  function setAttachments(audienceName, variantIndex, items) {
+    const key = audienceName + ":" + variantIndex;
+    if (Array.isArray(items) && items.length) state.campaign.attachments[key] = items;
+    else delete state.campaign.attachments[key];
+  }
+
+  function attachMenu() { return document.getElementById("attach-menu"); }
+
+  function closeAttachMenu(restore) {
+    const menu = attachMenu();
+    if (!menu || !menu.classList.contains("open")) return;
+    menu.classList.remove("open");
+    const button = document.querySelector('[data-action="attach-toggle"]');
+    if (button) {
+      button.setAttribute("aria-expanded", "false");
+      if (restore) button.focus();
+    }
+  }
+
+  function toggleAttachMenu() {
+    const menu = attachMenu();
+    if (!menu) return;
+    if (menu.classList.contains("open")) { closeAttachMenu(true); return; }
+    document.getElementById("emoji-panel")?.classList.remove("open");
+    menu.classList.add("open");
+    const button = document.querySelector('[data-action="attach-toggle"]');
+    if (button) button.setAttribute("aria-expanded", "true");
+    const first = menu.querySelector("button");
+    if (first) first.focus();
+  }
+
+  function attachFile(kind) {
+    closeAttachMenu(false);
+    const target = { audience, variant };
+    bridge.send("campaign.attach", { audience: target.audience, variant: target.variant, kind }, 30 * 60 * 1000).then((data) => {
+      if (!data || data.cancelled) return;
+      setAttachments(target.audience, target.variant, data.attachments);
+      if (route === "composer" && audience === target.audience && variant === target.variant) refreshAttachmentViews();
+      if (data.warning) toast(data.warning, "warning");
+      else toast(t("composer.attached"), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function removeAttachment(id) {
+    const target = { audience, variant };
+    bridge.send("campaign.attachment-remove", { audience: target.audience, variant: target.variant, id }).then((data) => {
+      setAttachments(target.audience, target.variant, data && data.attachments);
+      if (route === "composer") refreshAttachmentViews();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function saveCaption(id, caption) {
+    const target = { audience, variant };
+    const item = (state.campaign.attachments[target.audience + ":" + target.variant] || []).find((entry) => entry.id === id);
+    if (item) item.caption = caption;
+    updatePreviewBubble();
+    clearTimeout(captionTimers[id]);
+    captionTimers[id] = setTimeout(() => {
+      bridge.send("campaign.attachment-caption", { audience: target.audience, variant: target.variant, id, caption })
+        .catch((error) => toast(error.message || t("toast.error"), "error"));
+    }, 400);
   }
 
   function formatWhatsApp(text) {
@@ -1021,6 +1199,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const textarea = document.getElementById("composer-text");
     const text = textarea ? textarea.value : ((state.messages[audience] || [])[variant] || "");
     bubble.innerHTML = previewBubbleHtml(text);
+    bubble.hidden = !text.trim() && currentAttachments().length > 0;
+    const files = document.getElementById("wa-files");
+    if (files) files.innerHTML = previewFilesHtml();
+    const note = document.getElementById("preview-note");
+    if (note) note.textContent = previewNote();
   }
 
   function formatClock() {
@@ -1091,17 +1274,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const isGroups = audience === "groups";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const texts = state.messages[audience] || blank();
-    const messages = texts.filter((item) => item.trim());
-    const conn = connectionCopy();
+    const filled = texts.map((text, index) => ({ text, index, files: (state.campaign.attachments[audience + ":" + index] || []).length }))
+      .filter((item) => item.text.trim() || item.files);
     const connected = connectionKey() === "connected";
-    const done = [recipients > 0, messages.length > 0, connected];
-    const ready = done.every(Boolean);
-    const pace = state.pacing[audience] || state.pacing.contacts;
-    const summary = messages.length ? texts.map((text, index) => text.trim() ? `<div class="message-row"><span class="message-index">${index + 1}</span><span class="message-text">${esc(text)}</span></div>` : "").join("") : `<div class="empty-inline">${esc(t("campaigns.noMessages"))}</div>`;
+    const done = [recipients > 0, filled.length > 0, connected];
+    const summary = filled.length
+      ? filled.map((item) => `<div class="message-row"><span class="message-index">${num(item.index + 1)}</span><span class="message-text">${esc(item.text.trim() ? item.text : t("campaigns.onlyAttachments"))}</span>${item.files ? `<span class="message-files" title="${esc(t("campaigns.attachments", { count: num(item.files) }))}">${icon("paperclip")}${num(item.files)}</span>` : ""}</div>`).join("")
+      : `<div class="empty-inline">${esc(t("campaigns.noMessages"))}</div>`;
+    if (launch.audience !== audience && !launch.loading) loadLaunchInfo();
     return `<div class="page">
       ${header("campaigns.title", "campaigns.subtitle", `
-        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.edit"))}</button>
-        <button class="button primary" data-action="launch-campaign">${icon("campaigns")}${esc(t("campaigns.launch"))}</button>`)}
+        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.editMessage"))}</button>`)}
       <div class="toolbar">
         <div class="panel-tabs">
           <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("campaigns.contacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
@@ -1118,36 +1301,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               ${stepRow(3, done[2], t(done[2] ? "campaigns.step.connection" : "campaigns.step.connectionPending"), t(done[2] ? "campaigns.step.connectionDesc" : "campaigns.step.connectionEmpty"), "connect", "wifi")}
             </div>
           </div>
-          <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t("campaigns.messagesDesc"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
-            <div class="card-body message-summary">${summary}</div>
-          </div>
-          <div class="card">
-            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(t("campaigns.pacingDesc"))}</p></div><button class="button secondary small" data-action="save-pacing">${esc(t("campaigns.savePacing"))}</button></div>
-            <div class="card-body">
-              <div class="field-grid">
-                <div class="field"><label>${esc(t("campaigns.pauseAfter"))} (${esc(t("campaigns.messagesUnit"))})</label><input id="pace-every" type="number" min="1" max="86400" value="${Number(pace.pauseEvery) || 1}"></div>
-                <div class="field"><label>${esc(t("campaigns.for"))} (${esc(t("campaigns.from"))})</label><input id="pace-pause-from" type="number" min="0" max="86400" value="${Number(pace.pauseFrom) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.for"))} (${esc(t("campaigns.to"))})</label><input id="pace-pause-to" type="number" min="0" max="86400" value="${Number(pace.pauseTo) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.waitBetween"))} (${esc(t("campaigns.from"))})</label><input id="pace-wait-from" type="number" min="0" max="86400" value="${Number(pace.waitFrom) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.waitBetween"))} (${esc(t("campaigns.to"))})</label><input id="pace-wait-to" type="number" min="0" max="86400" value="${Number(pace.waitTo) || 0}"></div>
-              </div>
-              <div class="notice mt-12">${icon("clock")}<span>${esc(t("campaigns.groupNote"))}</span></div>
-            </div>
-          </div>
+          <section class="card mb-16 launch-panel" id="launch-panel">${launchPanelHtml(recipients, filled.length)}</section>
         </div>
         <div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.launch"))}</h2><p>${esc(t("campaigns.launchNote"))}</p></div></div>
-            <div class="card-body">
-              <div class="notice ${ready ? "success" : "warning"}">${icon(ready ? "check" : "alert")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.launchBlockedBody"))}</span></div>
-              <button class="button secondary mt-12 w-full" data-action="launch-campaign" ${ready ? "" : "disabled"}>${icon("campaigns")}${esc(t("campaigns.launch"))}</button>
-            </div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t(filled.length > 1 ? "campaigns.messagesDesc" : "campaigns.messagesDescOne"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
+            <div class="card-body message-summary">${summary}</div>
+          </div>
+          <div class="card mb-16 pace-summary">
+            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(paceDetail(state.campaign.pace))}</p></div><span class="pace-badge pace-${esc(state.campaign.pace.preset)}">${icon("gauge")}${esc(t("pace." + state.campaign.pace.preset))}</span></div>
+            <div class="card-body"><button type="button" class="text-link" data-action="open-pace-settings">${esc(t("campaigns.changePace"))}</button></div>
           </div>
           <div class="card mb-16">
             <div class="card-header"><div><h2>${esc(t("campaigns.status"))}</h2><p>${esc(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</p></div></div>
             <div class="card-body">
-              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(conn.title)}</strong></div>
+              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(connectionCopy().title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
               <div class="flex gap-8 mt-12">
                 <button class="button secondary flex-1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
@@ -1158,6 +1326,225 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
       </div>
     </div>`;
+  }
+
+  function paceDetail(pace) {
+    const minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
+    // Arabic nouns after 3 to 10 take the plural; the upper end of a range decides.
+    const unit = (name, count) => t("pace.unit." + name + (count % 100 >= 3 && count % 100 <= 10 ? ".few" : ".one"));
+    return t("pace.detail", {
+      waitFrom: num(pace.waitFrom), waitTo: num(pace.waitTo), every: num(pace.pauseEvery),
+      pauseFrom: num(minutes(pace.pauseFrom)), pauseTo: num(minutes(pace.pauseTo)),
+      secUnit: unit("sec", pace.waitTo), minUnit: unit("min", minutes(pace.pauseTo)), msgUnit: unit("msg", pace.pauseEvery)
+    });
+  }
+
+  // ----- Launch panel -----
+  function pad2(value) { return String(value).padStart(2, "0"); }
+  function dayValue(date) { return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()); }
+
+  function defaultLaunchTime() {
+    const at = new Date(Date.now() + 30 * 60000);
+    at.setSeconds(0, 0);
+    at.setMinutes(Math.ceil(at.getMinutes() / 15) * 15);
+    return at;
+  }
+
+  function resetLaunch(nextAudience) {
+    const at = defaultLaunchTime();
+    Object.assign(launch, { audience: nextAudience, info: null, failed: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: dayValue(at), time: pad2(at.getHours()) + ":" + pad2(at.getMinutes()), repeat: "once", name: "", busy: false });
+  }
+
+  function loadLaunchInfo() {
+    const target = audience;
+    resetLaunch(target);
+    launch.loading = true;
+    bridge.send("campaign.launch-info", { audience: target }).then((data) => {
+      if (launch.audience !== target) return;
+      launch.loading = false;
+      launch.info = data || {};
+      const accounts = Array.isArray(launch.info.accounts) ? launch.info.accounts : [];
+      const primary = accounts.find((item) => item.primary) || accounts[0];
+      launch.selected = new Set(primary ? [primary.sessionId] : []);
+      if (launch.info.pace) state.campaign.pace = normalizePace(launch.info.pace);
+      renderLaunchPanel();
+    }).catch(() => {
+      if (launch.audience !== target) return;
+      launch.loading = false;
+      launch.failed = true;
+      renderLaunchPanel();
+    });
+  }
+
+  function openLaunchPanel(nextAudience) {
+    audience = nextAudience;
+    variant = 0;
+    if (route !== "campaigns") navigate("campaigns"); else render();
+    requestAnimationFrame(() => {
+      const panel = document.getElementById("launch-panel");
+      if (panel) panel.scrollIntoView({ behavior: prefs.reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+  }
+
+  function renderLaunchPanel() {
+    const panel = document.getElementById("launch-panel");
+    if (!panel || route !== "campaigns") return;
+    const recipients = audience === "groups" ? state.counts.groups : state.counts.contacts;
+    const texts = state.messages[audience] || blank();
+    const messages = texts.filter((text, index) => text.trim() || (state.campaign.attachments[audience + ":" + index] || []).length).length;
+    panel.innerHTML = launchPanelHtml(recipients, messages);
+  }
+
+  function launchDayOptions() {
+    const options = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const format = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" });
+    for (let i = 0; i < 60; i++) {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      const label = i === 0 ? t("launch.today") : i === 1 ? t("launch.tomorrow") : format.format(day);
+      options.push({ value: dayValue(day), label });
+    }
+    return options;
+  }
+
+  function launchTimeOptions() {
+    const options = [];
+    for (let minutes = 0; minutes < 24 * 60; minutes += 15) {
+      const hour = Math.floor(minutes / 60);
+      const minute = minutes % 60;
+      const h12 = hour % 12 === 0 ? 12 : hour % 12;
+      const suffix = state.language === "ar" ? (hour < 12 ? "ص" : "م") : (hour < 12 ? "AM" : "PM");
+      options.push({ value: pad2(hour) + ":" + pad2(minute), label: h12 + ":" + pad2(minute) + " " + suffix });
+    }
+    return options;
+  }
+
+  function launchPanelHtml(recipients, messageCount) {
+    const isGroups = audience === "groups";
+    const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}</h2><p>${esc(t("launch.subtitle"))}</p></div></div>`;
+    if (launch.loading || (!launch.info && !launch.failed)) {
+      return head + `<div class="card-body"><div class="empty-inline">${esc(t("launch.loading"))}</div></div>`;
+    }
+    if (launch.failed) {
+      return head + `<div class="card-body"><div class="notice warning">${icon("alert")}<span>${esc(t("launch.loadFailed"))}</span></div><button type="button" class="button secondary small mt-12" data-action="launch-reload">${icon("refresh")}${esc(t("common.retry"))}</button></div>`;
+    }
+    const info = launch.info;
+    const accounts = Array.isArray(info.accounts) ? info.accounts : [];
+    const selected = launch.selected || new Set();
+    const selectedCount = accounts.filter((item) => selected.has(item.sessionId)).length;
+    let from = "";
+    if (!accounts.length) {
+      from = `<div class="notice warning">${icon("alert")}<span>${esc(t("launch.noAccounts"))}</span></div><button type="button" class="button secondary small mt-8" data-route="accounts">${icon("plus")}${esc(t("launch.addAccount"))}</button>`;
+    } else if (info.multiAccount) {
+      from = `<div class="launch-accounts" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}</label>`).join("")}</div>`;
+    } else {
+      const primary = accounts.find((item) => item.primary) || accounts[0];
+      from = `<div class="audience-row"><span>${esc(t("launch.sendsFrom"))}</span><strong dir="auto">${esc(primary.name || t("launch.unnamedAccount"))}</strong></div>`;
+    }
+    const later = launch.when === "later";
+    const schedule = later ? `<div class="launch-schedule">
+        <label class="field"><span>${esc(t("launch.day"))}</span><select class="select" id="launch-day">${launchDayOptions().map((option) => `<option value="${option.value}" ${option.value === launch.day ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
+        <label class="field"><span>${esc(t("launch.time"))}</span><select class="select" id="launch-time">${launchTimeOptions().map((option) => `<option value="${option.value}" ${option.value === launch.time ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
+        <label class="field"><span>${esc(t("launch.repeat"))}</span><select class="select" id="launch-repeat">${["once", "daily", "weekly"].map((value) => `<option value="${value}" ${value === launch.repeat ? "selected" : ""}>${esc(t("launch.repeat." + value))}</option>`).join("")}</select></label>
+      </div>
+      <p class="launch-hint">${esc(t("launch.scheduleNote"))}</p>` : "";
+    const rotateRow = messageCount >= 2 ? `<div class="launch-row"><span class="launch-label">${esc(t("launch.messages"))}</span>
+        <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.messages"))}">
+          <button type="button" role="radio" aria-checked="${launch.rotate}" class="${launch.rotate ? "active" : ""}" data-action="launch-rotate" data-value="rotate">${esc(t("launch.rotate"))}</button>
+          <button type="button" role="radio" aria-checked="${!launch.rotate}" class="${!launch.rotate ? "active" : ""}" data-action="launch-rotate" data-value="all">${esc(t("launch.sendAll"))}</button>
+        </div></div>
+        <p class="launch-hint">${esc(t(launch.rotate ? "launch.rotateHint" : "launch.sendAllHint", { count: num(messageCount) }))}</p>` : "";
+    const switchRow = !isGroups && info.multiAccount && selectedCount >= 2 ? `<label class="launch-row"><span class="launch-label">${esc(t("launch.switchEvery"))}</span>
+        <span class="launch-inline"><input class="select launch-number" id="launch-switch" type="number" min="1" max="1000" step="1" value="${launch.switchEvery}" inputmode="numeric" dir="ltr"><span class="muted">${esc(t("launch.messagesUnit"))}</span></span></label>` : "";
+    const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
+    const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
+    return head + `<div class="card-body">
+      <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
+      <div class="launch-section"><span class="launch-label">${esc(t("launch.when"))}</span>
+        <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.when"))}">
+          <button type="button" role="radio" aria-checked="${!later}" class="${!later ? "active" : ""}" data-action="launch-when" data-value="now">${icon("play")}${esc(t("launch.now"))}</button>
+          <button type="button" role="radio" aria-checked="${later}" class="${later ? "active" : ""}" data-action="launch-when" data-value="later">${icon("clock")}${esc(t("launch.later"))}</button>
+        </div>
+        ${schedule}
+      </div>
+      <details class="launch-advanced"${launch.advancedOpen ? " open" : ""}>
+        <summary>${icon("chevron")}${esc(t("launch.more"))}</summary>
+        <div class="launch-advanced-body">
+          <label class="field"><span>${esc(t("launch.name"))}</span><input type="text" id="launch-name" dir="auto" maxlength="80" value="${esc(launch.name)}" placeholder="${esc(info.defaultName || "")}"></label>
+          ${rotateRow}
+          ${switchRow}
+          ${safeRow}
+        </div>
+      </details>
+      ${blocked ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
+      <button type="button" class="button primary w-full mt-12" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+      ${state.running ? `<p class="launch-hint">${esc(t("launch.running"))}</p>` : ""}
+    </div>`;
+  }
+
+  function startLaunch() {
+    if (launch.busy || !launch.info) return;
+    const later = launch.when === "later";
+    const payload = {
+      audience,
+      name: launch.name.trim(),
+      accounts: Array.from(launch.selected || []),
+      rotate: launch.rotate,
+      switchEvery: launch.switchEvery,
+      safeMode: launch.safeMode,
+      when: later ? "later" : "now",
+      at: later ? launch.day + "T" + launch.time : "",
+      repeat: later ? launch.repeat : "once"
+    };
+    launch.busy = true;
+    renderLaunchPanel();
+    bridge.send("campaign.start", payload).then((data) => {
+      launch.busy = false;
+      if (data && data.scheduled) {
+        logActivity("campaignScheduled");
+        const when = new Date(String(data.at || payload.at));
+        const label = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(when);
+        toast(t(data.repeat === "daily" ? "launch.scheduledDaily" : data.repeat === "weekly" ? "launch.scheduledWeekly" : "launch.scheduled", { when: label }), "success");
+        launch.audience = "";
+        render();
+      } else {
+        logActivity("campaignLaunched");
+        toast(t("launch.opened"), "success");
+        renderLaunchPanel();
+      }
+    }).catch((error) => {
+      launch.busy = false;
+      renderLaunchPanel();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function bindLaunchInputs(event) {
+    const target = event.target;
+    if (!target || route !== "campaigns" || !target.closest("#launch-panel")) return false;
+    const accountId = target.getAttribute("data-launch-account");
+    if (accountId !== null) {
+      if (!launch.selected) launch.selected = new Set();
+      if (target.checked) launch.selected.add(accountId); else launch.selected.delete(accountId);
+      renderLaunchPanel();
+      const again = Array.from(document.querySelectorAll("[data-launch-account]")).find((input) => input.getAttribute("data-launch-account") === accountId);
+      if (again) again.focus();
+      return true;
+    }
+    switch (target.id) {
+      case "launch-day": launch.day = target.value; return true;
+      case "launch-time": launch.time = target.value; return true;
+      case "launch-repeat": launch.repeat = target.value; return true;
+      case "launch-name": launch.name = target.value; return true;
+      case "launch-safe": launch.safeMode = target.checked; return true;
+      case "launch-switch": {
+        const value = Math.trunc(Number(String(target.value).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+        launch.switchEvery = Number.isFinite(value) ? Math.max(1, Math.min(1000, value)) : 10;
+        return true;
+      }
+      default: return false;
+    }
   }
 
   function stepRow(number, done, title, description, action, iconName) {
@@ -2055,6 +2442,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const tabs = [
       { id: "general", label: t("settings.general") },
       { id: "appearance", label: t("settings.appearance") },
+      { id: "sending", label: t("settings.sendingPace") },
       { id: "integrations", label: t("settings.integrations"), beta: true },
       { id: "activity", label: t("settings.activity") },
       { id: "advanced", label: t("settings.advanced") },
@@ -2093,6 +2481,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
           + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
         + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+    } else if (settingsTab === "sending") {
+      body = paceSettingsHtml();
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = googleCard();
@@ -2783,32 +3173,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return bridge.send(type, payload);
   }
 
-  function updatePacing() {
-    const read = (id, fallback) => {
-      const element = document.getElementById(id);
-      const value = element ? Number(element.value) : fallback;
-      return Number.isFinite(value) ? Math.max(0, Math.min(86400, Math.trunc(value))) : fallback;
-    };
-    const payload = {
-      audience: audience,
-      pauseEvery: read("pace-every", 1) || 1,
-      pauseFrom: read("pace-pause-from", 0),
-      pauseTo: read("pace-pause-to", 0),
-      waitFrom: read("pace-wait-from", 0),
-      waitTo: read("pace-wait-to", 0)
-    };
-    if (payload.pauseTo < payload.pauseFrom || payload.waitTo < payload.waitFrom) {
-      toast(t("campaigns.pacingInvalid"), "warning");
-      return Promise.resolve();
-    }
-    return bridge.send("save-pacing", payload).then(() => {
-      state.pacing[audience] = payload;
-      logActivity("pacingSaved");
-      toast(t("campaigns.pacingSaved"), "success");
-      render();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
-  }
-
   function saveAdvancedSettings() {
     const linkPreviews = document.getElementById("adv-link-previews");
     const filterNumbers = document.getElementById("adv-filter-numbers");
@@ -2833,17 +3197,65 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
-  function launchCampaign() {
-    const recipients = audience === "groups" ? state.counts.groups : state.counts.contacts;
-    const hasMessage = (state.messages[audience] || []).some((item) => item.trim());
-    if (!recipients || !hasMessage || connectionKey() !== "connected") {
-      showModal(t("campaigns.launchBlocked"), t("campaigns.launchBlockedBody"), [{ label: t("modal.ok"), kind: "primary" }]);
+  function savePace(preset, custom) {
+    const payload = Object.assign({ preset }, custom || {});
+    return bridge.send("campaign.pace-save", payload).then((data) => {
+      state.campaign.pace = normalizePace(data && data.pace);
+      logActivity("pacingSaved");
+      toast(t("pace.saved", { pace: t("pace." + state.campaign.pace.preset) }), "success");
+      if (route === "settings") render();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function saveCustomPace() {
+    const read = (id) => {
+      const element = document.getElementById(id);
+      const value = element ? Number(String(element.value).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))) : NaN;
+      return Number.isFinite(value) ? Math.trunc(value) : NaN;
+    };
+    const custom = { waitFrom: read("pace-wait-from"), waitTo: read("pace-wait-to"), pauseEvery: read("pace-every"), pauseFrom: read("pace-pause-from") * 60, pauseTo: read("pace-pause-to") * 60 };
+    const valid = custom.waitFrom >= 1 && custom.waitTo >= custom.waitFrom && custom.waitTo <= 3600
+      && custom.pauseEvery >= 1 && custom.pauseEvery <= 1000
+      && custom.pauseFrom >= 60 && custom.pauseTo >= custom.pauseFrom && custom.pauseTo <= 3600;
+    if (!valid) {
+      toast(t("pace.invalid"), "warning");
       return;
     }
-    logActivity("campaignLaunched");
-    bridge.send("start-campaign", { audience: audience }).then(() => {
-      toast(t("toast.launchOpened"), "info");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    savePace("custom", custom);
+  }
+
+  function paceSettingsHtml() {
+    const pace = state.campaign.pace;
+    const cards = ["safe", "normal", "fast"].map((preset) => {
+      const values = Object.assign({ preset }, PACE_PRESETS[preset]);
+      const active = pace.preset === preset;
+      return `<button type="button" role="radio" aria-checked="${active}" class="pace-option${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
+        <span class="pace-option-head"><strong>${esc(t("pace." + preset))}</strong>${preset === "normal" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
+        <small>${esc(t("pace." + preset + "Desc"))}</small>
+        <span class="pace-option-detail">${esc(paceDetail(values))}</span>
+      </button>`;
+    }).join("");
+    const custom = pace.preset === "custom" ? pace : Object.assign({ preset: "custom" }, PACE_PRESETS[pace.preset]);
+    const minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
+    const field = (id, label, value, unit, max) => `<label class="field"><span>${esc(label)}</span><span class="launch-inline"><input class="select" id="${id}" type="number" min="1" max="${max}" step="1" inputmode="numeric" dir="ltr" value="${value}"><span class="muted">${esc(unit)}</span></span></label>`;
+    return settingsCard(t("pace.title"), t("pace.subtitle"),
+      `<div class="pace-options" role="radiogroup" aria-label="${esc(t("pace.title"))}">${cards}</div>
+      ${pace.preset === "custom" ? `<div class="notice mt-12">${icon("gauge")}<span>${esc(t("pace.customActive", { detail: paceDetail(pace) }))}</span></div>` : ""}
+      <details class="launch-advanced mt-12"${pace.preset === "custom" ? " open" : ""}>
+        <summary>${icon("chevron")}${esc(t("pace.customTitle"))}</summary>
+        <div class="launch-advanced-body">
+          <div class="field-grid">
+            ${field("pace-wait-from", t("pace.waitFrom"), custom.waitFrom, t("pace.seconds"), 3600)}
+            ${field("pace-wait-to", t("pace.waitTo"), custom.waitTo, t("pace.seconds"), 3600)}
+            ${field("pace-every", t("pace.every"), custom.pauseEvery, t("pace.messages"), 1000)}
+            <span></span>
+            ${field("pace-pause-from", t("pace.pauseFrom"), minutes(custom.pauseFrom), t("pace.minutes"), 60)}
+            ${field("pace-pause-to", t("pace.pauseTo"), minutes(custom.pauseTo), t("pace.minutes"), 60)}
+          </div>
+          <button type="button" class="button secondary small mt-12" data-action="save-custom-pace">${esc(t("pace.saveCustom"))}</button>
+        </div>
+      </details>
+      <p class="launch-hint mt-12">${esc(t("pace.appliesTo"))}</p>`);
   }
 
   function loadAccounts() {
@@ -3117,8 +3529,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         document.getElementById("emoji-panel")?.classList.remove("open");
         break;
       case "clear-message": clearMessage(); break;
-      case "save-pacing": updatePacing(); break;
-      case "launch-campaign": launchCampaign(); break;
+      case "attach-toggle": toggleAttachMenu(); break;
+      case "attach-file": attachFile(element.getAttribute("data-kind") || "image"); break;
+      case "attach-remove": removeAttachment(element.getAttribute("data-id") || ""); break;
+      case "open-pace-settings":
+        settingsTab = "sending";
+        if (modalLayer.classList.contains("open")) closeModal();
+        navigate("settings");
+        break;
+      case "set-pace": savePace(element.getAttribute("data-pace") || "normal"); break;
+      case "save-custom-pace": saveCustomPace(); break;
+      case "launch-when": launch.when = element.getAttribute("data-value") === "later" ? "later" : "now"; renderLaunchPanel(); break;
+      case "launch-rotate": launch.rotate = element.getAttribute("data-value") !== "all"; launch.advancedOpen = true; renderLaunchPanel(); break;
+      case "launch-start": startLaunch(); break;
+      case "launch-reload": launch.audience = ""; loadLaunchInfo(); renderLaunchPanel(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "leads-scroll": {
@@ -3380,6 +3804,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   document.addEventListener("click", (event) => {
+    if (!event.target.closest(".attach-wrap")) closeAttachMenu(false);
+    if (!event.target.closest(".emoji-wrap")) document.getElementById("emoji-panel")?.classList.remove("open");
     const routeButton = event.target.closest("[data-route]");
     if (routeButton) {
       event.preventDefault();
@@ -3486,12 +3912,37 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return;
     }
     if (event.key === "Escape") {
+      const menu = document.getElementById("attach-menu");
+      if (menu && menu.classList.contains("open")) {
+        event.preventDefault();
+        closeAttachMenu(true);
+        return;
+      }
+      const emoji = document.getElementById("emoji-panel");
+      if (emoji && emoji.classList.contains("open")) {
+        event.preventDefault();
+        emoji.classList.remove("open");
+        document.querySelector('[data-action="emoji-toggle"]')?.focus();
+        return;
+      }
       if (paletteOpen) closePalette();
       else if (modalLayer.classList.contains("open")) closeModal();
       else closeMobileNav();
       return;
     }
   });
+
+  // Composer captions and the launch panel are re-created on render; their inputs are handled by delegation.
+  document.addEventListener("input", (event) => {
+    const captionId = event.target && event.target.getAttribute && event.target.getAttribute("data-attachment-caption");
+    if (captionId) saveCaption(captionId, event.target.value);
+    else if (event.target && event.target.id === "launch-name") bindLaunchInputs(event);
+  });
+  document.addEventListener("change", (event) => { bindLaunchInputs(event); });
+  document.addEventListener("toggle", (event) => {
+    const details = event.target;
+    if (details && details.classList && details.classList.contains("launch-advanced") && details.closest("#launch-panel")) launch.advancedOpen = details.open;
+  }, true);
 
   // Tool search input is re-created on render; filtering is handled by delegation below.
   document.addEventListener("input", (event) => {

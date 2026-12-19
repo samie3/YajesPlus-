@@ -1219,6 +1219,7 @@ public partial class YajesForm : MaterialForm
 	private void runSchedule(bool forceScheduleRun = false)
 	{
 		schedulesModel = PCUtils.getScheduleById(ScheduleId);
+		QueueNextRepeat(schedulesModel);
 		if (schedulesModel.Type == "SINGLE")
 		{
 			wASenderSingleTransModel = JsonConvert.DeserializeObject<WASenderSingleTransModel>(schedulesModel.JsonString);
@@ -1941,147 +1942,21 @@ public partial class YajesForm : MaterialForm
 
 	private void ValidateControlsGroup(bool isValidateOnly = false)
 	{
-		if (wASenderGroupTransModel == null)
-		{
-			wASenderGroupTransModel = new WASenderGroupTransModel();
-		}
-		wASenderGroupTransModel.groupList = new List<GroupModel>();
-		GroupModel groupModel = new GroupModel();
-		for (int i = 0; i < gridTargetsGroup.Rows.Count; i++)
-		{
-			if (gridTargetsGroup.Rows[i].Cells[0].Value == null)
-			{
-				continue;
-			}
-			groupModel = new GroupModel();
-			groupModel.Name = ((gridTargetsGroup.Rows[i].Cells[0].Value == null) ? "" : gridTargetsGroup.Rows[i].Cells[0].Value.ToString());
-			groupModel.GroupId = ((gridTargetsGroup.Rows[i].Cells[1].Value == null) ? "" : gridTargetsGroup.Rows[i].Cells[1].Value.ToString());
-			try
-			{
-				if (gridTargetsGroup.Rows[i].Cells[2].Value.ToString() == "True")
-				{
-					groupModel.CanSend = true;
-				}
-				else if (gridTargetsGroup.Rows[i].Cells[2].Value.ToString() == "False")
-				{
-					groupModel.CanSend = false;
-				}
-				else
-				{
-					groupModel.CanSend = null;
-				}
-			}
-			catch (Exception)
-			{
-				groupModel.CanSend = null;
-			}
-			groupModel.sendStatusModel = new SendStatusModel
-			{
-				isDone = false
-			};
-			groupModel.validationFailures = new GroupModelValidator().Validate(groupModel).Errors;
-			wASenderGroupTransModel.groupList.Add(groupModel);
-		}
-		wASenderGroupTransModel.settings = new SingleSettingModel();
-		wASenderGroupTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessagesGroup.Text, out int delayAfterMessagesGroup) ? delayAfterMessagesGroup : 1;
-		wASenderGroupTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFromGroup.Text, out int delayAfterMessagesFromGroup) ? delayAfterMessagesFromGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesToGroup.Text, out int delayAfterMessagesToGroup) ? delayAfterMessagesToGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFromGroup.Text, out int delayAfterEveryMessageFromGroup) ? delayAfterEveryMessageFromGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageToGroup.Text, out int delayAfterEveryMessageToGroup) ? delayAfterEveryMessageToGroup : 0;
-		wASenderGroupTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderGroupTransModel.settings).Errors;
-		wASenderGroupTransModel.messages = new List<MesageModel>();
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOneGroup, dataGridView6, pollModelList6));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTwoGroup, dataGridView7, pollModelList7));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTHreeGroup, dataGridView8, pollModelList8));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFourGroup, dataGridView9, pollModelList9));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFiveGroup, dataGridView10, pollModelList10));
-		wASenderGroupTransModel.validationFailures = new WASenderGroupTransModelValidator().Validate(wASenderGroupTransModel).Errors;
+		wASenderGroupTransModel = BuildGroupCampaignModel(wASenderGroupTransModel);
 		if (showValidationErrorIfAnyGroup() && !isValidateOnly)
 		{
-			GroupLauncher groupLauncher = new GroupLauncher(wASenderGroupTransModel, this, schedulesModel);
-			OpenTool(groupLauncher, groupLauncher.Text);
+			OpenCampaignLaunch("groups");
 		}
-		dataGridView1.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-		dataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-	}
-
-	public void receiveFriendlyNumbersData(List<string> friendlyNumbers, int sendTofriendlyNumbersAfterMessages)
-	{
-		wASenderSingleTransModel.friendlyNumbers = friendlyNumbers;
-		wASenderSingleTransModel.sendTofriendlyNumbersAfterMessages = sendTofriendlyNumbersAfterMessages;
 	}
 
 	private void ValidateControls(bool onlySave = false)
 	{
-		if (wASenderSingleTransModel == null)
-		{
-			wASenderSingleTransModel = new WASenderSingleTransModel();
-		}
-		wASenderSingleTransModel.contactList = new List<ContactModel>();
-		for (int i = 0; i < gridTargets.Rows.Count; i++)
-		{
-			if (gridTargets.Rows[i].Cells[0].Value == null && gridTargets.Rows[i].Cells[1].Value == null)
-			{
-				continue;
-			}
-			ContactModel contactModel = new ContactModel
-			{
-				number = ((gridTargets.Rows[i].Cells[0].Value == null) ? "" : gridTargets.Rows[i].Cells[0].Value.ToString()),
-				name = ((gridTargets.Rows[i].Cells[1].Value == null) ? "" : gridTargets.Rows[i].Cells[1].Value.ToString()),
-				sendStatusModel = new SendStatusModel
-				{
-					isDone = false
-				}
-			};
-			if (gridTargets.ColumnCount > 1)
-			{
-				contactModel.parameterModelList = new List<ParameterModel>();
-				for (int j = 2; j <= gridTargets.ColumnCount; j++)
-				{
-					try
-					{
-						string parameterValue = gridTargets.Rows[i].Cells[j - 1].Value.ToString();
-						string headerText = gridTargets.Columns[j - 1].HeaderText;
-						ParameterModel parameterModel = new ParameterModel();
-						parameterModel.ParameterName = headerText;
-						parameterModel.ParameterValue = parameterValue;
-						contactModel.parameterModelList.Add(parameterModel);
-					}
-					catch (Exception)
-					{
-					}
-				}
-			}
-			contactModel.validationFailures = new ContactModelValidator().Validate(contactModel).Errors;
-			wASenderSingleTransModel.contactList.Add(contactModel);
-		}
-		wASenderSingleTransModel.settings = new SingleSettingModel();
-		wASenderSingleTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessages.Text, out int delayAfterMessages) ? delayAfterMessages : 1;
-		wASenderSingleTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFrom.Text, out int delayAfterMessagesFrom) ? delayAfterMessagesFrom : 0;
-		wASenderSingleTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesTo.Text, out int delayAfterMessagesTo) ? delayAfterMessagesTo : 0;
-		wASenderSingleTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFrom.Text, out int delayAfterEveryMessageFrom) ? delayAfterEveryMessageFrom : 0;
-		wASenderSingleTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageTo.Text, out int delayAfterEveryMessageTo) ? delayAfterEveryMessageTo : 0;
-		wASenderSingleTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderSingleTransModel.settings).Errors;
-		wASenderSingleTransModel.messages = new List<MesageModel>();
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOne, dataGridView1, pollModelList1, buttonsModelList1));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTwo, dataGridView2, pollModelList2, buttonsModelList2));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgThree, dataGridView3, pollModelList3, buttonsModelList3));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFour, dataGridView4, pollModelList4, buttonsModelList4));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFive, dataGridView5, pollModelList5, buttonsModelList5));
-		foreach (MesageModel message in wASenderSingleTransModel.messages)
-		{
-			if (message != null)
-			{
-				message.validationFailures = new MesageModelValidator().Validate(message).Errors;
-			}
-		}
-		wASenderSingleTransModel.validationFailures = new WASenderSingleTransModelValidator().Validate(wASenderSingleTransModel).Errors;
+		wASenderSingleTransModel = BuildSingleCampaignModel(wASenderSingleTransModel);
 		wASenderSingleTransModel.friendlyNumbers = tmpfriendlyNumbers;
 		wASenderSingleTransModel.sendTofriendlyNumbersAfterMessages = tmpsendTofriendlyNumbersAfterMessages;
 		if (showValidationErrorIfAny() && !onlySave)
 		{
-			SingleLauncher singleLauncher = new SingleLauncher(wASenderSingleTransModel, this, schedulesModel);
-			OpenTool(singleLauncher, singleLauncher.Text);
+			OpenCampaignLaunch("contacts");
 		}
 	}
 
@@ -3733,6 +3608,7 @@ public partial class YajesForm : MaterialForm
 
 	public void checkForPendingSchedules(bool forceRetart = false)
 	{
+		QueueMissedRepeats();
 		List<SchedulesModel> source = PCUtils.checkSchedule();
 		List<SchedulesModel> source2 = source.Where((SchedulesModel x) => x.scheduleDatetime >= DateTime.Now && x.status == "PENDING").ToList();
 		if (source2.Count() > 0)

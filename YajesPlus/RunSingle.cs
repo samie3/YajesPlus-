@@ -1461,7 +1461,7 @@ public class RunSingle : MaterialForm
 							if (wASenderSingleTransModel.settings.delayAfterMessages == counter)
 							{
 								counter = 0;
-								await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000));
+								await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
 							}
 						}
 						catch (Exception ex7)
@@ -1775,7 +1775,7 @@ public class RunSingle : MaterialForm
 					if (wASenderSingleTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000));
+						Thread.Sleep(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception ex7)

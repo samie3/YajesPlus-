@@ -813,7 +813,7 @@ public class RunGroup : MaterialForm
 					if (wASenderGroupTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000));
+						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception)
@@ -845,7 +845,7 @@ public class RunGroup : MaterialForm
 					if (wASenderGroupTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000));
+						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception)

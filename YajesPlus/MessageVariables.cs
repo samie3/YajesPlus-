@@ -179,6 +179,7 @@ public static class MessageVariables
 			result = Regex.Replace(result, @"[ \t]{2,}", " ");
 			result = Regex.Replace(result, @"[ \t]+([,،.!؟?:؛])", "$1");
 			result = Regex.Replace(result, @"(^|\n)[ \t]+", "$1");
+			result = Regex.Replace(result, @"[ \t]+(\n|$)", "$1");
 		}
 		return result;
 	}
