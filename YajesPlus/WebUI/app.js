@@ -8,6 +8,10 @@
   const modalLayer = document.getElementById("modal-layer");
   const palette = document.getElementById("command-palette");
 
+  // The only external site the app links to. Terms and privacy live on one page; change it here only.
+  const SITE_URL = "https://yaajes.com";
+  const TERMS_URL = "https://yaajes.com/p/terms";
+  const HELP_EMAIL = "help@yaajes.com";
   const PREFS_KEY = "yajes.prefs.v1";
   const ACTIVITY_KEY = "yajes.activity.v1";
   const FAVORITES_KEY = "yajes.favorites.v1";
@@ -65,6 +69,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
   let reportsCampaignsLoading = false;
+  let reportsCampaignsAt = 0;
   let stateReceived = false;
   let updateInfo = null;
   let updateCheckInFlight = false;
@@ -138,7 +143,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     layers: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
     server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',
-    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>'
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>',
+    device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+    bolt: '<path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12Z"/>',
+    group: '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="4.8" cy="10" r="2.2"/><circle cx="19.2" cy="10" r="2.2"/><path d="M1.5 18.5a3.6 3.6 0 0 1 4-3.3M22.5 18.5a3.6 3.6 0 0 0-4-3.3"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'
   };
 
   const ACTIVITY_TEXT = {
@@ -160,11 +171,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     accountsOpened: { en: "Accounts opened", ar: "تم فتح الحسابات" },
     settingsOpened: { en: "Advanced settings opened", ar: "تم فتح الإعدادات المتقدمة" },
     folderOpened: { en: "Data folder opened", ar: "تم فتح مجلد البيانات" },
-    googleConnected: { en: "Google connected", ar: "تم ربط قوقل" },
-    googleContactsSaved: { en: "Contacts saved to Google", ar: "تم حفظ جهات الاتصال في قوقل" },
-    googleContactsImported: { en: "Contacts imported from Google", ar: "تم استيراد جهات الاتصال من قوقل" },
-    googleSheetExported: { en: "Exported to Google Sheets", ar: "تم التصدير إلى جداول قوقل" },
-    googleFollowUp: { en: "Follow-up added to Google Calendar", ar: "تمت إضافة متابعة إلى تقويم قوقل" }
+    googleConnected: { en: "Google connected", ar: "تم ربط Google" },
+    googleContactsSaved: { en: "Contacts saved to Google", ar: "تم حفظ جهات الاتصال في Google" },
+    googleContactsImported: { en: "Contacts imported from Google", ar: "تم استيراد جهات الاتصال من Google" },
+    googleSheetExported: { en: "Exported to Google Sheets", ar: "تم التصدير إلى جداول Google" },
+    googleFollowUp: { en: "Follow-up added to Google Calendar", ar: "تمت إضافة متابعة إلى تقويم Google" }
   };
 
   const bridge = {
@@ -263,6 +274,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return state.language === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-US";
   }
 
+  // The page, not Windows, decides the locale: any formatting call without a locale uses the app language, and any
+  // Arabic locale is pinned to Latin digits and the Gregorian calendar (ar-SA would otherwise give ١٢ and Hijri dates).
+  (function pinLocale() {
+    const fix = (locales) => {
+      if (locales === undefined || locales === null || locales === "") return locale();
+      if (typeof locales === "string" && /^ar(\b|-|_)/i.test(locales) && locales.indexOf("-u-") < 0) return locales + "-u-ca-gregory-nu-latn";
+      return locales;
+    };
+    ["NumberFormat", "DateTimeFormat"].forEach((name) => {
+      const Original = Intl[name];
+      const Pinned = function (locales, options) { return new Original(fix(locales), options); };
+      Pinned.prototype = Original.prototype;
+      Pinned.supportedLocalesOf = Original.supportedLocalesOf.bind(Original);
+      Intl[name] = Pinned;
+    });
+    ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"].forEach((name) => {
+      const original = Date.prototype[name];
+      Date.prototype[name] = function (locales, options) { return original.call(this, fix(locales), options); };
+    });
+    const numberLocale = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function (locales, options) { return numberLocale.call(this, fix(locales), options); };
+  })();
+
   function formatPhone(value) {
     let text = String(value === null || value === undefined ? "" : value).trim();
     if (!text) return "";
@@ -275,20 +309,23 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return (plus ? "+" : "") + digits;
   }
 
+  // 36,756 -> 36.8K (badges and tight spots only; tables keep the full number).
+  function compactNum(value) {
+    const number = Number(value) || 0;
+    if (number < 10000) return num(number);
+    try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(number)); } catch (error) { return num(number); }
+  }
+
   function num(value) {
     return new Intl.NumberFormat(locale()).format(Number(value) || 0);
   }
 
   function formatTime(timestamp) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(timestamp));
-    } catch (_) { return ""; }
+    return formatDate(timestamp, "time");
   }
 
   function formatDay(timestamp) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric" }).format(new Date(timestamp));
-    } catch (_) { return ""; }
+    return formatDate(timestamp, "day");
   }
 
   function greetingKey() {
@@ -396,6 +433,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     fast: { waitFrom: 6, waitTo: 12, pauseEvery: 40, pauseFrom: 60, pauseTo: 120 }
   };
 
+  // One pace vocabulary in the whole app: the campaign preset "safe" is shown as Careful, like the tool pages.
+  function paceName(preset) {
+    return t("pace." + (preset === "safe" ? "careful" : preset));
+  }
+
   function normalizePace(value) {
     const preset = value && ["safe", "normal", "fast", "custom"].indexOf(value.preset) >= 0 ? value.preset : "normal";
     if (preset !== "custom") return Object.assign({ preset }, PACE_PRESETS[preset]);
@@ -465,7 +507,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       card.setAttribute("data-tip", conn.title);
     }
     const contactCount = document.getElementById("nav-contact-count");
-    if (contactCount) contactCount.textContent = num(state.counts.contacts);
+    if (contactCount) {
+      contactCount.textContent = compactNum(state.counts.contacts);
+      contactCount.hidden = !state.counts.contacts;
+    }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
       toolCount.textContent = num(state.tools.length);
@@ -512,7 +557,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function avatarHtml() {
     if (prefs.avatar) return `<img src="${esc(prefs.avatar)}" alt="" draggable="false">`;
     const letters = initials(prefs.profileName);
-    return `<span class="avatar-initials">${letters ? esc(letters) : icon("accounts")}</span>`;
+    // No photo and no name yet: the workspace's initial (never a person icon, which is the Accounts symbol).
+    return `<span class="avatar-initials">${esc(letters || initials(t("app.name")))}</span>`;
   }
 
   function routeTitle(key) {
@@ -579,96 +625,88 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
     const hasMessage = state.messages.contacts.some((m) => m.trim()) || state.messages.groups.some((m) => m.trim());
-    const connected = connectionKey() === "connected";
-    const done = [contacts > 0, hasMessage, connected].filter(Boolean).length;
-    const total = 3;
-    const pct = Math.round((done / total) * 100);
-    const circumference = 2 * Math.PI * 31;
-    const offset = circumference - (circumference * pct) / 100;
-    const ready = done === total;
-    // The hero's one button is always the next unfinished step.
-    const nextStep = contacts <= 0
-      ? `<button class="button primary" data-route="contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`
-      : !hasMessage
-        ? `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`
-        : !connected
-          ? `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`
-          : `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button>`;
-    const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const logRows = activity.slice(0, 4).map(activityRow).join("") || `<div class="empty-inline">${esc(t("home.activityEmpty"))}</div>`;
-    const recentChips = recent.length
-      ? recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category))}<span>${esc(toolTitle(tool))}</span></button>`).join("")
-      : `<div class="empty-inline">${esc(t("home.recentToolsEmpty"))}</div>`;
+    const key = connectionKey();
+    const connected = key === "connected";
+    const steps = [
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`, attrs: 'data-route="contacts"' },
+      { done: hasMessage, icon: "compose", title: t("home.step.message"), sub: hasMessage ? t("home.step.messageDone") : t("home.step.messageSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`, attrs: 'data-route="composer"' },
+      { done: connected, icon: "qr", title: t("home.step.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' }
+    ];
+    const done = steps.filter((step) => step.done).length;
+    const next = steps.find((step) => !step.done);
+    let nextCard;
+    if (state.running) {
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
+          <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
+    } else if (next) {
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}</span>
+          <h2>${esc(next.title)}</h2><p>${esc(next.sub)}</p></div>
+        <div class="hm-next-actions">${next.button}</div>`;
+    } else {
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow ok">${icon("check")}${esc(t("home.next.readyEyebrow"))}</span>
+          <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
+    }
+    const stepList = state.running ? "" : `<ol class="hm-steps">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs}>
+        <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}</ol>`;
 
-    return `<div class="page">
-      ${header(greetingKey(), "home.subtitle", "", `${icon("spark")}<span>${esc(formatDay(Date.now()))}</span>`)}
+    const conn = connectionCopy();
+    // The next-step card already offers "Connect"; this card only adds what it does not.
+    const waAction = key === "qr"
+      ? `<button class="button secondary small" data-action="open-browser">${icon("qr")}${esc(t("home.wa.scan"))}</button>`
+      : `<button class="text-link" data-route="accounts">${esc(t(connected ? "home.wa.manage" : "home.wa.accounts"))}</button>`;
 
-      <section class="hero">
-        <div class="hero-copy">
-          <div class="eyebrow">${icon(ready ? "check" : "target")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.notReady"))}</span></div>
-          <h2>${esc(t(ready ? "home.hero.title" : "home.hero.titleSetup"))}</h2>
-          <p>${esc(t(ready ? "home.hero.body" : "home.hero.bodySetup"))}</p>
-          <div class="hero-actions">${nextStep}</div>
+    if (Date.now() - reportsCampaignsAt > 30000) loadReportsCampaigns(true);
+    const recent = reportsCampaigns.slice().sort((x, y) => String(y.lastRun || "").localeCompare(String(x.lastRun || ""))).slice(0, 4);
+    const campaignRows = recent.length
+      ? recent.map((campaign) => {
+        const status = String(campaign.status || "idle").toLowerCase();
+        const tone = status === "error" ? "danger" : status === "running" ? "live" : status === "done" ? "ok" : "";
+        const label = status === "idle" ? t(campaign.lastRun ? "home.campaigns.stopped" : "home.campaigns.idle") : reportStatusLabel(status);
+        const when = campaign.lastRun ? formatDate(campaign.lastRun, "auto") : t("home.campaigns.notRun");
+        return `<button type="button" class="hm-campaign" data-route="broadcast">
+          <span class="hm-campaign-copy"><strong>${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+          <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small></span>
+          <span class="hm-campaign-side"><span class="hm-status ${tone}">${esc(label)}</span><small>${esc(when)}</small></span>
+        </button>`;
+      }).join("")
+      : `<div class="hm-empty">${esc(reportsCampaignsLoaded ? t("home.campaigns.empty") : t("reports.loading"))}</div>`;
+
+    const quick = [
+      ["compose", "home.quick.compose", 'data-route="composer"'],
+      ["upload", "home.quick.import", 'data-action="import-contacts"'],
+      ["map", "home.quick.leads", 'data-route="leads"'],
+      ["tools", "home.quick.tools", 'data-route="tools"']
+    ];
+
+    return `<div class="page home-page">
+      ${header(greetingKey(), "home.subtitle", "", `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+      <div class="hm-grid">
+        <div class="hm-main">
+          <section class="card hm-next">${nextCard}${stepList}</section>
+          <section class="card">
+            <div class="card-header"><div><h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="hm-campaigns">${campaignRows}</div>
+          </section>
         </div>
-        <div class="hero-side">
-          <div class="readiness-ring">
-            <svg width="76" height="76" viewBox="0 0 76 76">
-              <circle class="ring-track" cx="38" cy="38" r="31"></circle>
-              <circle class="ring-value" cx="38" cy="38" r="31" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle>
-            </svg>
-            <span>${done}/${total}</span>
-          </div>
-          <div class="readiness-label"><strong>${esc(t("home.readiness"))}</strong><small>${esc(t("home.readinessSub", { done: done, total: total }))}</small></div>
-        </div>
-      </section>
-
-      <div class="stat-grid">
-        ${statCard("contacts", t("home.stats.contacts"), num(contacts), t("home.stats.contactsFoot"), "contacts")}
-        ${statCard("campaigns", t("home.stats.groups"), num(groups), t("home.stats.groupsFoot"), "campaigns")}
-        ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "composer")}
-        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), connected ? "accounts" : "accounts")}
-      </div>
-
-      <div class="home-grid">
-        <div class="card">
-          <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2><p>${esc(t("home.quick.subtitle"))}</p></div></div>
-          <div class="card-body quick-list">
-            ${quickRow("upload", t("home.quick.import"), t("home.quick.importSub"), "import-contacts", "", contacts > 0)}
-            ${quickRow("compose", t("home.quick.compose"), t("home.quick.composeSub"), "", "composer", hasMessage)}
-            ${quickRow("plug", t("home.quick.connect"), t("home.quick.connectSub"), connected ? "" : "connect", connected ? "accounts" : "", connected)}
-            ${quickRow("campaigns", t("home.quick.launch"), t("home.quick.launchSub"), "", "campaigns", false)}
-          </div>
-        </div>
-        <div>
-          <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("home.recentTools"))}</h2></div><button class="text-link" data-route="tools">${esc(t("common.viewAll"))}</button></div>
-            <div class="card-body"><div class="recent-tools">${recentChips}</div></div>
-          </div>
-          <div class="card">
-            <div class="card-header"><div><h2>${esc(t("home.activity"))}</h2></div><button class="text-link" data-action="open-activity">${esc(t("home.viewActivity"))}</button></div>
-            <div class="card-body activity-list">${logRows}</div>
-          </div>
+        <div class="hm-side">
+          <section class="card hm-wa ${key}">
+            <div class="hm-wa-head"><span class="hm-wa-icon">${icon("wifi")}<span class="hm-dot"></span></span>
+              <div class="hm-wa-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div></div>
+            <div class="hm-wa-foot">
+              <button type="button" class="hm-metric" data-route="contacts"><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
+              <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+              ${waAction}
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2></div></div>
+            <div class="hm-quick">${quick.map(([iconName, label, attrs]) => `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`).join("")}</div>
+          </section>
         </div>
       </div>
     </div>`;
-  }
-
-  function statCard(iconName, label, value, foot, action) {
-    return `<button class="stat" data-route="${action}">
-      <div class="stat-top"><span>${esc(label)}</span><span class="stat-icon">${icon(iconName)}</span></div>
-      <div class="stat-value">${esc(value)}</div>
-      <div class="stat-foot">${esc(foot)}</div>
-    </button>`;
-  }
-
-  function quickRow(iconName, title, sub, action, routeName, done) {
-    const routeAttribute = routeName ? ` data-route="${routeName}"` : "";
-    const actionAttribute = action ? ` data-action="${action}"` : "";
-    return `<button class="quick-row${done ? " done" : ""}"${routeAttribute}${actionAttribute}>
-      <span class="quick-icon">${icon(done ? "check" : iconName)}</span>
-      <span class="quick-copy"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></span>
-      ${icon("chevron", "chevron")}
-    </button>`;
   }
 
   function contacts() {
@@ -883,8 +921,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               </div>
               <div class="emoji-wrap">
                 <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
-                <div class="emoji-panel" id="emoji-panel">
-                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","🇸🇦","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔"].map((emoji) => `<button type="button" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
+                <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
+                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
                 </div>
               </div>
             </div>
@@ -1037,27 +1075,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function attachMenu() { return document.getElementById("attach-menu"); }
 
+  // The attachment menu is a popover layer (Esc, click outside, focus back to the button), like the emoji picker.
   function closeAttachMenu(restore) {
     const menu = attachMenu();
-    if (!menu || !menu.classList.contains("open")) return;
-    menu.classList.remove("open");
-    const button = document.querySelector('[data-action="attach-toggle"]');
-    if (button) {
-      button.setAttribute("aria-expanded", "false");
-      if (restore) button.focus();
+    if (!menu) return;
+    const entry = layerStack.find((item) => item.element === menu);
+    if (entry) {
+      if (!restore) entry.focusBefore = null;
+      entry.close("pick");
+    } else if (menu.classList.contains("open")) {
+      menu.classList.remove("open");
     }
   }
 
-  function toggleAttachMenu() {
+  function toggleAttachMenu(button) {
     const menu = attachMenu();
-    if (!menu) return;
-    if (menu.classList.contains("open")) { closeAttachMenu(true); return; }
-    document.getElementById("emoji-panel")?.classList.remove("open");
-    menu.classList.add("open");
-    const button = document.querySelector('[data-action="attach-toggle"]');
-    if (button) button.setAttribute("aria-expanded", "true");
-    const first = menu.querySelector("button");
-    if (first) first.focus();
+    const trigger = button || document.querySelector('[data-action="attach-toggle"]');
+    if (!menu || !trigger) return;
+    popover(trigger, menu);
   }
 
   function attachFile(kind) {
@@ -1304,8 +1339,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t(filled.length > 1 ? "campaigns.messagesDesc" : "campaigns.messagesDescOne"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
             <div class="card-body message-summary">${summary}</div>
           </div>
-          <div class="card mb-16 pace-summary">
-            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(paceDetail(state.campaign.pace))}</p></div><span class="pace-badge pace-${esc(state.campaign.pace.preset)}">${icon("gauge")}${esc(t("pace." + state.campaign.pace.preset))}</span></div>
+          <div class="card mb-16 pace-card">
+            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(paceDetail(state.campaign.pace))}</p></div><span class="pace-badge pace-${esc(state.campaign.pace.preset)}">${icon("gauge")}${esc(paceName(state.campaign.pace.preset))}</span></div>
             <div class="card-body"><button type="button" class="text-link" data-action="open-pace-settings">${esc(t("campaigns.changePace"))}</button></div>
           </div>
           <div class="card mb-16">
@@ -2110,9 +2145,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
-  function loadReportsCampaigns() {
-    if (reportsCampaignsLoaded || reportsCampaignsLoading) return;
+  function loadReportsCampaigns(force) {
+    if ((reportsCampaignsLoaded && !force) || reportsCampaignsLoading) return;
     reportsCampaignsLoading = true;
+    reportsCampaignsAt = Date.now();
     bridge.send("broadcast.state", {}, 15000).then((data) => {
       reportsCampaigns = Array.isArray(data && data.campaigns) ? data.campaigns : [];
     }).catch(() => {
@@ -2120,7 +2156,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).finally(() => {
       reportsCampaignsLoading = false;
       reportsCampaignsLoaded = true;
-      if (route === "settings" && settingsTab === "activity") render();
+      if ((route === "settings" && settingsTab === "activity") || route === "home") render();
     });
   }
 
@@ -2505,10 +2541,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         : `<button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
       const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";
       body = `<section class="card settings-card"><div class="card-body">
-          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>Yajes Plus</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
+          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>${esc(t("app.name"))}</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
           ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight" : "")}
           ${notes}
           ${settingRow(t("settings.dataFolder"), t("settings.dataFolderDesc"), `<button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button>`)}
+          ${settingRow(t("settings.support"), t("settings.supportDesc"), `<div class="about-links"><button class="button secondary small" data-action="open-site" data-url="help">${icon("mail")}${esc(t("settings.emailSupport"))}</button><button class="button ghost small" data-action="open-site" data-url="site">${icon("globe")}${esc(t("settings.website"))}</button><button class="button ghost small" data-action="open-site" data-url="terms">${icon("doc")}${esc(t("settings.terms"))}</button></div>`)}
           ${settingRow(t("settings.webview"), "", `<span class="text-sm muted selectable" dir="ltr">${esc(state.webviewVersion || "—")}</span>`)}
         </div></section>`;
     }
@@ -2612,8 +2649,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function categoryIcon(category) {
     const key = String(category || "").toLowerCase();
     if (key === "collect") return "download";
-    if (key === "groups") return "contacts";
-    if (key === "automate") return "spark";
+    if (key === "groups") return "group";
+    if (key === "automate") return "bolt";
     if (key === "leads") return "map";
     return "tools";
   }
@@ -2634,6 +2671,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function closeMobileNav() {
+    const entry = layerStack.find((item) => item.element === nav);
+    if (entry) { entry.focusBefore = null; entry.close("close"); }
     nav.classList.remove("open");
   }
 
@@ -2655,33 +2694,62 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     setTimeout(() => { if (card.parentNode) card.remove(); }, 4600);
   }
 
-  function showModal(title, body, actions) {
-    modalFocusBefore = document.activeElement;
-    modalLayer.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-head"><h3 id="modal-title">${esc(title)}</h3><p>${esc(body)}</p></div>
+  let modalCloseLayer = null;
+  function showModal(title, body, actions, options) {
+    const opts = options || {};
+    // A modal opened from another modal replaces it; focus still returns to what opened the first one.
+    const focusBefore = modalLayer.classList.contains("open") ? modalFocusBefore : document.activeElement;
+    if (modalCloseLayer) { const close = modalCloseLayer; modalCloseLayer = null; close("replace"); }
+    modalFocusBefore = focusBefore;
+    const list = Array.isArray(actions) ? actions : [];
+    modalLayer.innerHTML = `<div class="modal${opts.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="modal-title"${body ? ' aria-describedby="modal-desc"' : ""}>
+      <div class="modal-head"><div><h3 id="modal-title">${esc(title)}</h3>${body ? `<p id="modal-desc">${esc(body)}</p>` : ""}</div>
+        <button type="button" class="icon-button modal-close" data-modal-close aria-label="${esc(t("common.close"))}">${icon("x")}</button></div>
       <div class="modal-body" id="modal-body"></div>
-      <div class="modal-actions">${actions.map((action, index) => `<button class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>
+      ${list.length ? `<div class="modal-actions">${list.map((action, index) => `<button type="button" class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>` : ""}
     </div>`;
     modalLayer.classList.add("open");
     modalLayer.querySelectorAll("[data-modal-index]").forEach((button) => {
       button.addEventListener("click", () => {
-        const action = actions[Number(button.getAttribute("data-modal-index"))];
+        const action = list[Number(button.getAttribute("data-modal-index"))];
         const bodyElement = document.getElementById("modal-body");
         if (action.onClick && action.onClick(bodyElement) === false) return;
         closeModal();
       });
     });
-    modalLayer.onclick = (event) => { if (event.target === modalLayer) closeModal(); };
-    modalLayer.onkeydown = (event) => trapFocus(modalLayer, event);
+    modalLayer.querySelector("[data-modal-close]").addEventListener("click", () => closeModal());
+    modalLayer.onclick = null;
+    modalLayer.onkeydown = (event) => {
+      trapFocus(modalLayer, event);
+      // Enter in a single-line field runs the primary action.
+      if (event.key === "Enter" && event.target && event.target.tagName === "INPUT" && !event.isComposing) {
+        const primary = modalLayer.querySelector(".modal-actions .button.primary:not([disabled])");
+        if (primary) { event.preventDefault(); primary.click(); }
+      }
+    };
+    modalCloseLayer = openLayer(modalLayer, {
+      backdrop: modalLayer,
+      focusBefore: focusBefore,
+      onClose: (reason) => {
+        modalCloseLayer = null;
+        if (reason === "replace") return;
+        modalLayer.classList.remove("open");
+        modalLayer.innerHTML = "";
+        modalLayer.onkeydown = null;
+        modalFocusBefore = null;
+        if (typeof opts.onClose === "function") opts.onClose(reason);
+      }
+    });
     requestAnimationFrame(() => {
       if (modalLayer.contains(document.activeElement)) return;
-      const target = modalLayer.querySelector("input, button");
+      const target = modalLayer.querySelector(".modal-body input:not([type=hidden]), .modal-body textarea, .modal-body select, .modal-actions .button.primary, .modal-actions .button");
       if (target) target.focus();
     });
     return document.getElementById("modal-body");
   }
 
   function closeModal() {
+    if (modalCloseLayer) { modalCloseLayer("close"); return; }
     modalLayer.classList.remove("open");
     modalLayer.innerHTML = "";
     modalLayer.onkeydown = null;
@@ -2715,6 +2783,415 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function restoreFocus(element) {
     if (!element || !document.contains(element) || typeof element.focus !== "function") return;
     try { element.focus(); } catch (error) {}
+  }
+
+  // ---- Layers -------------------------------------------------------------------------------------------
+  // Every dialog and popover is a layer: Esc closes the top one, a click outside it closes it, and focus goes
+  // back to whatever opened it. Pages use YAJES.ui.layer(...) / YAJES.ui.popover(...) instead of their own code.
+  const layerStack = [];
+  function openLayer(element, options) {
+    const opts = options || {};
+    const existing = layerStack.find((entry) => entry.element === element);
+    if (existing) return existing.close;
+    const entry = {
+      element: element,
+      trigger: opts.trigger || null,
+      onClose: typeof opts.onClose === "function" ? opts.onClose : null,
+      // Modal layers close on their own backdrop; popovers close on any click outside them and their trigger.
+      backdrop: opts.backdrop || null,
+      focusBefore: opts.returnFocus === false ? null : (opts.focusBefore || document.activeElement),
+      closed: false
+    };
+    entry.close = (reason) => closeLayerEntry(entry, reason);
+    layerStack.push(entry);
+    return entry.close;
+  }
+  function closeLayerEntry(entry, reason) {
+    if (!entry || entry.closed) return;
+    entry.closed = true;
+    const index = layerStack.indexOf(entry);
+    if (index >= 0) layerStack.splice(index, 1);
+    try { if (entry.onClose) entry.onClose(reason || "close"); } catch (error) { }
+    // Only take focus back when it was inside the layer (or nowhere); a click outside keeps its own focus.
+    const active = document.activeElement;
+    if (reason === "replace") return;
+    if (reason !== "outside" || !active || active === document.body || (entry.element && entry.element.contains(active))) {
+      restoreFocus(entry.focusBefore || entry.trigger);
+    }
+  }
+  function topLayer() {
+    for (let i = layerStack.length - 1; i >= 0; i--) {
+      const entry = layerStack[i];
+      if (entry.element && document.contains(entry.element)) return entry;
+      layerStack.splice(i, 1);
+    }
+    return null;
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const entry = topLayer();
+    if (!entry) return;
+    const target = event.target;
+    if (entry.backdrop) {
+      if (target === entry.backdrop) entry.close("outside");
+      return;
+    }
+    if (entry.element.contains(target) || (entry.trigger && entry.trigger.contains(target))) return;
+    entry.close("outside");
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const entry = topLayer();
+    if (!entry) return;
+    event.preventDefault();
+    event.stopPropagation();
+    entry.close("escape");
+  }, true);
+
+  // A popover panel that belongs to a trigger button. Toggles on the trigger, arrow keys move through a grid or
+  // list of buttons inside it, Esc / click outside close it and focus returns to the trigger.
+  function popover(trigger, panel, options) {
+    if (!trigger || !panel) return null;
+    const opts = options || {};
+    const open = panel.classList.contains("open");
+    const entry = layerStack.find((item) => item.element === panel);
+    if (open || entry) {
+      if (entry) entry.close("toggle"); else panel.classList.remove("open");
+      return null;
+    }
+    panel.classList.add("open");
+    trigger.setAttribute("aria-expanded", "true");
+    const close = openLayer(panel, {
+      trigger: trigger,
+      focusBefore: trigger,
+      onClose: (reason) => {
+        panel.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+        if (opts.onClose) opts.onClose(reason);
+      }
+    });
+    if (opts.focus !== false) {
+      const first = panel.querySelector("button:not([disabled]), input, [tabindex='0']");
+      if (first) requestAnimationFrame(() => first.focus());
+    }
+    return close;
+  }
+  // Arrow-key movement inside [data-grid-nav] containers (emoji grid, menus).
+  document.addEventListener("keydown", (event) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].indexOf(event.key) < 0) return;
+    const grid = event.target && event.target.closest && event.target.closest("[data-grid-nav]");
+    if (!grid || event.target.tagName !== "BUTTON") return;
+    const items = Array.from(grid.querySelectorAll("button:not([disabled])"));
+    const index = items.indexOf(event.target);
+    if (index < 0) return;
+    const columns = Math.max(1, Number(grid.getAttribute("data-grid-nav")) || 1);
+    const rtl = document.documentElement.dir === "rtl";
+    let next = index;
+    if (event.key === "ArrowRight") next = index + (rtl ? -1 : 1);
+    else if (event.key === "ArrowLeft") next = index + (rtl ? 1 : -1);
+    else if (event.key === "ArrowDown") next = index + columns;
+    else if (event.key === "ArrowUp") next = index - columns;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    if (next < 0 || next >= items.length) return;
+    event.preventDefault();
+    items[next].focus();
+  });
+
+  // ---- Digits and typed fields ----------------------------------------------------------------------------
+  // WebView2 follows the Windows locale, so native number/time/date inputs can show Arabic-Indic digits in an
+  // English interface. Every such input is turned into a plain text field that accepts both digit sets, shows
+  // Latin digits and still returns the same value format the native input would (".value" is unchanged for pages).
+  function latinDigits(value) {
+    return String(value == null ? "" : value)
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+      .replace(/\u066B/g, ".").replace(/\u066C/g, ",").replace(/[\u200E\u200F\u061C\u2066-\u2069]/g, "");
+  }
+  function parseTimeText(text) {
+    let s = latinDigits(text).trim().toLowerCase();
+    if (!s) return "";
+    const pm = /(pm|p\.m\.|م|مساء)/.test(s);
+    const am = /(am|a\.m\.|ص|صباح)/.test(s);
+    s = s.replace(/[^0-9:.]/g, "");
+    let hours;
+    let minutes;
+    const parts = s.split(/[:.]/).filter((part) => part !== "");
+    if (parts.length >= 2) { hours = Number(parts[0]); minutes = Number(parts[1]); }
+    else if (/^\d{3,4}$/.test(s)) { hours = Number(s.slice(0, s.length - 2)); minutes = Number(s.slice(-2)); }
+    else if (/^\d{1,2}$/.test(s)) { hours = Number(s); minutes = 0; }
+    else return "";
+    if (pm && hours < 12) hours += 12;
+    if (am && hours === 12) hours = 0;
+    if (!(hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59)) return "";
+    return pad2(hours) + ":" + pad2(minutes);
+  }
+  function parseDateText(text) {
+    const s = latinDigits(text).trim();
+    if (!s) return "";
+    let match = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    let year; let month; let day;
+    if (match) { year = +match[1]; month = +match[2]; day = +match[3]; }
+    else if ((match = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) { day = +match[1]; month = +match[2]; year = +match[3]; }
+    else return "";
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return "";
+    return year + "-" + pad2(month) + "-" + pad2(day);
+  }
+  function parseNumberText(text) {
+    let s = latinDigits(text).replace(/[,\s]/g, "").trim();
+    if (!s) return "";
+    const negative = s.startsWith("-");
+    s = s.replace(/[^0-9.]/g, "");
+    const dot = s.indexOf(".");
+    if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "");
+    if (!s || s === ".") return "";
+    return (negative ? "-" : "") + s;
+  }
+  const FIELD_KINDS = ["number", "time", "date", "datetime-local"];
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  function fieldCanonical(kind, raw) {
+    if (kind === "number") return parseNumberText(raw);
+    if (kind === "time") return parseTimeText(raw);
+    if (kind === "date") return parseDateText(raw);
+    const s = latinDigits(raw).trim().replace("T", " ");
+    const match = s.match(/^(\S+)\s+(\S+.*)$/);
+    if (!match) return "";
+    const date = parseDateText(match[1]);
+    const time = parseTimeText(match[2]);
+    return date && time ? date + "T" + time : "";
+  }
+  function fieldDisplay(kind, value) {
+    const text = latinDigits(value);
+    if (kind === "datetime-local") return text.replace("T", " ");
+    return text;
+  }
+  function clampNumber(input, value) {
+    if (value === "") return value;
+    let number = Number(value);
+    if (!Number.isFinite(number)) return "";
+    const min = input.getAttribute("min");
+    const max = input.getAttribute("max");
+    const step = input.getAttribute("step");
+    if (min !== null && min !== "" && number < Number(min)) number = Number(min);
+    if (max !== null && max !== "" && number > Number(max)) number = Number(max);
+    if (!step || step === "1" || /^\d+$/.test(step)) number = Math.round(number);
+    const decimals = step && step.indexOf(".") >= 0 ? step.split(".")[1].length : 0;
+    return decimals ? String(Number(number.toFixed(decimals))) : String(number);
+  }
+  function upgradeField(input) {
+    const kind = input.getAttribute("type");
+    if (FIELD_KINDS.indexOf(kind) < 0 || input.hasAttribute("data-field")) return;
+    const current = nativeValue.get.call(input);
+    input.setAttribute("data-field", kind);
+    input.setAttribute("type", "text");
+    input.setAttribute("dir", "ltr");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("spellcheck", "false");
+    if (!input.hasAttribute("inputmode")) input.setAttribute("inputmode", kind === "number" && /\./.test(input.getAttribute("step") || "") ? "decimal" : "numeric");
+    if (!input.getAttribute("placeholder")) {
+      input.setAttribute("placeholder", kind === "time" ? "09:00" : kind === "date" ? "2026-12-31" : kind === "datetime-local" ? "2026-12-31 09:00" : "");
+    }
+    if (kind === "time") input.setAttribute("maxlength", "8");
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get() { return fieldCanonical(kind, nativeValue.get.call(this)); },
+      set(next) { nativeValue.set.call(this, fieldDisplay(kind, next)); }
+    });
+    nativeValue.set.call(input, fieldDisplay(kind, current));
+  }
+  function upgradeFields(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    if (scope.matches && scope.matches("input")) { upgradeField(scope); return; }
+    scope.querySelectorAll("input[type='number'], input[type='time'], input[type='date'], input[type='datetime-local']").forEach(upgradeField);
+  }
+  // Pace: delay boxes become one choice (Careful, Normal, Fast) with a plain summary; Custom shows the boxes.
+  // A page marks its delay grid with data-pace-normal='{"waitFrom":4,...}' (its own defaults) and optional
+  // data-pace-gap="between joins" and data-pace-unit="groups", and each box with data-pace="pauseEvery|batch|pauseFrom|pauseTo|waitFrom|waitTo".
+  // Choosing a pace writes the boxes and fires input and change, so the page keeps reading its own fields.
+  const PACE_COUNTS = { pauseEvery: true, batch: true };
+  function pacePresets(normal) {
+    const scaled = (factor) => {
+      const out = {};
+      Object.keys(normal).forEach((key) => {
+        const value = Number(normal[key]) || 0;
+        if (PACE_COUNTS[key]) out[key] = Math.max(1, Math.round(value / factor));
+        else out[key] = value === 0 ? 0 : Math.max(1, Math.round(value * factor));
+      });
+      if (out.waitTo < out.waitFrom) out.waitTo = out.waitFrom;
+      if (out.pauseTo < out.pauseFrom) out.pauseTo = out.pauseFrom;
+      return out;
+    };
+    return { careful: scaled(2), normal: Object.assign({}, normal), fast: scaled(0.5) };
+  }
+  function paceSummary(values, gap, unit) {
+    const range = (a, b) => (a === b ? String(a) : a + "\u2013" + b);
+    const parts = [];
+    if (values.batch === 1 && values.waitFrom != null) parts.push(t("pace.batchOne", { range: range(values.waitFrom, values.waitTo) }));
+    else if (values.batch != null && values.waitFrom != null) parts.push(t("pace.batchWait", { count: values.batch, range: range(values.waitFrom, values.waitTo) }));
+    else if (values.waitFrom != null) parts.push(t("pace.wait", { range: range(values.waitFrom, values.waitTo), gap: gap || t("pace.gap") }));
+    if (values.pauseFrom != null && (values.pauseTo || values.pauseFrom)) {
+      parts.push(values.pauseEvery != null
+        ? t("pace.rest", { range: range(values.pauseFrom, values.pauseTo), count: values.pauseEvery, unit: unit || t("pace.unit") })
+        : t("pace.round", { range: range(values.pauseFrom, values.pauseTo) }));
+    }
+    return parts.join(t("pace.and")) + t("pace.end");
+  }
+  function mountPace(grid) {
+    if (!grid || grid.getAttribute("data-pace-ready")) return;
+    let normal;
+    try { normal = JSON.parse(grid.getAttribute("data-pace-normal") || "{}"); } catch (error) { return; }
+    const inputs = {};
+    grid.querySelectorAll("[data-pace]").forEach((input) => { inputs[input.getAttribute("data-pace")] = input; });
+    const keys = Object.keys(normal).filter((key) => inputs[key]);
+    if (!keys.length) return;
+    grid.setAttribute("data-pace-ready", "1");
+    const presets = pacePresets(normal);
+    const gap = grid.getAttribute("data-pace-gap") || "";
+    const unit = grid.getAttribute("data-pace-unit") || "";
+    const read = () => {
+      const values = {};
+      keys.forEach((key) => {
+        const number = parseInt(latinDigits(inputs[key].value), 10);
+        values[key] = isFinite(number) ? number : 0;
+      });
+      return values;
+    };
+    const matches = (values, preset) => keys.every((key) => Number(preset[key]) === values[key]);
+    const modeOf = (values) => ["careful", "normal", "fast"].find((name) => matches(values, presets[name])) || "custom";
+    const bar = document.createElement("div");
+    bar.className = "pace";
+    bar.innerHTML = `<div class="segmented pace-choice" role="radiogroup" aria-label="${esc(t("pace.label"))}">${["careful", "normal", "fast", "custom"].map((name) =>
+      `<button type="button" role="radio" data-pace-mode="${name}">${esc(t("pace." + name))}</button>`).join("")}</div><p class="pace-summary"></p>`;
+    grid.parentNode.insertBefore(bar, grid);
+    const summary = bar.querySelector(".pace-summary");
+    let mode = modeOf(read());
+    const show = () => {
+      bar.querySelectorAll("[data-pace-mode]").forEach((button) => {
+        const on = button.getAttribute("data-pace-mode") === mode;
+        button.classList.toggle("active", on);
+        button.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      grid.hidden = mode !== "custom";
+      summary.textContent = paceSummary(read(), gap, unit);
+    };
+    bar.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-pace-mode]");
+      if (!button) return;
+      mode = button.getAttribute("data-pace-mode");
+      if (mode !== "custom") {
+        keys.forEach((key) => {
+          inputs[key].value = String(presets[mode][key]);
+          inputs[key].dispatchEvent(new Event("input", { bubbles: true }));
+          inputs[key].dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }
+      show();
+      if (mode === "custom") inputs[keys[0]].focus();
+    });
+    grid.addEventListener("input", () => { summary.textContent = paceSummary(read(), gap, unit); });
+    show();
+  }
+  function mountPaces(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches("[data-pace-normal]")) mountPace(root);
+    root.querySelectorAll("[data-pace-normal]").forEach(mountPace);
+  }
+  new MutationObserver((records) => {
+    records.forEach((record) => record.addedNodes.forEach((node) => { if (node.nodeType === 1) { upgradeFields(node); mountPaces(node); } }));
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  // Typing: Arabic-Indic digits become Latin as they are typed; characters a field cannot take are dropped.
+  document.addEventListener("input", (event) => {
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind) return;
+    const raw = nativeValue.get.call(input);
+    const allowed = kind === "number" ? /[^0-9.\-]/g : kind === "time" ? /[^0-9:apmAPM .\u0645\u0635]/g : kind === "date" ? /[^0-9\-/.]/g : /[^0-9\-/:. T]/g;
+    const cleaned = latinDigits(raw).replace(allowed, "");
+    if (cleaned !== raw) {
+      const caret = input.selectionStart;
+      nativeValue.set.call(input, cleaned);
+      try { input.setSelectionRange(Math.max(0, caret - (raw.length - cleaned.length)), Math.max(0, caret - (raw.length - cleaned.length))); } catch (error) { }
+    }
+  }, true);
+  // Leaving the field (change fires first, in the capture phase, so pages read the tidy value).
+  document.addEventListener("change", (event) => {
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind) return;
+    let value = fieldCanonical(kind, nativeValue.get.call(input));
+    if (kind === "number") value = clampNumber(input, value);
+    input.classList.toggle("field-invalid", !value && nativeValue.get.call(input).trim() !== "");
+    if (value || !nativeValue.get.call(input).trim()) nativeValue.set.call(input, fieldDisplay(kind, value));
+  }, true);
+  // Arrow keys step numbers, minutes and days.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind || input.readOnly || input.disabled) return;
+    const direction = event.key === "ArrowUp" ? 1 : -1;
+    const value = input.value;
+    let next = "";
+    if (kind === "number") {
+      const step = Number(input.getAttribute("step")) || 1;
+      next = clampNumber(input, String((Number(value) || 0) + direction * step * (event.shiftKey ? 10 : 1)));
+    } else if (kind === "time") {
+      const base = value || "09:00";
+      const total = (Number(base.slice(0, 2)) * 60 + Number(base.slice(3, 5)) + direction * (event.shiftKey ? 60 : 5) + 1440) % 1440;
+      next = pad2(Math.floor(total / 60)) + ":" + pad2(total % 60);
+    } else if (kind === "date") {
+      const date = value ? new Date(value + "T00:00:00") : new Date();
+      date.setDate(date.getDate() + direction);
+      next = date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
+    } else return;
+    event.preventDefault();
+    input.value = next;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  // ---- Dates and times ------------------------------------------------------------------------------------
+  // One formatter for the whole app: Gregorian calendar, Latin digits, month names in the interface language.
+  // The result is wrapped in Unicode isolate marks so a date inside Arabic text never reorders ("17/12/2026" can
+  // otherwise show as "172026/12/"). Pass { plain: true } for files and exports.
+  function toDate(value) {
+    if (value instanceof Date) return value;
+    if (value === null || value === undefined || value === "") return null;
+    if (typeof value === "number") return new Date(value < 1e12 ? value * 1000 : value);
+    const text = latinDigits(value).trim();
+    if (/^\d+$/.test(text)) return toDate(Number(text));
+    // "/Date(1700000000000)/" from .NET serializers
+    const dotnet = text.match(/\/Date\((-?\d+)/);
+    if (dotnet) return new Date(Number(dotnet[1]));
+    const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(text) ? text.replace(" ", "T") : text);
+    return isNaN(date.getTime()) ? null : date;
+  }
+  const DATE_STYLES = {
+    date: { day: "numeric", month: "short", year: "numeric" },
+    day: { day: "numeric", month: "short" },
+    weekday: { weekday: "long", day: "numeric", month: "long" },
+    time: { hour: "numeric", minute: "2-digit" },
+    dateTime: { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" },
+    dayTime: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
+  };
+  function formatDate(value, style, options) {
+    const date = toDate(value);
+    if (!date) return "";
+    const opts = options || {};
+    let key = style || "date";
+    if (key === "auto") {
+      // Today: the time; this year: day and month with time; older: the full date.
+      const now = new Date();
+      key = date.toDateString() === now.toDateString() ? "time" : date.getFullYear() === now.getFullYear() ? "dayTime" : "date";
+    }
+    let text;
+    try {
+      text = new Intl.DateTimeFormat(locale(), DATE_STYLES[key] || DATE_STYLES.date).format(date);
+    } catch (error) {
+      text = date.toISOString().slice(0, 16).replace("T", " ");
+    }
+    text = latinDigits(text);
+    return opts.plain ? text : "\u2068" + text + "\u2069";
   }
 
   function confirmAction(title, body, label, callback) {
@@ -2777,7 +3254,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return bridge.send("campaign.pace-save", payload).then((data) => {
       state.campaign.pace = normalizePace(data && data.pace);
       logActivity("pacingSaved");
-      toast(t("pace.saved", { pace: t("pace." + state.campaign.pace.preset) }), "success");
+      toast(t("pace.saved", { pace: paceName(state.campaign.pace.preset) }), "success");
       if (route === "settings") render();
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
@@ -2805,7 +3282,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const values = Object.assign({ preset }, PACE_PRESETS[preset]);
       const active = pace.preset === preset;
       return `<button type="button" role="radio" aria-checked="${active}" class="pace-option${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
-        <span class="pace-option-head"><strong>${esc(t("pace." + preset))}</strong>${preset === "normal" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
+        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "normal" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
         <small>${esc(t("pace." + preset + "Desc"))}</small>
         <span class="pace-option-detail">${esc(paceDetail(values))}</span>
       </button>`;
@@ -2990,6 +3467,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // External links go only to Yajes Plus's own site and support address.
+  function openSite(url) {
+    const target = url === "help" ? "mailto:" + HELP_EMAIL : url === "terms" ? TERMS_URL : SITE_URL;
+    try { window.open(target, "_blank"); } catch (error) { }
+  }
+
   function openFolder() {
     bridge.send("open-folder", {}).then(() => {
       logActivity("folderOpened");
@@ -3070,8 +3553,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           prefs.sidebarCollapsed = !prefs.sidebarCollapsed;
           saveJson(PREFS_KEY, prefs);
           applyPreferences();
+        } else if (nav.classList.contains("open")) {
+          closeMobileNav();
         } else {
-          nav.classList.toggle("open");
+          nav.classList.add("open");
+          openLayer(nav, { trigger: element, onClose: () => nav.classList.remove("open") });
         }
         break;
       case "search": openPalette(); break;
@@ -3080,6 +3566,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "open-settings": navigate("settings"); break;
       case "open-profile": settingsTab = "general"; navigate("settings"); break;
       case "open-accounts": navigate("accounts"); break;
+      case "show-groups": contactsAudience = "groups"; contactsQuery = ""; navigate("contacts"); break;
+      case "open-site": openSite(element.getAttribute("data-url")); break;
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
@@ -3094,17 +3582,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
       case "preview-expand": previewExpanded = !previewExpanded; updatePreviewBubble(); break;
       case "open-buttons": openButtonsModal(); break;
-      case "emoji-toggle": {
+      case "emoji-toggle": popover(element, document.getElementById("emoji-panel")); break;
+      case "insert-emoji": {
+        // Close first (focus goes back to the picker button), then put the emoji where the caret was.
         const panel = document.getElementById("emoji-panel");
-        if (panel) panel.classList.toggle("open");
+        const entry = layerStack.find((item) => item.element === panel);
+        if (entry) { entry.focusBefore = null; entry.close("pick"); } else if (panel) panel.classList.remove("open");
+        insertComposerText(element.getAttribute("data-emoji") || "");
         break;
       }
-      case "insert-emoji":
-        insertComposerText(element.getAttribute("data-emoji") || "");
-        document.getElementById("emoji-panel")?.classList.remove("open");
-        break;
       case "clear-message": clearMessage(); break;
-      case "attach-toggle": toggleAttachMenu(); break;
+      case "attach-toggle": toggleAttachMenu(element); break;
       case "attach-file": attachFile(element.getAttribute("data-kind") || "image"); break;
       case "attach-remove": removeAttachment(element.getAttribute("data-id") || ""); break;
       case "open-pace-settings":
@@ -3170,7 +3658,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "google-connect": googleConnect(); break;
       case "google-cancel": bridge.send("google.cancel", {}).catch(() => { }); break;
       case "google-disconnect": googleDisconnect(); break;
-      case "google-privacy": bridge.send("google.open", { url: google.privacyUrl || "https://samie3.github.io/YajesPlus-/privacy.html" }).catch(() => { }); break;
+      case "google-privacy": bridge.send("google.open", { url: TERMS_URL }).catch(() => { }); break;
       case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
       case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
       case "google-save-leads": googleSaveContacts("leads"); break;
@@ -3290,7 +3778,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  let paletteCloseLayer = null;
   function openPalette() {
+    if (paletteOpen) return;
     paletteFocusBefore = document.activeElement;
     paletteOpen = true;
     palette.classList.add("open");
@@ -3302,64 +3792,105 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "campaigns", title: t("nav.campaigns"), icon: "campaigns" },
       { id: "leads", title: t("nav.leads"), icon: "map" },
       { id: "ai-reply", title: t("nav.ai"), icon: "spark" },
-      { id: "contact-csv", title: t("contactCsv.title"), icon: "layers" },
-      { id: "group-members", title: t("groupMembers.title"), icon: "contacts" },
       { id: "tools", title: t("nav.tools"), icon: "tools" },
-      { id: "accounts", title: t("nav.accounts"), icon: "accounts" },
+      { id: "accounts", title: t("nav.accounts"), icon: "device" },
       { id: "activity", title: t("nav.activity"), icon: "activity" },
       { id: "settings", title: t("nav.settings"), icon: "settings" }
+    ].map((page) => Object.assign({ type: "page" }, page));
+    const seen = new Set(pages.map((page) => page.id));
+    const tools = state.tools.filter((tool) => !seen.has(tool.id))
+      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), keywords: toolDescription(tool) }));
+    const people = state.contacts.slice(0, 400).map((contact) => ({ id: contact.phone, title: contact.name || formatPhone(contact.phone), type: "contact", icon: "contacts", sub: contact.name ? formatPhone(contact.phone) : "" }));
+    const groups = [
+      { key: "page", label: t("palette.pages"), items: pages },
+      { key: "tool", label: t("palette.tools"), items: tools },
+      { key: "contact", label: t("palette.contacts"), items: people }
     ];
-    const tools = state.tools.map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), sub: t("nav.tools") }));
-    const contacts = state.contacts.slice(0, 6).map((contact) => ({ id: contact.phone, title: contact.name || contact.phone, type: "contact", icon: "contacts", sub: contact.phone }));
-    const items = pages.map((page) => Object.assign({ type: "page", sub: t("nav.workspace") }, page)).concat(tools, contacts);
     palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true" aria-label="${esc(t("top.command"))}">
-      <div class="command-input">${icon("search")}<input id="palette-input" type="search" placeholder="${esc(t("top.command"))}" autocomplete="off"><kbd style="font-size:10px;color:var(--subtle)">Esc</kbd></div>
-      <div class="command-results" id="palette-results"></div>
+      <div class="command-input">${icon("search")}<input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-results" placeholder="${esc(t("top.command"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="command-results" id="palette-results" role="listbox"></div>
     </div>`;
     const input = document.getElementById("palette-input");
     const results = document.getElementById("palette-results");
-    const paint = (query) => {
-      const q = String(query || "").toLowerCase().trim();
-      const filtered = items.filter((item) => !q || [item.title, item.sub].some((value) => String(value || "").toLowerCase().includes(q))).slice(0, 12);
-      results.innerHTML = filtered.length ? filtered.map((item, index) => `<button class="command-item ${index === 0 ? "active" : ""}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}">${icon(item.icon)}<span>${esc(item.title)}</span><small>${esc(item.sub || "")}</small></button>`).join("") : `<div class="empty-inline" style="padding:18px 12px">${esc(t("common.empty"))}</div>`;
-      results.querySelectorAll("[data-palette-type]").forEach((button) => {
-        button.addEventListener("click", () => {
-          const type = button.getAttribute("data-palette-type");
-          const id = button.getAttribute("data-palette-id");
-          closePalette();
-          if (type === "tool") openTool(id);
-          else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
-          else navigate(id);
-        });
-      });
+    const normalize = (value) => latinDigits(String(value || "")).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
+    const choose = (button) => {
+      const type = button.getAttribute("data-palette-type");
+      const id = button.getAttribute("data-palette-id");
+      closePalette(true);
+      if (type === "tool") openTool(id);
+      else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
+      else navigate(id);
     };
+    const setActive = (button) => {
+      results.querySelectorAll(".command-item.active").forEach((item) => { item.classList.remove("active"); item.setAttribute("aria-selected", "false"); });
+      if (!button) { input.removeAttribute("aria-activedescendant"); return; }
+      button.classList.add("active");
+      button.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", button.id);
+      button.scrollIntoView({ block: "nearest" });
+    };
+    const paint = (query) => {
+      const q = normalize(query);
+      let index = 0;
+      const html = groups.map((group) => {
+        const limit = q ? 8 : group.key === "page" ? pages.length : group.key === "tool" ? 6 : 0;
+        const matches = group.items.filter((item) => !q || [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
+        if (!matches.length) return "";
+        return `<div class="command-group" role="presentation"><div class="command-group-label">${esc(group.label)}</div>${matches.map((item) => `<button type="button" class="command-item" role="option" aria-selected="false" id="palette-item-${index++}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}" data-tip="">${icon(item.icon)}<span class="command-title">${esc(item.title)}</span>${item.sub ? `<small><bdi>${esc(item.sub)}</bdi></small>` : ""}</button>`).join("")}</div>`;
+      }).join("");
+      results.innerHTML = html || `<div class="command-empty">${esc(t("palette.empty"))}</div>`;
+      setActive(results.querySelector(".command-item"));
+    };
+    results.addEventListener("click", (event) => {
+      const button = event.target.closest(".command-item");
+      if (button) choose(button);
+    });
+    results.addEventListener("mousemove", (event) => {
+      const button = event.target.closest(".command-item");
+      if (button && !button.classList.contains("active")) setActive(button);
+    });
     input.addEventListener("input", () => paint(input.value));
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        const first = results.querySelector("[data-palette-type]");
-        if (first) first.click();
+      const items = Array.from(results.querySelectorAll(".command-item"));
+      const current = items.indexOf(results.querySelector(".command-item.active"));
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!items.length) return;
+        const next = event.key === "ArrowDown" ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
+        setActive(items[next]);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (items[current]) choose(items[current]);
+      } else if (event.key === "Tab") {
+        event.preventDefault();
       }
     });
-    palette.onclick = (event) => { if (event.target === palette) closePalette(); };
-    palette.onkeydown = (event) => trapFocus(palette, event);
+    paletteCloseLayer = openLayer(palette, { backdrop: palette, focusBefore: paletteFocusBefore, onClose: () => closePaletteNow() });
     paint("");
-    setTimeout(() => input.focus(), 20);
+    requestAnimationFrame(() => input.focus());
   }
 
-  function closePalette() {
+  function closePaletteNow() {
     paletteOpen = false;
+    paletteCloseLayer = null;
     palette.classList.remove("open");
     palette.setAttribute("aria-hidden", "true");
     palette.innerHTML = "";
-    palette.onkeydown = null;
-    const target = paletteFocusBefore;
     paletteFocusBefore = null;
-    restoreFocus(target);
+  }
+
+  // keepFocus: the user picked a result, so the page it opens takes focus instead of the old element.
+  function closePalette(keepFocus) {
+    if (!paletteCloseLayer) { closePaletteNow(); return; }
+    const close = paletteCloseLayer;
+    if (keepFocus) {
+      const entry = layerStack.find((item) => item.element === palette);
+      if (entry) entry.focusBefore = null;
+    }
+    close("close");
   }
 
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".attach-wrap")) closeAttachMenu(false);
-    if (!event.target.closest(".emoji-wrap")) document.getElementById("emoji-panel")?.classList.remove("open");
     const routeButton = event.target.closest("[data-route]");
     if (routeButton) {
       event.preventDefault();
@@ -3460,22 +3991,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return;
     }
     if (event.key === "Escape") {
-      const menu = document.getElementById("attach-menu");
-      if (menu && menu.classList.contains("open")) {
-        event.preventDefault();
-        closeAttachMenu(true);
-        return;
-      }
-      const emoji = document.getElementById("emoji-panel");
-      if (emoji && emoji.classList.contains("open")) {
-        event.preventDefault();
-        emoji.classList.remove("open");
-        document.querySelector('[data-action="emoji-toggle"]')?.focus();
-        return;
-      }
-      if (paletteOpen) closePalette();
-      else if (modalLayer.classList.contains("open")) closeModal();
-      else closeMobileNav();
+      // Open dialogs and popovers handle Esc themselves (see Layers); this only folds the narrow-window menu.
+      closeMobileNav();
       return;
     }
   });
@@ -3614,11 +4131,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       el.removeAttribute("title");
       if (title && !el.hasAttribute("data-tip")) el.setAttribute("data-tip", title);
     }
-    const text = (el.getAttribute("data-tip") || el.getAttribute("aria-label") || el.textContent || "").trim();
-    const shown = (el.innerText || "").replace(/\s+/g, " ").trim();
-    // Skip when the same words are already on screen (expanded nav items, labelled buttons).
-    if (!text || (shown && shown.indexOf(text) >= 0)) return "";
-    return text;
+    const flat = (value) => String(value || "").replace(/\s+/g, " ").trim();
+    const explicit = flat(el.getAttribute("data-tip") || el.getAttribute("aria-label"));
+    const shown = flat(el.innerText);
+    if (explicit) {
+      // Skip when the same words are already on screen (expanded nav items, labelled buttons).
+      const squash = (value) => value.replace(/\s+/g, "");
+      return shown && squash(shown).indexOf(squash(explicit)) >= 0 ? "" : explicit;
+    }
+    // No explicit tooltip: only show the element's own text when it is cut off.
+    if (!shown) return "";
+    const clipped = el.scrollWidth > el.clientWidth + 1 || Array.from(el.querySelectorAll("span, strong, small")).some((child) => child.scrollWidth > child.clientWidth + 1);
+    return clipped ? shown : "";
   }
   document.addEventListener("mouseover", (event) => {
     const el = event.target.closest && event.target.closest("[data-tip], [title], button, [role='button'], a[href]");
@@ -3656,6 +4180,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.toolActions = window.YAJES.toolActions || {};
   window.YAJES.ui = {
     t, esc, icon, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    confirmAction, promptAction,
+    // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
+    // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
+    // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
+    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: () => TERMS_URL,
+    // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
     google: () => google,
     googleBadge: betaBadge,

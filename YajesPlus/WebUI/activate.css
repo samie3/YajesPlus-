@@ -193,15 +193,7 @@ body.activate {
   height: 14px;
 }
 
-.act-support-whatsapp {
-  background: rgba(37, 211, 102, 0.22);
-  border-color: rgba(37, 211, 102, 0.4);
-}
 
-.act-support-whatsapp:hover {
-  background: rgba(37, 211, 102, 0.32);
-  border-color: rgba(37, 211, 102, 0.55);
-}
 
 .act-panel {
   display: flex;

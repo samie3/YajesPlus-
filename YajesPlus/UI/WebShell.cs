@@ -185,6 +185,10 @@ public sealed class WebShell : UserControl
 			Directory.CreateDirectory(userData);
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userData);
 			SetStage("creating the WebView2 environment (" + userData + ")");
+			// No environment options here on purpose: this user data folder is shared with the activation window and with
+			// tool WebViews created from WEBVIEW2_USER_DATA_FOLDER, and WebView2 refuses a second environment on the same
+			// folder whose options (Language included) differ. Digits and dates are made locale-proof in the page
+			// itself instead (Latin digits, explicit Gregorian formats, text fields for numbers, times and dates).
 			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
 			if (view != webView)
 			{
@@ -305,7 +309,13 @@ public sealed class WebShell : UserControl
 
 	private static void OpenExternal(string uri)
 	{
-		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target) || (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
+		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target))
+		{
+			return;
+		}
+		// Mail links only for the support address; everything else must be a web page.
+		bool supportMail = target.Scheme == Uri.UriSchemeMailto && string.Equals(target.UserInfo + "@" + target.Host, "help@yaajes.com", StringComparison.OrdinalIgnoreCase);
+		if (!supportMail && target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps)
 		{
 			return;
 		}

@@ -120,7 +120,7 @@ public partial class YajesForm
 	{
 		if (googleWorking)
 		{
-			throw new InvalidOperationException(GoogleText("Google is still working on the last request. Wait a moment.", "قوقل ما زالت تشتغل على الطلب السابق. انتظر لحظة."));
+			throw new InvalidOperationException(GoogleText("Google is still working on the last request. Wait a moment.", "ما زالت Google تعالج الطلب السابق. انتظر لحظة."));
 		}
 		if (!Google.Connected)
 		{
@@ -150,11 +150,11 @@ public partial class YajesForm
 	{
 		if (!GoogleConfig.Available)
 		{
-			throw new InvalidOperationException(GoogleText("Connect Google isn't available in this copy of Yajes Plus. Install the latest version.", "ربط قوقل غير متاح في هذه النسخة من ياجس بلس. ثبّت آخر إصدار."));
+			throw new InvalidOperationException(GoogleText("Connect Google isn't available in this copy of Yajes Plus. Install the latest version.", "ربط Google غير متاح في هذه النسخة من ياجس بلس. ثبّت أحدث إصدار."));
 		}
 		if (googleSignIn != null)
 		{
-			throw new InvalidOperationException(GoogleText("Google sign-in is already open in your browser.", "صفحة تسجيل الدخول في قوقل مفتوحة في المتصفح."));
+			throw new InvalidOperationException(GoogleText("Google sign-in is already open in your browser.", "صفحة تسجيل الدخول إلى Google مفتوحة في المتصفح."));
 		}
 		googleSignIn = new CancellationTokenSource();
 		string hint = Google.Current?.Email ?? "";
@@ -206,7 +206,7 @@ public partial class YajesForm
 			return;
 		}
 		string host = uri.Host.ToLowerInvariant();
-		string[] allowed = { "samie3.github.io", "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
+		string[] allowed = { "yaajes.com", "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
 		if (allowed.Contains(host))
 		{
 			GoogleLaunch(uri.AbsoluteUri);
@@ -428,7 +428,7 @@ public partial class YajesForm
 		string description = GoogleText("WhatsApp campaign from Yajes Plus", "حملة واتساب من ياجس بلس")
 			+ (targets > 0 ? "\n" + GoogleText("Recipients: ", "المستلمون: ") + targets.ToString(CultureInfo.InvariantCulture) : "")
 			+ (message.Length > 0 ? "\n\n" + message : "")
-			+ "\n\n" + GoogleText("Keep the PC on and WhatsApp connected so the campaign can run.", "خلّ الجهاز شغّال وواتساب متصل عشان تشتغل الحملة.");
+			+ "\n\n" + GoogleText("Keep the PC on and WhatsApp connected so the campaign can run.", "أبقِ الجهاز يعمل وواتساب متصلًا لتعمل الحملة.");
 		return new GoogleEventInput
 		{
 			Title = GoogleText("Campaign: ", "حملة: ") + campaign.Name,
@@ -469,7 +469,7 @@ public partial class YajesForm
 			var saved = await GoogleApi.UpsertEventAsync(input, campaign.CalendarEventId);
 			campaign.CalendarEventId = saved.Id;
 			BroadcastPersist();
-			GoogleToast(GoogleText("Campaign added to Google Calendar.", "تمت إضافة الحملة إلى تقويم قوقل."), "success");
+			GoogleToast(GoogleText("Campaign added to Google Calendar.", "أُضيفت الحملة إلى تقويم Google."), "success");
 		}
 		catch (GoogleException ex)
 		{
@@ -478,7 +478,7 @@ public partial class YajesForm
 			{
 				PushGoogleStatus();
 			}
-			GoogleToast(GoogleText("The campaign is saved, but Google Calendar wasn't updated. ", "الحملة انحفظت، بس تقويم قوقل ما تحدّث. ") + ex.Message, "error");
+			GoogleToast(GoogleText("The campaign is saved, but Google Calendar wasn't updated. ", "حُفظت الحملة، لكن تعذّر تحديث تقويم Google. ") + ex.Message, "error");
 		}
 		catch (Exception ex)
 		{
@@ -528,7 +528,7 @@ public partial class YajesForm
 			title = GoogleText("Yajes Plus leads ", "نتائج ياجس بلس ") + stamp;
 			tab = GoogleText("Leads", "النتائج");
 			header = rtl
-				? new List<string> { "النشاط", "التصنيف", "الجوال", "الموقع", "البريد", "العنوان", "التقييم", "المراجعات", "خط العرض", "خط الطول", "رابط قوقل ماب", "معرّف المكان", "أول ظهور", "آخر ظهور", "مرات الظهور" }
+				? new List<string> { "النشاط", "التصنيف", "الجوال", "الموقع", "البريد", "العنوان", "التقييم", "المراجعات", "خط العرض", "خط الطول", "رابط Google Maps", "معرّف المكان", "أول ظهور", "آخر ظهور", "مرات الظهور" }
 				: MapsExportHeaders.ToList();
 			rows = leads.Select(row => (IList<string>)MapsExportCells(row).ToList()).ToList();
 		}

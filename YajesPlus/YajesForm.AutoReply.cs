@@ -139,7 +139,7 @@ public partial class YajesForm
 		{
 			if (string.IsNullOrWhiteSpace(sender))
 			{
-				throw new InvalidOperationException(AutoReplyText("Enter the text the contact sends.", "أدخل النص الذي يرسله جهة الاتصال."));
+				throw new InvalidOperationException(AutoReplyText("Enter the text the contact sends.", "أدخل النص الذي ترسله جهة الاتصال."));
 			}
 			if (sender.Length > 50)
 			{

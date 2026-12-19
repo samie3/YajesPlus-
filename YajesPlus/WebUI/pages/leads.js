@@ -493,6 +493,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function formatDay(value) {
     var date = parseDate(value);
     if (!date) return "";
+    if (ui.formatDate) return ui.formatDate(date, "date");
     try {
       return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "numeric" }).format(date);
     } catch (error) {
@@ -503,6 +504,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function formatDateTime(value) {
     var date = parseDate(value);
     if (!date) return "";
+    if (ui.formatDate) return ui.formatDate(date, "dateTime");
     try {
       return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
     } catch (error) {
