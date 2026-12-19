@@ -159,6 +159,7 @@ public class MainUC : UserControl
 			}
 			webView21.CoreWebView2.ProcessFailed += CoreWebView2_ProcessFailed;
 			ApplyAccountUserAgent();
+			_ = webView21.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(LoginFitScript);
 		}
 		catch (Exception ex)
 		{
@@ -171,6 +172,30 @@ public class MainUC : UserControl
 			Utils.showError(ex.Message.Contains("compatible Webview2 Runtime") ? Strings.YourComputerdonthaveCompatiblewebviewinstallation : (Strings.IsRTL() ? "تعذر فتح نافذة واتساب. أعد المحاولة." : "The WhatsApp window could not open. Please try again."));
 		}
 	}
+
+	// WhatsApp Web's sign-in page fills the window: a bigger QR code and no app-download banner. Only while the QR
+	// code shows; removed as soon as the chats appear, so the signed-in page is never changed.
+	private const string LoginFitScript = @"(function(){
+ if(location.hostname!=='web.whatsapp.com'||window.__yjFit)return;window.__yjFit=1;
+ var applied=false,pending=0,obs=null,hidden=[],lastCanvas=null,lastSize='';
+ function qr(){return document.querySelector('[data-ref] canvas, canvas[aria-label]');}
+ function reset(){lastCanvas=null;lastSize='';if(!applied)return;applied=false;document.documentElement.style.zoom='';hidden.forEach(function(n){n.style.display=n.__yjDisp||'';});hidden=[];}
+ function hideBanner(c){var links=document.querySelectorAll('a[href*=""/download""]');for(var i=0;i<links.length;i++){var n=links[i];while(n.parentElement&&n.parentElement!==document.body&&!n.parentElement.contains(c))n=n.parentElement;if(n&&!n.contains(c)&&n.style.display!=='none'&&n.getBoundingClientRect().height<260){n.__yjDisp=n.style.display;n.style.display='none';hidden.push(n);}}}
+ function fit(){pending=0;
+  if(document.getElementById('side')||document.getElementById('pane-side')){reset();if(obs){obs.disconnect();obs=null;}return;}
+  var c=qr();if(!c){reset();return;}
+  applied=true;hideBanner(c);var size=outerWidth+'x'+outerHeight;if(c===lastCanvas&&size===lastSize)return;lastCanvas=c;lastSize=size;document.documentElement.style.zoom='';
+  var cw=c.getBoundingClientRect().width,card=c;if(!cw)return;
+  while(card.parentElement&&card.parentElement!==document.body){if(card.getBoundingClientRect().width>=cw*2.2)break;card=card.parentElement;}
+  var r=card.getBoundingClientRect();if(!r.width||!r.height)return;
+  var z=Math.max(1,Math.min(2.2,Math.min(innerWidth*0.94/r.width,innerHeight*0.88/r.height)));
+  if(z>1.03){document.documentElement.style.zoom=String(Math.round(z*100)/100);}
+  try{card.scrollIntoView({block:'center',inline:'center'});}catch(e){}
+ }
+ function soon(){if(!pending)pending=setTimeout(fit,120);}
+ function start(){obs=new MutationObserver(soon);obs.observe(document.documentElement,{childList:true,subtree:true});addEventListener('resize',function(){if(outerWidth+'x'+outerHeight!==lastSize){lastCanvas=null;soon();}});soon();}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();";
 
 	private void CoreWebView2_BasicAuthenticationRequested(object sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
 	{

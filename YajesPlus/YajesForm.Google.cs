@@ -162,6 +162,8 @@ public partial class YajesForm
 		try
 		{
 			await Google.SignInAsync(url => BeginInvoke(new Action(() => GoogleLaunch(url))), googleSignIn.Token, hint);
+			// The browser tab says it closes itself; bring the app back to the front so the user sees the result.
+			BeginInvoke(new Action(BringAppToFront));
 			return new { connected = true, status = GoogleStatus() };
 		}
 		catch (GoogleException ex)

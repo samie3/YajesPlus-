@@ -460,8 +460,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function applyPreferences() {
-    document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
-    document.body.classList.toggle("compact", !!prefs.compact);
+    // Compact tables and Reduce motion were removed from Settings (1.0.12); an old saved choice no longer applies.
+    document.documentElement.classList.remove("reduce-motion");
+    document.body.classList.remove("compact");
     document.body.classList.toggle("dark", prefs.theme === "dark");
     document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
     const app = document.getElementById("app");
@@ -2509,9 +2510,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const mode = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div>`;
       body = settingsCard("", "",
           settingRow(t("settings.theme"), "", mode)
-          + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
-          + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
-          + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
+          + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches))
         + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
     } else if (settingsTab === "sending") {
       body = paceSettingsHtml();
@@ -2600,10 +2599,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         useAvatarFile(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
       });
     }
-    [["pref-compact", "compact"], ["pref-motion", "reduceMotion"]].forEach(([id, key]) => {
-      const input = document.getElementById(id);
-      if (input) input.addEventListener("change", () => setPreference(key, !!input.checked));
-    });
     ["adv-link-previews", "adv-filter-numbers", "adv-maps-layout", "adv-scroll-delay", "adv-country-code", "adv-auto-prefix"].forEach((id) => {
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
@@ -3838,6 +3833,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     paletteOpen = true;
     palette.classList.add("open");
     palette.setAttribute("aria-hidden", "false");
+    // Search covers pages, tools, Settings items and synonyms in both languages (shell.js builds the index).
+    const finder = window.YAJES.search || null;
     const pages = [
       { id: "home", title: t("nav.home"), icon: "home" },
       { id: "composer", title: t("nav.composer"), icon: "compose" },
@@ -3847,16 +3844,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "ai-reply", title: t("nav.ai"), icon: "spark" },
       { id: "tools", title: t("nav.tools"), icon: "tools" },
       { id: "accounts", title: t("nav.accounts"), icon: "device" },
-      { id: "activity", title: t("nav.activity"), icon: "activity" },
       { id: "settings", title: t("nav.settings"), icon: "settings" }
-    ].map((page) => Object.assign({ type: "page" }, page));
+    ].map((page) => Object.assign({ type: "page", keywords: finder ? finder.keywords("page", page.id) : "" }, page));
     const seen = new Set(pages.map((page) => page.id));
     const tools = state.tools.filter((tool) => !seen.has(tool.id))
-      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), keywords: toolDescription(tool) }));
+      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), keywords: toolDescription(tool) + " " + (finder ? finder.keywords("tool", tool.id, tool) : "") }));
+    const settingItems = finder ? finder.settings().map((item) => ({ id: item.tab, title: item.title, type: "setting", icon: item.icon || "settings", sub: item.sub, keywords: item.keywords })) : [];
     const people = state.contacts.slice(0, 400).map((contact) => ({ id: contact.phone, title: contact.name || formatPhone(contact.phone), type: "contact", icon: "contacts", sub: contact.name ? formatPhone(contact.phone) : "" }));
     const groups = [
       { key: "page", label: t("palette.pages"), items: pages },
       { key: "tool", label: t("palette.tools"), items: tools },
+      { key: "setting", label: t("palette.settings"), items: settingItems },
       { key: "contact", label: t("palette.contacts"), items: people }
     ];
     palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true" aria-label="${esc(t("top.command"))}">
@@ -3871,6 +3869,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const id = button.getAttribute("data-palette-id");
       closePalette(true);
       if (type === "tool") openTool(id);
+      else if (type === "setting") { settingsTab = id || "general"; navigate("settings"); }
       else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
       else navigate(id);
     };
@@ -3887,7 +3886,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       let index = 0;
       const html = groups.map((group) => {
         const limit = q ? 8 : group.key === "page" ? pages.length : group.key === "tool" ? 6 : 0;
-        const matches = group.items.filter((item) => !q || [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
+        const matches = !q ? group.items.slice(0, limit)
+          : finder ? group.items.map((item) => ({ item, score: finder.score(query, item) })).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.item)
+          : group.items.filter((item) => [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
         if (!matches.length) return "";
         return `<div class="command-group" role="presentation"><div class="command-group-label">${esc(group.label)}</div>${matches.map((item) => `<button type="button" class="command-item" role="option" aria-selected="false" id="palette-item-${index++}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}" data-tip="">${icon(item.icon)}<span class="command-title">${esc(item.title)}</span>${item.sub ? `<small><bdi>${esc(item.sub)}</bdi></small>` : ""}</button>`).join("")}</div>`;
       }).join("");
