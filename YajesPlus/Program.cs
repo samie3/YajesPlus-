@@ -52,6 +52,7 @@ internal static class Program
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		Task<Dictionary<object, object>> licenseTask = null;
 		PrepareSysFiles();
+		StartupRunKey.Ensure();
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
 		System.Threading.Tasks.Task.Run(delegate
 		{

@@ -302,7 +302,8 @@ function Check-Removed([string]$label, $r) {
     $items = Show-Installed $label
     Check "$label`: no longer registered" ($items.Count -eq 0)
     Check "$label`: closed Yajes Plus before InstallValidate (no files-in-use wait)" ((LogHas $r.Log 'Doing action: YajesCloseApps') -and -not (LogHas $r.Log 'had been reported to have files in use'))
-    Check "$label`: Google Maps engine removed" (-not (Test-Path $engineRoot)) $(if (Test-Path $engineRoot) { "left: $engineRoot" } else { '' })
+    $engineLeft = if (Test-Path $engineRoot) { @(Get-ChildItem $engineRoot -Recurse -File -ErrorAction SilentlyContinue) } else { @() }
+    Check "$label`: Google Maps engine removed" (-not (Test-Path $engineRoot)) $(if (Test-Path $engineRoot) { "left: $engineRoot, $($engineLeft.Count) files: " + (($engineLeft | Select-Object -First 5 | ForEach-Object { $_.FullName.Substring($engineRoot.Length + 1) }) -join ', ') } else { '' })
 }
 
 Remove-ItemProperty -Path $runKey -Name $runValue -ErrorAction SilentlyContinue
@@ -428,6 +429,11 @@ $bootstrap = Join-Path $env:LOCALAPPDATA 'WASender\datafolder.txt'
 if (Test-Path $bootstrap) { $folderName = (Get-Content $bootstrap -Raw).Trim() }
 $sysDb = Join-Path $env:ProgramData "$folderName\SysFiles\db.db"
 if (Test-Path $sysDb) { Remove-Item $sysDb -Force }
+# A profile without the HKCU Run key (new accounts, some images): the app must create it, or ScheduleChecker cannot add
+# itself to startup. The key is only removed here when it holds nothing.
+$runKeyRemoved = $false
+$runKeyItem = Get-Item -Path $runKey -ErrorAction SilentlyContinue
+if ($runKeyItem -and $runKeyItem.ValueCount -eq 0 -and $runKeyItem.SubKeyCount -eq 0) { Remove-Item -Path $runKey -Force; $runKeyRemoved = $true }
 $since = Get-Date
 $app = Start-Process $exe -WorkingDirectory "$env:SystemRoot\System32" -PassThru
 $st = Wait-StartupStatus $since 90
@@ -436,6 +442,8 @@ Save-Screen 'app-started.png'
 Check 'First start from System32 reaches the activation screen' ($st.State -eq 'activation-ready' -or $st.State -eq 'workspace-ready') "$($st.State) in $($st.Seconds) s"
 Write-Host "startup-status.txt:`n$($st.Text)"
 Check 'First start: app still running' (-not $app.HasExited)
+if ($runKeyRemoved) { Check 'First start: creates the HKCU Run key when Windows has none' (Test-Path $runKey) }
+if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
 if (Test-Path $bootstrap) { $folderName = (Get-Content $bootstrap -Raw).Trim() }
 $sysDb = Join-Path $env:ProgramData "$folderName\SysFiles\db.db"
 Check 'First start: SysFiles\db.db created' (Test-Path $sysDb) $sysDb
@@ -464,7 +472,7 @@ $exited = $checker.WaitForExit(30000)
 if (-not $exited) { Stop-Process -Id $checker.Id -Force }
 Check 'ScheduleChecker from System32 finishes without an error dialog' $exited $(if ($exited) { "exit $($checker.ExitCode)" } else { 'still open after 30 s' })
 $hasRun = Test-RunEntry
-Write-Host "Run entry $runValue after ScheduleChecker: $hasRun"
+Check 'ScheduleChecker adds itself to Windows startup (HKCU Run)' $hasRun "$runValue present: $hasRun"
 if (-not $hasRun) { Set-ItemProperty -Path $runKey -Name $runValue -Value (Join-Path $installDir 'ScheduleChecker.exe') }
 
 # 9. WaSender.exe (started by ScheduleChecker for a due schedule) must open YajesPlus.exe from the install folder.

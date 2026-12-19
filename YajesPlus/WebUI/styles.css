@@ -851,6 +851,8 @@ html[dir="rtl"] .launch-advanced > summary .icon { transform: scaleX(-1); }
 .account-actions .icon-button { width: 30px; height: 30px; flex: 0 0 30px; }
 .account-actions .icon-button:disabled { opacity: 0.35; pointer-events: none; }
 .icon-button.danger:hover { background: var(--danger-soft); color: var(--danger); }
+.icon-button:disabled { opacity: 0.35; pointer-events: none; }
+.page-header .icon-button { height: 36px; }
 .status-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--surface-strong); color: var(--muted); }
 .status-chip.success { background: var(--success-soft); color: var(--success); }
 .status-chip.warning { background: var(--warning-soft); color: var(--warning); }
@@ -1363,6 +1365,8 @@ textarea, .wa-bubble, .message-text { unicode-bidi: plaintext; }
 .page-header > div:first-child { min-width: 0; }
 .header-actions { flex-shrink: 0; justify-content: flex-end; }
 .header-actions:has(> :nth-child(4)) { flex-shrink: 1; }
+/* Saved numbers: four labelled actions and an icon-only Clear stay on one row; the subtitle wraps instead. */
+.saved-numbers-page .header-actions { flex-shrink: 0; flex-wrap: nowrap; }
 /* "All tools" back buttons point back towards the start edge in both directions. */
 .button.ghost[data-route="tools"] .icon-arrow { transform: scaleX(-1); }
 html[dir="rtl"] .button.ghost[data-route="tools"] .icon-arrow { transform: none; }

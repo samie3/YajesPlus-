@@ -718,6 +718,7 @@ public partial class YajesForm : MaterialForm
 			list.Add(Application.StartupPath);
 			string sCParamsFile = Config.getSCParamsFile();
 			File.WriteAllText(sCParamsFile, JsonConvert.SerializeObject(list));
+			StartupRunKey.Ensure();
 			Process[] processesByName = Process.GetProcessesByName("ScheduleChecker");
 			if (processesByName.Length == 0)
 			{
@@ -3685,6 +3686,7 @@ public partial class YajesForm : MaterialForm
 		list.Add("\"" + Strings.NextSchedulein + "\"");
 		list.Add("\"" + text + "\"");
 		string arguments = JsonConvert.SerializeObject(list);
+		StartupRunKey.Ensure();
 		Process process = new Process
 		{
 			StartInfo = new ProcessStartInfo(directoryName + "\\ScheduleChecker.exe", arguments)
