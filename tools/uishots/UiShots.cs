@@ -1,0 +1,439 @@
+// CI-only evidence tool (never packaged, never installed): captures real window screenshots of Yajes Plus.
+//   UiShots.exe watch <pid> <outDir> <prefix> <seconds>
+//       Watches the top-level windows of a running YajesPlus.exe, saves each one (PrintWindow, screen copy fallback)
+//       when it first settles and again at the end, and writes <prefix>-windows.json with the time from process
+//       start to the first visible window (first paint) and the process memory at the end.
+//   UiShots.exe setlang <English|Arabic>
+//       Sets the interface language in the user's general settings file, the way Settings does.
+//   UiShots.exe forms <outDir> <en|ar>
+//       Runs from a COPY of the install folder (never the install folder itself): opens the main window in-process
+//       and captures the workspace pages and every window a user can reach from it (campaign run screens, the
+//       WhatsApp window, dialogs). The activation window is captured from the real exe with "watch"; this mode exists
+//       because CI has no license key, and it lives only in this test tool.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal static class Native
+{
+	public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+	[DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+	[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+	[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder text, int max);
+	[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+	[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+	[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+	[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+	[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT rect, int size);
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct RECT { public int Left, Top, Right, Bottom; }
+
+	public static string Text(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
+	public static string Class(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
+
+	public static Rectangle Bounds(IntPtr h)
+	{
+		RECT r;
+		if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) GetWindowRect(h, out r);
+		return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+	}
+
+	public static List<IntPtr> TopWindows(int pid)
+	{
+		var list = new List<IntPtr>();
+		EnumWindows((h, l) =>
+		{
+			uint owner;
+			GetWindowThreadProcessId(h, out owner);
+			if (owner == pid && IsWindowVisible(h))
+			{
+				Rectangle b = Bounds(h);
+				if (b.Width >= 80 && b.Height >= 40) list.Add(h);
+			}
+			return true;
+		}, IntPtr.Zero);
+		return list;
+	}
+}
+
+internal static class Shot
+{
+	public static string Save(IntPtr h, string dir, string name)
+	{
+		try
+		{
+			Rectangle b = Native.Bounds(h);
+			if (b.Width <= 0 || b.Height <= 0) return null;
+			Bitmap bmp = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppArgb);
+			using (Graphics g = Graphics.FromImage(bmp))
+			{
+				IntPtr hdc = g.GetHdc();
+				Native.PrintWindow(h, hdc, 2);
+				g.ReleaseHdc(hdc);
+			}
+			if (Blank(bmp))
+			{
+				Native.SetForegroundWindow(h);
+				Thread.Sleep(500);
+				b = Native.Bounds(h);
+				bmp.Dispose();
+				bmp = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppArgb);
+				using (Graphics g = Graphics.FromImage(bmp)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+			}
+			string file = Path.Combine(dir, Safe(name) + ".png");
+			bmp.Save(file, ImageFormat.Png);
+			bmp.Dispose();
+			Console.WriteLine("saved " + file + " " + b.Width + "x" + b.Height);
+			return file;
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine("capture failed " + name + ": " + ex.Message);
+			return null;
+		}
+	}
+
+	private static bool Blank(Bitmap bmp)
+	{
+		var colors = new HashSet<int>();
+		for (int y = 0; y < 24; y++)
+			for (int x = 0; x < 24; x++)
+				colors.Add(bmp.GetPixel(bmp.Width * x / 24, bmp.Height * y / 24).ToArgb());
+		return colors.Count <= 2;
+	}
+
+	public static string Safe(string s)
+	{
+		var sb = new StringBuilder();
+		foreach (char c in s) sb.Append(char.IsLetterOrDigit(c) && c < 128 || c == '-' || c == '_' ? c : '-');
+		string r = sb.ToString().Trim('-');
+		while (r.Contains("--")) r = r.Replace("--", "-");
+		return r.Length > 80 ? r.Substring(0, 80) : r;
+	}
+}
+
+internal static class Json
+{
+	public static string Str(string s) { return "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\""; }
+}
+
+internal static class Program
+{
+	[STAThread]
+	private static int Main(string[] args)
+	{
+		Native.SetProcessDPIAware();
+		try
+		{
+			switch (args.Length > 0 ? args[0] : "")
+			{
+				case "watch": return Watch(int.Parse(args[1]), args[2], args[3], int.Parse(args[4]));
+				case "setlang": return SetLanguage(args[1]);
+				case "forms": return FormsRun.Run(args[1], args[2]);
+			}
+			Console.WriteLine("usage: watch <pid> <outDir> <prefix> <seconds> | setlang <English|Arabic> | forms <outDir> <en|ar>");
+			return 2;
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine(ex.ToString());
+			return 1;
+		}
+	}
+
+	private static int Watch(int pid, string outDir, string prefix, int seconds)
+	{
+		Directory.CreateDirectory(outDir);
+		Process p = Process.GetProcessById(pid);
+		DateTime started = p.StartTime;
+		var firstSeen = new Dictionary<IntPtr, double>();
+		var captured = new HashSet<IntPtr>();
+		var titles = new Dictionary<IntPtr, string>();
+		var rows = new List<string>();
+		double firstWindowMs = -1;
+		int n = 0;
+		var watch = Stopwatch.StartNew();
+		while (watch.Elapsed.TotalSeconds < seconds)
+		{
+			p.Refresh();
+			if (p.HasExited) break;
+			double now = (DateTime.Now - started).TotalMilliseconds;
+			foreach (IntPtr h in Native.TopWindows(pid))
+			{
+				if (!firstSeen.ContainsKey(h))
+				{
+					firstSeen[h] = now;
+					titles[h] = Native.Text(h);
+					if (firstWindowMs < 0) firstWindowMs = now;
+					Rectangle b = Native.Bounds(h);
+					rows.Add("{\"title\":" + Json.Str(Native.Text(h)) + ",\"class\":" + Json.Str(Native.Class(h)) + ",\"firstSeenMs\":" + (int)now + ",\"width\":" + b.Width + ",\"height\":" + b.Height + "}");
+					Console.WriteLine("window " + (int)now + " ms: '" + Native.Text(h) + "' " + Native.Class(h) + " " + b.Width + "x" + b.Height);
+				}
+				else if (!captured.Contains(h) && now - firstSeen[h] > 1500)
+				{
+					captured.Add(h);
+					Shot.Save(h, outDir, prefix + "-" + (++n) + "-" + (Native.Text(h).Length > 0 ? Native.Text(h) : Native.Class(h)));
+				}
+			}
+			Thread.Sleep(100);
+		}
+		p.Refresh();
+		long workingSet = 0, privateBytes = 0;
+		if (!p.HasExited)
+		{
+			workingSet = p.WorkingSet64; privateBytes = p.PrivateMemorySize64;
+			foreach (IntPtr h in Native.TopWindows(pid))
+				Shot.Save(h, outDir, prefix + "-final-" + (Native.Text(h).Length > 0 ? Native.Text(h) : Native.Class(h)));
+		}
+		long webviewBytes = 0;
+		foreach (Process w in Process.GetProcessesByName("msedgewebview2"))
+		{
+			try { if (w.StartTime >= started.AddSeconds(-1)) webviewBytes += w.PrivateMemorySize64; } catch { }
+		}
+		File.WriteAllText(Path.Combine(outDir, prefix + "-windows.json"),
+			"{\"firstWindowMs\":" + (int)firstWindowMs + ",\"workingSetMB\":" + (workingSet / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+			+ ",\"privateMB\":" + (privateBytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+			+ ",\"webview2PrivateMB\":" + (webviewBytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+			+ ",\"windows\":[" + string.Join(",", rows) + "]}");
+		return 0;
+	}
+
+	private static int SetLanguage(string language)
+	{
+		string path = WASender.Config.GetGeneralSettingsFilePath();
+		Directory.CreateDirectory(Path.GetDirectoryName(path));
+		Newtonsoft.Json.Linq.JObject settings = File.Exists(path) && new FileInfo(path).Length > 0 ? Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(path)) : new Newtonsoft.Json.Linq.JObject();
+		settings["selectedLanguage"] = language;
+		File.WriteAllText(path, settings.ToString());
+		Console.WriteLine("language " + language + " -> " + path);
+		return 0;
+	}
+}
+
+internal static class FormsRun
+{
+	private static string outDir;
+	private static string lang;
+	private static StreamWriter log;
+	private static Form main;
+	private static readonly Stopwatch Clock = Stopwatch.StartNew();
+	private static readonly List<string> Timings = new List<string>();
+
+	private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+	public static int Run(string dir, string language)
+	{
+		outDir = dir;
+		lang = language;
+		Directory.CreateDirectory(outDir);
+		log = new StreamWriter(Path.Combine(outDir, "forms-" + lang + ".log"), false, Encoding.UTF8) { AutoFlush = true };
+		AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("unhandled: " + e.ExceptionObject);
+		Application.EnableVisualStyles();
+		Application.SetCompatibleTextRenderingDefault(false);
+		Application.ThreadException += (s, e) => Log("thread exception: " + e.Exception);
+		Assembly app = typeof(YajesPlus.YajesForm).Assembly;
+		Type program = app.GetType("YajesPlus.Program");
+		Invoke(program, null, "PrepareSysFiles");
+		Invoke(program, null, "PrepareDataFolders");
+		YajesPlus.Strings.ReloadLanguage(lang == "ar" ? "Arabic" : "English");
+		Mark("before main window");
+		main = new YajesPlus.YajesForm(new string[0]);
+		Mark("main window constructed");
+		main.Shown += async (s, e) =>
+		{
+			Mark("main window shown");
+			try { await Script(); }
+			catch (Exception ex) { Log("script failed: " + ex); }
+			File.WriteAllText(Path.Combine(outDir, "forms-" + lang + "-timings.json"), "{" + string.Join(",", Timings) + "}");
+			Log("done");
+			Environment.Exit(0);
+		};
+		Application.Run(main);
+		return 0;
+	}
+
+	private static void Mark(string what)
+	{
+		Timings.Add(Json.Str(what) + ":" + Clock.ElapsedMilliseconds);
+		Log(Clock.ElapsedMilliseconds + " ms " + what);
+	}
+
+	private static void Log(string s) { try { log.WriteLine(DateTime.Now.ToString("HH:mm:ss.fff") + " " + s); Console.WriteLine(s); } catch { } }
+
+	private static object Invoke(Type type, object target, string method, params object[] args)
+	{
+		try
+		{
+			MethodInfo m = type.GetMethods(Any).First(x => x.Name == method && x.GetParameters().Length == args.Length);
+			return m.Invoke(target, args);
+		}
+		catch (Exception ex)
+		{
+			Log(method + " failed: " + (ex.InnerException ?? ex).Message);
+			return null;
+		}
+	}
+
+	private static object Field(object target, string name)
+	{
+		Type t = target.GetType();
+		while (t != null)
+		{
+			FieldInfo f = t.GetField(name, Any);
+			if (f != null) return f.GetValue(target);
+			t = t.BaseType;
+		}
+		return null;
+	}
+
+	private static async Task Until(Func<bool> condition, int timeoutMs)
+	{
+		var w = Stopwatch.StartNew();
+		while (!condition() && w.ElapsedMilliseconds < timeoutMs) await Task.Delay(100);
+	}
+
+	private static void CaptureAll(string name)
+	{
+		int pid = Process.GetCurrentProcess().Id;
+		int i = 0;
+		foreach (IntPtr h in Native.TopWindows(pid))
+		{
+			string title = Native.Text(h);
+			Shot.Save(h, outDir, lang + "-" + name + (i++ == 0 ? "" : "-" + i) + (title.Length > 0 ? "-" + title : ""));
+		}
+	}
+
+	// Captures and closes any window other than the main one that appears within the time given (modal dialogs).
+	private static void CloseExtraWindowsLater(string name, int delayMs)
+	{
+		IntPtr mainHandle = main.Handle;
+		int pid = Process.GetCurrentProcess().Id;
+		new Thread(() =>
+		{
+			Thread.Sleep(delayMs);
+			int i = 0;
+			foreach (IntPtr h in Native.TopWindows(pid))
+			{
+				if (h == mainHandle) continue;
+				Shot.Save(h, outDir, lang + "-" + name + "-" + (++i) + "-" + Native.Text(h));
+				Native.PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+			}
+		}) { IsBackground = true }.Start();
+	}
+
+	private static async Task Script()
+	{
+		object shell = Field(main, "webShell");
+		await Until(() => shell != null && (bool)(Field(shell, "pageResponded") ?? false), 60000);
+		Mark("workspace ready (page responded)");
+		await Task.Delay(2500);
+		Mark("home settled");
+		Process self = Process.GetCurrentProcess();
+		self.Refresh();
+		Timings.Add(Json.Str("workingSetMB") + ":" + (self.WorkingSet64 / 1048576));
+		CaptureAll("main-home");
+		foreach (string route in new[] { "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
+		{
+			Invoke(main.GetType(), main, "OpenWebPage", route);
+			await Task.Delay(1500);
+			CaptureAll("page-" + route);
+		}
+		Invoke(main.GetType(), main, "OpenWebPage", "home");
+		await Task.Delay(800);
+
+		// The campaign run screen a user sees after Launch (contacts and groups).
+		await Step("run-single", async () =>
+		{
+			var model = new WASender.Models.WASenderSingleTransModel { CampaignName = lang == "ar" ? "حملة تجريبية" : "Test campaign" };
+			Form run = (Form)Activator.CreateInstance(typeof(YajesPlus.YajesForm).Assembly.GetType("YajesPlus.RunSingle"), model, main, null, false);
+			Invoke(main.GetType(), main, "OpenTool", run, run.Text);
+			await Task.Delay(3000);
+			CaptureAll("run-single");
+			CloseTool();
+		});
+		await Step("run-group", async () =>
+		{
+			var model = new WASender.Models.WASenderGroupTransModel { CampaignName = lang == "ar" ? "حملة مجموعات" : "Group campaign" };
+			Form run = (Form)Activator.CreateInstance(typeof(YajesPlus.YajesForm).Assembly.GetType("YajesPlus.RunGroup"), model, main, null, false);
+			Invoke(main.GetType(), main, "OpenTool", run, run.Text);
+			await Task.Delay(3000);
+			CaptureAll("run-group");
+			CloseTool();
+		});
+		// The WhatsApp window (Accounts > Open WhatsApp, the sidebar connection card).
+		await Step("whatsapp", async () =>
+		{
+			Invoke(main.GetType(), main, "OpenWebBrowser", "");
+			await Task.Delay(9000);
+			CaptureAll("whatsapp");
+			CloseTool();
+		});
+		// Error and notice surfaces.
+		await Step("toast", async () =>
+		{
+			YajesPlus.Utils.showAlert(lang == "ar" ? "تم حفظ التغييرات." : "Changes saved.", YajesPlus.Alerts.Alert.enmType.Success);
+			await Task.Delay(600);
+			CaptureAll("toast");
+		});
+		await Step("error", async () =>
+		{
+			CloseExtraWindowsLater("error-dialog", 1500);
+			YajesPlus.Utils.showError(lang == "ar" ? "تعذر إكمال العملية." : "The action could not be completed.");
+			await Task.Delay(2500);
+			CaptureAll("error");
+		});
+		// Ctrl+N (main window keyboard shortcut).
+		await Step("ctrl-n", async () =>
+		{
+			CloseExtraWindowsLater("ctrl-n", 2000);
+			main.Activate();
+			SendKeys.SendWait("^n");
+			await Task.Delay(3000);
+		});
+		await Step("dialogs", async () =>
+		{
+			foreach (string dialog in AppDialogs)
+			{
+				Type t = typeof(YajesPlus.YajesForm).Assembly.GetType(dialog);
+				if (t == null) continue;
+				CloseExtraWindowsLater("dialog-" + dialog.Substring(dialog.LastIndexOf('.') + 1), 1500);
+				Form f = null;
+				try { f = (Form)Activator.CreateInstance(t); } catch (Exception ex) { Log(dialog + " ctor: " + (ex.InnerException ?? ex).Message); continue; }
+				f.Show(main);
+				await Task.Delay(2200);
+				try { if (!f.IsDisposed) f.Close(); } catch { }
+			}
+		});
+	}
+
+	// Parameterless dialogs that a hosted screen can open; captured to see their look in the real runtime.
+	private static readonly string[] AppDialogs = { "YajesPlus.Progressbar", "YajesPlus.GeneralSettings", "YajesPlus.ManageAccounts", "YajesPlus.About" };
+
+	private static void CloseTool()
+	{
+		object host = Field(main, "toolHost");
+		if (host != null) Invoke(host.GetType(), host, "CloseCurrent");
+	}
+
+	private static async Task Step(string name, Func<Task> body)
+	{
+		Mark("step " + name);
+		try { await body(); }
+		catch (Exception ex) { Log(name + " failed: " + ex); }
+	}
+}

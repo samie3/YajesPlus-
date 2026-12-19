@@ -142,6 +142,20 @@ jobs:
             !${{ runner.temp }}/installer-test/*.msi
           if-no-files-found: ignore
 
+      - name: Real window screenshots, cold start and memory (CI-only tool, not shipped)
+        run: |
+          dotnet build tools\uishots\UiShots.csproj -c Release -v minimal -p:UseSharedCompilation=false
+          if ($LASTEXITCODE -ne 0) { throw 'UiShots build failed' }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File tools\uishots\ui-evidence.ps1 -Msi "YajesPlus-$env:VERSION.msi" -Version $env:VERSION -UiShots tools\uishots\bin\Release\net48\UiShots.exe -OutDir "$env:RUNNER_TEMP\ui-evidence"
+          if ($LASTEXITCODE -ne 0) { throw "UI evidence failed ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-evidence
+          path: ${{ runner.temp }}/ui-evidence/
+          if-no-files-found: ignore
+
       - name: Package ZIP and hashes
         run: |
           $msiName = "YajesPlus-$env:VERSION.msi"
