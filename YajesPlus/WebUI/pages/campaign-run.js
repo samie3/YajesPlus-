@@ -95,6 +95,7 @@
     }).finally(function () {
       run.loading = false;
       run.loaded = true;
+      run.loadedAt = Date.now();
       if (isRoute("campaign-run")) ui.render();
     });
   }
@@ -250,6 +251,8 @@
     }
     var info = run.info || {};
     if (!info.active) {
+      // A campaign may have started since the last look (the page is opened right after "Start sending").
+      if (!run.loading && Date.now() - (run.loadedAt || 0) > 3000) setTimeout(loadRun, 0);
       var actions = '<button type="button" class="button primary" data-route="campaigns">' + icon("campaigns") + esc(t("run.openCampaigns")) + "</button>" +
         (info.lastReportId ? '<button type="button" class="button secondary" data-action="run-open-results" data-id="' + esc(info.lastReportId) + '">' + icon("doc") + esc(t("run.openLastResults")) + "</button>" : "") +
         '<button type="button" class="button ghost" data-route="campaign-results">' + icon("layers") + esc(t("run.allResults")) + "</button>";
