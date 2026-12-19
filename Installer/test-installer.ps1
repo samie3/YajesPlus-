@@ -33,6 +33,8 @@ $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Yajes Plus'
 $exe = Join-Path $installDir 'YajesPlus.exe'
 $statusFile = Join-Path $env:LOCALAPPDATA 'YajesPlus\startup-status.txt'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# Some runner images have no HKCU Run key until something writes to it; the uninstall checks below write to it.
+if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
 $runValue = 'RUnONStartUpScheduleChecker'
 $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Yajes Plus.lnk'
 $startLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Yajes Plus.lnk'
