@@ -1040,8 +1040,9 @@
           ["[NAME]", "[PHONE]", "[DATE]", "[TIME]", "[DAY]", "[RANDOM]"].map(function (token) {
             return '<button type="button" class="bc-chip" data-token="' + esc(token) + '">' + esc(token) + "</button>";
           }).join("") +
-          '<button type="button" class="bc-chip" data-token="[a|b]" data-label="' + esc(t("broadcast.varChoice")) + '">[a|b]</button>' +
+          '<button type="button" class="bc-chip" data-token="{a|b}" data-label="' + esc(t("broadcast.varChoice")) + '">{a|b}</button>' +
         "</div>" +
+        '<div id="bc-kit"></div>' +
         '<div class="bc-inline"><span class="text-xs subtle">' + esc(t("broadcast.template")) + '</span><select id="bc-f-template">' + templateOptionsHtml() + "</select></div>" +
       "</div>" +
       '<div class="bc-form-section">' +
@@ -1255,6 +1256,19 @@
         insertAtCursor(message, token);
       };
     });
+    // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the sample recipient.
+    if (YAJES.composerKit) {
+      YAJES.composerKit.mount(body.querySelector("#bc-kit"), body.querySelector("#bc-f-message"), {
+        context: function () {
+          var sampleName = body.querySelector("#bc-preview-name");
+          var samplePhone = body.querySelector("#bc-preview-phone");
+          var result = {};
+          if (sampleName && sampleName.value.trim()) result.name = sampleName.value.trim();
+          if (samplePhone && samplePhone.value.trim()) result.number = samplePhone.value.trim();
+          return result;
+        }
+      });
+    }
     var templateSelect = body.querySelector("#bc-f-template");
     if (templateSelect) {
       templateSelect.onchange = function () {

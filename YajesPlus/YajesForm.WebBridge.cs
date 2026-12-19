@@ -300,6 +300,10 @@ public partial class YajesForm
 			{
 				return ExecuteMapsCommand(type, payload);
 			}
+			if (IsCampaignRunCommand(type))
+			{
+				return ExecuteCampaignRunCommand(type, payload);
+			}
 			if (IsToolCommand(type))
 			{
 				return ExecuteToolCommand(type, payload);
@@ -438,7 +442,6 @@ public partial class YajesForm
 		{
 			target = variant == 0 ? buttonsModelList1 : variant == 1 ? buttonsModelList2 : variant == 2 ? buttonsModelList3 : variant == 3 ? buttonsModelList4 : buttonsModelList5;
 		}
-		target.Clear();
 		ButtonHolderModel holder = new ButtonHolderModel
 		{
 			title = (payload.Value<string>("title") ?? "").Trim(),
@@ -474,6 +477,12 @@ public partial class YajesForm
 				{
 					continue;
 				}
+				// Same rules as the dialog (message-variables.js validatePhone): digits and one leading + only.
+				phone = MessageSpin.CleanButtonPhone(phone, out string phoneError);
+				if (phone.Length == 0)
+				{
+					throw new InvalidOperationException(Strings.IsRTL() ? "رقم زر الاتصال «" + text + "» غير صحيح. اكتب أرقامًا فقط مع + اختيارية في البداية (7 إلى 15 رقمًا)." : "The call button \"" + text + "\" needs a phone number: digits only, with an optional + at the start (7 to 15 digits).");
+				}
 				button.buttonTypeEnum = ButtonTypeEnum.PHONE_NUMBER;
 				button.phoneNumber = phone;
 			}
@@ -484,6 +493,11 @@ public partial class YajesForm
 				{
 					continue;
 				}
+				url = MessageSpin.CleanButtonUrl(url, out string urlError);
+				if (url.Length == 0)
+				{
+					throw new InvalidOperationException(Strings.IsRTL() ? "رابط الزر «" + text + "» غير صحيح. اكتب رابطًا كاملًا مثل https://example.com" : "The link button \"" + text + "\" needs a valid web address, like https://example.com");
+				}
 				button.buttonTypeEnum = ButtonTypeEnum.URL;
 				button.url = url;
 			}
@@ -493,6 +507,8 @@ public partial class YajesForm
 				break;
 			}
 		}
+		// Cleared only now, so a rejected button leaves the saved ones as they were.
+		target.Clear();
 		if (holder.buttons.Count > 0)
 		{
 			target.Add(holder);

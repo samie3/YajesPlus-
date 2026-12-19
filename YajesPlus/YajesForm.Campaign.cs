@@ -461,7 +461,7 @@ public partial class YajesForm
 					Utils.waSenderBrowser = null;
 				}
 				RunSingle run = new RunSingle(model, this);
-				OpenTool(run, run.Text);
+				StartRunInApp(run);
 			}
 		};
 	}
@@ -494,8 +494,12 @@ public partial class YajesForm
 			Data = new { started = true, scheduled = false },
 			After = delegate
 			{
+				if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+				{
+					Utils.waSenderBrowser = null;
+				}
 				RunGroup run = new RunGroup(model, this);
-				OpenTool(run, run.Text);
+				StartRunInApp(run);
 			}
 		};
 	}

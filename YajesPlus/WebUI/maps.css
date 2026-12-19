@@ -1,0 +1,53 @@
+/* Google Maps leads (1.0.12): live map card and the in-app WhatsApp message dialog. Uses the styles.css tokens. */
+.lmap-card { padding: 0; overflow: hidden; margin: 12px 0 4px; }
+.lmap-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px 9px 16px; border-bottom: 1px solid var(--line); min-height: 46px; }
+html[dir=rtl] .lmap-head { padding: 9px 16px 9px 12px; }
+.lmap-head-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lmap-head-main h2 { margin: 0; font-size: 14px; }
+.lmap-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.lmap-live { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.lmap-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: lmap-blink 1.2s ease-in-out infinite; }
+@keyframes lmap-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.lmap-tools { display: flex; align-items: center; gap: 4px; }
+.lmap-card.collapsed .lmap-head { border-bottom: 0; }
+.lmap-card.collapsed .lmap-body { display: none; }
+.lmap-body { position: relative; isolation: isolate; height: clamp(240px, 34vh, 400px); background: var(--surface-soft); }
+.lmap-canvas { position: absolute; inset: 0; direction: ltr; z-index: 0; }
+.lmap-note { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 12px; max-width: calc(100% - 120px); text-align: center; padding: 6px 10px; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-xs); font-size: 12px; color: var(--ink-soft); pointer-events: none; }
+.lmap-note[hidden] { display: none; }
+.lmap-card .leaflet-container { font: inherit; background: var(--surface-soft); }
+.lmap-card .leaflet-control-attribution { font-size: 10px; }
+.lmap-card .leaflet-popup-content-wrapper { border-radius: 10px; box-shadow: var(--shadow-md); }
+.lmap-card .leaflet-popup-content { margin: 10px 12px; min-width: 180px; max-width: 260px; }
+.lmap-pop { display: flex; flex-direction: column; gap: 4px; direction: ltr; }
+html[dir=rtl] .lmap-pop { direction: rtl; text-align: right; }
+.lmap-pop strong { font-size: 13px; color: var(--ink); line-height: 1.4; }
+.lmap-pop small { font-size: 11.5px; color: var(--muted); }
+.lmap-pop .lmap-pop-phone { font-size: 12px; direction: ltr; unicode-bidi: isolate; color: var(--ink-soft); }
+.lmap-pop button { margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; border: 1px solid #b7e6c9; border-radius: 8px; background: #e7f8ee; color: #0a6b3b; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.lmap-pop button:hover { background: #d3f2df; }
+.lmap-pop button svg { width: 14px; height: 14px; color: #1faa53; }
+.lmap-pulse { animation: lmap-pop 900ms var(--ease, ease) 1; transform-box: fill-box; transform-origin: center; }
+@keyframes lmap-pop { 0% { stroke-width: 14; stroke-opacity: .55; } 100% { stroke-width: 2; stroke-opacity: 1; } }
+body.dark .lmap-card .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+body.dark .lmap-card .leaflet-popup-content-wrapper, body.dark .lmap-card .leaflet-popup-tip { background: var(--surface); color: var(--ink); }
+body.dark .lmap-pop button { background: #0f2f22; border-color: #1c5a3d; color: #7ee2a8; }
+/* Rows added while a search runs */
+.lx-table tbody tr.lmap-fresh td { animation: lmap-fresh 2.4s ease-out 1; }
+@keyframes lmap-fresh { 0% { background: var(--brand-soft); } 100% { background: transparent; } }
+/* In-app WhatsApp message dialog */
+.lmap-chat { display: flex; flex-direction: column; gap: 10px; }
+.lmap-chat-to { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.lmap-chat-to svg { width: 20px; height: 20px; color: #1faa53; flex: 0 0 20px; }
+.lmap-chat-to div { display: flex; flex-direction: column; min-width: 0; }
+.lmap-chat-to strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lmap-chat-to bdi { font-size: 12px; color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+.lmap-chat textarea { min-height: 110px; resize: vertical; line-height: 1.6; width: 100%; }
+.lmap-chat .lmap-hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.lmap-connect { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--warning-soft); border-radius: 10px; background: var(--warning-soft); }
+.lmap-connect .icon { width: 20px; height: 20px; color: var(--warning); flex: 0 0 20px; margin-top: 2px; }
+.lmap-connect strong { display: block; font-size: 13.5px; margin-bottom: 3px; color: var(--ink); }
+.lmap-connect p { margin: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; }
+@media (max-width: 900px) { .lmap-meta { display: none; } }
+.lmap-live[hidden], .lmap-tools [hidden] { display: none; }
+.lmap-head-main .icon { width: 16px; height: 16px; color: var(--brand); flex: 0 0 16px; }

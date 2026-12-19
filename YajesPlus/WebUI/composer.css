@@ -1,0 +1,47 @@
+/* Composer team: phrase library, uniqueness hint, sample variations, button field errors.
+   Uses the tokens in styles.css only, so it follows the accent colour and light/dark. */
+.ck-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; position: relative; }
+.ck-lib { position: relative; }
+.ck-lib-button { display: inline-flex; align-items: center; gap: 5px; border-color: var(--brand-line-soft); background: var(--brand-wash); color: var(--brand-ink); font-weight: 600; }
+.ck-lib-button .icon { width: 13px; height: 13px; }
+.ck-panel { display: none; position: absolute; top: 32px; inset-inline-start: 0; z-index: 60; width: min(440px, calc(100vw - 48px)); max-height: 360px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); }
+.ck-panel.open { display: block; animation: pop-in 120ms var(--ease); }
+.ck-panel.ck-up { top: auto; bottom: 32px; max-height: min(360px, calc(100vh - 120px)); }
+.ck-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--ink); }
+.ck-lang { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--surface-strong); }
+.ck-lang button { border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+.ck-lang button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-xs); }
+.ck-cats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.ck-cats button { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
+.ck-cats button:hover { border-color: var(--line-strong); color: var(--ink); }
+.ck-cats button.active { background: var(--brand-soft); border-color: var(--brand-line-soft); color: var(--brand-ink); }
+.ck-cat-hint, .ck-panel-foot { margin: 4px 0 8px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.ck-panel-foot { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.ck-items { display: grid; gap: 4px; }
+.ck-items.ck-emoji { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.ck-item { display: grid; gap: 2px; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--ink); text-align: start; cursor: pointer; unicode-bidi: plaintext; }
+.ck-item:hover, .ck-item:focus-visible { border-color: var(--brand-line); background: var(--brand-soft); outline: none; }
+.ck-item-text { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; font-family: inherit; }
+.ck-item-example { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-unique { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 11px; font-weight: 600; cursor: pointer; }
+.ck-unique:disabled { cursor: default; opacity: .7; }
+.ck-unique small { color: var(--muted); font-weight: 500; font-size: 10.5px; }
+.ck-unique .ck-toggle { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
+.ck-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.ck-unique.level-none .ck-dot { background: var(--danger); }
+.ck-unique.level-low .ck-dot { background: var(--warning); }
+.ck-unique.level-good .ck-dot, .ck-unique.level-great .ck-dot { background: var(--success); }
+.ck-unique.level-great { border-color: var(--success); background: var(--success-soft); }
+.ck-samples { flex-basis: 100%; display: grid; gap: 5px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface-soft); }
+.ck-samples[hidden] { display: none; }
+.ck-samples-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; font-weight: 600; }
+.ck-samples-head .text-link { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.ck-samples-head .icon { width: 12px; height: 12px; }
+.ck-sample { display: flex; gap: 8px; align-items: flex-start; }
+.ck-sample p { margin: 0; flex: 1; font-size: 12px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; unicode-bidi: plaintext; color: var(--ink); max-height: 4.8em; overflow: hidden; }
+.ck-sample-n { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-strong); color: var(--muted); font-size: 10px; font-weight: 700; }
+.ck-sample-tip { margin: 0; color: var(--muted); font-size: 11px; }
+.ck-field-error { margin: -4px 0 8px; color: var(--danger); font-size: 11px; line-height: 1.4; }
+.ck-field-error[hidden] { display: none; }
+input.ck-invalid, .ck-invalid { border-color: var(--danger) !important; box-shadow: 0 0 0 3px var(--danger-soft) !important; }
+@media (max-width: 560px) { .ck-panel { width: calc(100vw - 32px); } }

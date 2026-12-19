@@ -7,6 +7,10 @@
   <title>Yajes Plus</title>
   <script>(function(){var a="yajes";try{var p=JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{};if(/^(yajes|green|blue|purple|orange|rose)$/.test(p.accent))a=p.accent;}catch(e){}document.documentElement.setAttribute("data-accent",a);})();</script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="runner.css">
+  <link rel="stylesheet" href="composer.css">
+  <link rel="stylesheet" href="maps.css">
+  <link rel="stylesheet" href="shell.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -14,7 +18,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <button class="brand-mark" data-route="home" data-i18n-aria="nav.home" aria-label="Overview">
-          <img src="logo.png" alt="" width="22" height="22">
+          <img src="logo.svg" alt="" width="34" height="34" draggable="false">
         </button>
         <div class="brand-copy">
           <strong data-i18n="app.name">Yajes Plus</strong>
@@ -85,7 +89,7 @@
 
       <div class="content" id="content">
         <div class="boot-screen">
-          <div class="boot-mark"><img src="logo.png" alt="" width="30" height="30"></div>
+          <div class="boot-mark"><img src="logo.svg" alt="" width="44" height="44"></div>
           <div class="spinner"></div>
           <p id="boot-text">Preparing your workspace…</p>
         </div>
@@ -99,7 +103,12 @@
   <div class="command-palette" id="command-palette" aria-hidden="true"></div>
 
   <script src="i18n.js"></script>
+  <script src="i18n-runner.js"></script>
+  <script src="i18n-composer.js"></script>
+  <script src="i18n-maps.js"></script>
+  <script src="i18n-shell.js"></script>
   <script src="message-variables.js"></script>
+  <script src="composer-kit.js"></script>
   <script src="app.js"></script>
   <script src="pages/paste-numbers.js"></script>
   <script src="pages/leads.js"></script>
@@ -126,7 +135,9 @@
   <script src="pages/google-sync.js"></script>
   <script src="pages/templates.js"></script>
   <script src="pages/safety.js"></script>
+  <script src="pages/campaign-run.js"></script>
   <script src="tour.js"></script>
+  <script src="shell.js"></script>
 </body>
 </html>
 

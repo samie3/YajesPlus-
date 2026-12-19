@@ -96,6 +96,8 @@ public static class ProjectCommon
 		return number;
 	}
 
+	/// <summary>The text one recipient gets: MessageVariables.Fill (markers, {a|b} spintax, [variables]) plus the
+	/// WhatsApp Web clean-up. Call once per recipient and keep the result for the report.</summary>
 	public static string ReplaceKeyMarker(string text, List<ParameterModel> parameterModelList = null, string contactNameForNameVariable = null, string recipientNumber = null)
 	{
 		if (string.IsNullOrEmpty(text))
@@ -103,48 +105,7 @@ public static class ProjectCommon
 			return "";
 		}
 		// Every line is kept, blank lines included, so paragraph breaks reach the recipient as written.
-		string[] lines = text.Replace("\r\n", "\n").Split('\n');
-		for (int index = 0; index < lines.Length; index++)
-		{
-			string line = lines[index];
-			if (line.Length == 0)
-			{
-				continue;
-			}
-			if (line.Contains("{{ KEY :"))
-			{
-				string inner = Utils.ExtractBetweenTwoStrings(line, "{{ KEY :", "}}", IncludeStartString: false, IncludeEndString: false);
-				string[] options = inner.Split('|');
-				line = line.Replace("{{ KEY :" + inner + "}}", options[Utils.getRandom(0, options.Length - 1)]);
-			}
-			if (line.Contains("{{ RANDOM }}"))
-			{
-				line = line.Replace("{{ RANDOM }}", Utils.getRandom(10000, 50000).ToString());
-			}
-			if (line.Contains("{{sys.date}}"))
-			{
-				line = line.Replace("{{sys.date}}", Utils.exactDatetime());
-			}
-			if (parameterModelList != null)
-			{
-				foreach (ParameterModel parameterModel in parameterModelList)
-				{
-					if (parameterModel == null || string.IsNullOrEmpty(parameterModel.ParameterName))
-					{
-						continue;
-					}
-					string marker = "{{" + parameterModel.ParameterName + "}}";
-					int found = line.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-					while (found >= 0)
-					{
-						line = line.Substring(0, found) + (parameterModel.ParameterValue ?? "") + line.Substring(found + marker.Length);
-						found = line.IndexOf(marker, found + (parameterModel.ParameterValue ?? "").Length, StringComparison.OrdinalIgnoreCase);
-					}
-				}
-			}
-			lines[index] = MessageVariables.Expand(line, contactNameForNameVariable, recipientNumber, parameterModelList);
-		}
-		string result = string.Join("\n", lines);
+		string result = MessageVariables.Fill(text, contactNameForNameVariable, recipientNumber, parameterModelList);
 		// Single backticks break the WhatsApp Web script; ```monospace``` blocks are WhatsApp formatting and stay.
 		result = result.Replace("```", "\u0001").Replace("`", "").Replace("\u0001", "```");
 		return result;

@@ -27,7 +27,7 @@ using WASender;
 
 namespace YajesPlus;
 
-public class RunSingle : MaterialForm
+public class RunSingle : MaterialForm, ICampaignRunEngine
 {
 	private WASenderSingleTransModel wASenderSingleTransModel;
 
@@ -156,6 +156,7 @@ public class RunSingle : MaterialForm
 		if (Utils.waSenderBrowser != null)
 		{
 			Utils.waSenderBrowser.Close();
+			Utils.waSenderBrowser = null;
 		}
 		_statusNotifier = Utils.statusNotifier;
 		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
@@ -173,7 +174,14 @@ public class RunSingle : MaterialForm
 		{
 			browser = new YajesBrowser(wASenderSingleTransModel.selectedAccounts);
 			Utils.waSenderBrowser = browser;
-			browser.Show();
+			if (runBrowserPresenter != null)
+			{
+				runBrowserPresenter(browser);
+			}
+			else
+			{
+				browser.Show();
+			}
 		}
 		checkQRScanDoneBrowser();
 	}
@@ -493,7 +501,7 @@ public class RunSingle : MaterialForm
 				initBackgroundWorker();
 				startAutoRun();
 			}
-			if (schedulesModel == null || isAllFocused)
+			if ((schedulesModel == null && !runInApp) || isAllFocused)
 			{
 				return;
 			}
@@ -821,6 +829,7 @@ public class RunSingle : MaterialForm
 				contactNameForName = !string.IsNullOrWhiteSpace(item.name) ? item.name : ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, item.number)) : WAPIHelper.GetContactName(driver, item.number));
 			}
 			string NewMessage = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, contactNameForName, item.number);
+			runMonitor.RecordText(item, NewMessage ?? "");
 			ButtonHolderModel holder = null;
 			try
 			{
@@ -1169,6 +1178,7 @@ public class RunSingle : MaterialForm
 				foreach (ContactModel item in wASenderSingleTransModel.contactList)
 				{
 					writetrace("Starting for = " + item.number);
+					runMonitor.Begin(item.number, item.name);
 					bool isBlockListed = false;
 					bool isAuthenticated = true;
 					if (IsPaused)
@@ -1800,23 +1810,9 @@ public class RunSingle : MaterialForm
 		ChangeCampStatus(CampaignStatusEnum.Finish);
 		stopProgressbar();
 		string text = AutomationCommon.GenerateReport(wASenderSingleTransModel);
-		try
-		{
-			IJavaScriptExecutor javaScriptExecutor = (IJavaScriptExecutor)driver;
-			string text2 = "";
-			text2 += text;
-			string text3 = Guid.NewGuid().ToString() + ".html";
-			string text4 = Config.GetTempFolderPath() + "\\" + text3;
-			File.Create(text4).Dispose();
-			using (TextWriter textWriter = new StreamWriter(text4))
-			{
-				textWriter.WriteLine(text);
-			}
-			Process.Start(text4);
-		}
-		catch (Exception)
-		{
-		}
+		// The report is kept by the app and shown in the main window (Campaign results), not opened as a file.
+		runMonitor.Finish();
+		waSenderForm.SaveCampaignRunReport(this);
 		if (schedulesModel != null)
 		{
 			string camp_json_string = JsonConvert.SerializeObject(wASenderSingleTransModel);
@@ -1905,6 +1901,7 @@ public class RunSingle : MaterialForm
 		}
 		if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
+			runMonitor.SetPaused(false);
 			IsPaused = false;
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
@@ -1961,6 +1958,7 @@ public class RunSingle : MaterialForm
 
 	private void materialButton1_Click(object sender, EventArgs e)
 	{
+		runMonitor.SetPaused(true);
 		IsPaused = true;
 		ChangeCampStatus(CampaignStatusEnum.Paused);
 		stopProgressbar();
@@ -1968,9 +1966,176 @@ public class RunSingle : MaterialForm
 
 	private void materialButton2_Click(object sender, EventArgs e)
 	{
+		runMonitor.StopRequested = true;
+		runMonitor.SetPaused(false);
 		stopProgressbar();
 		IsStopped = true;
 		IsPaused = false;
+	}
+
+	// ----- Run page in the main window -----------------------------------------------------------------
+	// This window is never shown any more: the main window's campaign page drives it through ICampaignRunEngine
+	// and reads its progress. The sending logic above is unchanged.
+
+	private readonly CampaignRunMonitor runMonitor = new CampaignRunMonitor();
+
+	private Action<YajesBrowser> runBrowserPresenter;
+
+	private bool runInApp;
+
+	private bool runReleased;
+
+	CampaignRunMonitor ICampaignRunEngine.Monitor => runMonitor;
+
+	bool ICampaignRunEngine.IsGroups => false;
+
+	bool ICampaignRunEngine.IsScheduled => schedulesModel != null;
+
+	string ICampaignRunEngine.CampaignName => wASenderSingleTransModel.CampaignName;
+
+	InitStatusEnum ICampaignRunEngine.Connection => initStatusEnum;
+
+	CampaignStatusEnum ICampaignRunEngine.Status => campaignStatusEnum;
+
+	YajesBrowser ICampaignRunEngine.Browser => browser;
+
+	SingleSettingModel ICampaignRunEngine.PaceSettings => wASenderSingleTransModel.settings;
+
+	List<MesageModel> ICampaignRunEngine.Templates => wASenderSingleTransModel.messages == null ? new List<MesageModel>() : wASenderSingleTransModel.messages.ToList();
+
+	void ICampaignRunEngine.AttachInApp(Action<YajesBrowser> presenter)
+	{
+		runInApp = true;
+		runBrowserPresenter = presenter;
+		// Invoke and the timers need a window handle; the window itself stays hidden.
+		_ = Handle;
+		RunSingle_Load(this, EventArgs.Empty);
+	}
+
+	void ICampaignRunEngine.Connect()
+	{
+		if (runReleased || initStatusEnum == InitStatusEnum.Initialised)
+		{
+			return;
+		}
+		if (initStatusEnum == InitStatusEnum.Initialising && browser != null && !browser.IsDisposed)
+		{
+			runBrowserPresenter?.Invoke(browser);
+			return;
+		}
+		try
+		{
+			timerInitChecker?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		if (browser != null && browser.IsDisposed)
+		{
+			browser = null;
+		}
+		if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+		{
+			Utils.waSenderBrowser = null;
+		}
+		initBaseWA();
+	}
+
+	void ICampaignRunEngine.StartSending()
+	{
+		if (runReleased || initStatusEnum != InitStatusEnum.Initialised || campaignStatusEnum != CampaignStatusEnum.NotStarted)
+		{
+			return;
+		}
+		btnSTart_Click(this, EventArgs.Empty);
+	}
+
+	void ICampaignRunEngine.Pause()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running)
+		{
+			materialButton1_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Resume()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			btnStartClick();
+		}
+	}
+
+	void ICampaignRunEngine.Stop()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running || campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			materialButton2_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Release()
+	{
+		if (runReleased)
+		{
+			return;
+		}
+		runReleased = true;
+		IsStopped = true;
+		IsPaused = false;
+		try
+		{
+			timerInitChecker?.Stop();
+			timerRunner?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			worker?.CancelAsync();
+			worker?.Dispose();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			_statusNotifier.OnUpdateStatus -= OnStatusUpdate;
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			logger.Complete();
+		}
+		catch (Exception)
+		{
+		}
+		Dispose();
+	}
+
+	List<CampaignRunTarget> ICampaignRunEngine.Targets()
+	{
+		List<CampaignRunTarget> list = new List<CampaignRunTarget>();
+		foreach (ContactModel contact in wASenderSingleTransModel.contactList ?? new List<ContactModel>())
+		{
+			if (contact == null)
+			{
+				continue;
+			}
+			list.Add(new CampaignRunTarget
+			{
+				Key = contact,
+				Target = contact.number,
+				Name = contact.name,
+				Sender = contact.senderName,
+				Done = contact.sendStatusModel != null && contact.sendStatusModel.isDone,
+				Status = contact.sendStatusModel != null ? contact.sendStatusModel.sendStatusEnum.ToString() : ""
+			});
+		}
+		return list;
 	}
 
 	protected override void Dispose(bool disposing)

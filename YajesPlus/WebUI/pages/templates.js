@@ -441,9 +441,12 @@
         '<label class="field"><span>' + esc(t("templates.language")) + '</span><select id="tpl-lang">' + langOptions(draft.lang) + "</select></label>" +
       "</div>" +
       '<label class="field mt-12"><span>' + esc(t("templates.text")) + '</span><textarea id="tpl-text" class="tpl-textarea" maxlength="8000" dir="auto" spellcheck="false" placeholder="' + esc(t("templates.textPlaceholder")) + '">' + esc(draft.text) + "</textarea></label>" +
+      '<div id="tpl-kit"></div>' +
       '<p class="muted text-xs mt-8">' + esc(t("templates.variablesHint")) + "</p>" +
       '<p class="tpl-error" id="tpl-error"></p>' +
     "</div>";
+    // Phrase library, uniqueness hint and sample variations (composer-kit.js).
+    if (YAJES.composerKit) YAJES.composerKit.mount(body.querySelector("#tpl-kit"), body.querySelector("#tpl-text"));
     var nameInput = body.querySelector("#tpl-name");
     if (nameInput) nameInput.focus();
   }
