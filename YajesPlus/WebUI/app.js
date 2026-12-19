@@ -2358,6 +2358,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
   }
 
+  function leadsJobId() {
+    return window.YAJES.leads && window.YAJES.leads.jobId ? window.YAJES.leads.jobId() : "";
+  }
+
   function leadsQuery() {
     return window.YAJES.leads ? window.YAJES.leads.query() : "";
   }
@@ -2381,7 +2385,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleSaveContacts(source) {
     if (!googleReady()) return;
     googleBusy(t("google.savingTitle"));
-    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "" }, 900000).then((data) => {
+    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleContactsSaved");
       const line = (key, value, tone) => Number(value) > 0 || key === "added" ? `<div class="g-sum-row${tone ? " " + tone : ""}"><span>${esc(t("google.sum." + key))}</span><strong>${num(value)}</strong></div>` : "";
@@ -2415,7 +2419,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleExportSheet(source, id) {
     if (!googleReady()) return;
     googleBusy(t("google.sheetTitle"));
-    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", id: id || "" }, 900000).then((data) => {
+    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "", id: id || "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleSheetExported");
       toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");

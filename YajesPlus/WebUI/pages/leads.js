@@ -459,8 +459,30 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     searchTimer: null,
     renderedLang: "",
     drawerClose: null,
-    menuClose: null
+    menuClose: null,
+    exportJob: "",
+    map: null,
+    mapLayer: null,
+    mapKeys: {},
+    mapCount: 0,
+    mapMode: "all",
+    liveJob: "",
+    liveRefresh: null,
+    liveLast: 0,
+    mapFitTimer: null,
+    mapTilesFailed: false,
+    mapFailed: false,
+    leafletPromise: null,
+    mapPoints: [],
+    mapDrawn: {},
+    mapLoaded: false,
+    mapLoading: false,
+    freshKeys: {},
+    mapCollapsed: readMapCollapsed()
   };
+  function readMapCollapsed() {
+    try { return localStorage.getItem("yajes.leads.mapHidden") === "1"; } catch (error) { return false; }
+  }
 
   function ensureStyle() {
     if (document.getElementById("lx-style")) return;
@@ -695,6 +717,297 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     });
   }
 
+  // ---- Live map (Leaflet + OpenStreetMap, bundled in vendor/, loaded only when this page shows a map) ----
+  // While a search runs, every place the engine reads arrives with its coordinates in the "progress" events and is
+  // pinned at once; afterwards the map shows the saved places of the list (or of the search that just finished).
+  var LEAFLET_DIR = "vendor/leaflet-1.9.4/";
+  function ensureLeaflet() {
+    if (window.L && window.L.map) return Promise.resolve(window.L);
+    if (S.leafletPromise) return S.leafletPromise;
+    S.leafletPromise = new Promise(function (resolve, reject) {
+      if (!document.getElementById("lmap-leaflet-css")) {
+        var link = document.createElement("link");
+        link.id = "lmap-leaflet-css";
+        link.rel = "stylesheet";
+        link.href = LEAFLET_DIR + "leaflet.css";
+        document.head.appendChild(link);
+      }
+      var script = document.createElement("script");
+      var timer = setTimeout(function () { reject(new Error("timeout")); }, 20000);
+      script.src = LEAFLET_DIR + "leaflet.js";
+      script.onload = function () {
+        clearTimeout(timer);
+        if (window.L && window.L.map) resolve(window.L);
+        else reject(new Error("leaflet"));
+      };
+      script.onerror = function () {
+        clearTimeout(timer);
+        reject(new Error("leaflet"));
+      };
+      document.head.appendChild(script);
+    }).catch(function (error) {
+      S.leafletPromise = null;
+      throw error;
+    });
+    return S.leafletPromise;
+  }
+  function anyRunning() {
+    return snapshot().jobs.some(function (job) { return job.status === "running" && job.phase !== "engine"; });
+  }
+  function mapCard(force) {
+    var places = Number(snapshot().stats.places) || 0;
+    if (!force && !places && !S.liveJob && !anyRunning() && !S.mapPoints.length) return "";
+    var collapsed = S.mapCollapsed;
+    return '<div class="card lmap-card' + (collapsed ? " collapsed" : "") + '" id="leads-map-card">' +
+      '<div class="lmap-head"><div class="lmap-head-main">' + svg("pin") + "<h2>" + esc(t("lmap.title")) + "</h2>" +
+      '<span class="lmap-live" id="lmap-live"' + (S.liveJob ? "" : " hidden") + ">" + esc(t("lmap.live")) + "</span>" +
+      '<span class="lmap-meta" id="lmap-meta" aria-live="polite">' + esc(mapMetaText()) + "</span></div>" +
+      '<div class="lmap-tools">' +
+      '<button class="lx-icon-btn" data-leads-action="map-fit" aria-label="' + esc(t("lmap.fit")) + '" data-tip="' + esc(t("lmap.fit")) + '"' + (collapsed ? " hidden" : "") + ">" + svg("globe") + "</button>" +
+      '<button class="button ghost small" data-leads-action="map-toggle" aria-expanded="' + (collapsed ? "false" : "true") + '" aria-controls="leads-map">' + esc(t(collapsed ? "lmap.show" : "lmap.hide")) + "</button>" +
+      "</div></div>" +
+      '<div class="lmap-body"><div class="lmap-canvas" id="leads-map" role="region" aria-label="' + esc(t("lmap.title")) + '"></div>' +
+      '<div class="lmap-note" id="lmap-note" hidden></div></div></div>';
+  }
+  function mapMetaText() {
+    var count = S.mapPoints.length;
+    if (S.liveJob) return count ? t("lmap.liveFound", { count: ui.num(count) }) : t("lmap.liveWaiting");
+    if (!count) return S.mapLoaded ? t("lmap.none") : "";
+    return count === 1 ? t("lmap.countOne") : t("lmap.count", { count: ui.num(count) });
+  }
+  function updateMapMeta() {
+    var meta = document.getElementById("lmap-meta");
+    if (meta) meta.textContent = mapMetaText();
+    var live = document.getElementById("lmap-live");
+    if (live) live.hidden = !S.liveJob;
+  }
+  function mapNote(text) {
+    var note = document.getElementById("lmap-note");
+    if (!note) return;
+    note.textContent = text || "";
+    note.hidden = !text;
+  }
+  function ensureMapCard() {
+    var host = document.getElementById("leads-map-host");
+    if (!host) return false;
+    if (!document.getElementById("leads-map-card")) {
+      host.innerHTML = mapCard(true);
+      mountMap();
+    }
+    return true;
+  }
+  function brandColor() {
+    var value = "";
+    try { value = getComputedStyle(document.body).getPropertyValue("--brand").trim(); } catch (error) { value = ""; }
+    return value || "#c8102e";
+  }
+  function mountMap() {
+    var canvas = document.getElementById("leads-map");
+    if (!canvas || S.mapCollapsed) return;
+    if (S.map && S.map.getContainer() === canvas) {
+      S.map.invalidateSize();
+      return;
+    }
+    if (S.map) {
+      try { S.map.remove(); } catch (error) { }
+      S.map = null;
+      S.mapLayer = null;
+    }
+    if (!S.mapLoaded && !S.mapLoading && !S.liveJob) loadMapPoints();
+    ensureLeaflet().then(function (L) {
+      var target = document.getElementById("leads-map");
+      if (!target || target !== canvas || S.map) return;
+      var map = L.map(target, { zoomControl: true, attributionControl: true, worldCopyJump: true, minZoom: 2 });
+      map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+      var tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+      });
+      var failed = 0;
+      tiles.on("tileerror", function () {
+        failed++;
+        if (failed === 3) mapNote(t("lmap.offline"));
+      });
+      tiles.on("tileload", function () {
+        if (failed) { failed = 0; mapNote(""); }
+      });
+      tiles.addTo(map);
+      map.setView([24.7136, 46.6753], 5);
+      S.map = map;
+      S.mapLayer = L.featureGroup().addTo(map);
+      S.mapDrawn = {};
+      map.on("popupopen", function (event) {
+        var root = event.popup && event.popup.getElement ? event.popup.getElement() : null;
+        var button = root && root.querySelector("[data-lmap-chat]");
+        if (button) {
+          button.addEventListener("click", function (click) {
+            click.preventDefault();
+            click.stopPropagation();
+            map.closePopup();
+            openChat({ phone: button.getAttribute("data-number") || "", title: button.getAttribute("data-name") || "" });
+          });
+        }
+      });
+      if (typeof ResizeObserver === "function") {
+        var observer = new ResizeObserver(function () {
+          if (S.map === map && document.body.contains(target)) map.invalidateSize();
+          else observer.disconnect();
+        });
+        observer.observe(target);
+      }
+      drawPoints(S.mapPoints, false);
+      fitMap(true);
+    }).catch(function () {
+      S.mapFailed = true;
+      mapNote(t("lmap.loadFailed"));
+    });
+  }
+  function popupHtml(point) {
+    var phone = String(point.p || "").trim();
+    return '<div class="lmap-pop"><strong><bdi>' + esc(point.t || "") + "</bdi></strong>" +
+      (point.c ? "<small><bdi>" + esc(point.c) + "</bdi></small>" : "") +
+      (phone ? '<span class="lmap-pop-phone">' + esc(phone) + "</span>" +
+        '<button type="button" data-lmap-chat data-number="' + esc(phone) + '" data-name="' + esc(point.t || "") + '">' + SVG.whatsapp.replace('class="lx-wa"', "") + esc(t("lmap.message")) + "</button>" : "") +
+      "</div>";
+  }
+  function drawPoints(points, pulse) {
+    if (!S.map || !S.mapLayer || !window.L) return;
+    var color = brandColor();
+    points.forEach(function (point) {
+      if (S.mapDrawn[point.k]) return;
+      S.mapDrawn[point.k] = true;
+      var marker = window.L.circleMarker([point.la, point.lo], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: color,
+        fillOpacity: 0.92,
+        className: pulse ? "lmap-pulse" : ""
+      });
+      marker.bindPopup(popupHtml(point), { autoPanPadding: [24, 24] });
+      marker.bindTooltip(String(point.t || ""), { direction: "top", offset: [0, -6] });
+      S.mapLayer.addLayer(marker);
+    });
+  }
+  function fitMap(force) {
+    if (!S.map || !S.mapLayer || !S.mapPoints.length) return;
+    var bounds = S.mapLayer.getBounds();
+    if (!bounds.isValid()) return;
+    if (!force) {
+      // Follow the pins: zoom out when one lands outside the view, zoom in while they all sit in a small corner of it.
+      var inside = S.map.getBounds().pad(-0.05).contains(bounds);
+      var target = Math.min(15, S.map.getBoundsZoom(bounds, false, window.L.point(56, 56)));
+      if (inside && target <= S.map.getZoom() + 1) return;
+    }
+    S.map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15, animate: !force });
+  }
+  function scheduleFit() {
+    if (S.mapFitTimer) return;
+    S.mapFitTimer = setTimeout(function () {
+      S.mapFitTimer = null;
+      fitMap(false);
+    }, 1200);
+  }
+  function normalizePoint(raw) {
+    if (!raw) return null;
+    var la = Number(String(raw.la).replace(",", "."));
+    var lo = Number(String(raw.lo).replace(",", "."));
+    if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180 || (la === 0 && lo === 0)) return null;
+    return { k: String(raw.k || la + "," + lo), t: String(raw.t || ""), c: String(raw.c || ""), p: String(raw.p || ""), la: la, lo: lo };
+  }
+  function addMapPoints(list, live) {
+    var fresh = [];
+    list.forEach(function (raw) {
+      var point = normalizePoint(raw);
+      if (!point || S.mapKeys[point.k]) return;
+      S.mapKeys[point.k] = true;
+      S.mapPoints.push(point);
+      fresh.push(point);
+    });
+    if (!fresh.length) {
+      updateMapMeta();
+      return;
+    }
+    if (onPage()) ensureMapCard();
+    drawPoints(fresh, live);
+    updateMapMeta();
+    if (live) scheduleFit();
+  }
+  function clearMap() {
+    S.mapPoints = [];
+    S.mapKeys = {};
+    S.mapDrawn = {};
+    if (S.mapLayer) S.mapLayer.clearLayers();
+  }
+  function loadMapPoints(jobId) {
+    S.mapLoading = true;
+    var query = jobId ? "" : S.query;
+    ui.bridge.send("maps-points", { q: query, jobId: jobId || "", max: 1500 }).then(function (data) {
+      S.mapLoading = false;
+      if (S.liveJob) return;
+      S.mapLoaded = true;
+      clearMap();
+      addMapPoints(Array.isArray(data && data.points) ? data.points : [], false);
+      updateMapMeta();
+      fitMap(true);
+    }).catch(function () {
+      S.mapLoading = false;
+    });
+  }
+  function startLiveMap(jobId) {
+    S.liveJob = jobId;
+    S.mapLoaded = true;
+    clearMap();
+    if (onPage()) {
+      ensureMapCard();
+      if (S.map) S.map.setView([24.7136, 46.6753], 5);
+    }
+    updateMapMeta();
+  }
+  function toggleMap() {
+    S.mapCollapsed = !S.mapCollapsed;
+    try { localStorage.setItem("yajes.leads.mapHidden", S.mapCollapsed ? "1" : "0"); } catch (error) { }
+    var host = document.getElementById("leads-map-host");
+    if (S.map) {
+      try { S.map.remove(); } catch (error) { }
+      S.map = null;
+      S.mapLayer = null;
+    }
+    if (host) host.innerHTML = mapCard(true);
+    mountMap();
+  }
+  // The list follows the search while it runs: the first page is re-read every few seconds (newest first), and the
+  // rows that just arrived are highlighted. Paging or filtering the list pauses this so the rows do not jump.
+  function scheduleLiveResults() {
+    if (S.liveRefresh) return;
+    var wait = Math.max(0, 2500 - (Date.now() - S.liveLast));
+    S.liveRefresh = setTimeout(function () {
+      S.liveRefresh = null;
+      S.liveLast = Date.now();
+      if (!onPage() || S.offset !== 0 || S.query || S.resultsLoading) return;
+      var before = {};
+      S.results.forEach(function (row) { before[row.key] = true; });
+      var hadRows = S.results.length > 0;
+      ui.bridge.send("maps-results", { q: "", offset: 0, limit: S.limit }).then(function (data) {
+        if (S.query || S.offset !== 0) return;
+        S.results = Array.isArray(data.rows) ? data.rows : [];
+        S.total = Number(data.total) || 0;
+        S.resultsLoaded = true;
+        S.freshKeys = {};
+        if (hadRows) S.results.forEach(function (row) { if (!before[row.key]) S.freshKeys[row.key] = true; });
+        if (S.data && S.data.stats) {
+          S.data.stats.places = S.total;
+          var stats = document.getElementById("leads-stats");
+          var active = document.activeElement;
+          if (stats && !(active && stats.contains(active))) {
+            stats.innerHTML = summary(snapshot());
+            bindSchedule();
+          }
+        }
+        updateResults();
+      }).catch(function () { });
+    }, wait);
+  }
   // ---- Page ----
 
   function summary(snap) {
@@ -744,6 +1057,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       ? '<button class="button secondary small" data-leads-action="pause" data-job="' + esc(job.id) + '">' + icon("pause") + esc(t("leads.pause")) + "</button>" +
         '<button class="button secondary small" data-leads-action="cancel" data-job="' + esc(job.id) + '">' + svg("stop") + esc(t("leads.stop")) + "</button>"
       : '<button class="button secondary small" data-leads-action="start" data-job="' + esc(job.id) + '">' + icon(resume ? "play" : job.lastRunAt ? "refresh" : "play") + esc(startLabel) + "</button>" +
+        (Number(job.found) || job.lastRunAt ? '<button class="lx-icon-btn" data-leads-action="export-job" data-job="' + esc(job.id) + '" aria-haspopup="menu" aria-label="' + esc(t("lmap.exportJob")) + '" data-tip="' + esc(t("lmap.exportJob")) + '">' + icon("download") + "</button>" : "") +
         '<button class="lx-icon-btn" data-leads-action="edit" data-job="' + esc(job.id) + '" aria-label="' + esc(t("leads.edit")) + '" data-tip="' + esc(t("leads.edit")) + '">' + icon("compose") + "</button>" +
         '<button class="lx-icon-btn danger" data-leads-action="delete" data-job="' + esc(job.id) + '" aria-label="' + esc(t("leads.delete")) + '" data-tip="' + esc(t("leads.delete")) + '">' + icon("trash") + "</button>";
     var progress = jobProgress(job);
@@ -821,7 +1135,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var rows = S.results.map(function (row, index) {
       var phone = phoneText(row);
       var site = websiteUrl(row.website);
-      return '<tr data-leads-row="' + index + '" tabindex="0">' +
+      return '<tr data-leads-row="' + index + '" tabindex="0"' + (S.freshKeys[row.key] ? ' class="lmap-fresh"' : "") + ">" +
         '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
         (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
         (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
@@ -831,14 +1145,13 @@ body.dark .lx-engine.failed{border-color:#5c2420}
           : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
         "<td>" + ratingHtml(row, true) + "</td>" +
         '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
-        '<td><span class="lx-date">' + esc(formatDay(row.lastSeen)) + "</span></td>" +
         "</tr>";
     }).join("");
     var from = S.offset + 1;
     var to = Math.min(S.offset + S.limit, S.total);
     return '<div class="table-wrap"><table class="lx-table">' +
-      '<colgroup><col style="width:31%"><col style="width:19%"><col style="width:11%"><col><col style="width:12%"></colgroup>' +
-      "<thead><tr><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + "</th><th>" + esc(t("leads.colLastSeen")) + "</th></tr></thead>" +
+      '<colgroup><col style="width:34%"><col style="width:20%"><col style="width:11%"><col></colgroup>' +
+      "<thead><tr><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + "</th></tr></thead>" +
       "<tbody>" + rows + "</tbody></table>" +
       '<div class="table-footer"><span>' + esc(t("leads.resultsCount", { from: ui.num(from), to: ui.num(to), total: ui.num(S.total) })) + "</span>" +
       '<div class="pager"><button class="button secondary small" data-leads-action="prev" ' + (S.offset === 0 ? "disabled" : "") + ">" + esc(t("leads.prev")) + "</button>" +
@@ -877,6 +1190,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (empty ? '<div id="leads-body">' + emptyHero() + "</div>" :
         '<div id="leads-body"><div class="card lx-summary" id="leads-stats">' + summary(snap) + "</div>" +
         '<div id="leads-jobs-host">' + jobsSection(snap) + "</div>" +
+        '<div id="leads-map-host">' + mapCard() + "</div>" +
         '<div class="lx-section"><h2>' + esc(t("leads.resultsTitle")) + "</h2>" +
         '<div class="lx-toolbar" id="leads-results-tools"' + (hasResults ? "" : " hidden") + ">" +
         '<label class="search-field">' + icon("search") + '<input id="leads-results-search" type="search" value="' + esc(S.query) + '" placeholder="' + esc(t("leads.resultsSearch")) + '" autocomplete="off"></label>' +
@@ -907,6 +1221,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     }
     var jobs = document.getElementById("leads-jobs-host");
     if (jobs) jobs.innerHTML = jobsSection(snap);
+    var mapHost = document.getElementById("leads-map-host");
+    if (mapHost && !document.getElementById("leads-map-card")) {
+      var card = mapCard(false);
+      if (card) {
+        mapHost.innerHTML = card;
+        mountMap();
+      }
+    }
     var tools = document.getElementById("leads-results-tools");
     if (tools) tools.hidden = !(S.results.length > 0 || !!S.query || Number(snap.stats.places) > 0);
   }
@@ -918,6 +1240,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function bind() {
     loadState(false);
     if (!S.resultsLoaded && !S.resultsLoading) loadResults();
+    mountMap();
     var search = document.getElementById("leads-results-search");
     if (search) {
       search.addEventListener("input", function () {
@@ -926,6 +1249,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         S.searchTimer = setTimeout(function () {
           S.offset = 0;
           loadResults();
+          if (!S.liveJob) loadMapPoints();
         }, 300);
       });
     }
@@ -1058,8 +1382,83 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         ui.toast(t("leads.noWhatsApp"), "warning");
         return;
       }
-      window.open("https://wa.me/" + first.number, "_blank", "noopener");
+      openChatComposer(first.number, row.title || "");
     }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+  }
+  // WhatsApp from a lead stays in the app: a message box that sends through the connected account, or the chat
+  // opened in the app's own WhatsApp window. Without a connection it says so, with one button to connect.
+  function whatsAppConnected() {
+    var state = typeof ui.state === "function" ? ui.state() : null;
+    return !!(state && (state.connection === "connected" || (state.connection === undefined && state.connected)));
+  }
+  function runAppAction(action) {
+    var proxy = document.createElement("button");
+    proxy.setAttribute("data-action", action);
+    proxy.hidden = true;
+    document.body.appendChild(proxy);
+    proxy.click();
+    proxy.remove();
+  }
+  function openChatComposer(number, name) {
+    var title = name ? t("lmap.chatTitle", { name: name }) : t("lmap.chatTitleNoName");
+    var to = '<div class="lmap-chat-to">' + SVG.whatsapp.replace('class="lx-wa"', "") + "<div><strong><bdi>" + esc(name || ("+" + number)) + "</bdi></strong><bdi>+" + esc(number) + "</bdi></div></div>";
+    if (!whatsAppConnected()) {
+      var notice = ui.showModal(title, "", [
+        { label: t("modal.cancel") },
+        { label: t("lmap.connect"), kind: "primary", onClick: function () { setTimeout(function () { runAppAction("connect"); }, 0); return true; } }
+      ]);
+      notice.innerHTML = '<div class="lmap-chat">' + to + '<div class="lmap-connect" role="alert">' + icon("plug") +
+        "<div><strong>" + esc(t("lmap.notConnectedTitle")) + "</strong><p>" + esc(t("lmap.notConnectedBody")) + "</p></div></div></div>";
+      return;
+    }
+    var body = ui.showModal(title, t("lmap.chatHint"), [
+      { label: t("lmap.chatOpen"), onClick: function () {
+        ui.bridge.send("maps-chat-open", { number: number }).then(function () {
+          ui.toast(t("lmap.chatOpened"), "success");
+        }).catch(function (error) { chatError(error, number, name); });
+        return true;
+      } },
+      { label: t("lmap.chatSend"), kind: "primary", onClick: function (element) {
+        var area = element.querySelector("#lmap-chat-text");
+        var text = area ? area.value.trim() : "";
+        if (!text) {
+          ui.toast(t("lmap.chatEmpty"), "warning");
+          if (area) area.focus();
+          return false;
+        }
+        ui.toast(t("lmap.chatSending"), "info");
+        ui.bridge.send("maps-chat-send", { number: number, text: text, name: name }, 120000).then(function () {
+          ui.toast(t("lmap.chatSent"), "success");
+        }).catch(function (error) { chatError(error, number, name, text); });
+        return true;
+      } }
+    ], { wide: true });
+    body.innerHTML = '<div class="lmap-chat">' + to + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
+    var area = body.querySelector("#lmap-chat-text");
+    if (area) {
+      area.focus();
+      area.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          var primary = body.closest(".modal").querySelector(".modal-actions .button.primary");
+          if (primary) primary.click();
+        }
+      });
+    }
+  }
+  function chatError(error, number, name, text) {
+    var message = (error && error.message) || t("toast.error");
+    // The connection dropped between opening the box and sending: show the connect step instead of a bare error.
+    if (!whatsAppConnected()) {
+      openChatComposer(number, name);
+      return;
+    }
+    ui.toast(message, "error");
+    if (text) {
+      openChatComposer(number, name);
+      var area = document.getElementById("lmap-chat-text");
+      if (area) area.value = text;
+    }
   }
 
   function copyText(text) {
@@ -1245,7 +1644,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   function exportLeads(kind) {
     if (kind === "csv") {
-      ui.bridge.send("maps-export", { q: S.query }, 300000).then(function (data) {
+      ui.bridge.send("maps-export", { q: S.exportJob ? "" : S.query, jobId: S.exportJob }, 300000).then(function (data) {
         if (data && data.cancelled) return;
         ui.toast(t("leads.exported", { count: ui.num((data && data.count) || 0) }), "success");
       }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
@@ -1337,8 +1736,26 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
         return;
       case "export":
+        S.exportJob = "";
         openExportMenu(element);
         return;
+      case "export-job":
+        S.exportJob = jobId;
+        openExportMenu(element);
+        return;
+      case "map-toggle":
+        toggleMap();
+        return;
+      case "map-fit":
+        fitMap(true);
+        return;
+      case "chat-number": {
+        var number = element.getAttribute("data-number") || "";
+        var label = element.getAttribute("data-name") || "";
+        if (S.map) S.map.closePopup();
+        openChat({ phone: number, title: label });
+        return;
+      }
       default:
         return;
     }
@@ -1367,7 +1784,20 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (statusChanged || !progress) renderLive();
       else progress.innerHTML = jobProgress(job);
     }
+    if (message.kind === "progress" && message.status === "running" && message.phase !== "engine") {
+      if (S.liveJob !== message.jobId) startLiveMap(message.jobId);
+      if (Array.isArray(message.points) && message.points.length) addMapPoints(message.points, true);
+      if (Number(message.found) > 0) scheduleLiveResults();
+    }
     if (message.kind === "finished") {
+      var finishedJob = message.jobId;
+      clearTimeout(S.liveRefresh);
+      S.liveRefresh = null;
+      if (S.liveJob === finishedJob) {
+        S.liveJob = "";
+        // Keep this search's pins on the map, now read back from the saved list.
+        loadMapPoints(finishedJob);
+      }
       loadState(true);
       loadResults();
       if (message.status === "done") {
@@ -1387,7 +1817,10 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   YAJES.events = YAJES.events || {};
   YAJES.events.maps = handleMapsEvent;
-  YAJES.leads = { query: function () { return S.query; } };
+  YAJES.leads = {
+    query: function () { return S.exportJob ? "" : S.query; },
+    jobId: function () { return S.exportJob || ""; }
+  };
 
   YAJES.registerToolPage("leads", {
     titleKey: "leads.title",

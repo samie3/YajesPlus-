@@ -235,7 +235,7 @@ public partial class YajesForm
 
 	private List<MapsPlaceRow> GoogleLeadRows(JObject payload)
 	{
-		return MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "").ToList();
+		return MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "", payload.Value<string>("jobId") ?? "").ToList();
 	}
 
 	private List<GoogleContactInput> GoogleLeadContacts(JObject payload)
@@ -525,11 +525,9 @@ public partial class YajesForm
 		if (source == "leads")
 		{
 			List<MapsPlaceRow> leads = GoogleLeadRows(payload);
-			title = GoogleText("Yajes Plus leads ", "نتائج ياجس بلس ") + stamp;
+			title = MapsExportName(payload.Value<string>("q") ?? "", payload.Value<string>("jobId") ?? "");
 			tab = GoogleText("Leads", "النتائج");
-			header = rtl
-				? new List<string> { "النشاط", "التصنيف", "الجوال", "الموقع", "البريد", "العنوان", "التقييم", "المراجعات", "خط العرض", "خط الطول", "رابط Google Maps", "معرّف المكان", "أول ظهور", "آخر ظهور", "مرات الظهور" }
-				: MapsExportHeaders.ToList();
+			header = (rtl ? MapsExportHeadersArabic : MapsExportHeaders).ToList();
 			rows = leads.Select(row => (IList<string>)MapsExportCells(row).ToList()).ToList();
 		}
 		else if (source == "campaigns")
