@@ -940,6 +940,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <span class="token-label">${esc(t("composer.variables"))}</span>
               ${variableChipsHtml()}
             </div>
+            <div id="composer-kit"></div>
           </div>
           <div class="composer-actions">
             <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
@@ -988,7 +989,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function previewVariables(text) {
     const variables = window.YAJES.messageVariables;
     const recipient = previewRecipient();
-    return variables.expand(text, {
+    // fill = {a|b} spintax + variables, the same as MessageVariables.Fill; with no rng the first option shows.
+    return variables.fill(text, {
       name: recipient.name,
       number: recipient.number,
       params: [],
@@ -1188,14 +1190,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const body = showModal(t("composer.buttonsTitle"), t("composer.buttonsBody"), [
       { label: t("modal.cancel") },
       { label: t("composer.buttonsSave"), kind: "primary", onClick: (element) => {
-        const buttons = [];
-        for (let i = 0; i < 3; i += 1) {
-          const text = (element.querySelector("#btn-text-" + i)?.value || "").trim();
-          const type = element.querySelector("#btn-type-" + i)?.value || "url";
-          const value = (element.querySelector("#btn-value-" + i)?.value || "").trim();
-          if (!text || !value) continue;
-          buttons.push(type === "phone" ? { text, type: "phone", phone: value } : { text, type: "url", url: value });
-        }
+        // Call buttons take a phone number only, link buttons a valid web address (composer-kit.js); the dialog
+        // stays open with the error under the field until every filled row is valid.
+        const checked = window.YAJES.composerKit.validateButtonRows(element, 3);
+        if (!checked.ok) return false;
+        const buttons = checked.buttons;
         const title = (element.querySelector("#buttons-title")?.value || "").trim();
         const footer = (element.querySelector("#buttons-footer")?.value || "").trim();
         bridge.send("save-buttons", { audience, variant, title, footer, buttons }).then((data) => {
@@ -1211,13 +1210,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="field-grid" style="grid-template-columns:1.1fr .7fr 1.6fr;gap:8px;margin-bottom:8px">
         <input id="btn-text-${i}" type="text" maxlength="60" placeholder="${esc(t("composer.buttonText"))}" value="${esc(existing.text || "")}">
         <select id="btn-type-${i}" class="select"><option value="url" ${existing.type === "phone" ? "" : "selected"}>${esc(t("composer.buttonLink"))}</option><option value="phone" ${existing.type === "phone" ? "selected" : ""}>${esc(t("composer.buttonCall"))}</option></select>
-        <input id="btn-value-${i}" type="text" dir="ltr" placeholder="https://example.com / +9665…" value="${esc(value)}">
+        <input id="btn-value-${i}" type="text" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(value)}">
       </div>`;
     }).join("");
     body.innerHTML = `<div class="field-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
       <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60"></label>
       <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60"></label>
     </div>${rows}<div class="text-xs subtle">${esc(t("composer.buttonsHint"))}</div>`;
+    window.YAJES.composerKit.bindButtonRows(body, 3);
   }
 
   function previewBubbleHtml(text) {
@@ -1267,6 +1267,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const textarea = document.getElementById("composer-text");
     const select = document.getElementById("template-select");
     if (!textarea) return;
+    if (window.YAJES.composerKit) {
+      // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the preview recipient.
+      window.YAJES.composerKit.mount(document.getElementById("composer-kit"), textarea, {
+        context: () => {
+          const recipient = previewRecipient();
+          return recipient.real && recipient.name.trim() ? { name: recipient.name, number: recipient.number || "+966551234567" } : {};
+        }
+      });
+    }
     textarea.addEventListener("input", () => {
       updateComposerPreview();
       clearTimeout(composerSaveTimer);
