@@ -9,9 +9,10 @@
   const palette = document.getElementById("command-palette");
 
   // The only external site the app links to. Terms and privacy live on one page; change it here only.
-  const SITE_URL = "https://yaajes.com";
-  const TERMS_URL = "https://yaajes.com/p/terms";
-  const HELP_EMAIL = "help@yaajes.com";
+  // Web addresses come from the app (AppLinks.cs) in state.links; nothing here names a page.
+  const appLinks = () => (state && state.links) || {};
+  const siteUrl = () => appLinks().site || "";
+  const termsUrl = () => (state && state.language === "ar" ? appLinks().termsAr : appLinks().termsEn) || "";
   const PREFS_KEY = "yajes.prefs.v1";
   const ACTIVITY_KEY = "yajes.activity.v1";
   const FAVORITES_KEY = "yajes.favorites.v1";
@@ -394,6 +395,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       state.advanced = Object.assign({}, state.advanced, next.advanced);
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
+    if (next.links && typeof next.links === "object") state.links = next.links;
     applyPreferences();
     applyStaticText();
     renderChrome();
@@ -2695,6 +2697,43 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   let modalCloseLayer = null;
+  // ---- First-run welcome -----------------------------------------------------------------------------
+  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): three short steps,
+  // each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
+  const ONBOARDING_KEY = "yajes.onboarding.v1";
+  function maybeShowOnboarding() {
+    if (route !== "home" || state.running) return;
+    let seen = true;
+    try { seen = !!localStorage.getItem(ONBOARDING_KEY); } catch (error) { }
+    if (seen) return;
+    const fresh = !state.counts.contacts && !state.counts.groups && connectionKey() !== "connected";
+    try { localStorage.setItem(ONBOARDING_KEY, fresh ? "shown" : "skipped-existing"); } catch (error) { }
+    if (!fresh) return;
+    const steps = [
+      { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
+      { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
+      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "onboarding.campaign.button", run: () => navigate("composer") }
+    ];
+    // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
+    let chosen = false;
+    const runStep = (step) => { chosen = true; closeModal(); step.run(); };
+    const body = showModal(t("onboarding.title"), t("onboarding.subtitle"), [
+      { label: t("onboarding.skip"), kind: "ghost" },
+      { label: t("onboarding.start"), kind: "primary", onClick: () => { runStep(steps[0]); return false; } }
+    ], { onClose: () => { if (!chosen && window.YAJES.tour) window.YAJES.tour.onRender(route, state.language); } });
+    body.innerHTML = `<ol class="onboarding-steps">${steps.map((step, index) => `<li class="onboarding-step">
+        <span class="onboarding-mark">${num(index + 1)}</span>
+        <span class="onboarding-copy"><strong>${esc(t(step.title))}</strong><small>${esc(t(step.body))}</small></span>
+        <button type="button" class="button secondary small" data-onboarding-step="${index}">${icon(step.icon)}${esc(t(step.button))}</button>
+      </li>`).join("")}</ol>`;
+    body.querySelectorAll("[data-onboarding-step]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        runStep(steps[Number(button.getAttribute("data-onboarding-step"))]);
+      });
+    });
+  }
+
   function showModal(title, body, actions, options) {
     const opts = options || {};
     // A modal opened from another modal replaces it; focus still returns to what opened the first one.
@@ -3469,7 +3508,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   // External links go only to Yajes Plus's own site and support address.
   function openSite(url) {
-    const target = url === "help" ? "mailto:" + HELP_EMAIL : url === "terms" ? TERMS_URL : SITE_URL;
+    const target = url === "help" ? appLinks().help : url === "terms" ? termsUrl() : siteUrl();
+    if (!target) return;
     try { window.open(target, "_blank"); } catch (error) { }
   }
 
@@ -3658,7 +3698,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "google-connect": googleConnect(); break;
       case "google-cancel": bridge.send("google.cancel", {}).catch(() => { }); break;
       case "google-disconnect": googleDisconnect(); break;
-      case "google-privacy": bridge.send("google.open", { url: TERMS_URL }).catch(() => { }); break;
+      case "google-privacy": bridge.send("google.open", { url: termsUrl() }).catch(() => { }); break;
       case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
       case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
       case "google-save-leads": googleSaveContacts("leads"); break;
@@ -4184,7 +4224,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
-    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: () => TERMS_URL,
+    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
     google: () => google,
@@ -4227,6 +4267,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           render();
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
+          maybeShowOnboarding();
         } catch (error) {
           bootFailed(error);
         }

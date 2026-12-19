@@ -102,7 +102,7 @@ public partial class YajesForm
 			contacts = tokens != null && tokens.HasScope(GoogleConfig.ScopeContacts),
 			calendar = tokens != null && tokens.HasScope(GoogleConfig.ScopeCalendar),
 			sheets = tokens != null && tokens.HasScope(GoogleConfig.ScopeSheets),
-			privacyUrl = GoogleConfig.PrivacyUrl
+			privacyUrl = AppLinks.Terms(Strings.IsRTL())
 		};
 	}
 
@@ -206,7 +206,7 @@ public partial class YajesForm
 			return;
 		}
 		string host = uri.Host.ToLowerInvariant();
-		string[] allowed = { "yaajes.com", "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
+		string[] allowed = { new Uri(AppLinks.Site).Host, new Uri(AppLinks.TermsEnglish).Host, new Uri(AppLinks.TermsArabic).Host, "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
 		if (allowed.Contains(host))
 		{
 			GoogleLaunch(uri.AbsoluteUri);

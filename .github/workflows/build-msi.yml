@@ -144,7 +144,7 @@ jobs:
 
       - name: Real window screenshots, cold start and memory (CI-only tool, not shipped)
         run: |
-          dotnet build tools\uishots\UiShots.csproj -c Release -v minimal -p:UseSharedCompilation=false
+          dotnet build tools\uishots\UiShots.csproj -c Release -v minimal -p:UseSharedCompilation=false -p:AppVersion=$env:VERSION
           if ($LASTEXITCODE -ne 0) { throw 'UiShots build failed' }
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools\uishots\ui-evidence.ps1 -Msi "YajesPlus-$env:VERSION.msi" -Version $env:VERSION -UiShots tools\uishots\bin\Release\net48\UiShots.exe -OutDir "$env:RUNNER_TEMP\ui-evidence"
           if ($LASTEXITCODE -ne 0) { throw "UI evidence failed ($LASTEXITCODE)" }

@@ -8,6 +8,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>UiShots</AssemblyName>
+    <!-- The app reads Application.ProductVersion, which is this tool's version when it hosts the main window. -->
+    <AppVersion Condition="'$(AppVersion)' == ''">1.0.0</AppVersion>
+    <Version>$(AppVersion)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AppBin>..\..\bin\Release\net48\</AppBin>
   </PropertyGroup>
   <ItemGroup>

@@ -43,8 +43,7 @@ public class About : MyMaterialPopOp
 		InitializeComponent();
 		base.Icon = Strings.AppIcon;
 		generalSettings = _generalSettings;
-		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-		lblSoftwarename.Text = (string.IsNullOrWhiteSpace(customFormConfig?.AppName) ? DefaultAppName : customFormConfig.AppName.Trim());
+		lblSoftwarename.Text = Strings.AppTitle;
 		materialLabel2.Text = GetAppVersion();
 		materialButton2.Text = Strings.DeActivateLicence;
 	}
@@ -71,8 +70,7 @@ public class About : MyMaterialPopOp
 
 	private void initLanguages()
 	{
-		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-		string text = (string.IsNullOrWhiteSpace(customFormConfig?.AppName) ? DefaultAppName : customFormConfig.AppName.Trim());
+		string text = Strings.AppTitle;
 		Text = (string.IsNullOrEmpty(Strings.AboutLicence) ? "Sobre a licença" : (Strings.AboutLicence + " - " + text));
 		materialLabel1.Text = Strings.Version;
 		materialLabel3.Text = Strings.LicenceInformation;
@@ -80,8 +78,6 @@ public class About : MyMaterialPopOp
 		materialLabel6.Text = Strings.LicenceExpiresOn;
 		materialButton1.Text = Strings.OK;
 	}
-
-	private const string DefaultAppName = "Yajes Plus";
 
 	private static string GetAppVersion()
 	{

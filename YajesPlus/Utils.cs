@@ -634,42 +634,10 @@ public static class Utils
 		return materialSkinManager;
 	}
 
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool DestroyIcon(IntPtr handle);
-
 	public static void ApplyBranding(Form form, string titleSuffix = null)
 	{
-		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-		string text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName.Trim());
-		form.Text = (string.IsNullOrWhiteSpace(titleSuffix) ? text : (text + " " + titleSuffix));
-		try
-		{
-			string text2 = Path.Combine(Application.StartupPath, "icon.png");
-			if (File.Exists(text2))
-			{
-				using (Bitmap bitmap = new Bitmap(text2))
-				{
-					IntPtr hicon = bitmap.GetHicon();
-					try
-					{
-						using (Icon tmp = Icon.FromHandle(hicon))
-						{
-							form.Icon = (Icon)tmp.Clone();
-						}
-					}
-					finally
-					{
-						DestroyIcon(hicon);
-					}
-					return;
-				}
-			}
-			form.Icon = Strings.AppIcon;
-		}
-		catch
-		{
-			form.Icon = Strings.AppIcon;
-		}
+		form.Text = string.IsNullOrWhiteSpace(titleSuffix) ? Strings.AppTitle : (Strings.AppTitle + " " + titleSuffix);
+		form.Icon = Strings.AppIcon;
 	}
 }
 
