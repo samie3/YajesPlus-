@@ -26,12 +26,7 @@
     "addMembers.importInvalid": "{invalid} invalid rows skipped",
     "addMembers.paste": "Paste numbers",
     "addMembers.pasteTitle": "Paste phone numbers",
-    "addMembers.pasteBody": "One number per line. Commas, semicolons and tabs also work.",
-    "addMembers.pasteLabel": "Phone numbers",
-    "addMembers.pastePlaceholder": "0551234567\n+966 55 765 4321\n966501234567",
-    "addMembers.pasteAction": "Add numbers",
-    "addMembers.pasteEmpty": "Paste at least one number.",
-    "addMembers.pasted": "Added {added} numbers ({duplicates} duplicates, {invalid} invalid skipped)",
+    "addMembers.pasteBody": "Numbers are read as soon as you paste, in any layout. Repeats are removed.",
     "addMembers.numbersCount": "{count} numbers ready",
     "addMembers.noNumbers": "No numbers imported yet.",
     "addMembers.delays": "Delay settings",
@@ -101,12 +96,7 @@
     "addMembers.importInvalid": "تم تخطي {invalid} صفًا غير صالح",
     "addMembers.paste": "لصق الأرقام",
     "addMembers.pasteTitle": "لصق أرقام الهاتف",
-    "addMembers.pasteBody": "رقم واحد في كل سطر. تدعم الفواصل والفواصل المنقوطة وعلامات الجدولة أيضًا.",
-    "addMembers.pasteLabel": "أرقام الهاتف",
-    "addMembers.pastePlaceholder": "0551234567\n+966 55 765 4321\n966501234567",
-    "addMembers.pasteAction": "إضافة الأرقام",
-    "addMembers.pasteEmpty": "الصق رقمًا واحدًا على الأقل.",
-    "addMembers.pasted": "تمت إضافة {added} رقمًا ({duplicates} مكررًا و{invalid} غير صالح تم تخطيه)",
+    "addMembers.pasteBody": "تُقرأ الأرقام فور لصقها بأي ترتيب، وتُحذف المكررة.",
     "addMembers.numbersCount": "{count} رقمًا جاهزًا",
     "addMembers.noNumbers": "لم يتم استيراد أي أرقام بعد.",
     "addMembers.delays": "إعدادات التأخير",
@@ -701,36 +691,17 @@
   }
 
   function openPaste() {
-    const body = ui.showModal(t("addMembers.pasteTitle"), t("addMembers.pasteBody"), [
-      { label: t("common.cancel") },
-      {
-        label: t("addMembers.pasteAction"),
-        kind: "primary",
-        onClick: function () {
-          const area = document.getElementById("add-members-paste-text");
-          const text = area ? area.value : "";
-          if (!text.trim()) {
-            ui.toast(t("addMembers.pasteEmpty"), "warning");
-            return false;
-          }
-          ui.bridge.send("add-members.paste", { text: text }, 60000).then(function (data) {
-            st.snapshot = data.snapshot || st.snapshot;
-            lastNumbersKey = "";
-            patch();
-            ui.toast(t("addMembers.pasted", {
-              added: ui.num(data.added || 0),
-              duplicates: ui.num(data.duplicates || 0),
-              invalid: ui.num(data.invalid || 0)
-            }), Number(data.added) > 0 ? "success" : "warning");
-          }).catch(function (error) {
-            ui.toast(error.message || t("addMembers.genericError"), "error");
-          });
-        }
+    window.YAJES.pasteNumbers.open({
+      title: t("addMembers.pasteTitle"),
+      body: t("addMembers.pasteBody"),
+      target: "add-members",
+      commit: function (text) { return ui.bridge.send("add-members.paste", { text: text }, 120000); },
+      done: function (data) {
+        st.snapshot = data.snapshot || st.snapshot;
+        lastNumbersKey = "";
+        patch();
       }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("addMembers.pasteLabel"))}</span><textarea id="add-members-paste-text" class="paste-area" rows="8" placeholder="${esc(t("addMembers.pastePlaceholder"))}" spellcheck="false"></textarea></label>`;
-    const area = document.getElementById("add-members-paste-text");
-    if (area) area.focus();
+    });
   }
 
   function startRun() {

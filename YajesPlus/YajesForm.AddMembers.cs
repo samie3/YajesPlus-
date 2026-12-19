@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json.Linq;
+using YajesPlus.Contacts;
 using OfficeOpenXml;
 using WASender;
 using WASender.Models;
@@ -370,10 +371,12 @@ public partial class YajesForm
 				throw new InvalidOperationException(AddMembersText("Stop the run before importing numbers.", "أوقف التشغيل قبل استيراد الأرقام."));
 			}
 		}
-		List<string> candidates = AddMembersSplitPastedNumbers(payload == null ? null : payload.Value<string>("text"));
+		ContactParseResult parsed;
+		List<string> candidates = NumbersForTool(payload == null ? null : payload.Value<string>("text"), out parsed);
 		int added = 0;
-		int duplicates = 0;
-		int invalid = 0;
+		int duplicates = parsed.Duplicates;
+		int existing = 0;
+		int invalid = parsed.Invalid;
 		foreach (string candidate in candidates)
 		{
 			string result = AddMembersAddNumber(candidate);
@@ -383,7 +386,7 @@ public partial class YajesForm
 			}
 			else if (result == "duplicate")
 			{
-				duplicates++;
+				existing++;
 			}
 			else
 			{
@@ -397,54 +400,11 @@ public partial class YajesForm
 				read = candidates.Count,
 				added,
 				duplicates,
+				existing,
 				invalid,
 				snapshot = AddMembersSnapshot()
 			}
 		};
-	}
-
-	private static List<string> AddMembersSplitPastedNumbers(string text)
-	{
-		List<string> result = new List<string>();
-		string[] lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-		foreach (string rawLine in lines)
-		{
-			string line = rawLine.Trim();
-			if (line.Length == 0)
-			{
-				continue;
-			}
-			if (line.IndexOfAny(new[] { ',', ';', '\t' }) >= 0)
-			{
-				foreach (string part in line.Split(new[] { ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-				{
-					string item = part.Trim();
-					if (item.Length > 0)
-					{
-						result.Add(item);
-					}
-				}
-				continue;
-			}
-			string[] chunks = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-			int digitCount = line.Count(char.IsDigit);
-			if (chunks.Length == 1 || (digitCount >= 8 && digitCount <= 15))
-			{
-				// Spaces/dashes inside one number (e.g. "+966 55 123 4567").
-				result.Add(line);
-			}
-			else
-			{
-				foreach (string chunk in chunks)
-				{
-					if (chunk.Any(char.IsDigit))
-					{
-						result.Add(chunk);
-					}
-				}
-			}
-		}
-		return result;
 	}
 
 	private WebCommandResult AddMembersLoadGroups()

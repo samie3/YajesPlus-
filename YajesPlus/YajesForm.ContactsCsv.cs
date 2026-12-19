@@ -81,7 +81,9 @@ public partial class YajesForm
 				{
 					added = parsed.Contacts.Count,
 					duplicates = parsed.Duplicates,
+					existing = parsed.Existing,
 					invalid = parsed.Invalid,
+					full = parsed.OverLimit,
 					snapshot = ContactsFileSnapshot()
 				}
 			};

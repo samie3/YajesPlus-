@@ -1103,27 +1103,12 @@ body.compact .page { padding-top: 22px; }
   .log-kind { display: none; }
 }
 
-/* Leads (Google Maps pipeline) */
-.leads-schedule { margin-bottom: 16px; }
-.leads-schedule-body { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
-.leads-schedule-body .field { max-width: 150px; }
+/* Section headings and pagers */
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 20px 0 10px; }
 .section-head h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
 .section-head p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-.job-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-.job-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; }
-.job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.job-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
-.job-title strong { font-size: 13.5px; }
-.job-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.job-meta { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11.5px; flex-wrap: wrap; }
-.job-progress { display: flex; gap: 6px; flex-wrap: wrap; }
-.job-error { color: #b42318; font-size: 11.5px; }
 .badge.danger { background: #fde8e7; color: #b42318; }
 .pager { display: flex; gap: 6px; }
-.leads-checks { display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 12.5px; }
-.leads-checks label { display: flex; align-items: center; gap: 7px; }
-@media (max-width: 900px) { .job-grid { grid-template-columns: 1fr; } }
 
 /* Paste import */
 .paste-area {
@@ -1176,6 +1161,9 @@ body.compact .page { padding-top: 22px; }
 .csv-file-main > .icon { width: 20px; height: 20px; flex: 0 0 20px; color: var(--brand); }
 .csv-file-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .csv-file-hint { margin-top: 2px; color: var(--muted); font-size: 11px; }
+.csv-facts { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.csv-facts strong { color: var(--ink); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.csv-facts .warn strong { color: var(--warning); }
 .csv-name-missing { color: var(--subtle); font-style: italic; }
 .csv-row-actions { text-align: end; white-space: nowrap; }
 .csv-row-actions .button { gap: 5px; }
@@ -1210,8 +1198,6 @@ body.compact .page { padding-top: 22px; }
 }
 .cell-wrap { white-space: normal; overflow-wrap: anywhere; }
 
-#leads-results td { vertical-align: middle; }
-#leads-results td > span { display: block; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 
 .wa-clamp { position: relative; max-height: 118px; overflow: hidden; }
 .wa-clamp::after {
@@ -1328,7 +1314,6 @@ body.dark .notice.success { border-color: rgba(50, 213, 131, 0.4); color: var(--
 body.dark .step.done .step-marker { border-color: var(--brand); }
 body.dark .category-chip.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink); }
 body.dark .badge.danger { background: var(--danger-soft); color: var(--danger); }
-body.dark .job-error { color: var(--danger); }
 body.dark .toast { background: #1d2925; border: 1px solid var(--line-strong); color: var(--ink); }
 body.dark .modal { border-color: var(--line); }
 body.dark .modal-layer,
