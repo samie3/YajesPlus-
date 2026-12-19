@@ -12,7 +12,7 @@ namespace YajesPlus.UI;
 
 public sealed class WebShell : UserControl
 {
-	private const string HostName = "yajes.local";
+	private const string HostName = WebUiAssets.HostName;
 
 	private WebView2 webView = new WebView2();
 
@@ -145,7 +145,7 @@ public sealed class WebShell : UserControl
 		fallbackRetry.Visible = false;
 		fallbackHelp.Visible = false;
 		fallbackRetry.Click += (sender, e) => RetryStartup();
-		fallbackHelp.Click += (sender, e) => OpenExternal("https://yaajes.com");
+		fallbackHelp.Click += (sender, e) => OpenExternal(AppLinks.Site);
 		startupWatchdog.Tick += StartupWatchdogTick;
 		fallback.Controls.Add(fallbackTitle);
 		fallback.Controls.Add(fallbackDetail);
@@ -218,10 +218,15 @@ public sealed class WebShell : UserControl
 			core.NavigationStarting += CoreNavigationStarting;
 			core.NewWindowRequested += CoreNewWindowRequested;
 			core.ProcessFailed += CoreProcessFailed;
-			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+			SetStage("preparing the workspace files");
+			await WebUiAssets.AttachAsync(core, userData, "workspace");
+			if (view != webView)
+			{
+				return;
+			}
 			initialized = true;
 			SetStage("loading the workspace page");
-			core.Navigate("https://" + HostName + "/index.html");
+			core.Navigate(WebUiAssets.PageUrl("index.html"));
 		}
 		catch (Exception ex)
 		{
@@ -314,7 +319,7 @@ public sealed class WebShell : UserControl
 			return;
 		}
 		// Mail links only for the support address; everything else must be a web page.
-		bool supportMail = target.Scheme == Uri.UriSchemeMailto && string.Equals(target.UserInfo + "@" + target.Host, "help@yaajes.com", StringComparison.OrdinalIgnoreCase);
+		bool supportMail = target.Scheme == Uri.UriSchemeMailto && string.Equals(target.UserInfo + "@" + target.Host, AppLinks.SupportEmail, StringComparison.OrdinalIgnoreCase);
 		if (!supportMail && target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps)
 		{
 			return;

@@ -8,8 +8,9 @@
     [Parameter(Mandatory = $true)][string]$EngineId
 )
 $ErrorActionPreference = 'Stop'
-# Page opened after a real uninstall. The only place that names it; change it here if the site moves.
-$GoodbyeUrl = 'https://yaajes.com/p/goodbye'
+# Page opened after a real uninstall: read from YajesPlus\AppLinks.cs, the one place every app link is named.
+$linksFile = Join-Path $PSScriptRoot '..\YajesPlus\AppLinks.cs'
+$GoodbyeUrl = if ((Get-Content -LiteralPath $linksFile -Raw -Encoding UTF8) -match 'const string Goodbye = "(https://[^"]+)"') { $Matches[1] } else { throw "No Goodbye URL in $linksFile." }
 $src = $Src
 $out = $Out
 $icon = $Icon

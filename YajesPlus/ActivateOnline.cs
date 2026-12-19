@@ -16,7 +16,7 @@ namespace YajesPlus;
 
 public class ActivateOnline : Form
 {
-	private const string HostName = "yajes.local";
+	private const string HostName = YajesPlus.UI.WebUiAssets.HostName;
 
 	private const int WM_NCLBUTTONDOWN = 161;
 
@@ -62,7 +62,7 @@ public class ActivateOnline : Form
 	{
 		frmsplash = _frmSplash;
 		language = ReadLanguage();
-		Text = "Yajes Plus";
+		Text = AppTitle(language);
 		try
 		{
 			Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -211,9 +211,13 @@ public class ActivateOnline : Form
 			core.NavigationStarting += OnNavigationStarting;
 			core.NewWindowRequested += OnNewWindowRequested;
 			core.NavigationCompleted += OnNavigationCompleted;
-			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+			await YajesPlus.UI.WebUiAssets.AttachAsync(core, userData, "activation");
+			if (view != webView)
+			{
+				return;
+			}
 			initialized = true;
-			core.Navigate("https://" + HostName + "/activate.html?lang=" + language);
+			core.Navigate(YajesPlus.UI.WebUiAssets.PageUrl("activate.html", "lang=" + language));
 		}
 		catch (Exception ex)
 		{
@@ -379,7 +383,7 @@ public class ActivateOnline : Form
 					startupWatchdog.Stop();
 					StartupStatus.Mark("activation-ready");
 				}
-				Reply(id, new { language, version = Application.ProductVersion });
+				Reply(id, new { language, version = Application.ProductVersion, links = AppLinks.ForWeb() });
 				break;
 			case "activate":
 				await ActivateAsync(id, (payload.Value<string>("key") ?? "").Trim());
@@ -387,6 +391,7 @@ public class ActivateOnline : Form
 			case "set-language":
 				language = payload.Value<string>("language") == "ar" ? "ar" : "en";
 				SaveLanguage(language);
+				Text = AppTitle(language);
 				Reply(id, new { language });
 				break;
 			case "window-minimize":
@@ -502,6 +507,11 @@ public class ActivateOnline : Form
 		catch (Exception)
 		{
 		}
+	}
+
+	private static string AppTitle(string lang)
+	{
+		return lang == "ar" ? "ياجس بلس" : "Yajes Plus";
 	}
 
 	private static string ReadLanguage()

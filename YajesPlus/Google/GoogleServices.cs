@@ -213,7 +213,7 @@ public sealed class GoogleServices
 				["useDefault"] = false,
 				["overrides"] = new JArray(new JObject { ["method"] = "popup", ["minutes"] = Math.Max(0, input.ReminderMinutes) })
 			},
-			["source"] = new JObject { ["title"] = "Yajes Plus", ["url"] = "https://yaajes.com" }
+			["source"] = new JObject { ["title"] = "Yajes Plus", ["url"] = AppLinks.Site }
 		};
 		if (!string.IsNullOrWhiteSpace(input.Recurrence))
 		{

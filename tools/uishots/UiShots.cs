@@ -163,6 +163,7 @@ internal static class Program
 		DateTime started = p.StartTime;
 		var firstSeen = new Dictionary<IntPtr, double>();
 		var captured = new HashSet<IntPtr>();
+		var early = new HashSet<IntPtr>();
 		var titles = new Dictionary<IntPtr, string>();
 		var rows = new List<string>();
 		double firstWindowMs = -1;
@@ -184,7 +185,13 @@ internal static class Program
 					rows.Add("{\"title\":" + Json.Str(Native.Text(h)) + ",\"class\":" + Json.Str(Native.Class(h)) + ",\"firstSeenMs\":" + (int)now + ",\"width\":" + b.Width + ",\"height\":" + b.Height + "}");
 					Console.WriteLine("window " + (int)now + " ms: '" + Native.Text(h) + "' " + Native.Class(h) + " " + b.Width + "x" + b.Height);
 				}
-				else if (!captured.Contains(h) && now - firstSeen[h] > 1500)
+				else if (!early.Contains(h) && now - firstSeen[h] > 250)
+				{
+					// What the user sees right away (the splash, a loading screen).
+					early.Add(h);
+					Shot.Save(h, outDir, prefix + "-" + (++n) + "-early-" + (Native.Text(h).Length > 0 ? Native.Text(h) : Native.Class(h)));
+				}
+				else if (!captured.Contains(h) && now - firstSeen[h] > 2500)
 				{
 					captured.Add(h);
 					Shot.Save(h, outDir, prefix + "-" + (++n) + "-" + (Native.Text(h).Length > 0 ? Native.Text(h) : Native.Class(h)));
@@ -251,6 +258,15 @@ internal static class FormsRun
 		Invoke(program, null, "PrepareSysFiles");
 		Invoke(program, null, "PrepareDataFolders");
 		YajesPlus.Strings.ReloadLanguage(lang == "ar" ? "Arabic" : "English");
+		// Never hang CI: whatever happens, capture what is on screen and leave after 200 s.
+		new Thread(() =>
+		{
+			Thread.Sleep(200000);
+			Log("watchdog: still running after 200 s, capturing and exiting");
+			try { CaptureAll("watchdog"); } catch { }
+			try { File.WriteAllText(Path.Combine(outDir, "forms-" + lang + "-timings.json"), "{" + string.Join(",", Timings) + "," + Json.Str("watchdog") + ":1}"); } catch { }
+			Environment.Exit(3);
+		}) { IsBackground = true }.Start();
 		Mark("before main window");
 		main = new YajesPlus.YajesForm(new string[0]);
 		Mark("main window constructed");

@@ -207,10 +207,13 @@
     if (route === "home" && !cur) {
       var seen = true; try { seen = !!localStorage.getItem(SEEN); } catch (_) { }
       if (!seen) {
-        try { localStorage.setItem(SEEN, "1"); } catch (_) { }
+        // Waits for the first-run welcome (or any dialog) to close: the tour is only marked seen when it starts.
         setTimeout(function () {
           var open = document.querySelector(".modal-layer.open, .command-palette.open");
-          if (!cur && !open && location.hash.replace(/^#/, "") in { "": 1, home: 1 }) start("home");
+          if (!cur && !open && location.hash.replace(/^#/, "") in { "": 1, home: 1 }) {
+            try { localStorage.setItem(SEEN, "1"); } catch (_) { }
+            start("home");
+          }
         }, 900);
       }
     }

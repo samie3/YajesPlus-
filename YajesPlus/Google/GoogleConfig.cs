@@ -40,7 +40,6 @@ public static class GoogleConfig
 
 	public const string ContactLabel = "Yajes Plus";
 
-	public const string PrivacyUrl = "https://yaajes.com/p/terms";
 
 	/// <summary>How long the app waits for the browser to come back from Google.</summary>
 	public const int SignInWaitSeconds = 240;

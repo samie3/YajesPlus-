@@ -407,7 +407,8 @@ public partial class YajesForm
 			},
 			running = FindRunningCampaign() != null,
 			advanced = ReadAdvancedSettings(),
-			tools = ToolsHub.CatalogForWeb()
+			tools = ToolsHub.CatalogForWeb(),
+			links = AppLinks.ForWeb()
 		};
 	}
 
@@ -652,6 +653,7 @@ public partial class YajesForm
 		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		Strings.ReloadLanguage(language);
 		Strings.ApplyRTL(this);
+		Text = Strings.AppTitle;
 		if (toolHost != null)
 		{
 			toolHost.RightToLeft = Strings.IsRTL() ? RightToLeft.Yes : RightToLeft.No;

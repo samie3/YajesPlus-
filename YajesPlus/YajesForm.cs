@@ -664,16 +664,8 @@ public partial class YajesForm : MaterialForm
 		_browser8 = webBrowser8;
 		_browser9 = webBrowser9;
 		_browser10 = webBrowser10;
-		setBrowserDefaultHtml(webBrowser1);
-		setBrowserDefaultHtml(webBrowser2);
-		setBrowserDefaultHtml(webBrowser3);
-		setBrowserDefaultHtml(webBrowser4);
-		setBrowserDefaultHtml(webBrowser5);
-		setBrowserDefaultHtml(webBrowser6);
-		setBrowserDefaultHtml(webBrowser7);
-		setBrowserDefaultHtml(webBrowser8);
-		setBrowserDefaultHtml(webBrowser9);
-		setBrowserDefaultHtml(webBrowser10);
+		// The ten poll previews belong to the hidden classic editor; each one starts an Internet Explorer engine, so
+		// their page is written when a poll is first generated (CommonGeneratePolls), not at startup.
 		_browser1.DocumentCompleted += browser1_DocumentCompleted;
 		_browser2.DocumentCompleted += browser2_DocumentCompleted;
 		_browser3.DocumentCompleted += browser3_DocumentCompleted;
@@ -745,74 +737,16 @@ public partial class YajesForm : MaterialForm
 	{
 		try
 		{
-			CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
 			materialSkinManager = MaterialSkinManager.Instance;
 			materialSkinManager.AddFormToManage(this);
-			customFormConfig.ApplyToMaterialSkinManager(materialSkinManager);
-			Text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName);
-			LoadCustomIcon();
+			CustomFormConfig.LoadConfig().ApplyToMaterialSkinManager(materialSkinManager);
 		}
 		catch (Exception)
 		{
 			materialSkinManager = Utils.SetColorScheme(materialSkinManager, this, ColorSchemeenum.Green);
-			Text = "Yajes Plus";
 		}
-	}
-
-	private void LoadCustomIcon()
-	{
-		try
-		{
-			string text = Path.Combine(Application.StartupPath, "icon.png");
-			if (File.Exists(text))
-			{
-				using (Bitmap bitmap = new Bitmap(text))
-				{
-					IntPtr hicon = bitmap.GetHicon();
-					try
-					{
-						using (Icon tmp = Icon.FromHandle(hicon))
-						{
-							base.Icon = (Icon)tmp.Clone();
-						}
-					}
-					finally
-					{
-						DestroyIcon(hicon);
-					}
-					return;
-				}
-			}
-			base.Icon = Strings.AppIcon;
-		}
-		catch (Exception)
-		{
-			base.Icon = Strings.AppIcon;
-		}
-	}
-
-	public void OpenCustomizationForm()
-	{
-		FrmCustomization frmCustomization = new FrmCustomization();
-		if (frmCustomization.ShowDialog(this) == DialogResult.OK)
-		{
-			LoadCustomTheme();
-		}
-	}
-
-	protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-	{
-		if (keyData == (Keys.N | Keys.Control))
-		{
-			OpenCustomizationForm();
-			return true;
-		}
-		return base.ProcessCmdKey(ref msg, keyData);
-	}
-
-	private void setBrowserDefaultHtml(WebBrowser _WebBrowser)
-	{
-		_WebBrowser.DocumentText = Storage.DocumentHtmlString;
+		Text = Strings.AppTitle;
+		base.Icon = Strings.AppIcon;
 	}
 
 	private void browser1_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
@@ -1485,15 +1419,7 @@ public partial class YajesForm : MaterialForm
 
 	private void initLanguage()
 	{
-		try
-		{
-			CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-			Text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName.Trim());
-		}
-		catch
-		{
-			Text = "Yajes Plus";
-		}
+		Text = Strings.AppTitle;
 		label1.Text = "Version " + new Version(Application.ProductVersion).ToString(3);
 		tabMain.TabPages[0].Text = Strings.ContectSender;
 		tabMain.TabPages[1].Text = Strings.GroupSender;
@@ -3625,9 +3551,6 @@ public partial class YajesForm : MaterialForm
 
 	[System.Runtime.InteropServices.DllImport("user32.dll")]
 	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool DestroyIcon(IntPtr handle);
 
 	private static void HideScheduleCheckerWindow(Process started = null)
 	{
