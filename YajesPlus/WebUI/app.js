@@ -192,7 +192,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return;
       }
       if (message.type === "maps") {
-        handleMapsEvent(message);
+        if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
         return;
       }
       if (message.type === "google") {
@@ -349,8 +349,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     applyPreferences();
     applyStaticText();
     renderChrome();
-    if (route === "leads") {
-      renderLeadsLive();
+    const statePage = window.YAJES.toolPages && window.YAJES.toolPages[route];
+    if (statePage && typeof statePage.onState === "function") {
+      statePage.onState();
       return;
     }
     const typing = document.activeElement && content.contains(document.activeElement) && isEditable(document.activeElement);
@@ -532,7 +533,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     applyStaticText();
     renderChrome();
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
+    const pages = { home, composer, contacts, campaigns, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
     if (external[route]) {
       content.innerHTML = external[route].render();
       if (typeof external[route].bind === "function") external[route].bind();
@@ -542,11 +543,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const crumb = document.getElementById("page-crumb");
     if (crumb) crumb.textContent = (external[route] && external[route].titleKey) ? t(external[route].titleKey) : routeTitle(route);
     if (route === "accounts" && accountsCache === null && !loadingAccounts) loadAccounts();
-    if (route === "leads") {
-      loadLeads();
-      bindLeads();
-      if (!leadsState.resultsLoaded && !leadsState.resultsLoading) loadLeadsResults();
-    }
     if (route === "settings") bindSettings();
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
@@ -1271,34 +1267,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function contactCsv() {
     const rows = contactCsvState.rows;
+    if (!rows.length) {
+      return `<div class="page">
+        ${header("contactCsv.title", "contactCsv.subtitle", "")}
+        <div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button><button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>`)}</div>
+      </div>`;
+    }
     const named = rows.filter((row) => row.name && row.name.trim()).length;
     const missing = rows.length - named;
-    const fileLine = contactCsvState.fileName
+    const source = contactCsvState.fileName
       ? t("contactCsv.fileLoaded", { name: contactCsvState.fileName })
       : (contactCsvState.source === "paste" ? t("contactCsv.pastedSource") : t("contactCsv.notLoaded"));
-    const truncated = contactCsvState.truncated
-      ? t("contactCsv.truncated", { count: num(rows.length) })
-      : t("contactCsv.formats");
     return `<div class="page">
       ${header("contactCsv.title", "contactCsv.subtitle", `
-        <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("contactCsv.back"))}</button>
-        <button class="button secondary" data-action="contact-csv-generate" ${rows.length ? "" : "disabled"}>${icon("spark")}${esc(t("contactCsv.generate"))}</button>
         <button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>
-        <button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
+        <button class="button secondary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
       <div class="card pad mb-16 csv-file">
-        <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name">${esc(fileLine)}</div><div class="csv-file-hint">${esc(t("contactCsv.uploadHint"))}</div></div></div>
-        <span class="text-xs subtle">${esc(truncated)}</span>
-      </div>
-      <div class="stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.rows"))}</span><span class="stat-icon">${icon("contacts")}</span></div><div class="stat-value">${num(rows.length)}</div><div class="stat-foot">${esc(t("contactCsv.rowsFoot"))}</div></div>
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.named"))}</span><span class="stat-icon">${icon("check")}</span></div><div class="stat-value">${num(named)}</div><div class="stat-foot">${esc(t("contactCsv.namedFoot"))}</div></div>
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.missing"))}</span><span class="stat-icon">${icon("alert")}</span></div><div class="stat-value">${num(missing)}</div><div class="stat-foot">${esc(t("contactCsv.missingFoot"))}</div></div>
+        <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name"><bdi>${esc(source)}</bdi></div>
+          <div class="csv-file-hint">${esc(contactCsvState.truncated ? t("contactCsv.truncated", { count: num(rows.length) }) : t("contactCsv.uploadHint"))}</div></div></div>
+        <div class="csv-facts">
+          <span>${esc(t("contactCsv.factNumbers"))} <strong>${num(rows.length)}</strong></span>
+          <span>${esc(t("contactCsv.factNamed"))} <strong>${num(named)}</strong></span>
+          ${missing ? `<span class="warn">${esc(t("contactCsv.factMissing"))} <strong>${num(missing)}</strong></span>
+          <button class="button secondary small" data-action="contact-csv-generate">${icon("spark")}${esc(t("contactCsv.generate"))}</button>` : ""}
+        </div>
       </div>
       <div class="toolbar">
         <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="contact-csv-search" type="search" value="${esc(contactCsvState.query)}" placeholder="${esc(t("contactCsv.search"))}" autocomplete="off"></label></div>
         <div class="toolbar-right">
-          <button class="button secondary" data-action="contact-csv-export" ${rows.length ? "" : "disabled"}>${icon("download")}${esc(t("contactCsv.export"))}</button>
-          <button class="button danger" data-action="contact-csv-clear" ${rows.length ? "" : "disabled"}>${icon("trash")}${esc(t("contactCsv.clear"))}</button>
+          <button class="icon-button danger" data-action="contact-csv-clear" title="${esc(t("contactCsv.clear"))}" aria-label="${esc(t("contactCsv.clear"))}">${icon("trash")}</button>
+          <button class="button primary" data-action="contact-csv-export">${icon("download")}${esc(t("contactCsv.export"))}</button>
         </div>
       </div>
       <div id="contact-csv-results">${contactCsvResults()}</div>
@@ -1314,9 +1312,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function contactCsvResults() {
-    if (!contactCsvState.rows.length) {
-      return `<div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button><button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>`)}</div>`;
-    }
     const filtered = contactCsvFiltered();
     if (!filtered.length) {
       return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), "")}</div>`;
@@ -1328,14 +1323,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const slice = filtered.slice(start, start + CONTACT_CSV_PAGE_SIZE);
     const body = slice.map(({ row, index }) => `<tr>
       <td class="muted">${num(index + 1)}</td>
-      <td class="mono">${esc(row.number)}</td>
-      <td>${row.name ? esc(row.name) : `<span class="csv-name-missing">${esc(t("contactCsv.noName"))}</span>`}</td>
-      <td class="csv-row-actions"><button class="button ghost small" data-action="contact-csv-rename" data-row-index="${index}" data-row-name="${esc(row.name || "")}">${icon("compose")}${esc(t("contactCsv.rename"))}</button></td>
+      <td><bdi class="mono num" dir="ltr">${esc(window.YAJES.pasteNumbers ? window.YAJES.pasteNumbers.format(row.number) : row.number)}</bdi></td>
+      <td>${row.name ? `<bdi>${esc(row.name)}</bdi>` : `<span class="csv-name-missing">${esc(t("contactCsv.noName"))}</span>`}</td>
+      <td class="csv-row-actions"><button class="icon-button" data-action="contact-csv-rename" data-row-index="${index}" data-row-name="${esc(row.name || "")}" title="${esc(t("contactCsv.rename"))}" aria-label="${esc(t("contactCsv.rename"))}">${icon("compose")}</button></td>
     </tr>`).join("");
     return `<div class="table-wrap">
       <table>
-        <colgroup><col style="width:64px"><col style="width:34%"><col><col style="width:124px"></colgroup>
-        <thead><tr><th>${esc(t("contactCsv.index"))}</th><th>${esc(t("contactCsv.number"))}</th><th>${esc(t("contactCsv.name"))}</th><th class="align-end">${esc(t("contactCsv.edit"))}</th></tr></thead>
+        <colgroup><col style="width:64px"><col style="width:34%"><col><col style="width:64px"></colgroup>
+        <thead><tr><th>${esc(t("contactCsv.index"))}</th><th>${esc(t("contactCsv.number"))}</th><th>${esc(t("contactCsv.name"))}</th><th></th></tr></thead>
         <tbody>${body}</tbody>
       </table>
       <div class="table-footer">
@@ -1430,31 +1425,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function openContactCsvPaste() {
-    const body = showModal(t("contactCsv.pasteTitle"), t("contactCsv.pasteBody"), [
-      { label: t("modal.cancel") },
-      { label: t("contactCsv.pasteAction"), kind: "primary", onClick: (element) => {
-        const area = element.querySelector("#csv-paste-text");
-        const text = area ? area.value : "";
-        if (!text.trim()) {
-          toast(t("contactCsv.pasteEmpty"), "warning");
-          return false;
-        }
-        bridge.send("contacts-file-paste", { text }).then((data) => {
-          applyContactCsvSnapshot(data.snapshot || {});
-          const parts = [];
-          if (data.added) parts.push(t("contactCsv.pasteAdded", { count: num(data.added) }));
-          if (data.duplicates) parts.push(t("contactCsv.pasteDuplicates", { count: num(data.duplicates) }));
-          if (data.invalid) parts.push(t("contactCsv.pasteInvalid", { count: num(data.invalid) }));
-          toast(parts.join(" ") || t("contactCsv.pasteNoChange"), data.added ? "success" : "info");
-          closeModal();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-        return false;
-      } }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("contactCsv.pasteLabel"))}</span><textarea id="csv-paste-text" class="paste-area" placeholder="${esc(t("contactCsv.pastePlaceholder"))}" spellcheck="false"></textarea></label>
-      <p class="paste-hint">${esc(t("contactCsv.pasteHint"))}</p>`;
-    const area = document.getElementById("csv-paste-text");
-    if (area) area.focus();
+    window.YAJES.pasteNumbers.open({
+      title: t("contactCsv.pasteTitle"),
+      body: t("contactCsv.pasteBody"),
+      target: "contacts-file",
+      commit: (text) => bridge.send("contacts-file-paste", { text }, 120000),
+      done: (data) => applyContactCsvSnapshot(data.snapshot || {})
+    });
   }
 
   function renameContactCsv(element) {
@@ -1943,6 +1920,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
   }
 
+  function leadsQuery() {
+    return window.YAJES.leads ? window.YAJES.leads.query() : "";
+  }
+
   function openGoogleMenu(source) {
     if (!googleReady()) return;
     const rows = source === "leads"
@@ -1962,7 +1943,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleSaveContacts(source) {
     if (!googleReady()) return;
     googleBusy(t("google.savingTitle"));
-    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsState.query : "" }, 900000).then((data) => {
+    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleContactsSaved");
       const line = (key, value, tone) => Number(value) > 0 || key === "added" ? `<div class="g-sum-row${tone ? " " + tone : ""}"><span>${esc(t("google.sum." + key))}</span><strong>${num(value)}</strong></div>` : "";
@@ -1996,7 +1977,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleExportSheet(source, id) {
     if (!googleReady()) return;
     googleBusy(t("google.sheetTitle"));
-    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsState.query : "", id: id || "" }, 900000).then((data) => {
+    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", id: id || "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleSheetExported");
       toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");
@@ -2245,412 +2226,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (key === "automate") return "spark";
     if (key === "leads") return "map";
     return "tools";
-  }
-
-  // ---- Leads: Google Maps data pipeline with daily refresh and dedupe ----
-  const leadsState = {
-    loaded: false,
-    loading: false,
-    data: null,
-    query: "",
-    offset: 0,
-    limit: 50,
-    results: [],
-    resultsTotal: 0,
-    resultsLoaded: false,
-    resultsLoading: false,
-    searchTimer: null
-  };
-
-  function leadsSnapshot() {
-    const data = leadsState.data || {};
-    return {
-      engine: data.engine || { installed: false, version: "" },
-      schedule: data.schedule || { enabled: false, time: "09:00" },
-      stats: data.stats || { places: 0, jobs: 0, runs: 0, lastSeen: "" },
-      dailyRunning: !!data.dailyRunning,
-      jobs: Array.isArray(data.jobs) ? data.jobs : []
-    };
-  }
-
-  function loadLeads(force) {
-    if (leadsState.loading || (leadsState.loaded && !force)) return;
-    leadsState.loading = true;
-    bridge.send("maps-state").then((data) => {
-      leadsState.loading = false;
-      leadsState.loaded = true;
-      leadsState.data = data.state || {};
-      if (route === "leads") renderLeadsLive();
-    }).catch((error) => {
-      leadsState.loading = false;
-      toast(error.message || t("toast.error"), "error");
-    });
-  }
-
-  function loadLeadsResults() {
-    leadsState.resultsLoading = true;
-    bridge.send("maps-results", { q: leadsState.query, offset: leadsState.offset, limit: leadsState.limit }).then((data) => {
-      leadsState.resultsLoading = false;
-      leadsState.resultsLoaded = true;
-      leadsState.results = Array.isArray(data.rows) ? data.rows : [];
-      leadsState.resultsTotal = Number(data.total) || 0;
-      updateLeadsResults();
-    }).catch((error) => {
-      leadsState.resultsLoading = false;
-      toast(error.message || t("toast.error"), "error");
-    });
-  }
-
-  function leadsDay(value) {
-    if (!value) return "";
-    const date = new Date(value);
-    return isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(locale());
-  }
-
-  function leadsDate(value) {
-    if (!value) return "";
-    try {
-      return new Date(value).toLocaleString(locale());
-    } catch (error) {
-      return String(value);
-    }
-  }
-
-  function leadsStatusLabel(status) {
-    const key = "leads.status." + (status || "idle");
-    const value = t(key);
-    return value === key ? String(status || "") : value;
-  }
-
-  function leadsStatusClass(status) {
-    if (status === "running" || status === "done") return "default";
-    if (status === "failed") return "danger";
-    return "proxy";
-  }
-
-  function leadsEngineNotice() {
-    return `<div class="notice warning">${icon("alert")}<span>${esc(t("leads.engineMissing"))}</span></div>`;
-  }
-
-  function leadsStats(snap) {
-    const stats = snap.stats;
-    return [
-      [t("leads.statPlaces"), num(stats.places), "map", "leads-results", false],
-      [t("leads.statJobs"), num(stats.jobs), "target", "leads-jobs", false],
-      [t("leads.statRuns"), num(stats.runs), "activity", "leads-jobs", false],
-      [t("leads.statLastSeen"), leadsDate(stats.lastSeen) || "—", "clock", "leads-stats", true]
-    ].map((item) => `<button class="stat" data-action="leads-scroll" data-target="${esc(item[3])}"><div class="stat-top"><span>${esc(item[0])}</span><span class="stat-icon">${icon(item[2])}</span></div><div class="stat-value${item[4] ? " stat-value-text" : ""}">${esc(item[1])}</div></button>`).join("");
-  }
-
-  function leadsProgress(job) {
-    return `<span class="badge proxy">${esc(t("leads.statFound"))} ${num(job.found)}</span>
-      <span class="badge default">${icon("check")}${esc(t("leads.statNew"))} ${num(job.inserted)}</span>
-      <span class="badge proxy">${esc(t("leads.statUpdated"))} ${num(job.updated)}</span>
-      <span class="badge proxy">${esc(t("leads.statUnchanged"))} ${num(job.unchanged)}</span>`;
-  }
-
-  function leadsQueriesSummary(job) {
-    const queries = String(job.queries || "").split("\n").filter((line) => line.trim());
-    if (!queries.length) return "";
-    return queries[0] + (queries.length > 1 ? ` +${queries.length - 1}` : "");
-  }
-
-  function leadsJobCard(job) {
-    const running = job.status === "running";
-    const canResume = ["paused", "failed", "cancelled"].indexOf(job.status) >= 0;
-    return `<div class="card job-card">
-      <div class="job-head">
-        <div class="job-title">
-          <strong>${esc(job.name)}</strong>
-          <span class="badge ${leadsStatusClass(job.status)}">${esc(leadsStatusLabel(job.status))}</span>
-          ${job.daily ? `<span class="badge default">${icon("clock")}${esc(t("leads.daily"))}</span>` : ""}
-        </div>
-        <div class="job-actions">
-          ${running
-            ? `<button class="button secondary small" data-leads-action="pause" data-job="${esc(job.id)}">${icon("pause")}${esc(t("leads.pause"))}</button>
-               <button class="button secondary small" data-leads-action="cancel" data-job="${esc(job.id)}">${icon("x")}${esc(t("leads.cancel"))}</button>`
-            : `<button class="button primary small" data-leads-action="start" data-job="${esc(job.id)}">${icon("play")}${esc(canResume ? t("leads.resume") : t("leads.start"))}</button>
-               <button class="button secondary small" data-leads-action="edit" data-job="${esc(job.id)}">${esc(t("leads.edit"))}</button>
-               <button class="button secondary small" data-leads-action="delete" data-job="${esc(job.id)}" aria-label="${esc(t("leads.delete"))}">${icon("trash")}</button>`}
-        </div>
-      </div>
-      <div class="job-meta">
-        <span>${esc(leadsQueriesSummary(job))}</span>
-        <span>${esc(t("leads.lastRun"))}: ${esc(leadsDate(job.lastRunAt) || "—")}</span>
-      </div>
-      <div class="job-progress" id="leads-progress-${esc(job.id)}">${leadsProgress(job)}</div>
-      ${job.lastError ? `<div class="job-error">${esc(job.lastError)}</div>` : ""}
-    </div>`;
-  }
-
-  function leadsJobs(snap) {
-    if (!snap.jobs.length) {
-      return `<div class="card pad"><div class="empty-inline">${esc(t("leads.jobsEmpty"))}</div><button class="button primary small" data-leads-action="new">${icon("plus")}${esc(t("leads.newJob"))}</button></div>`;
-    }
-    return snap.jobs.map(leadsJobCard).join("");
-  }
-
-  function leadsResultsTable() {
-    if (leadsState.resultsLoading && !leadsState.results.length) {
-      return `<div class="empty-inline">${esc(t("leads.loading"))}</div>`;
-    }
-    if (!leadsState.results.length) {
-      return `<div class="empty-inline">${esc(t("leads.resultsEmpty"))}</div>`;
-    }
-    const rows = leadsState.results.map((row) => `<tr>
-      <td><div class="cell-main"><span class="row-avatar">${esc((row.title || "#").charAt(0).toUpperCase())}</span><span class="cell-name">${esc(row.title)}</span>${row.phone ? `<button class="icon-button small g-follow" data-action="google-follow" data-name="${esc(row.title || "")}" data-phone="${esc(row.phone)}" title="${esc(t("google.followTip"))}" aria-label="${esc(t("google.followTip"))}">${icon("clock")}</button>` : ""}</div><div class="subtle">${esc(row.category || "")}</div></td>
-      <td><span class="mono num cell-clip" dir="ltr" title="${esc(row.phone || "")}">${esc(row.phone || "—")}</span></td>
-      <td><span class="mono cell-clip" title="${esc(row.website || "")}">${esc(row.website || "—")}</span></td>
-      <td class="cell-wrap">${esc(row.address || "")}</td>
-      <td>${row.rating ? `<span class="badge default">${icon("star")}${esc(row.rating)}</span>` : "—"}</td>
-      <td><span class="subtle nowrap" dir="ltr">${esc(leadsDay(row.lastSeen))}</span></td>
-    </tr>`).join("");
-    const from = leadsState.offset + 1;
-    const to = Math.min(leadsState.offset + leadsState.limit, leadsState.resultsTotal);
-    return `<table>
-      <colgroup><col style="width:24%"><col style="width:14%"><col style="width:19%"><col style="width:25%"><col style="width:8%"><col style="width:10%"></colgroup>
-      <thead><tr>
-        <th>${esc(t("leads.colBusiness"))}</th>
-        <th>${esc(t("leads.colPhone"))}</th>
-        <th>${esc(t("leads.colWebsite"))}</th>
-        <th>${esc(t("leads.colAddress"))}</th>
-        <th>${esc(t("leads.colRating"))}</th>
-        <th>${esc(t("leads.colLastSeen"))}</th>
-      </tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <div class="table-footer">
-      <span>${esc(t("leads.resultsCount", { from: num(from), to: num(to), total: num(leadsState.resultsTotal) }))}</span>
-      <div class="pager">
-        <button class="button secondary small" data-leads-action="prev" ${leadsState.offset === 0 ? "disabled" : ""}>${esc(t("leads.prev"))}</button>
-        <button class="button secondary small" data-leads-action="next" ${to >= leadsState.resultsTotal ? "disabled" : ""}>${esc(t("leads.next"))}</button>
-      </div>
-    </div>`;
-  }
-
-  function updateLeadsResults() {
-    const host = document.getElementById("leads-results");
-    if (host) host.innerHTML = leadsResultsTable();
-  }
-
-  function renderLeadsLive() {
-    if (route !== "leads") return;
-    const heading = document.querySelector("#content .page-header h1");
-    if (heading) heading.textContent = t("leads.title");
-    const subtitle = document.querySelector("#content .page-header p");
-    if (subtitle) subtitle.textContent = t("leads.subtitle");
-    const snap = leadsSnapshot();
-    const stats = document.getElementById("leads-stats");
-    if (stats) stats.innerHTML = leadsStats(snap);
-    const jobs = document.getElementById("leads-jobs");
-    if (jobs) jobs.innerHTML = leadsJobs(snap);
-    const engine = document.getElementById("leads-engine");
-    if (engine) engine.innerHTML = snap.engine.installed ? "" : leadsEngineNotice();
-    const enabled = document.getElementById("leads-schedule-enabled");
-    if (enabled && document.activeElement !== enabled) enabled.checked = snap.schedule.enabled;
-    const time = document.getElementById("leads-schedule-time");
-    if (time && document.activeElement !== time) time.value = snap.schedule.time;
-    const running = document.getElementById("leads-daily-running");
-    if (running) running.innerHTML = snap.dailyRunning ? `<span class="badge default">${esc(t("leads.dailyRunning"))}</span>` : "";
-  }
-
-  function leads() {
-    const snap = leadsSnapshot();
-    return `<div class="page">
-      ${header("leads.title", "leads.subtitle", `
-        <button class="button secondary" data-leads-action="refresh">${icon("refresh")}${esc(t("leads.refresh"))}</button>
-        <button class="button primary" data-leads-action="new">${icon("plus")}${esc(t("leads.newJob"))}</button>`)}
-      <div id="leads-engine">${snap.engine.installed ? "" : leadsEngineNotice()}</div>
-      <div class="stat-grid" id="leads-stats">${leadsStats(snap)}</div>
-      <div class="card leads-schedule">
-        <div class="card-header"><div><h2>${esc(t("leads.scheduleTitle"))}</h2><p>${esc(t("leads.scheduleDesc"))}</p></div>
-          <label class="switch"><input id="leads-schedule-enabled" type="checkbox" ${snap.schedule.enabled ? "checked" : ""}><span></span></label>
-        </div>
-        <div class="card-body leads-schedule-body">
-          <label class="field"><span>${esc(t("leads.scheduleTime"))}</span><input id="leads-schedule-time" type="time" value="${esc(snap.schedule.time)}"></label>
-          <span id="leads-daily-running">${snap.dailyRunning ? `<span class="badge default">${esc(t("leads.dailyRunning"))}</span>` : ""}</span>
-          <span class="subtle">${esc(t("leads.scheduleHint"))}</span>
-        </div>
-      </div>
-      <div class="section-head"><div><h2>${esc(t("leads.jobsTitle"))}</h2><p>${esc(t("leads.jobsSubtitle"))}</p></div></div>
-      <div class="job-grid" id="leads-jobs">${leadsJobs(snap)}</div>
-      <div class="section-head"><div><h2>${esc(t("leads.resultsTitle"))}</h2><p>${esc(t("leads.resultsSubtitle"))}</p></div>
-        <div class="toolbar-right">
-          <label class="search-field">${icon("search")}<input id="leads-results-search" type="search" value="${esc(leadsState.query)}" placeholder="${esc(t("leads.resultsSearch"))}" autocomplete="off"></label>
-          <button class="button secondary small" data-leads-action="to-contacts">${icon("contacts")}${esc(t("leads.toContacts"))}</button>
-          <button class="button secondary small" data-leads-action="export">${icon("download")}${esc(t("leads.export"))}</button>
-          <button class="button secondary small g-button" data-leads-action="google" title="${esc(t("google.menuTipLeads"))}">${GOOGLE_LOGO}Google</button>
-        </div>
-      </div>
-      <div class="table-wrap" id="leads-results">${leadsResultsTable()}</div>
-    </div>`;
-  }
-
-  function bindLeads() {
-    const search = document.getElementById("leads-results-search");
-    if (search) {
-      search.addEventListener("input", () => {
-        leadsState.query = search.value;
-        clearTimeout(leadsState.searchTimer);
-        leadsState.searchTimer = setTimeout(() => {
-          leadsState.offset = 0;
-          loadLeadsResults();
-        }, 350);
-      });
-    }
-    const enabled = document.getElementById("leads-schedule-enabled");
-    const time = document.getElementById("leads-schedule-time");
-    const saveSchedule = () => {
-      bridge.send("maps-schedule-set", { enabled: !!(enabled && enabled.checked), time: (time && time.value) || "09:00" }).then((data) => {
-        leadsState.data = data.state || leadsState.data;
-        renderLeadsLive();
-        toast(t("leads.scheduleSaved"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    };
-    if (enabled) enabled.addEventListener("change", saveSchedule);
-    if (time) time.addEventListener("change", saveSchedule);
-  }
-
-  function openLeadsJobModal(job) {
-    const body = showModal(job ? t("leads.editTitle") : t("leads.newTitle"), t("leads.formHint"), [
-      { label: t("modal.cancel") },
-      { label: t("leads.save"), kind: "primary", onClick: (element) => saveLeadsJob(element, job) }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("leads.formQueries"))}</span><textarea id="leads-job-queries" rows="5" placeholder="${esc(t("leads.formQueriesPlaceholder"))}">${esc(job ? job.queries : "")}</textarea></label>
-      <details class="advanced-box">
-        <summary>${esc(t("common.advanced"))}</summary>
-        <div class="field-grid">
-          <label class="field"><span>${esc(t("leads.formName"))}</span><input id="leads-job-name" type="text" maxlength="80" value="${esc(job ? job.name : "")}"></label>
-          <label class="field"><span>${esc(t("leads.formLang"))}</span><select id="leads-job-lang"><option value="en" ${!job || job.lang !== "ar" ? "selected" : ""}>English</option><option value="ar" ${job && job.lang === "ar" ? "selected" : ""}>العربية</option></select></label>
-        </div>
-        <div class="field-grid">
-          <label class="field"><span>${esc(t("leads.formDepth"))}</span><input id="leads-job-depth" type="number" min="1" max="200" value="${job ? Number(job.depth) || 10 : 10}"></label>
-          <div class="field">
-            <span>${esc(t("leads.formOptions"))}</span>
-            <label class="check-row"><input id="leads-job-email" type="checkbox" ${job && job.email ? "checked" : ""}><span>${esc(t("leads.formEmail"))}</span></label>
-            <label class="check-row"><input id="leads-job-daily" type="checkbox" ${job && job.daily ? "checked" : ""}><span>${esc(t("leads.formDaily"))}</span></label>
-          </div>
-        </div>
-      </details>`;
-    const queries = document.getElementById("leads-job-queries");
-    if (queries) queries.focus();
-  }
-
-  function saveLeadsJob(element, job) {
-    const value = (id) => {
-      const input = element.querySelector("#" + id);
-      return input ? input.value : "";
-    };
-    const checked = (id) => {
-      const input = element.querySelector("#" + id);
-      return !!(input && input.checked);
-    };
-    const payload = {
-      id: job ? job.id : "",
-      name: value("leads-job-name"),
-      queries: value("leads-job-queries"),
-      depth: value("leads-job-depth") === "" ? 10 : Number(value("leads-job-depth")),
-      lang: value("leads-job-lang") || "en",
-      email: checked("leads-job-email"),
-      daily: checked("leads-job-daily")
-    };
-    if (!payload.queries.trim()) {
-      toast(t("leads.queriesRequired"), "error");
-      return false;
-    }
-    bridge.send("maps-save-job", payload).then((data) => {
-      leadsState.data = data.state || leadsState.data;
-      renderLeadsLive();
-      toast(t("leads.saved"), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    return true;
-  }
-
-  function handleLeadsAction(action, element) {
-    const jobId = element.getAttribute("data-job") || "";
-    const findJob = () => leadsSnapshot().jobs.find((item) => item.id === jobId);
-    if (action === "refresh") {
-      loadLeads(true);
-      loadLeadsResults();
-      return;
-    }
-    if (action === "new" || action === "edit") {
-      if (action === "edit" && !findJob()) return;
-      openLeadsJobModal(action === "edit" ? findJob() : null);
-      return;
-    }
-    if (action === "delete") {
-      const job = findJob();
-      if (!job) return;
-      confirmAction(t("leads.deleteTitle"), t("leads.deleteBody", { name: job.name }), t("leads.delete"), () => {
-        bridge.send("maps-delete-job", { id: jobId }).then((data) => {
-          leadsState.data = data.state || leadsState.data;
-          renderLeadsLive();
-          toast(t("leads.deleted"), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      });
-      return;
-    }
-    if (action === "start" || action === "pause" || action === "cancel") {
-      if (!findJob()) return;
-      const type = action === "start" ? "maps-start" : action === "pause" ? "maps-pause" : "maps-cancel";
-      bridge.send(type, { id: jobId }).then((data) => {
-        if (data.state) {
-          leadsState.data = data.state;
-          renderLeadsLive();
-        }
-        if (action === "start") toast(data.resumed ? t("leads.resumedToast") : t("leads.startedToast"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      return;
-    }
-    if (action === "prev") {
-      leadsState.offset = Math.max(0, leadsState.offset - leadsState.limit);
-      loadLeadsResults();
-      return;
-    }
-    if (action === "next") {
-      leadsState.offset += leadsState.limit;
-      loadLeadsResults();
-      return;
-    }
-    if (action === "to-contacts") {
-      bridge.send("maps-to-contacts", { q: leadsState.query }).then((data) => {
-        toast(t("leads.toContactsDone", { count: num(data.added || 0) }), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      return;
-    }
-    if (action === "google") {
-      openGoogleMenu("leads");
-      return;
-    }
-    if (action === "export") {
-      bridge.send("maps-export", { q: leadsState.query }).then((data) => {
-        if (data && data.cancelled) return;
-        toast(t("leads.exported", { count: num((data && data.count) || 0) }), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    }
-  }
-
-  function handleMapsEvent(message) {
-    const jobs = leadsState.data && Array.isArray(leadsState.data.jobs) ? leadsState.data.jobs : [];
-    const job = jobs.find((item) => item.id === message.jobId);
-    if (job) {
-      job.status = message.status || job.status;
-      job.found = Number(message.found) || 0;
-      job.inserted = Number(message.inserted) || 0;
-      job.updated = Number(message.updated) || 0;
-      job.unchanged = Number(message.unchanged) || 0;
-      if (message.error) job.lastError = message.error;
-      const progress = document.getElementById("leads-progress-" + job.id);
-      if (progress) progress.innerHTML = leadsProgress(job);
-    }
-    if (message.kind === "finished") {
-      loadLeads(true);
-      leadsState.resultsLoaded = false;
-      loadLeadsResults();
-      if (message.status === "done") toast(t("leads.finishedToast", { count: num(message.inserted) }), "success");
-      else if (message.status === "failed") toast(message.error || t("toast.error"), "error");
-    }
   }
 
   function navigate(nextRoute) {
@@ -3121,11 +2696,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "launch-campaign": launchCampaign(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "leads-scroll": {
-        const target = document.getElementById(element.getAttribute("data-target") || "");
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-        break;
-      }
       case "import-contacts": importRows("import-contacts", false); break;
       case "whatsapp-sync": syncWhatsApp(); break;
       case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
@@ -3179,6 +2749,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "google-privacy": bridge.send("google.open", { url: google.privacyUrl || "https://samie3.github.io/YajesPlus-/privacy.html" }).catch(() => { }); break;
       case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
       case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
+      case "google-save-leads": googleSaveContacts("leads"); break;
+      case "google-sheets-leads": googleExportSheet("leads"); break;
       case "google-sheets-campaign": googleExportSheet("campaigns", element.getAttribute("data-id") || ""); break;
       case "save-broadcast-report": saveBroadcastReport(element.getAttribute("data-id")); break;
       default: break;
@@ -3233,31 +2805,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function openPasteContacts() {
-    const body = showModal(t("contacts.pasteTitle"), t("contacts.pasteBody"), [
-      { label: t("modal.cancel") },
-      { label: t("contacts.pasteAction"), kind: "primary", onClick: (element) => {
-        const area = element.querySelector("#paste-contacts-text");
-        const text = area ? area.value : "";
-        if (!text.trim()) {
-          toast(t("contacts.pasteEmpty"), "warning");
-          return false;
-        }
-        bridge.send("paste-contacts", { text }).then((data) => {
-          const parts = [];
-          if (data.added) parts.push(t("contacts.pasteAdded", { count: num(data.added) }));
-          if (data.duplicates) parts.push(t("contacts.pasteDuplicates", { count: num(data.duplicates) }));
-          if (data.invalid) parts.push(t("contacts.pasteInvalid", { count: num(data.invalid) }));
-          toast(parts.join(" ") || t("contacts.pasteNoChange"), data.added ? "success" : "info");
-          if (data.added) logActivity("importContacts", { value: String(data.added) });
-          closeModal();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-        return false;
-      } }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("contacts.pasteLabel"))}</span><textarea id="paste-contacts-text" class="paste-area" placeholder="${esc(t("contacts.pastePlaceholder"))}" spellcheck="false"></textarea></label>
-      <p class="paste-hint">${esc(t("contacts.pasteHint"))}</p>`;
-    const area = document.getElementById("paste-contacts-text");
-    if (area) area.focus();
+    window.YAJES.pasteNumbers.open({
+      title: t("contacts.pasteTitle"),
+      body: t("contacts.pasteBody"),
+      target: "contacts",
+      commit: (text) => bridge.send("paste-contacts", { text }, 120000),
+      done: (data) => { if (data.added) logActivity("importContacts", { value: String(data.added) }); }
+    });
   }
 
   function exportContacts() {
@@ -3392,12 +2946,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (actionButton) {
       const action = actionButton.getAttribute("data-action");
       if (action) handleAction(action, actionButton);
-      return;
-    }
-    const leadsButton = event.target.closest("[data-leads-action]");
-    if (leadsButton) {
-      event.preventDefault();
-      handleLeadsAction(leadsButton.getAttribute("data-leads-action"), leadsButton);
       return;
     }
     const sortButton = event.target.closest("[data-sort]");

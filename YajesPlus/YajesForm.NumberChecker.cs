@@ -12,6 +12,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
 using WASender;
+using YajesPlus.Contacts;
 
 namespace YajesPlus;
 
@@ -356,25 +357,32 @@ public partial class YajesForm
 
 	private WebCommandResult NumberCheckerPaste(JObject payload)
 	{
-		string text = payload.Value<string>("text") ?? "";
-		List<string> parts = new List<string>();
-		foreach (string piece in text.Split(new[] { '\r', '\n', ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+		ContactParseResult parsed;
+		List<string> values = NumbersForTool(payload.Value<string>("text") ?? "", out parsed);
+		HashSet<string> known;
+		lock (numberCheckerLock)
 		{
-			string value = piece.Trim();
-			if (value.Length > 0)
-			{
-				parts.Add(value);
-			}
+			known = new HashSet<string>(numberCheckerEntries.Select(entry => NumberCheckerNormalize(entry.Number)), StringComparer.OrdinalIgnoreCase);
 		}
 		int added = 0;
-		foreach (string value in parts)
+		int existing = 0;
+		int full = 0;
+		foreach (string value in values)
 		{
-			if (NumberCheckerAppend(value))
+			if (!known.Add(NumberCheckerNormalize(value)))
+			{
+				existing++;
+			}
+			else if (NumberCheckerAppend(value))
 			{
 				added++;
 			}
+			else
+			{
+				full++;
+			}
 		}
-		return new WebCommandResult { Data = new { added = added, snapshot = NumberCheckerSnapshot() } };
+		return new WebCommandResult { Data = new { added = added, duplicates = parsed.Duplicates, existing = existing, invalid = parsed.Invalid, full = full, snapshot = NumberCheckerSnapshot() } };
 	}
 
 	private bool NumberCheckerAppend(string raw)
