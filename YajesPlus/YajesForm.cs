@@ -617,6 +617,7 @@ public partial class YajesForm : MaterialForm
 		StartupTrace.Mark("YajesForm ctor body start");
 		InitializeComponent();
 		StartupTrace.Mark("InitializeComponent done");
+		Current = this;
 		base.Icon = Strings.AppIcon;
 		checkBrowserType();
 		ValidatorOptions.LanguageManager.Enabled = false;

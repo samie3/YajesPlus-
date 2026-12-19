@@ -210,6 +210,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         toast(message.message, message.kind || "info");
         return;
       }
+      if (message.type === "notice") {
+        // Sent by background work in the language already chosen by the app (campaign windows, Chrome support).
+        showModal(String(message.title || ""), String(message.body || ""), [{ label: t("common.close"), kind: "primary" }]);
+        return;
+      }
       if (message.type === "maps") {
         if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
         return;
@@ -2186,6 +2191,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function installUpdate() {
     if (!updateInfo || !updateInfo.available || !updateInfo.url) return;
+    // Asked here, in the app's own dialog: the app closes, installs the update and reopens.
+    showModal(t("settings.updateConfirmTitle", { version: updateInfo.latest || "" }), t("settings.updateConfirmBody"), [
+      { label: t("common.cancel"), kind: "ghost" },
+      { label: t("settings.updateConfirmAction"), kind: "primary", onClick: () => { startUpdateDownload(); } }
+    ]);
+  }
+
+  function startUpdateDownload() {
     toast(t("settings.updateDownloading"), "info");
     bridge.send("updates.install", { url: updateInfo.url, sha256: updateInfo.sha256, version: updateInfo.latest }, 600000).then(() => {
       toast(t("settings.updateStarted"), "success");

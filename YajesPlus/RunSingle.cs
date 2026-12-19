@@ -392,28 +392,11 @@ public class RunSingle : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				string text6 = "Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings ";
-				Action action = delegate
-				{
-					waSenderForm.Show();
-					waSenderForm.OpenGeneralSettings();
-					Close();
-				};
-				ToastHost host = ToastHost.Current;
-				if (host != null && !host.IsDisposed)
-				{
-					host.Confirm(text6, Strings.Yes, action);
-				}
-				else
-				{
-					Utils.showError(text6);
-				}
+				Utils.ChromeDriverOutOfDate();
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
 			{
-				_Config.KillChromeDriverProcess();
-				MaterialSnackBar materialSnackBar = new MaterialSnackBar("Please Close All Previous Sessions and Browsers if open, Then try again", Strings.OK, UseAccentColor: true);
-				materialSnackBar.Show(this);
+				Utils.ChromeProfileBusy();
 			}
 		}
 	}
