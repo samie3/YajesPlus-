@@ -140,12 +140,17 @@
     "leads.enginePhase.verify": "Checking the download…",
     "leads.enginePhase.extract": "Installing…",
     "leads.enginePhase.ready": "Ready",
+    "leads.enginePhase.wait": "Preparing in the background…",
+    "leads.engineContinue": "Continue download",
+    "leads.enginePartial": "{done} of {total} MB is already downloaded, so it continues from there.",
+    "leads.waitingEngine": "Setting up Google Maps search first…",
+    "leads.waitingEnginePercent": "Setting up Google Maps search first… {percent}%",
     "leads.engineFailedTitle": "The download did not finish",
     "leads.engineFailedBody": "Check your internet connection, then try again. The part already downloaded is kept.",
     "leads.engineRetry": "Try again",
     "leads.engineReady": "Google Maps search is ready.",
     "leads.engineUnavailableTitle": "Google Maps search is not available",
-    "leads.engineUnavailableBody": "This copy of Yajes Plus cannot download the Google Maps engine. Update Yajes Plus to the latest version to use it."
+    "leads.engineUnavailableBody": "Google Maps search is missing from this installation. Reinstall Yajes Plus to restore it."
   });
 
   YAJES.i18n.add("ar", {
@@ -277,12 +282,17 @@
     "leads.enginePhase.verify": "جارٍ فحص الملف…",
     "leads.enginePhase.extract": "جارٍ التثبيت…",
     "leads.enginePhase.ready": "جاهز",
+    "leads.enginePhase.wait": "جارٍ التجهيز في الخلفية…",
+    "leads.engineContinue": "متابعة التنزيل",
+    "leads.enginePartial": "نُزّل {done} من {total} ميجابايت، وسيكمل التنزيل من حيث توقف.",
+    "leads.waitingEngine": "جارٍ تجهيز البحث في خرائط Google أولًا…",
+    "leads.waitingEnginePercent": "جارٍ تجهيز البحث في خرائط Google أولًا… {percent}%",
     "leads.engineFailedTitle": "لم يكتمل التنزيل",
     "leads.engineFailedBody": "تأكد من اتصالك بالإنترنت ثم أعد المحاولة. يُحتفظ بالجزء الذي نُزّل.",
     "leads.engineRetry": "إعادة المحاولة",
     "leads.engineReady": "البحث في خرائط Google جاهز.",
     "leads.engineUnavailableTitle": "البحث في خرائط Google غير متاح",
-    "leads.engineUnavailableBody": "لا تستطيع هذه النسخة من ياجس بلس تنزيل محرك خرائط Google. حدّث ياجس بلس إلى أحدث إصدار لاستخدامه."
+    "leads.engineUnavailableBody": "البحث في خرائط Google غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته."
   });
 
   var STYLE = `
@@ -448,11 +458,6 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     resultsLoading: false,
     searchTimer: null,
     renderedLang: "",
-    engineBusy: false,
-    engineProgress: null,
-    engineError: "",
-    pendingStart: "",
-    pollTimer: null,
     drawerClose: null,
     menuClose: null
   };
@@ -516,191 +521,133 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   }
 
   // ---- Maps engine (downloaded on first use) ----
-
-  function pick(source, names) {
-    for (var i = 0; i < names.length; i++) {
-      if (source && source[names[i]] !== undefined && source[names[i]] !== null) return source[names[i]];
-    }
-    return undefined;
-  }
+  // state.engine and the "engine" events follow ENGINE-API: installed/ready, available, preparing, phase, percent,
+  // received, total, downloadMb, installMb, version, error. Starting a search while the engine is missing also works:
+  // the job downloads it first and then searches by itself.
 
   function engineInfo() {
     var raw = (S.data && S.data.engine) || {};
-    var ready = pick(raw, ["ready", "Ready"]);
-    if (ready === undefined) ready = !!pick(raw, ["installed", "Installed"]);
-    var downloadable = pick(raw, ["downloadable", "Downloadable", "canDownload", "CanDownload"]);
-    var available = pick(raw, ["available", "Available"]);
-    if (available === undefined) available = !!ready || !!downloadable;
-    var bytes = Number(pick(raw, ["downloadBytes", "DownloadBytes", "sizeBytes"])) || 0;
-    var size = Number(pick(raw, ["sizeMb", "downloadMb", "downloadMegabytes", "DownloadMegabytes", "megabytes"])) || (bytes ? Math.ceil(bytes / 1000000) : 0);
-    var progress = S.engineProgress || (pick(raw, ["phase", "Phase"]) ? normalizeProgress(raw) : null);
-    var busy = !ready && (S.engineBusy || !!pick(raw, ["busy", "Busy"]));
+    var ready = !!(raw.ready || raw.installed);
+    var preparing = !ready && !!raw.preparing;
+    var percent = Number(raw.percent);
     return {
-      ready: !!ready,
-      available: !!available,
-      downloadable: downloadable === undefined ? !!available && !ready : !!downloadable,
-      busy: busy,
-      size: size,
-      progress: progress,
-      error: busy ? "" : (S.engineError || String(pick(raw, ["error", "Error", "lastError", "LastError"]) || ""))
+      ready: ready,
+      available: ready || !!raw.available,
+      preparing: preparing,
+      phase: String(raw.phase || ""),
+      percent: isNaN(percent) ? 0 : Math.max(0, Math.min(100, percent)),
+      received: Number(raw.received) || 0,
+      total: Number(raw.total) || 0,
+      size: Number(raw.downloadMb) || (raw.total ? Math.ceil(Number(raw.total) / 1000000) : 0),
+      error: ready || preparing ? "" : String(raw.error || "")
     };
   }
 
-  function normalizeProgress(source) {
-    var percent = Number(pick(source, ["percent", "Percent"]));
-    return {
-      phase: String(pick(source, ["phase", "Phase"]) || ""),
-      percent: isNaN(percent) ? -1 : Math.max(0, Math.min(100, percent)),
-      received: Number(pick(source, ["received", "Received"])) || 0,
-      total: Number(pick(source, ["total", "Total"])) || 0,
-      message: String(pick(source, ["message", "Message"]) || "")
-    };
+  function megabytes(bytes, up) {
+    return ui.num(up ? Math.ceil(bytes / 1000000) : Math.floor(bytes / 1000000));
   }
 
-  function phaseText(progress) {
-    if (!progress || !progress.phase) return t("leads.enginePhase.check");
-    var phase = progress.phase.toLowerCase();
-    if (phase === "download") {
-      var percent = progress.percent >= 0 ? ui.num(Math.floor(progress.percent)) : "0";
-      if (progress.total > 0) {
-        return t("leads.enginePhase.downloadSize", { percent: percent, done: ui.num(Math.floor(progress.received / 1000000)), total: ui.num(Math.ceil(progress.total / 1000000)) });
-      }
-      return t("leads.enginePhase.download", { percent: percent });
+  function phaseText(engine) {
+    if (engine.phase === "download") {
+      var percent = ui.num(Math.floor(engine.percent));
+      return engine.total > 0
+        ? t("leads.enginePhase.downloadSize", { percent: percent, done: megabytes(engine.received), total: megabytes(engine.total, true) })
+        : t("leads.enginePhase.download", { percent: percent });
     }
-    var key = "leads.enginePhase." + phase;
+    var key = "leads.enginePhase." + (engine.phase || "check");
     var text = t(key);
     return text === key ? t("leads.enginePhase.check") : text;
+  }
+
+  function searchWaiting() {
+    return snapshot().jobs.some(function (job) { return job.status === "running"; });
   }
 
   function engineCard() {
     var engine = engineInfo();
     if (engine.ready) return "";
-    if (engine.busy) {
-      var progress = engine.progress;
-      var phase = progress ? progress.phase.toLowerCase() : "";
-      var determinate = phase === "download" && progress.percent >= 0;
-      return '<div class="card lx-engine" role="status" aria-live="polite">' +
-        '<span class="lx-engine-icon">' + svg("cloud") + "</span>" +
-        '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineBusyTitle")) + "</h3><p>" + esc(t(S.pendingStart ? "leads.engineBusyPending" : "leads.engineBusyBody")) + "</p>" +
-        '<div class="lx-engine-progress"><div class="lx-engine-bar' + (determinate ? "" : " indeterminate") + '"' +
-        (determinate ? ' role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.floor(progress.percent) + '"' : "") + '><span style="' + (determinate ? "width:" + progress.percent + "%" : "") + '"></span></div>' +
-        '<span class="lx-engine-phase">' + esc(phaseText(progress)) + "</span></div></div></div>";
-    }
-    if (!engine.available || !engine.downloadable) {
+    if (!engine.available) {
       return '<div class="card lx-engine unavailable"><span class="lx-engine-icon">' + icon("alert") + "</span>" +
         '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineUnavailableTitle")) + "</h3><p>" + esc(t("leads.engineUnavailableBody")) + "</p></div></div>";
     }
+    if (engine.preparing) {
+      var determinate = (engine.phase === "download" || engine.phase === "check") && engine.percent > 0;
+      return '<div class="card lx-engine" role="status" aria-live="polite">' +
+        '<span class="lx-engine-icon">' + svg("cloud") + "</span>" +
+        '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineBusyTitle")) + "</h3><p>" + esc(t(searchWaiting() ? "leads.engineBusyPending" : "leads.engineBusyBody")) + "</p>" +
+        '<div class="lx-engine-progress"><div class="lx-engine-bar' + (determinate ? "" : " indeterminate") + '"' +
+        (determinate ? ' role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.floor(engine.percent) + '"' : "") + '><span style="' + (determinate ? "width:" + engine.percent + "%" : "") + '"></span></div>' +
+        '<span class="lx-engine-phase">' + esc(phaseText(engine)) + "</span></div></div></div>";
+    }
+    var partial = engine.received > 0 && engine.total > 0 && engine.received < engine.total;
     if (engine.error) {
       return '<div class="card lx-engine failed" role="alert"><span class="lx-engine-icon">' + icon("alert") + "</span>" +
-        '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineFailedTitle")) + "</h3><p>" + esc(t("leads.engineFailedBody")) + '</p><p class="lx-engine-error">' + esc(engine.error) + "</p></div>" +
-        '<div class="lx-engine-actions"><button class="button primary" data-leads-action="engine-prepare">' + icon("refresh") + esc(t("leads.engineRetry")) + "</button></div></div>";
+        '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineFailedTitle")) + "</h3><p>" + esc(engine.error) + "</p></div>" +
+        '<div class="lx-engine-actions"><button class="button primary" data-leads-action="engine-prepare">' + icon("refresh") + esc(t(partial ? "leads.engineContinue" : "leads.engineRetry")) + "</button></div></div>";
     }
     var size = engine.size > 0 ? ui.num(engine.size) : "";
+    var body = size ? t("leads.engineBody", { size: size }) : t("leads.engineBodyNoSize");
+    if (partial) body += " " + t("leads.enginePartial", { done: megabytes(engine.received), total: megabytes(engine.total, true) });
+    var label = partial ? t("leads.engineContinue") : size ? t("leads.engineDownload", { size: size }) : t("leads.engineDownloadNoSize");
     return '<div class="card lx-engine"><span class="lx-engine-icon">' + svg("cloud") + "</span>" +
-      '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineTitle")) + "</h3><p>" + esc(size ? t("leads.engineBody", { size: size }) : t("leads.engineBodyNoSize")) + "</p></div>" +
-      '<div class="lx-engine-actions"><button class="button primary" data-leads-action="engine-prepare">' + icon("download") + esc(size ? t("leads.engineDownload", { size: size }) : t("leads.engineDownloadNoSize")) + "</button></div></div>";
+      '<div class="lx-engine-copy"><h3>' + esc(t("leads.engineTitle")) + "</h3><p>" + esc(body) + "</p></div>" +
+      '<div class="lx-engine-actions"><button class="button primary" data-leads-action="engine-prepare">' + icon("download") + esc(label) + "</button></div></div>";
   }
 
-  function prepareEngine(thenStart) {
-    if (thenStart) S.pendingStart = thenStart;
-    if (engineInfo().busy) {
-      updateEngine();
-      return;
-    }
-    S.engineBusy = true;
-    S.engineError = "";
-    S.engineProgress = { phase: "check", percent: -1, received: 0, total: 0, message: "" };
+  function setEngine(values) {
+    S.data = S.data || {};
+    S.data.engine = Object.assign({}, S.data.engine || {}, values);
+  }
+
+  function prepareEngine() {
+    var engine = engineInfo();
+    if (engine.ready || engine.preparing) return;
+    // Show the bar at once; the real phase arrives with the first event.
+    setEngine({ preparing: true, phase: "check", percent: 0, error: "" });
     updateEngine();
-    startPolling();
-    ui.bridge.send("maps-engine-prepare", {}, 3 * 60 * 60 * 1000).then(function (data) {
-      if (data && data.state) S.data = data.state;
-      var ok = data && (data.ok === true || data.ready === true || (data.state && engineReadyIn(data.state)));
-      var failed = data && (data.ok === false || data.error);
-      if (failed) engineFailed(data.error || "");
-      else if (ok) engineReady();
+    ui.bridge.send("maps-engine-prepare", {}).then(function (data) {
+      if (data && data.state) {
+        var live = engineInfo();
+        S.data = data.state;
+        // An event may already have moved the bar further than the snapshot taken when the command returned.
+        if (live.preparing && !engineInfo().ready && !engineInfo().error) setEngine({ preparing: true, phase: live.phase, percent: live.percent, received: live.received });
+      }
+      updateEngine();
     }).catch(function (error) {
-      engineFailed((error && error.message) || t("toast.error"));
+      setEngine({ preparing: false, phase: "failed", error: (error && error.message) || t("toast.error") });
+      updateEngine();
     });
   }
 
-  function engineReadyIn(state) {
-    var engine = (state && state.engine) || {};
-    var ready = pick(engine, ["ready", "Ready"]);
-    return ready === undefined ? !!pick(engine, ["installed", "Installed"]) : !!ready;
-  }
-
-  function engineReady() {
-    var wasBusy = S.engineBusy;
-    S.engineBusy = false;
-    S.engineProgress = null;
-    S.engineError = "";
-    stopPolling();
-    if (S.data) {
-      S.data.engine = Object.assign({}, S.data.engine || {}, { ready: true, installed: true, busy: false, error: "" });
-    }
-    updateEngine();
-    if (wasBusy) ui.toast(t("leads.engineReady"), "success");
-    var pending = S.pendingStart;
-    S.pendingStart = "";
-    loadState(true);
-    if (pending) runJob(pending);
-  }
-
-  function engineFailed(message) {
-    S.engineBusy = false;
-    S.engineProgress = null;
-    S.engineError = message || t("toast.error");
-    S.pendingStart = "";
-    stopPolling();
-    if (S.data && S.data.engine) S.data.engine.busy = false;
-    updateEngine();
-  }
-
-  // Fallback while the download runs: the snapshot also carries the engine state when events are not sent.
-  function startPolling() {
-    stopPolling();
-    S.pollTimer = setInterval(function () {
-      if (!S.engineBusy) {
-        stopPolling();
-        return;
-      }
-      ui.bridge.send("maps-state").then(function (data) {
-        if (!data || !data.state || !S.engineBusy) return;
-        S.data = data.state;
-        var engine = data.state.engine || {};
-        if (engineReadyIn(data.state)) engineReady();
-        else if (pick(engine, ["phase", "Phase"])) {
-          S.engineProgress = normalizeProgress(engine);
-          updateEngine();
-        } else if (pick(engine, ["busy", "Busy"]) === false && pick(engine, ["error", "Error", "lastError"])) {
-          engineFailed(String(pick(engine, ["error", "Error", "lastError"])));
-        }
-      }).catch(function () { });
-    }, 2000);
-  }
-
-  function stopPolling() {
-    if (S.pollTimer) clearInterval(S.pollTimer);
-    S.pollTimer = null;
-  }
-
   function handleEngineEvent(message) {
-    var progress = normalizeProgress(message);
-    var phase = progress.phase.toLowerCase();
-    var ok = pick(message, ["ok", "Ok"]);
-    var error = pick(message, ["error", "Error"]);
-    if (phase === "ready" || ok === true) {
-      engineReady();
+    var phase = String(message.phase || "");
+    if (phase === "ready" || message.ready === true) {
+      var wasPreparing = engineInfo().preparing;
+      setEngine({ ready: true, installed: true, preparing: false, phase: "ready", percent: 100, error: "" });
+      updateEngine();
+      if (wasPreparing) ui.toast(message.message || t("leads.engineReady"), "success");
+      loadState(true);
       return;
     }
-    if (ok === false || (error && phase !== "download")) {
-      engineFailed(String(error || progress.message || ""));
+    if (phase === "failed") {
+      setEngine({ preparing: false, phase: "failed", error: String(message.error || "") || t("leads.engineFailedBody") });
+      updateEngine();
       return;
     }
-    S.engineBusy = true;
-    S.engineError = "";
-    S.engineProgress = progress;
+    if (phase === "stopped") {
+      // The job that started the download was paused or cancelled; the part already downloaded is kept.
+      setEngine({ preparing: false, phase: "", error: "" });
+      updateEngine();
+      loadState(true);
+      return;
+    }
+    var values = { preparing: true, phase: phase, error: "" };
+    if (message.percent !== undefined) values.percent = Number(message.percent) || 0;
+    if (message.received !== undefined) values.received = Number(message.received) || 0;
+    if (message.total) values.total = Number(message.total) || 0;
+    setEngine(values);
     updateEngine();
+    if (message.message && !onPage()) ui.toast(message.message, "info");
   }
 
   function updateEngine() {
@@ -723,11 +670,6 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       S.loading = false;
       S.loaded = true;
       S.data = data.state || {};
-      var engine = engineInfo();
-      if (engine.busy && !S.pollTimer) {
-        S.engineBusy = true;
-        startPolling();
-      }
       renderLive();
     }).catch(function (error) {
       S.loading = false;
@@ -780,7 +722,11 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   }
 
   function jobProgress(job) {
-    if (job.status === "running") return esc(t("leads.searching", { count: ui.num(job.found || 0) }));
+    if (job.status === "running") {
+      // While the one-time engine download runs, the job waits for it and then searches by itself.
+      if (job.phase === "engine" || (!job.phase && engineInfo().preparing)) return esc(job.percent > 0 ? t("leads.waitingEnginePercent", { percent: ui.num(Math.floor(job.percent)) }) : t("leads.waitingEngine"));
+      return esc(t("leads.searching", { count: ui.num(job.found || 0) }));
+    }
     var parts = [];
     if (Number(job.found)) parts.push(t("leads.found", { count: ui.num(job.found) }));
     if (Number(job.inserted)) parts.push(t("leads.new", { count: ui.num(job.inserted) }));
@@ -907,12 +853,12 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   // One primary action per screen: the engine download when it is needed, otherwise New search.
   function engineNeedsAction() {
     var engine = engineInfo();
-    return !engine.ready && !engine.busy && engine.available && engine.downloadable;
+    return !engine.ready && !engine.preparing && engine.available;
   }
 
   function emptyHero() {
     var engine = engineInfo();
-    var canSearch = engine.ready || (engine.available && engine.downloadable);
+    var canSearch = engine.available;
     return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("map") + "</span><h3>" + esc(t("leads.emptyTitle")) + "</h3><p>" + esc(t("leads.emptyBody")) + "</p>" +
       (canSearch ? '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" : "") + "</div></div>";
   }
@@ -1084,10 +1030,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   }
 
   function runJob(id) {
-    var engine = engineInfo();
-    if (!engine.ready) {
-      if (engine.available && engine.downloadable) prepareEngine(id);
-      else ui.toast(t("leads.engineUnavailableBody"), "error");
+    if (!engineInfo().available) {
+      ui.toast(t("leads.engineUnavailableBody"), "error");
       return;
     }
     ui.bridge.send("maps-start", { id: id }).then(function (data) {
@@ -1368,7 +1312,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         ui.bridge.send(action === "pause" ? "maps-pause" : "maps-cancel", { id: jobId }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
         return;
       case "engine-prepare":
-        prepareEngine("");
+        prepareEngine();
         return;
       case "prev":
         S.offset = Math.max(0, S.offset - S.limit);
@@ -1401,7 +1345,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   // ---- Events from the app ----
 
   function handleMapsEvent(message) {
-    if (message.kind === "engine" || (message.kind === undefined && pick(message, ["phase", "Phase"]) !== undefined)) {
+    if (message.kind === "engine") {
       handleEngineEvent(message);
       return;
     }
@@ -1414,6 +1358,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       job.inserted = Number(message.inserted) || 0;
       job.updated = Number(message.updated) || 0;
       job.unchanged = Number(message.unchanged) || 0;
+      job.phase = message.phase || "";
+      job.percent = Number(message.percent);
       if (message.error) job.lastError = message.error;
       var progress = document.getElementById("leads-progress-" + job.id);
       if (statusChanged || !progress) renderLive();
