@@ -10,7 +10,6 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using YajesPlus.Forms;
 
 namespace YajesPlus;
 
@@ -27,8 +26,6 @@ public class ActivateOnline : Form
 
 	[DllImport("user32.dll")]
 	private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
-	private readonly FrmSplash frmsplash;
 
 	private WebView2 webView;
 
@@ -58,9 +55,10 @@ public class ActivateOnline : Form
 
 	private string language;
 
-	public ActivateOnline(FrmSplash _frmSplash)
+	/// <summary>The activation screen. It is shown by the splash screen and, when the main window is opened without a
+	/// valid activation, by the main window itself. A valid key turns on LicenseSession and closes it with OK.</summary>
+	public ActivateOnline()
 	{
-		frmsplash = _frmSplash;
 		language = ReadLanguage();
 		Text = AppTitle(language);
 		try
@@ -453,10 +451,9 @@ public class ActivateOnline : Form
 			Utils.LogError("ActivateOnline.Check", ex);
 		}
 		busy = false;
-		if (LicenseGate.IsValid(result))
+		if (LicenseSession.Accept(result))
 		{
 			Reply(id, new { ok = true });
-			frmsplash.CompletadoSucc = true;
 			Timer closeTimer = new Timer
 			{
 				Interval = 700

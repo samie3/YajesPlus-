@@ -5,11 +5,16 @@
 //       start to the first visible window (first paint) and the process memory at the end.
 //   UiShots.exe setlang <English|Arabic>
 //       Sets the interface language in the user's general settings file, the way Settings does.
+//   UiShots.exe gate <outDir>
+//       Opens the main window in-process WITHOUT an activation (as anything other than the splash screen would) and
+//       checks that it refuses to run: the activation screen appears, the workspace never loads or shows, and closing
+//       the activation screen closes the main window. Writes gate.json; ui-evidence.ps1 fails the build when it did not pass.
 //   UiShots.exe forms <outDir> <en|ar>
 //       Runs from a COPY of the install folder (never the install folder itself): opens the main window in-process
 //       and captures the workspace pages and every window a user can reach from it (campaign run screens, the
 //       WhatsApp window, dialogs). The activation window is captured from the real exe with "watch"; this mode exists
-//       because CI has no license key, and it lives only in this test tool.
+//       because CI has no license key, and it lives only in this test tool (it marks this test process as activated
+//       through reflection; the shipped app has no such switch).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -145,6 +150,7 @@ internal static class Program
 				case "watch": return Watch(int.Parse(args[1]), args[2], args[3], int.Parse(args[4]));
 				case "setlang": return SetLanguage(args[1]);
 				case "forms": return FormsRun.Run(args[1], args[2]);
+				case "gate": return GateRun.Run(args[1]);
 			}
 			Console.WriteLine("usage: watch <pid> <outDir> <prefix> <seconds> | setlang <English|Arabic> | forms <outDir> <en|ar>");
 			return 2;
@@ -232,6 +238,78 @@ internal static class Program
 	}
 }
 
+internal static class GateRun
+{
+	private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+	public static int Run(string outDir)
+	{
+		Directory.CreateDirectory(outDir);
+		var notes = new List<string>();
+		Action<string> note = s => { notes.Add(s); Console.WriteLine(s); };
+		Application.EnableVisualStyles();
+		Application.SetCompatibleTextRenderingDefault(false);
+		Assembly app = typeof(YajesPlus.YajesForm).Assembly;
+		Type program = app.GetType("YajesPlus.Program");
+		foreach (string m in new[] { "PrepareSysFiles", "PrepareDataFolders" })
+		{
+			try { program.GetMethods(Any).First(x => x.Name == m && x.GetParameters().Length == 0).Invoke(null, null); } catch (Exception ex) { note(m + ": " + (ex.InnerException ?? ex).Message); }
+		}
+		bool activeBefore = (bool)app.GetType("YajesPlus.LicenseSession").GetProperty("IsActive", Any).GetValue(null);
+		var main = new YajesPlus.YajesForm(new string[0]);
+		bool shown = false, activationSeen = false, mainVisibleDuringActivation = false, workspaceLoaded = false;
+		main.Shown += (s, e) => shown = true;
+		int pid = Process.GetCurrentProcess().Id;
+		var w = Stopwatch.StartNew();
+		new Thread(() =>
+		{
+			// Wait for the activation screen opened by the main window, capture it, then close it like the user would.
+			while (w.ElapsedMilliseconds < 30000)
+			{
+				Thread.Sleep(250);
+				foreach (Form f in Application.OpenForms.Cast<Form>().ToList())
+				{
+					if (f.GetType().Name == "ActivateOnline")
+					{
+						activationSeen = true;
+					}
+				}
+				if (activationSeen) break;
+			}
+			Thread.Sleep(3000);
+			try { mainVisibleDuringActivation = (bool)main.Invoke(new Func<bool>(() => main.Visible && main.Opacity > 0)); } catch { }
+			foreach (IntPtr h in Native.TopWindows(pid))
+			{
+				Shot.Save(h, outDir, "gate-activation-from-main-window");
+			}
+			foreach (IntPtr h in Native.TopWindows(pid))
+			{
+				Native.PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+			}
+			Thread.Sleep(20000);
+			note("main window still open 20 s after the activation screen closed");
+			File.WriteAllText(Path.Combine(outDir, "gate.json"), "{\"passed\":false,\"reason\":\"main window did not close\"}");
+			Environment.Exit(4);
+		}) { IsBackground = true }.Start();
+		Application.Run(main);
+		object shell = null;
+		try { FieldInfo f = typeof(YajesPlus.YajesForm).GetField("webShell", Any); shell = f == null ? null : f.GetValue(main); } catch { }
+		if (shell != null)
+		{
+			FieldInfo responded = shell.GetType().GetField("pageResponded", Any);
+			workspaceLoaded = responded != null && (bool)responded.GetValue(shell);
+		}
+		bool refused = (bool)typeof(YajesPlus.YajesForm).GetProperty("ActivationRefused", Any).GetValue(main);
+		bool passed = !activeBefore && activationSeen && !shown && !workspaceLoaded && !mainVisibleDuringActivation && refused;
+		string json = "{\"passed\":" + (passed ? "true" : "false") + ",\"activeBefore\":" + (activeBefore ? "true" : "false") + ",\"activationScreenShown\":" + (activationSeen ? "true" : "false")
+			+ ",\"mainWindowShown\":" + (shown ? "true" : "false") + ",\"mainVisibleDuringActivation\":" + (mainVisibleDuringActivation ? "true" : "false")
+			+ ",\"workspaceLoaded\":" + (workspaceLoaded ? "true" : "false") + ",\"closedAsRefused\":" + (refused ? "true" : "false") + ",\"ms\":" + w.ElapsedMilliseconds + "}";
+		File.WriteAllText(Path.Combine(outDir, "gate.json"), json);
+		Console.WriteLine("gate: " + json);
+		return passed ? 0 : 5;
+	}
+}
+
 internal static class FormsRun
 {
 	private static string outDir;
@@ -258,6 +336,8 @@ internal static class FormsRun
 		Invoke(program, null, "PrepareSysFiles");
 		Invoke(program, null, "PrepareDataFolders");
 		YajesPlus.Strings.ReloadLanguage(lang == "ar" ? "Arabic" : "English");
+		// CI has no license key: mark this test process as activated (test tool only), as a valid key would.
+		typeof(YajesPlus.YajesForm).Assembly.GetType("YajesPlus.LicenseSession").GetField("active", Any).SetValue(null, 1);
 		// Never hang CI: whatever happens, capture what is on screen and leave after 200 s.
 		new Thread(() =>
 		{

@@ -3,7 +3,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$UiShots,
     [string]$OutDir = (Join-Path $env:RUNNER_TEMP 'ui-evidence'),
-    [double]$ColdStartLimit = 3.0
+    [double]$ColdStartLimit = 3.0,
+    # The activation page was ready after about 2.5 s up to 1.0.11 ("yajes.local" waited on a network name lookup) and
+    # after about 0.5 s since 1.0.13 ("yajes.localhost"). Fail when it creeps back.
+    [double]$ActivationLimit = 1.5
 )
 # Real-window evidence on a clean Windows runner (CI only; nothing here ships):
 #   1. Installs the MSI silently and starts the REAL YajesPlus.exe three times (first start after install, then two
@@ -90,6 +93,16 @@ $third = Run-Real 'real-3-en'
 & $UiShots setlang English | Out-Host
 [void](Run-Real 'real-5-startup-timeout' 22 @{ YAJES_SIMULATE_STARTUP_HANG = '1'; YAJES_STARTUP_TIMEOUT = '8' })
 
+# Activation gate: the main window opened without an activation must show the activation screen and close unseen.
+Stop-App
+& $UiShots setlang English | Out-Host
+$g = Start-Process $UiShots -ArgumentList @('gate', "`"$OutDir`"") -WorkingDirectory $copy -PassThru -RedirectStandardOutput (Join-Path $OutDir "gate.out.txt") -RedirectStandardError (Join-Path $OutDir "gate.err.txt")
+if (-not $g.WaitForExit(90000)) { Stop-Process -Id $g.Id -Force; [void]$failures.Add('activation gate: did not finish in 90 s') }
+$gateJson = Join-Path $OutDir 'gate.json'
+$gate = if (Test-Path $gateJson) { Get-Content $gateJson -Raw | ConvertFrom-Json } else { $null }
+Write-Host "Activation gate: $(if ($gate) { Get-Content $gateJson -Raw } else { 'no result' })"
+if (-not $gate -or -not $gate.passed) { [void]$failures.Add("activation gate failed: $(if ($gate) { Get-Content $gateJson -Raw } else { 'no gate.json' })") }
+
 # In-process run of the main window from the copy of the install folder.
 $copyShots = $UiShots
 foreach ($lang in 'en', 'ar') {
@@ -127,6 +140,7 @@ if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Valu
 foreach ($r in @($cold, $warm, $third)) {
     if ($r.FirstWindowS -lt 0 -or $r.FirstWindowS -gt $ColdStartLimit) { [void]$failures.Add("$($r.Run): first window after $($r.FirstWindowS) s (limit $ColdStartLimit s)") }
     if ($r.ActivationReadyS -lt 0) { [void]$failures.Add("$($r.Run): the activation screen did not report ready") }
+    elseif ($r.ActivationReadyS -gt $ActivationLimit) { [void]$failures.Add("$($r.Run): activation screen ready after $($r.ActivationReadyS) s (limit $ActivationLimit s)") }
 }
 if ($failures.Count) { throw ("UI evidence failed:`n" + ($failures -join "`n")) }
 Write-Host 'UI evidence collected.'

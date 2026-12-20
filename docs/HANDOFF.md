@@ -12,8 +12,8 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 | # | Item | State |
 |---|---|---|
-| A1 | Main window refuses to run without a valid activation (not only the splash) | todo |
-| A2 | Activation page delay: measure before/after in CI, guard against regressions | todo |
+| A1 | Main window refuses to run without a valid activation (not only the splash) | done: `LicenseSession.cs` (set only by a server-accepted check), `YajesForm.Activation.cs` (OnLoad gate), CI check `UiShots gate` -> `gate.json` |
+| A2 | Activation page delay: measure before/after in CI, guard against regressions | done: 2.5 s -> 0.5 s (see "Activation screen timing"); CI now fails above 1.5 s |
 | A3 | Quick filter dialog and old Settings window moved to the Web UI (AR + EN) | todo |
 | A4 | plus.yaajes.com terms/goodbye live; links consistent | done (see "Web addresses") |
 | B1 | Local-first data audit; .NET 8 evaluation | todo |
@@ -21,6 +21,23 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | B6 | Velopack evaluation (must coexist with MSI + update.json); OV cloud signing step (SSL.com eSigner) that runs only when secrets exist | todo |
 
 Owner rules for this round: super light, modern, smart; never break what works today. Keep the current WhatsApp Web sending as the default (no WAHA/Baileys). Do not touch PRs #5 to #8, `store/msix`, `feat/*`, `dev/1.1.0`; no tag, no release publish, no repo visibility change. No Azure Artifact/Trusted Signing (not available to individuals in Saudi Arabia).
+
+### Activation (A1, A2)
+
+- `LicenseSession.IsActive` is the only "activated" flag. It is turned on only by `LicenseSession.Accept(result)` with a result the license server accepted (`LicenseControl.CheckLicenseFile` in the splash, `LicenseControl.CheckLicense` on the activation screen). `FrmSplash.CompletadoSucc` just reads it.
+- `YajesForm.OnLoad` checks it before anything loads. Not active: it opens `ActivateOnline` (now without a splash argument); if that closes without a valid key, the window closes unseen (Load handlers, Shown, the Web UI, schedules and background services never run).
+- CI: `UiShots.exe gate` opens the main window in-process without activation and checks: activation screen shown, main window never shown, workspace not loaded, main window closed after the activation screen was closed (`gate.json` in the `ui-evidence` artifact). `UiShots forms` (screenshots of the workspace) marks its own test process as activated through reflection; the shipped app has no such switch.
+
+### Activation screen timing (A2)
+
+Time from process start to "activation-ready" (page answered), real installed exe on the CI runner, from `ui-evidence/timings.md`:
+
+| Build | Run | first start | 2nd | 3rd | Arabic |
+|---|---|---|---|---|---|
+| 1.0.11 (`app-1.0.11`, run 50495543031) | before | 2.59 s | 2.65 s | 2.48 s | 2.48 s |
+| 1.0.13 (`ux-1.0.13`, run 50631623361) | after the host change | 0.53 s | 0.45 s | 0.48 s | 0.75 s |
+
+The 2 s came from the page host `yajes.local`: ".local" names wait on a multicast name lookup before the first request. 1.0.13 serves the pages from `yajes.localhost` (never looked up) and prewarms the WebView2 environment during the splash. 1.0.14 keeps that and makes CI fail when the activation screen takes more than 1.5 s (`ui-evidence.ps1 -ActivationLimit`). 1.0.14 numbers: see the CI runs listed under "1.0.14 CI runs".
 
 ### Web addresses (A4)
 
