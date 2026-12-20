@@ -169,7 +169,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
     bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
     "phone-check": '<rect x="4.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M8.5 18.5h3"/><path d="m15.5 12.5 2.2 2.2 4.3-4.3"/>',
-    template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>'
+    template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+    // 1.0.16: help (Guide) and reply buttons (composer).
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>',
+    buttons: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="11" height="6" rx="2"/><path d="M19 14v6M16 17h6"/>'
   };
 
   const ACTIVITY_TEXT = {
@@ -278,6 +281,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function icon(name, className) {
     return `<svg class="icon icon-${name} ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
+  }
+
+  // 1.0.16: a short explanation shown as an info icon with a tooltip (and read by screen readers) instead of a
+  // line of text under a title. The words are the same translated text the line used to show.
+  function tip(text) {
+    const value = String(text == null ? "" : text).trim();
+    if (!value) return "";
+    return `<span class="info-tip" tabindex="0" role="img" aria-label="${esc(value)}" data-tip="${esc(value)}">${icon("info")}</span>`;
   }
 
   function esc(value) {
@@ -682,7 +693,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
     return `<div class="page-header">
-      <div>${eyebrowHtml ? `<div class="eyebrow">${eyebrowHtml}</div>` : ""}<h1>${esc(t(titleKey))}</h1><p>${esc(t(subtitleKey))}</p></div>
+      <div>${eyebrowHtml ? `<div class="eyebrow">${eyebrowHtml}</div>` : ""}<h1>${esc(t(titleKey))}${subtitleKey ? tip(t(subtitleKey)) : ""}</h1></div>
       <div class="header-actions">${actionsHtml || ""}</div>
     </div>`;
   }
@@ -721,7 +732,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
     }
-    const stepList = state.running ? "" : `<ol class="hm-steps">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs}>
+    const stepList = state.running || !next ? "" : `<ol class="hm-steps">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs}>
         <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}</ol>`;
 
     const conn = connectionCopy();
@@ -754,7 +765,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     ];
 
     return `<div class="page home-page">
-      ${header(greetingKey(), "home.subtitle", "", `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+      ${header(greetingKey(), "", "", `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
       <div class="hm-grid">
         <div class="hm-main">
           <section class="card hm-next">${nextCard}${stepList}</section>
@@ -764,7 +775,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa ${key}">
+          <section class="card hm-wa hm-side-card ${key}">
             <div class="hm-wa-head"><span class="hm-wa-icon">${icon("wifi")}<span class="hm-dot"></span></span>
               <div class="hm-wa-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div></div>
             <div class="hm-wa-foot">
@@ -772,10 +783,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
               ${waAction}
             </div>
-          </section>
-          <section class="card">
-            <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2></div></div>
-            <div class="hm-quick">${quick.map(([iconName, label, attrs]) => `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`).join("")}</div>
+            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`).join("")}</div>
           </section>
         </div>
       </div>
@@ -790,7 +798,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const syncKey = isRecent ? "contacts.syncRecent" : (isGroups ? "contacts.syncGroups" : "contacts.syncContacts");
     return `<div class="page">
       ${header("contacts.title", "contacts.subtitle", `
-        <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
+        <button class="button secondary" data-action="open-browser">${icon("message")}${esc(t("contacts.openWhatsApp"))}</button>
         ${isRecent ? "" : `<button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`)}
       <div class="toolbar">
         <div class="toolbar-left">
@@ -806,7 +814,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
       </div>
       ${isRecent ? "" : `<div class="list-actions">
-        <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
+        <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("file")}${esc(t("contacts.template"))}</button>
         <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
         ${isGroups ? "" : `<button class="button ghost small g-button" data-action="google-menu" data-source="contacts" title="${esc(t("google.menuTip"))}">${GOOGLE_LOGO}Google</button>`}
@@ -954,7 +962,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const options = templateOptionsHtml();
     return `<div class="page">
       ${header("composer.title", "composer.subtitle", `
-        <button class="button secondary" data-action="open-buttons">${icon("plus")}${esc(t("composer.buttons"))}</button>
+        <button class="button secondary" data-action="open-buttons">${icon("buttons")}${esc(t("composer.buttons"))}</button>
         <button class="button secondary" data-action="save-template">${icon("star")}${esc(t("composer.saveTemplate"))}</button>
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
       <div class="toolbar">
@@ -962,7 +970,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
           <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
         </div>
-        <div class="toolbar-right"><span class="notice compact ${connected ? "success" : ""}">${icon(connected ? "check" : "plug")}<span>${esc(connected ? t("composer.connectionReady") : t("composer.connectionNotReady"))}</span></span></div>
+        ${connected ? "" : `<div class="toolbar-right"><span class="notice compact">${icon("plug")}<span>${esc(t("composer.connectionNotReady"))}</span></span></div>`}
       </div>
       <div class="composer-grid">
         <div class="card composer-card">
@@ -975,16 +983,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
                 <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
                   <option value="">${esc(t("composer.templateNone"))}</option>${options}
                 </select>
-                <button class="button secondary small" data-action="delete-template" title="${esc(t("common.delete"))}">${icon("trash")}</button>
+                <button class="button secondary small" data-action="delete-template" title="${esc(t("common.delete"))}" aria-label="${esc(t("common.delete"))}">${icon("trash")}</button>
               </div>
             </div>
           </div>
           <div class="composer-body">
             <div class="format-bar">
-              <button type="button" class="format-button" data-format="bold" title="Bold"><strong>B</strong></button>
-              <button type="button" class="format-button" data-format="italic" title="Italic"><em>I</em></button>
-              <button type="button" class="format-button" data-format="strike" title="Strikethrough"><s>S</s></button>
-              <button type="button" class="format-button" data-format="mono" title="Monospace"><code>{ }</code></button>
+              <button type="button" class="format-button" data-format="bold" title="${esc(t("ux16.bold"))}" aria-label="${esc(t("ux16.bold"))}"><strong>B</strong></button>
+              <button type="button" class="format-button" data-format="italic" title="${esc(t("ux16.italic"))}" aria-label="${esc(t("ux16.italic"))}"><em>I</em></button>
+              <button type="button" class="format-button" data-format="strike" title="${esc(t("ux16.strike"))}" aria-label="${esc(t("ux16.strike"))}"><s>S</s></button>
+              <button type="button" class="format-button" data-format="mono" title="${esc(t("ux16.mono"))}" aria-label="${esc(t("ux16.mono"))}"><code>{ }</code></button>
               <div class="attach-wrap">
                 <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
                 <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
@@ -1009,7 +1017,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           </div>
           <div class="composer-actions">
             <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
-            <button class="button secondary small" data-route="campaigns">${esc(t("composer.openCampaign"))}${icon("arrow")}</button>
           </div>
         </div>
         <div class="preview-column">
@@ -1026,8 +1033,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="phone-note" id="preview-note">${esc(previewNote())}</div>
           </div>
           <div class="card pad preview-side-card">
-            <div class="audience-row"><span>${esc(t("composer.audience"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
-            <div class="notice mt-12">${icon("info")}<span>${esc(t("composer.deliveryNote"))}</span></div>
+            <div class="audience-row"><span>${esc(t("composer.audience"))}${tip(t("composer.deliveryNote"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
           </div>
         </div>
       </div>
@@ -1450,19 +1456,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       </div>
       <div class="campaign-grid">
         <div>
-          <div class="card mb-16">
+          ${done.every(Boolean) ? "" : `<div class="card mb-16">
             <div class="card-header"><div><h2>${esc(t("campaigns.checklist"))}</h2></div></div>
             <div class="card-body steps">
               ${stepRow(1, done[0], t(done[0] ? "campaigns.step.contacts" : "campaigns.step.contactsPending"), t(done[0] ? "campaigns.step.contactsDesc" : "campaigns.step.contactsEmpty", { count: num(recipients) }), "contacts", "upload")}
               ${stepRow(2, done[1], t(done[1] ? "campaigns.step.message" : "campaigns.step.messagePending"), t(done[1] ? "campaigns.step.messageDesc" : "campaigns.step.messageEmpty"), "composer", "compose")}
               ${stepRow(3, done[2], t(done[2] ? "campaigns.step.connection" : "campaigns.step.connectionPending"), t(done[2] ? "campaigns.step.connectionDesc" : "campaigns.step.connectionEmpty"), "connect", "wifi")}
             </div>
-          </div>
+          </div>`}
           <section class="card mb-16 launch-panel" id="launch-panel">${launchPanelHtml(recipients, filled.length)}</section>
         </div>
         <div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t(filled.length > 1 ? "campaigns.messagesDesc" : "campaigns.messagesDescOne"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}${tip(t(filled.length > 1 ? "campaigns.messagesDesc" : "campaigns.messagesDescOne"))}</h2></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
             <div class="card-body message-summary">${summary}</div>
           </div>
           <div class="card mb-16 pace-card">
@@ -1470,7 +1476,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-body"><button type="button" class="text-link" data-action="open-pace-settings">${esc(t("campaigns.changePace"))}</button></div>
           </div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.status"))}</h2><p>${esc(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</p></div></div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.status"))}${tip(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</h2></div></div>
             <div class="card-body">
               <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(connectionCopy().title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
@@ -1580,7 +1586,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function launchPanelHtml(recipients, messageCount) {
     const isGroups = audience === "groups";
-    const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}</h2><p>${esc(t("launch.subtitle"))}</p></div></div>`;
+    const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}${tip(t("launch.subtitle"))}</h2></div></div>`;
     if (launch.loading || (!launch.info && !launch.failed)) {
       return head + `<div class="card-body"><div class="empty-inline">${esc(t("launch.loading"))}</div></div>`;
     }
@@ -1635,7 +1641,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ${safeRow}
         </div>
       </details>
-      ${blocked ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
+      ${blocked && (accounts.length || blocked !== t("launch.noAccounts")) ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
       <button type="button" class="button primary w-full mt-12" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
       ${state.running ? `<p class="launch-hint">${esc(t("launch.running"))}</p>` : ""}
     </div>`;
@@ -1758,7 +1764,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       </div>
       <h3>${esc(title)}</h3>
       <p>${esc(toolDescription(tool))}</p>
-      <div class="tool-meta"><span class="tag">${esc(t("tools.category." + String(tool.category || "").toLowerCase()))}</span><span class="open-hint">${esc(t("tools.open"))}${icon("arrow")}</span></div>
       <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
@@ -1809,7 +1814,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
           : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2>${list.length ? `<span class="text-xs subtle">${esc(t("accounts.intro"))}</span>` : ""}</div>
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2></div>
       ${body}
     </div>`;
   }
@@ -2655,11 +2660,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function settingRow(title, desc, control, extraClass) {
-    return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}</strong>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
+    const keep = /\bkeep-desc\b/.test(extraClass || "");
+    return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}${keep ? "" : tip(desc)}</strong>${keep && desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
   }
 
   function settingsCard(title, desc, rows, actions) {
-    const head = title ? `<div class="card-header"><div><h2>${esc(title)}</h2>${desc ? `<p>${esc(desc)}</p>` : ""}</div>${actions ? `<div class="card-actions">${actions}</div>` : ""}</div>` : "";
+    const head = title ? `<div class="card-header"><div><h2>${esc(title)}${tip(desc)}</h2></div>${actions ? `<div class="card-actions">${actions}</div>` : ""}</div>` : "";
     return `<section class="card settings-card">${head}<div class="card-body">${rows}</div></section>`;
   }
 
@@ -2762,7 +2768,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";
       body = `<section class="card settings-card"><div class="card-body">
           <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>${esc(t("app.name"))}</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
-          ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight" : "")}
+          ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight keep-desc" : "keep-desc")}
           ${notes}
           ${settingRow(t("settings.dataFolder"), t("settings.dataFolderDesc"), `<button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button>`)}
           ${settingRow(t("settings.support"), t("settings.supportDesc"), `<div class="about-links"><button class="button secondary small" data-action="open-site" data-url="help">${icon("mail")}${esc(t("settings.emailSupport"))}</button><button class="button ghost small" data-action="open-site" data-url="site">${icon("globe")}${esc(t("settings.website"))}</button><button class="button ghost small" data-action="open-site" data-url="terms">${icon("doc")}${esc(t("settings.terms"))}</button></div>`)}
@@ -4369,6 +4375,46 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       button.setAttribute("data-demoted", "");
     });
   }
+  // 1.0.16: secondary buttons in a page header and quiet (ghost) buttons in toolbars show their icon only. The words
+  // stay on the button for screen readers (aria-label) and as its tooltip, in the interface language. The label is
+  // wrapped, not removed, so a button that turns primary shows it again (CSS), and a page that rewrites a button's
+  // text gets a fresh aria-label on the next pass.
+  const ICON_ONLY = ".page-header .header-actions .button, .list-actions .button.ghost, .toolbar .button.ghost";
+  // A page's main action (start, stop, new, add, scan...) keeps its words even when it is not primary.
+  const MAIN_ACTION = /(^|-)(start|stop|toggle|new|scan|add|launch|resume|run)$/;
+  function iconOnlyButtons() {
+    content.querySelectorAll(ICON_ONLY).forEach((button) => {
+      if (button.hasAttribute("data-keep-label") || button.closest(".modal")) return;
+      if (MAIN_ACTION.test(button.getAttribute("data-action") || button.getAttribute("data-leads-action") || "")) return;
+      const graphic = button.querySelector(":scope > svg, :scope > img");
+      const wrapped = button.querySelector(":scope > .ux-label");
+      const loose = Array.from(button.childNodes).filter((node) => node.nodeType === 3 && node.textContent.trim());
+      if (!graphic || (!wrapped && !loose.length)) {
+        if (button.hasAttribute("data-ux-icon")) {
+          button.removeAttribute("data-ux-icon");
+          if (button.getAttribute("data-ux-aria") === "1") { button.removeAttribute("aria-label"); button.removeAttribute("data-tip"); }
+          button.removeAttribute("data-ux-aria");
+        }
+        return;
+      }
+      let label = wrapped;
+      if (!label) {
+        label = document.createElement("span");
+        label.className = "ux-label";
+        loose[0].parentNode.insertBefore(label, loose[0]);
+        loose.forEach((node) => label.appendChild(node));
+      } else if (loose.length) {
+        loose.forEach((node) => label.appendChild(node));
+      }
+      const words = label.textContent.replace(/\s+/g, " ").trim();
+      button.setAttribute("data-ux-icon", "");
+      if (!button.hasAttribute("aria-label") || button.getAttribute("data-ux-aria") === "1") {
+        button.setAttribute("aria-label", words);
+        button.setAttribute("data-ux-aria", "1");
+      }
+      if (!button.hasAttribute("title")) button.setAttribute("data-tip", button.getAttribute("aria-label") || words);
+    });
+  }
   let primariesQueued = false;
   const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
   const primariesObserver = new MutationObserver(() => {
@@ -4377,7 +4423,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     requestAnimationFrame(() => {
       primariesQueued = false;
       primariesObserver.disconnect();
-      try { normalizePrimaries(); } finally { primariesObserver.observe(content, primariesWatch); }
+      try { normalizePrimaries(); } catch (_) { }
+      try { iconOnlyButtons(); } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
@@ -4460,6 +4507,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       tooltip.style.left = Math.max(6, Math.min(left, innerWidth - tip.width - 6)) + "px";
     }, 380);
   });
+  // Keyboard users get the same tooltip on info tips and icon-only buttons.
+  document.addEventListener("focusin", (event) => {
+    const el = event.target && event.target.closest && event.target.closest(".info-tip, [data-ux-icon]");
+    if (!el || el === tooltipFor) return;
+    el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+  document.addEventListener("focusout", (event) => { if (event.target === tooltipFor) hideTooltip(); });
   document.addEventListener("mousedown", hideTooltip, true);
   document.addEventListener("keydown", hideTooltip, true);
   document.addEventListener("scroll", hideTooltip, true);
@@ -4469,7 +4523,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.toolPages = window.YAJES.toolPages || {};
   window.YAJES.toolActions = window.YAJES.toolActions || {};
   window.YAJES.ui = {
-    t, esc, icon, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
     // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
@@ -4483,6 +4537,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     whatsappNotice,
     google: () => google,
     googleBadge: betaBadge,
+    googleLogo: GOOGLE_LOGO,
     openIntegrations
   };
   window.YAJES.registerToolPage = function (routeName, definition) {

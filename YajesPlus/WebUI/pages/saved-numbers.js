@@ -278,9 +278,9 @@
     return '<div class="page saved-numbers-page" id="sn-page">' +
       ui.header("savedNumbers.title", "savedNumbers.subtitle",
         '<button class="button secondary" data-action="saved-numbers-refresh">' + icon("refresh") + esc(t("savedNumbers.refresh")) + "</button>" +
-        '<button class="button secondary" data-action="saved-numbers-export" disabled>' + icon("download") + esc(t("savedNumbers.export")) + "</button>" +
+        '<button class="button secondary" data-action="saved-numbers-export" disabled>' + icon("file") + esc(t("savedNumbers.export")) + "</button>" +
         '<button class="button secondary" data-action="saved-numbers-export-vcard" disabled>' + icon("contacts") + esc(t("savedNumbers.exportVcard")) + "</button>" +
-        '<button class="button secondary" data-action="saved-numbers-export-google" disabled>' + icon("download") + esc(t("savedNumbers.exportGoogle")) + "</button>" +
+        '<button class="button secondary" data-action="saved-numbers-export-google" disabled>' + (ui.googleLogo || icon("download")) + esc(t("savedNumbers.exportGoogle")) + "</button>" +
         // Icon only, like the Contacts file page: five labelled buttons do not fit one row at 1280 px in English.
         '<button class="icon-button danger" data-action="saved-numbers-clear" title="' + esc(t("common.clear")) + '" aria-label="' + esc(t("common.clear")) + '" disabled>' + icon("trash") + "</button>") +
       '<div id="sn-stats">' + statsHtml() + "</div>" +

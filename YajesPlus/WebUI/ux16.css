@@ -1,0 +1,49 @@
+/* 1.0.16: simpler screens. Short explanations become an info icon with a tooltip, quiet buttons show their icon
+   only (the words stay as aria-label and tooltip), repeated labels and cards are gone. Loaded last. */
+
+/* Info icon after a title: hover or focus shows the explanation (same translated text as before). */
+.info-tip {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-start: 6px;
+  vertical-align: middle; border-radius: 50%; color: var(--subtle, var(--muted)); cursor: help; outline: none;
+  transition: color 120ms ease, background 120ms ease; flex: 0 0 auto;
+}
+.info-tip .icon { width: 15px; height: 15px; }
+.info-tip:hover, .info-tip:focus-visible { color: var(--brand); background: var(--brand-soft); }
+.page-header h1 .info-tip { width: 22px; height: 22px; margin-inline-start: 8px; position: relative; top: -2px; }
+.page-header h1 .info-tip .icon { width: 17px; height: 17px; }
+.page-header h1 { margin-bottom: 0; }
+.setting-copy strong .info-tip, .card-header h2 .info-tip, .section-heading h2 .info-tip { width: 16px; height: 16px; margin-inline-start: 5px; top: -1px; position: relative; }
+.setting-copy strong .info-tip .icon, .card-header h2 .info-tip .icon, .section-heading h2 .info-tip .icon { width: 14px; height: 14px; }
+.audience-row span .info-tip { width: 16px; height: 16px; margin-inline-start: 4px; }
+.audience-row span .info-tip .icon { width: 13px; height: 13px; }
+
+/* Icon-only buttons: square, same height as their neighbours; a button that becomes primary shows its words. */
+.button[data-ux-icon]:not(.primary) .ux-label { display: none; }
+.button[data-ux-icon]:not(.primary) { width: 36px; min-width: 36px; padding: 0; gap: 0; }
+.button.small[data-ux-icon]:not(.primary) { width: 30px; min-width: 30px; }
+.button[data-ux-icon]:not(.primary) .icon, .button[data-ux-icon]:not(.primary) > svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.button.small[data-ux-icon]:not(.primary) .icon { width: 15px; height: 15px; flex-basis: 15px; }
+.button[data-ux-icon]:not(.primary) .g-logo { width: 16px; height: 16px; flex-basis: 16px; }
+.ytour-btn .ux-label { display: none; }
+.ytour-btn { width: 36px; min-width: 36px; padding: 0; gap: 0; }
+.ytour-btn svg { width: 18px !important; height: 18px !important; }
+.page-header .header-actions { gap: 6px; align-items: center; }
+.list-actions { gap: 4px; }
+
+/* Sidebar and top bar: no tagline, no group captions (a thin line separates the groups), no breadcrumb that
+   repeats the page title, search as an icon with its shortcut. */
+.brand-copy span[data-i18n="tagline"] { display: none; }
+.nav-label { display: none; }
+.nav-group + .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.nav-group[hidden] + .nav-group { border-top: 0; }
+.breadcrumb { visibility: hidden; }
+.search-trigger span[data-i18n="top.search"] { display: none; }
+.search-trigger { gap: 8px; }
+
+/* Home: one side card holds the WhatsApp status, the counts and the shortcuts. */
+.hm-side-card { padding-bottom: 14px; }
+.hm-side-card .hm-quick { padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
+
+/* Tools: the card itself opens the tool; no category tag or "Open" line. */
+.tool-card p { -webkit-line-clamp: 2; }
+.tool-card h3 { margin-top: 2px; }
