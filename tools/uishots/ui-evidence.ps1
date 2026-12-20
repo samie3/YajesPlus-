@@ -103,6 +103,20 @@ $gate = if (Test-Path $gateJson) { Get-Content $gateJson -Raw | ConvertFrom-Json
 Write-Host "Activation gate: $(if ($gate) { Get-Content $gateJson -Raw } else { 'no result' })"
 if (-not $gate -or -not $gate.passed) { [void]$failures.Add("activation gate failed: $(if ($gate) { Get-Content $gateJson -Raw } else { 'no gate.json' })") }
 
+# 1.0.17 live check: hidden WhatsApp view against the real web.whatsapp.com (signed out). wa-js and the bridge must load by
+# themselves on the QR page. A warning only: the runner may not reach WhatsApp, and WhatsApp can change its page.
+Stop-App
+$wl = Start-Process $UiShots -ArgumentList @('walive', "`"$OutDir`"") -WorkingDirectory $copy -PassThru -RedirectStandardOutput (Join-Path $OutDir "walive.out.txt") -RedirectStandardError (Join-Path $OutDir "walive.err.txt")
+if (-not $wl.WaitForExit(180000)) { Stop-Process -Id $wl.Id -Force }
+$wlJson = Join-Path $OutDir 'walive.json'
+if (Test-Path $wlJson) {
+    $wlText = Get-Content $wlJson -Raw
+    Write-Host "WhatsApp live check: $wlText"
+    $wlr = $wlText | ConvertFrom-Json
+    if ($wlr.verdict -ne 'passed') { Write-Host "::warning::WhatsApp live check: $($wlr.verdict) (see ui-evidence/walive.json)" }
+    if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n### WhatsApp live check (hidden view, signed out)`n`n``$($wlr.verdict)``, QR after $($wlr.qrSeconds) s, wa-js ready after $($wlr.readySeconds) s`n" -Encoding UTF8 }
+} else { Write-Host "::warning::WhatsApp live check wrote no result" }
+
 # In-process run of the main window from the copy of the install folder.
 $copyShots = $UiShots
 foreach ($lang in 'en', 'ar') {

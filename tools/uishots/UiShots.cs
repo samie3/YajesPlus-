@@ -151,6 +151,7 @@ internal static class Program
 				case "setlang": return SetLanguage(args[1]);
 				case "forms": return FormsRun.Run(args[1], args[2]);
 				case "gate": return GateRun.Run(args[1]);
+				case "walive": return WaLiveRun.Run(args[1]);
 			}
 			Console.WriteLine("usage: watch <pid> <outDir> <prefix> <seconds> | setlang <English|Arabic> | forms <outDir> <en|ar>");
 			return 2;
@@ -625,5 +626,79 @@ internal static class FormsRun
 		Mark("step " + name);
 		try { await body(); }
 		catch (Exception ex) { Log(name + " failed: " + ex); }
+	}
+}
+
+// 1.0.17 live check (CI only, warning when WhatsApp cannot be reached): a WhatsApp view started HIDDEN the way auto
+// connect does it (MainUC.InitializeInBackground), loading the real web.whatsapp.com signed out. Passes when the QR page
+// appears and wa-js + the bridge load by themselves (WaJs.Watch) and report "signed out". Writes walive.json and
+// walive.png (the hidden page, captured with CapturePreviewAsync).
+internal static class WaLiveRun
+{
+	public static int Run(string outDir)
+	{
+		Directory.CreateDirectory(outDir);
+		Application.EnableVisualStyles();
+		var steps = new List<string>();
+		string verdict = "timeout";
+		bool qr = false, wpp = false, bridge = false, signedOut = false;
+		double qrAt = -1, readyAt = -1;
+		var form = new Form { ShowInTaskbar = false, Size = new Size(1100, 760), StartPosition = FormStartPosition.Manual, Location = new Point(-3000, -3000) };
+		var view = new YajesPlus.MainUC("ci-walive-" + Guid.NewGuid().ToString("N").Substring(0, 8), null) { Dock = DockStyle.Fill };
+		// The view sits in a hidden panel: it is never visible, exactly like the parked window of auto connect.
+		var hidden = new Panel { Dock = DockStyle.Fill, Visible = false };
+		hidden.Controls.Add(view);
+		form.Controls.Add(hidden);
+		var w = Stopwatch.StartNew();
+		var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+		bool busy = false;
+		form.Load += (s, e) => { view.InitializeInBackground(); timer.Start(); };
+		timer.Tick += async (s, e) =>
+		{
+			if (busy) return;
+			busy = true;
+			try
+			{
+				var probe = await YajesPlus.WaJs.ProbeAsync(view.webView21);
+				string line = ((int)w.Elapsed.TotalSeconds) + "s " + probe;
+				if (steps.Count == 0 || !steps[steps.Count - 1].EndsWith(probe.ToString())) { steps.Add(line); Console.WriteLine(line); }
+				if (probe.Dom == "qr" && !qr) { qr = true; qrAt = w.Elapsed.TotalSeconds; }
+				if (probe.Wpp == "ready") wpp = true;
+				if (probe.Bridge >= YajesPlus.WaReadiness.BridgeVersion) bridge = true;
+				if (probe.Auth == false) signedOut = true;
+				if (qr && wpp && bridge && signedOut)
+				{
+					readyAt = w.Elapsed.TotalSeconds;
+					verdict = "passed";
+					try
+					{
+						using (var ms = new MemoryStream())
+						{
+							await view.webView21.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, ms);
+							File.WriteAllBytes(Path.Combine(outDir, "walive.png"), ms.ToArray());
+						}
+					}
+					catch (Exception ex) { steps.Add("capture failed: " + ex.Message); }
+					timer.Stop();
+					form.Close();
+				}
+				else if (w.Elapsed.TotalSeconds > 120)
+				{
+					verdict = qr ? "qr-but-wa-js-not-ready" : "whatsapp-not-reached";
+					timer.Stop();
+					form.Close();
+				}
+			}
+			catch (Exception ex) { steps.Add("error " + ex.Message); }
+			finally { busy = false; }
+		};
+		// Shown off screen only so the message loop runs; the WhatsApp view itself is started without being visible.
+		form.Opacity = 0;
+		Application.Run(form);
+		string json = "{\"verdict\":" + Json.Str(verdict) + ",\"qrSeconds\":" + qrAt.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ",\"readySeconds\":" + readyAt.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+			+ ",\"steps\":[" + string.Join(",", steps.Select(Json.Str)) + "]}";
+		File.WriteAllText(Path.Combine(outDir, "walive.json"), json);
+		Console.WriteLine(json);
+		return verdict == "passed" ? 0 : 3;
 	}
 }
