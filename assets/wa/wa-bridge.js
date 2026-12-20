@@ -4,14 +4,19 @@
  *
  * check(number) answers "yes" (on WhatsApp), "no" (WhatsApp said the number has no account) or "unknown" (could not
  * ask: wa-js not loaded yet, signed out, timeout, error). Only "no" may be reported to the user as "Not on WhatsApp".
+ *
+ * Version 2 (1.0.17): sendFile (image, video, audio/voice note, document) and sendPoll, all waiting for WhatsApp's
+ * server acknowledgement (waitForAck), so "sent" means WhatsApp accepted the message. A page that still has the
+ * version 1 bridge (loaded by 1.0.15/1.0.16) gets this one on top.
  */
 (function () {
   "use strict";
   var root = typeof window !== "undefined" ? window : globalThis;
-  if (root.__yajesWa && root.__yajesWa.version === 1) {
+  var VERSION = 2;
+  if (root.__yajesWa && root.__yajesWa.version >= VERSION) {
     return;
   }
-  var results = {};
+  var results = (root.__yajesWa && root.__yajesWa._results) || {};
 
   function wpp() {
     return root.WPP;
@@ -99,7 +104,9 @@
     return { state: "yes", wid: serialized(found.wid) || id, biz: !!found.biz };
   }
 
-  async function sendText(number, text, options) {
+  /** Checks the number, then runs send(wid). Before the send starts every failure is stage "check" (the caller may
+   * use another way); once it started a failure is stage "send" (the message may be on its way: never send again). */
+  async function guarded(number, options, send) {
     options = options || {};
     var checked = await check(number, options.checkMs);
     if (checked.state === "no") {
@@ -108,17 +115,67 @@
     if (checked.state !== "yes") {
       return { state: "error", stage: "check", why: checked.why };
     }
-    var sendOptions = { createChat: true };
+    try {
+      var sent = await withTimeout(send(checked.wid), options.sendMs || 60000, "timeout");
+      return { state: "sent", stage: "send", wid: checked.wid, id: serialized(sent && sent.id), ack: sent && typeof sent.ack === "number" ? sent.ack : null };
+    } catch (e) {
+      return { state: "error", stage: "send", why: message(e) };
+    }
+  }
+
+  async function sendText(number, text, options) {
+    options = options || {};
+    var sendOptions = { createChat: true, waitForAck: true };
     if (options.linkPreview === false) {
       sendOptions.linkPreview = false;
     }
-    try {
-      var sent = await withTimeout(wpp().chat.sendTextMessage(checked.wid, String(text == null ? "" : text), sendOptions), options.sendMs || 60000, "timeout");
-      return { state: "sent", stage: "send", wid: checked.wid, id: serialized(sent && sent.id) };
-    } catch (e) {
-      // From here the message may already be on its way: the caller must not send it again.
-      return { state: "error", stage: "send", why: message(e) };
+    return guarded(number, options, function (wid) {
+      return wpp().chat.sendTextMessage(wid, String(text == null ? "" : text), sendOptions);
+    });
+  }
+
+  /** file: { data: "data:<mime>;base64,...", type: "image"|"video"|"audio"|"document"|"auto-detect", caption, filename,
+   * mimetype, ptt } */
+  async function sendFile(number, file, options) {
+    file = file || {};
+    options = options || {};
+    if (!file.data || String(file.data).indexOf("data:") !== 0) {
+      return { state: "error", stage: "check", why: "no_file" };
     }
+    var sendOptions = { createChat: true, waitForAck: true, type: file.type || "auto-detect" };
+    if (file.caption) {
+      sendOptions.caption = String(file.caption);
+    }
+    if (file.filename) {
+      sendOptions.filename = String(file.filename);
+    }
+    if (file.mimetype) {
+      sendOptions.mimetype = String(file.mimetype);
+    }
+    if (file.ptt) {
+      sendOptions.isPtt = true;
+    }
+    return guarded(number, { checkMs: options.checkMs, sendMs: options.sendMs || 180000 }, function (wid) {
+      return wpp().chat.sendFileMessage(wid, String(file.data), sendOptions);
+    });
+  }
+
+  /** poll: { name, choices: [..], selectableCount } */
+  async function sendPoll(number, poll, options) {
+    poll = poll || {};
+    var choices = (poll.choices || []).map(String).filter(function (c) {
+      return c.length > 0;
+    });
+    if (!poll.name || choices.length < 2) {
+      return { state: "error", stage: "check", why: "bad_poll" };
+    }
+    var sendOptions = { createChat: true, waitForAck: true };
+    if (poll.selectableCount) {
+      sendOptions.selectableCount = Number(poll.selectableCount) || 0;
+    }
+    return guarded(number, options, function (wid) {
+      return wpp().chat.sendCreatePollMessage(wid, String(poll.name), choices, sendOptions);
+    });
   }
 
   function run(key, task) {
@@ -145,5 +202,5 @@
     return value;
   }
 
-  root.__yajesWa = { version: 1, state: state, check: check, sendText: sendText, run: run, take: take };
+  root.__yajesWa = { version: VERSION, state: state, check: check, sendText: sendText, sendFile: sendFile, sendPoll: sendPoll, run: run, take: take, _results: results };
 })();

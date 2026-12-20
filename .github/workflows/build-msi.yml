@@ -80,7 +80,7 @@ jobs:
           if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($code -ne 0) { throw "Send queue tests failed ($code)" }
 
-      - name: WhatsApp number check and sending tests (page states, old and current WhatsApp Web)
+      - name: WhatsApp number check, readiness and sending tests (page states, old and current WhatsApp Web)
         run: |
           $report = Join-Path $env:RUNNER_TEMP 'wa-bridge-tests.txt'
           $env:WA_BRIDGE_TEST_REPORT = $report
@@ -90,6 +90,12 @@ jobs:
           if ($code -ne 0) { throw "wa-bridge tests failed ($code)" }
           dotnet run --project tools\tests\wa-bridge\wa-result-tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw "wa-result tests failed ($LASTEXITCODE)" }
+          $readiness = Join-Path $env:RUNNER_TEMP 'wa-readiness-tests.txt'
+          $env:WA_READINESS_TEST_REPORT = $readiness
+          dotnet run --project tools\tests\wa-readiness\wa-readiness-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $readiness) { Get-Content $readiness -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "wa-readiness tests failed ($code)" }
 
       - name: Check Web UI scripts
         run: |
@@ -103,7 +109,7 @@ jobs:
           $out = 'bin\Release\net48'
           $required = @(
             'YajesPlus.exe', 'YajesPlus.exe.config', 'WaSender.exe', 'WebView2Loader.dll', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config',
-            'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js', 'wa\wppconnect-wa.js', 'wa\wa-bridge.js', 'wa\LICENSE-wa-js.txt',
+            'dataset.txt', 'chatTemplate.csv', 'db.db', 'bootstrap.min.css', 'wapi.js', 'wa\wppconnect-wa.js', 'wa\wa-bridge.js', 'wa\wa-probe.js', 'wa\LICENSE-wa-js.txt',
             'MemberListTemplate.xlsx', 'ChatListTemplate.xlsx', 'GroupSenderTemplate.xlsx', 'templets\SingleSenderTemplate.xlsx',
             'x86\SQLite.Interop.dll', 'languages\English.json', 'languages\Arabic.json',
             'WebUI\index.html', 'WebUI\activate.html', 'WebUI\logo.png'
