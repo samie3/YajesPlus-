@@ -4,6 +4,8 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 20 Dec 2026)
 
+- **1.0.16 (UI only, simpler screens)** on branch `ux-1.0.16`, PR #13 into `release/1.0.0`; see "1.0.16: simpler screens with icons" below. v1.0.15 is released from `release/1.0.0` (`a241123`).
+
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
 - In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
@@ -110,6 +112,33 @@ Evidence: `tools/tests/wa-bridge/wa-bridge.test.js` reproduces it (the old `chat
 - CI: step "WhatsApp number check and sending tests" (node `wa-bridge.test.js`: 29 checks for page states: chat loaded, no account, wa-js missing, still loading, slow load, signed out, timeout, error, group ids, send ok / no account / failing, run/take, double injection, vendor query on old and current WhatsApp Web; plus `wa-result-tests.csproj`, 14 checks). Build output and installed folder must contain `wa\wppconnect-wa.js` and `wa\wa-bridge.js`.
 
 **Only the owner's PC can confirm** (no WhatsApp account in CI): a real send to the two test numbers, the check answering "yes" for them and "no" for a number without WhatsApp, text with a link (preview), and that media/poll messages still go through the vendor path. If something fails, the app log (`Logger("RunSingle")`) now says "Number check: no answer for ..." or "WhatsApp Web helper not ready ...".
+
+## 1.0.16: simpler screens with icons (UI only)
+
+Branch `ux-1.0.16` from `release/1.0.0` at `a241123` (v1.0.15), PR #13 into `release/1.0.0`. Not merged, not tagged. Version 1.0.16, notes `docs/release-notes/1.0.16.md`. Only `YajesPlus/WebUI/` changed (plus version and docs): no change to sending, activation, queue, update or installer logic, no new dependency (inline SVG icons only). Every bridge command, `data-action`, element id and the selectors UiShots uses (`.sidebar-collapse`, `.lang-switch [data-lang]`, `[data-settings-tab]`, modal close) are unchanged.
+
+How it works (all in `app.js` + `ux16.css` loaded last + `i18n-ux16.js`):
+- `tip(text)` (also `YAJES.ui.tip`): info icon, `tabindex=0`, `aria-label` and `data-tip` = the same translated text; the existing tooltip shows it on hover and now also on keyboard focus.
+- `header(title, subtitle)`: the page subtitle is an info icon after the title (every page and tool page uses it).
+- `settingRow` / `settingsCard`: descriptions become info icons; a row marked `keep-desc` keeps its text (Settings > About version/update status).
+- `iconOnlyButtons()` (runs with `normalizePrimaries` on every DOM change): secondary buttons in a page header and ghost buttons in `.list-actions` / `.toolbar` show only their icon. The words are wrapped in `.ux-label` (hidden by CSS, not removed), copied to `aria-label` and shown as tooltip. Primary buttons, buttons whose action ends in start/stop/toggle/new/scan/add/launch/resume/run, `data-keep-label` buttons and dialogs keep their words.
+- `textTips()`: on tool pages, the one-line explanation right under a section title (`h2 + p`, `h3 + p`) becomes an info icon on the title; the line gets class `ux-tipped` (hidden, still in the DOM, so page code that rewrites it keeps working and the icon follows the new text). Not applied to lines with digits, links or controls, to empty states, dialogs, tables, the phone preview, or anything inside a warning / unavailable / resume / notice container.
+
+Per screen:
+- Shell: sidebar tagline and group captions hidden (thin divider between groups), breadcrumb hidden (it repeated the page title), search button is the icon + `Ctrl K` (label kept as aria-label). Guide button ("شرح"/Guide) is a "?" icon with tooltip.
+- Overview: no subtitle; WhatsApp status, contact/group counts and the 4 shortcuts merged into one side card (the separate "Shortcuts" card is gone, its title is the group's aria-label); setup steps hidden when every step is done.
+- Contacts: subtitle -> info icon; Open WhatsApp, Template, Export, Paste and Google are icon buttons with tooltips (Template uses a file icon so it no longer shares the download icon with Export).
+- Compose: subtitle -> info; Buttons / Save template are icon buttons (new "buttons" icon instead of "+"); the "connected" pill shows only when WhatsApp is not connected; the duplicate "Open campaign" button at the bottom removed (the primary one in the header stays); delivery note -> info icon next to Audience; B/I/S/mono format buttons have translated tooltips (were English only).
+- Campaigns: checklist card hidden once contacts, message and connection are all ready; messages / status / launch descriptions -> info icons; the "add an account" warning no longer repeats under the Add account button.
+- Tools: each card opens its tool (the category tag and "Open" line removed; the card's open button keeps its aria-label "Open <tool>").
+- Accounts: intro line -> info icon on "Your accounts".
+- Settings (all tabs): card and row descriptions -> info icons; About keeps the version and update status text.
+- Saved numbers: Export uses a file icon, Google export shows the Google logo (were both "download").
+- Every tool page (warm-up, group warm-up, broadcast/campaign studio, safety, group finder/joiner/links, add members, create groups, check links, active members, save contacts, chat export, poll results, Google sync, social finder, group members, AI reply): page subtitle and section explanations -> info icons; header secondary buttons -> icon buttons. Leads keeps its "Maps search not available" warning and empty-state text; the campaign page keeps the "Campaigns not finished" text.
+
+Nothing removed: every button, setting and page is still there; only words moved into tooltips/aria-labels. Not changed: `activate.html/js` (activation screen), dialogs/modals, the WinForms windows.
+
+Local check before CI: `work/harness` (outside the repo) renders all 36 routes + 6 settings tabs in Arabic and English with a mocked bridge: no page errors, no horizontal overflow, every icon-only button has an aria-label, no two icon buttons in one group share an icon with different meanings.
 
 ## Branches
 
