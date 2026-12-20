@@ -67,7 +67,7 @@
     "#ytour .yt-row button:hover{border-color:var(--brand);color:var(--brand)}#ytour .yt-row .go{width:auto;padding:0 12px;background:var(--brand);border-color:var(--brand);color:var(--on-brand);font:inherit;font-size:12.5px}" +
     "#ytour .yt-row .skip{width:auto;padding:0 10px;border-color:transparent;background:transparent;color:var(--muted);font:inherit;font-size:12.5px}#ytour .yt-row svg{width:15px;height:15px}html[dir=rtl] #ytour .flip{transform:scaleX(-1)}";
   var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
-  var I = { play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), pause: SVG('<path d="M9 5v14M15 5v14"/>'), next: SVG('<path d="M9 6l6 6-6 6"/>'), back: SVG('<path d="M15 6l-6 6 6 6"/>'), close: SVG('<path d="M6 6l12 12M18 6L6 18"/>') };
+  var I = { play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), pause: SVG('<path d="M9 5v14M15 5v14"/>'), next: SVG('<path d="M9 6l6 6-6 6"/>'), back: SVG('<path d="M15 6l-6 6 6 6"/>'), close: SVG('<path d="M6 6l12 12M18 6L6 18"/>'), help: SVG('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>') };
   var cur = null; // {route, list, i, el, paused, timer, left, started, raf}
   var styled = false;
   function t(k) { return Y.ui ? Y.ui.t(k) : k; }
@@ -228,8 +228,10 @@
     if (!host.querySelector(".ytour-btn")) {
       style();
       var btn = document.createElement("button");
+      // 1.0.16: a "?" icon; the word (Guide / شرح) stays for screen readers and as the tooltip.
       btn.type = "button"; btn.className = "button ghost ytour-btn"; btn.title = t("tour.ui.title");
-      btn.innerHTML = I.play + "<span>" + t("tour.ui.button") + "</span>";
+      btn.setAttribute("aria-label", t("tour.ui.title"));
+      btn.innerHTML = I.help + '<span class="ux-label">' + t("tour.ui.button") + "</span>";
       btn.addEventListener("click", function (e) { e.stopPropagation(); start(tourKey(route)); });
       host.insertBefore(btn, host.firstChild);
     }
