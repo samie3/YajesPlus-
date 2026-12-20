@@ -47,3 +47,8 @@
 /* Tools: the card itself opens the tool; no category tag or "Open" line. */
 .tool-card p { -webkit-line-clamp: 2; }
 .tool-card h3 { margin-top: 2px; }
+
+/* Tool pages: a section's one-line explanation is shown as the info icon on its title (app.js textTips). */
+.page p.ux-tipped { display: none; }
+.page h2 .info-tip.ux-auto, .page h3 .info-tip.ux-auto { width: 16px; height: 16px; margin-inline-start: 5px; position: relative; top: -1px; }
+.page h2 .info-tip.ux-auto .icon, .page h3 .info-tip.ux-auto .icon { width: 14px; height: 14px; }

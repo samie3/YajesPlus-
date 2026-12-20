@@ -4415,6 +4415,41 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!button.hasAttribute("title")) button.setAttribute("data-tip", button.getAttribute("aria-label") || words);
     });
   }
+  // 1.0.16: on tool pages, the one-line explanation right under a section title becomes an info icon on that title
+  // (same text, as tooltip and aria-label). Lines with numbers (counts, results), links or controls stay visible, and
+  // empty states, dialogs and the phone preview keep their text. The line is hidden, not removed, so a page that
+  // rewrites it still works; the icon follows the new text on the next pass.
+  const TIP_SKIP = ".empty-state, .empty-inline, .modal, #modal-layer, .phone, .tool-card, .setting-copy, table, .notice, [data-keep-desc]";
+  // Warnings, missing parts, unfinished campaigns and empty states keep their words on screen.
+  const ALERT_CLASS = /(warn|alert|error|danger|resume|interrupt|unavail|missing|empty|banner|callout|notice)/i;
+  function alertLike(node) {
+    for (let el = node; el && el !== content; el = el.parentElement) {
+      if (ALERT_CLASS.test(el.className && el.className.baseVal == null ? el.className : "")) return true;
+    }
+    return false;
+  }
+  function textTips() {
+    content.querySelectorAll(".page h2 + p, .page h3 + p").forEach((line) => {
+      const heading = line.previousElementSibling;
+      if (!heading || line.closest(TIP_SKIP) || heading.closest(".page-header") || alertLike(line)) return;
+      const text = line.textContent.replace(/\s+/g, " ").trim();
+      const own = heading.querySelector(":scope > .info-tip.ux-auto");
+      const usable = text && !/\d/.test(text) && !line.querySelector("a, button, input, select, textarea, svg, img");
+      if (!usable) {
+        if (own) own.remove();
+        if (line.classList.contains("ux-tipped")) line.classList.remove("ux-tipped");
+        return;
+      }
+      if (heading.querySelector(":scope > .info-tip:not(.ux-auto)")) return;
+      if (own) {
+        if (own.getAttribute("data-tip") !== text) { own.setAttribute("data-tip", text); own.setAttribute("aria-label", text); }
+      } else {
+        heading.insertAdjacentHTML("beforeend", tip(text));
+        heading.lastElementChild.classList.add("ux-auto");
+      }
+      if (!line.classList.contains("ux-tipped")) line.classList.add("ux-tipped");
+    });
+  }
   let primariesQueued = false;
   const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
   const primariesObserver = new MutationObserver(() => {
@@ -4424,7 +4459,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       primariesQueued = false;
       primariesObserver.disconnect();
       try { normalizePrimaries(); } catch (_) { }
-      try { iconOnlyButtons(); } finally { primariesObserver.observe(content, primariesWatch); }
+      try { iconOnlyButtons(); } catch (_) { }
+      try { textTips(); } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
