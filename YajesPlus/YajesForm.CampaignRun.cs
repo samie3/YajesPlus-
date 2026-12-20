@@ -179,7 +179,7 @@ public partial class YajesForm
 		string wait = engine.WhatsAppWait;
 		if (wait == "qr" || wait == "elsewhere")
 		{
-			if (!runWaitShown && engine.Connection == InitStatusEnum.Initialised && engine.Browser != null && !engine.Browser.IsDisposed)
+			if (!runWaitShown && engine.Browser != null && !engine.Browser.IsDisposed)
 			{
 				runWaitShown = true;
 				runBrowserShown = true;
