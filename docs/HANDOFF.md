@@ -1,0 +1,179 @@
+# Yajes Plus: handoff for the next developer
+
+Kept up to date on every push of the working branch. Read this first, then `README.md`.
+
+## Current state (updated 20 Dec 2026)
+
+- Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
+- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
+- Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.14 plan and progress (keep this list current on every push)
+
+| # | Item | State |
+|---|---|---|
+| A1 | Main window refuses to run without a valid activation (not only the splash) | done: `LicenseSession.cs` (set only by a server-accepted check), `YajesForm.Activation.cs` (OnLoad gate), CI check `UiShots gate` -> `gate.json` |
+| A2 | Activation page delay: measure before/after in CI, guard against regressions | done: 2.5 s -> 0.5 to 0.75 s (see "Activation screen timing"); CI fails when the middle of three starts is above 1.5 s or any one start is above 3 s |
+| A3 | Quick filter dialog and old Settings window moved to the Web UI (AR + EN) | done: `GeneralSettings`, `About`, `BlockList` and `QuickFilter` windows deleted; block list in Settings > Sending; number check inside the campaign page with "Skip the check and send"; old entry points open the Settings page. See "Old windows moved in (A3)" |
+| A4 | plus.yaajes.com terms/goodbye live; links consistent | done (see "Web addresses") |
+| B1 | Local-first data audit; .NET 8 evaluation | done (decisions, no data move): data stays in `%ProgramData%\YajesPlus`; stay on .NET Framework 4.8 with a migration plan. See "Decisions (B1, B3, B6)" |
+| B3 | Crash-safe sending queue (SQLite) + "Resume campaign" + tests; Hangfire evaluation | done: `SendQueue.cs`, `CampaignRunQueue.cs`, `RunSingle.Queue.cs`, `RunGroup.Queue.cs`; Resume / Discard on Overview and the campaign page (AR + EN); crash tests `tools/tests/send-queue` run in CI. Hangfire not adopted. See "Sending queue (B3)" |
+| B6 | Velopack evaluation (must coexist with MSI + update.json); OV cloud signing step (SSL.com eSigner) that runs only when secrets exist | done: signing steps in `build-msi.yml`, skipped without the `ES_*` secrets (not yet run with a real certificate); Velopack deferred. See "Code signing (B6)" and "Decisions" |
+
+Owner rules for this round: super light, modern, smart; never break what works today. Keep the current WhatsApp Web sending as the default (no WAHA/Baileys). Do not touch PRs #5 to #8, `store/msix`, `feat/*`, `dev/1.1.0`; no tag, no release publish, no repo visibility change. No Azure Artifact/Trusted Signing (not available to individuals in Saudi Arabia).
+
+### Activation (A1, A2)
+
+- `LicenseSession.IsActive` is the only "activated" flag. It is turned on only by `LicenseSession.Accept(result)` with a result the license server accepted (`LicenseControl.CheckLicenseFile` in the splash, `LicenseControl.CheckLicense` on the activation screen). `FrmSplash.CompletadoSucc` just reads it.
+- `YajesForm.OnLoad` checks it before anything loads. Not active: it opens `ActivateOnline` (now without a splash argument); if that closes without a valid key, the window closes unseen (Load handlers, Shown, the Web UI, schedules and background services never run).
+- CI: `UiShots.exe gate` opens the main window in-process without activation and checks: activation screen shown, main window never shown, workspace not loaded, main window closed after the activation screen was closed (`gate.json` in the `ui-evidence` artifact). `UiShots forms` (screenshots of the workspace) marks its own test process as activated through reflection; the shipped app has no such switch.
+
+### Activation screen timing (A2)
+
+Time from process start to "activation-ready" (page answered), real installed exe on the CI runner, from `ui-evidence/timings.md`:
+
+| Build | Run | first start | 2nd | 3rd | Arabic |
+|---|---|---|---|---|---|
+| 1.0.11 (`app-1.0.11`, run 50495543031) | before | 2.59 s | 2.65 s | 2.48 s | 2.48 s |
+| 1.0.13 (`ux-1.0.13`, run 50631623361) | after the host change | 0.53 s | 0.45 s | 0.48 s | 0.75 s |
+| 1.0.14 (`rel-1.0.14` `3d1e56d`, run 50657819604) | activation lock in the main window | 0.74 s | 0.68 s | 0.66 s | 0.67 s |
+
+The 2 s came from the page host `yajes.local`: ".local" names wait on a multicast name lookup before the first request. 1.0.13 serves the pages from `yajes.localhost` (never looked up) and prewarms the WebView2 environment during the splash. 1.0.14 keeps that and makes CI fail when the activation screen is slower than 1.5 s in the middle of three starts, or slower than 3 s in any one start (`ui-evidence.ps1 -ActivationLimit`). A single-start limit of 1.5 s failed once on a busy runner (run 50659239548: 0.57 s, 1.53 s, 0.62 s), which is noise; a real regression like the old `.local` lookup slows every start.
+
+### Web addresses (A4)
+
+All live and checked on 20 Dec 2026 (HTTP 200): https://plus.yaajes.com/terms/ (Arabic), https://plus.yaajes.com/en/terms/, https://plus.yaajes.com/goodbye/ (Arabic), https://plus.yaajes.com/en/goodbye/. `yaajes.com/p/terms` still redirects (302) to the Arabic terms page. The app uses only the plus.yaajes.com language pages, with the trailing "/" (no redirect):
+- `YajesPlus/AppLinks.cs`: `TermsArabic`, `TermsEnglish`, `Goodbye`, `GoodbyeEnglish` (the one source).
+- `WebUI/app.js` `termsUrl()` and `WebUI/activate.js` read `termsAr` / `termsEn` from `AppLinks.ForWeb()`; there is no separate `TERMS_URL` constant any more.
+- Google sign-in privacy link: `YajesForm.Google.cs` uses `AppLinks.Terms(rtl)`.
+- Installer: `Installer/make-wxs.ps1` reads `$GoodbyeUrl` from the `Goodbye` line of `AppLinks.cs` (Arabic page; it links to English).
+
+### Old windows moved in (A3)
+
+- Deleted: `GeneralSettings.cs/.resx` (old Settings window), `About.cs/.resx`, `BlockList.cs`, `QuickFilter.cs`. `YajesForm.OpenGeneralSettings()` and the old settings button open the Web UI Settings page; About is the Settings > About tab.
+- Block list: Settings > Sending, card "Block list" (`app.js` `blockListCard`, bridge `blocklist.get` / `blocklist.save` in `YajesForm.BlockList.cs`). It reads and writes `Config.getBlocklistFile()`, the file the sending loop already uses, so existing lists carry over. Numbers are kept as digits only, without duplicates.
+- Quick filter ("check numbers on WhatsApp before sending"): runs inside the campaign page. State `checking` with "{done} of {total} numbers checked", "Skip the check and send" (`campaign-run.skip-check`) and Stop. The engine exposes `Checking`, `CheckedCount`, `CheckTotal`, `SkipCheck()` (`ICampaignRunEngine`).
+- One primary button per screen (`normalizePrimaries` in `app.js`) demotes extra primaries to secondary. Buttons marked `data-keep-primary` (Resume on an unfinished campaign) stay primary and demote the rest; before this fix the Resume buttons rendered white.
+- CI screenshots of the remaining dialogs: `UiShots forms` now captures only `Progressbar` and `ManageAccounts` (the deleted windows no longer exist), and adds the `campaign-run` page with a seeded unfinished campaign.
+
+### Sending queue (B3)
+
+- File: `%LocalAppData%\YajesPlus\send-queue.db` (per Windows user, SQLite through the System.Data.SQLite already shipped; WAL, `synchronous=FULL`). Tables `campaigns` and `items`.
+- Order of writes for each recipient: `pending` -> `sending` (committed before the message goes out, `attempts + 1`) -> `sent` / `failed` / `skipped` (committed after). A campaign is `active` until it finishes or the user stops it.
+- After a crash, power cut or restart the campaign is still `active`: Overview and the campaign page show "Campaign not finished" with Resume and Discard (`send-queue.resume`, `send-queue.discard`, `state.interrupted` in `get-state`). Resume rebuilds the campaign from the saved model and sends only to `pending` recipients.
+- A recipient left in `sending` may or may not have received the message, so on resume it becomes `interrupted` and is never sent again (shown as "Not sent again" in the results). This is the only way to promise "never send twice" with WhatsApp Web, which has no idempotency key.
+- The queue is a safety net: if it cannot be written (disk full, no access) `CampaignRunQueue` switches itself off and the campaign sends exactly as before.
+- Finished, stopped and discarded campaigns are pruned after a while; results stay in the app's campaign results.
+- Tests: `tools/tests/send-queue` (net8.0 console, compiles `YajesPlus/SendQueue.cs` directly). A worker process "sends" by appending to a log and is hard-killed after marking `sending` and after delivery, plus random kills; each case resumes and checks: no target delivered twice, every target accounted for, paused campaigns survive, stopped campaigns are not offered. CI step "Send queue tests" writes the report into the job summary and fails the build on any failure.
+- Not tested: a real WhatsApp send with a real account. The tests use a fake sender; the CI installer checks do not send messages.
+
+### Code signing (B6)
+
+- `build-msi.yml` signs `YajesPlus.exe`, `WaSender.exe` and then the MSI with SSL.com eSigner (`sslcom/esigner-codesign`, `batch_sign`, OV certificate in the cloud) and checks each signature with `Get-AuthenticodeSignature` (fails the build if not Valid).
+- The steps run only when all four repository secrets exist: `ES_USERNAME`, `ES_PASSWORD`, `ES_CREDENTIAL_ID`, `ES_TOTP_SECRET`. Without them the build is unsigned exactly as before and shows a notice "Unsigned build". As of this round the secrets do not exist, so the signing steps have never run with a real certificate; the first signed run must be checked by hand (signature, SmartScreen, the installer tests still green).
+- Azure Trusted Signing is not used (not available to individuals in Saudi Arabia).
+
+### Decisions (B1, B3, B6)
+
+- **Hangfire: not adopted.** Adds about 4 MB (Hangfire.Core plus a SQLite storage package and their dependencies) to a deliberately light app, a second SQLite database next to ours, a polling background server that keeps running while the app is open, and at-least-once job semantics: a job interrupted by a crash is run again, which can send a message twice. Our rule is never send twice. The ~360-line `SendQueue` gives exactly the needed behavior (write before send, mark interrupted, resume pending only) with no new dependency.
+- **Velopack: deferred.** Installed copies update through the MSI + `update.json` (`ReleaseFeed.cs`). Moving to Velopack changes the install location and the update channel, so it needs a "bridge" release: one MSI release that installs Velopack's updater and moves users over, while `update.json` keeps working for anyone who skips it. Plan before adopting: (1) a test release on a separate test feed, installed over 1.0.14 on a clean runner; (2) check upgrade from MSI, data kept in `%ProgramData%\YajesPlus`, uninstall clean, Start menu and Run entries; (3) only then ship the bridge release. Not worth the risk in 1.0.14.
+- **Data stays in `%ProgramData%\YajesPlus`.** The folder name and the `SysFiles` layout come from the closed vendor libraries (`Models.dll` / `ProjectCommon.dll`, `WASender.Config`), which the app cannot change without rewriting them. The folder is already locked to the current user, SYSTEM and Administrators (`Program.TightenDataFolderPermissions`). Moving it to `%LocalAppData%` (per user) is an owner decision because it changes where existing customers' data lives and needs a one-time migration. New 1.0.14 data that is per user (the sending queue) is in `%LocalAppData%\YajesPlus`.
+- **Stay on .NET Framework 4.8.** `RunSingle.cs` / `RunGroup.cs` use `System.Web`, and the closed libraries (`Models.dll`, `ProjectCommon.dll`, `WPPHelper.dll`, `SystemTask.Tacked.dll`, MaterialSkin, AeroWizard, TradeWright.TabControlExtra) target .NET Framework. 4.8 ships with every supported Windows, so the MSI needs no runtime. Migration plan to .NET 8: (1) replace `System.Web` uses (`HttpUtility` -> `System.Net.WebUtility`); (2) replace or rewrite the closed libraries behind interfaces, starting with the sending path already isolated by `ICampaignRunEngine`; (3) drop MaterialSkin/AeroWizard as the last old windows move to the Web UI; (4) multi-target `net48;net8.0-windows` and run the same CI installer tests on both; (5) switch the MSI to a .NET 8 build only after three green runs.
+
+### 1.0.14 CI runs
+
+All `workflow_dispatch` on `rel-1.0.14`.
+
+| Run | Commit | Result | Notes |
+|---|---|---|---|
+| 50656101159 | `42083b5` | failure | Only "Real window screenshots": the gate check read the WinForms `Visible` flag, which is already true while the window is loading, and reported the main window as shown. Fixed in `UiShots gate` (checks that Windows really lists the window). |
+| 50657819604 | `3d1e56d` | success | 62/62 installer checks, send queue tests 5/5, gate passed, screenshots include the campaign page with Resume in primary style. Evidence in the `ui-evidence` and `installer-test-logs` artifacts. |
+| 50659105389 | `7536b71` | success | Docs-only commit after `3d1e56d`. |
+| 50659114106, 50659122471 | `8296f1e` | success, success | Docs-only commit. |
+| 50659239548 | `8296f1e` | failure | Only the activation time guard: one of three starts took 1.53 s (others 0.57 s and 0.62 s) while four runs shared the runners. Guard changed to the middle of three starts (1.5 s) plus 3 s for any one start. |
+
+The three consecutive green runs on the final head (this commit) are listed in the 1.0.14 pull request, because a commit cannot contain the ids of the runs made on it.
+
+## WhatsApp number check and sending (1.0.15)
+
+**Root cause.** The campaign checks every number before sending ("Skip numbers not on WhatsApp", on by default). For the WhatsApp window (WebView2) that check is the vendor library: `WPPHelper.validateNumber_ThreeSync` (closed `lib/WPPHelper.dll`) runs `FMARK.checkNumberStatus(...)` from `assets/chatTemplate.csv`, and marks the number "not on WhatsApp" for any answer other than `true`. `FMARK.checkListNumbers` builds a WhatsApp "USync" query and calls `asyncQuery.withStatusProtocol()`. Current WhatsApp Web (2.3000.1060104176, checked live on 20 Dec 2026) renamed that method to `withTextStatusProtocol`, so the call throws, `checkNumberStatus` catches it and returns `false` in 0 ms, and every number became "Not on WhatsApp" without WhatsApp ever being asked. Nothing in the app's own code changed: the same check ran in 1.0.10 to 1.0.13 (old Quick filter window, `NumberFilter.cs`), so it broke for every version the day WhatsApp Web shipped the rename. A second weakness: the vendor text send (`FMARK.sendTextMessage`) is fire-and-forget and the campaign marked every recipient "Sent" without any confirmation.
+
+Evidence: `tools/tests/wa-bridge/wa-bridge.test.js` reproduces it (the old `chatTemplate.csv` fails 3 checks with "asyncQuery.withStatusProtocol is not a function"); a live run against web.whatsapp.com (signed out, QR page) showed the old `FMARK.checkListNumbers` throwing that exact error and `FMARK.checkNumberStatus` returning `false` in 0 ms, while the patched one gets past building the query, and wa-js 4.8.6 loads next to FMARK in about 1 s.
+
+**Fix.**
+- `assets/wa/wppconnect-wa.js`: WPPConnect wa-js v4.8.6 (Apache-2.0, `assets/wa/LICENSE-wa-js.txt`), the official release file, the same version the owner's Umal.ai extension 0.5.6 uses on his PC. Shipped in `wa\` next to the exe.
+- `assets/wa/wa-bridge.js`: small page script. `check(number)` -> `yes` / `no` / `unknown` through `WPP.contact.queryExists`; only `no` (WhatsApp says no account) is "Not on WhatsApp"; not loaded, signed out, timeout (15 s) or error are `unknown`. `sendText` checks, then `WPP.chat.sendTextMessage(wid, text, {createChat: true})` and returns the message id. Answers go through `run(key)` / `take(key)` polling, never through `postMessage` (the vendor's `injectScript` takes the first web message of the page, which can be someone else's).
+- `YajesPlus/WaJs.cs` (injects wa-js and the bridge into the sending account's WebView2 on demand, waits up to 20 s for "ready") and `YajesPlus/WaJsResult.cs` (reads the answers; unit tested).
+- `RunSingle.Queue.cs` `CheckNumbersAsync`: the WebView2 check uses wa-js on the account that sends (`SendingViews()`, not whichever tab is selected). Unknown -> sent to (its send checks again). If wa-js cannot load, the check is skipped (campaign sends as with "Skip the check and send") instead of failing everyone. Selenium (browser type 1) keeps the vendor path, now working through the `chatTemplate.csv` patch.
+- `RunSingle.cs` `SendTextWithWaJs`: plain text messages (no buttons) go through wa-js. Sent -> Sent; no account -> "Not on WhatsApp"; failure before anything reached WhatsApp -> the old FMARK path; failure after the send started -> Failed, never sent again (the "never send twice" rule). Media, polls, buttons, location and contact cards still use the vendor path unchanged.
+- `assets/chatTemplate.csv`: `FMARK.checkListNumbers` and `FMARK.checkNumberStatus3` call only the USync protocols the page has (`withTextStatusProtocol` or the old `withStatusProtocol`). This also fixes the other tools that use the vendor check (Number filter, add members).
+- CI: step "WhatsApp number check and sending tests" (node `wa-bridge.test.js`: 29 checks for page states: chat loaded, no account, wa-js missing, still loading, slow load, signed out, timeout, error, group ids, send ok / no account / failing, run/take, double injection, vendor query on old and current WhatsApp Web; plus `wa-result-tests.csproj`, 14 checks). Build output and installed folder must contain `wa\wppconnect-wa.js` and `wa\wa-bridge.js`.
+
+**Only the owner's PC can confirm** (no WhatsApp account in CI): a real send to the two test numbers, the check answering "yes" for them and "no" for a number without WhatsApp, text with a link (preview), and that media/poll messages still go through the vendor path. If something fails, the app log (`Logger("RunSingle")`) now says "Number check: no answer for ..." or "WhatsApp Web helper not ready ...".
+
+## Branches
+
+| Branch | What it is |
+|---|---|
+| `release/1.0.0` | Last shipped release line (v1.0.10, `118b0ca`). Pushes here build automatically. Target of the 1.0.14 pull request. |
+| `rel/1.0.10`, `rel/1.0.11` | Older integration branches (1.0.10). |
+| `app-1.0.11`, `ux-1.0.12`, `ux-1.0.13` | 1.0.11 to 1.0.13 work, integrated in that order, never tagged. Do not start from `app-1.0.11`. |
+| `rel-1.0.14` | 1.0.14 work (this round). |
+| `store/msix` (PR #5, Microsoft Store MSIX, signed free by Microsoft), `feat/*`, `dev/1.1.0`, PRs #5 to #8 | Owner's separate work. Leave them alone. |
+
+## Build
+
+Windows: see README "Building from source".
+
+Linux or macOS (compile check only, no installer):
+
+```
+dotnet build YajesPlus.csproj -c Release -p:EnableWindowsTargeting=true
+```
+
+Expect 0 errors. Source files keep the line endings they already have (most C# files in `YajesPlus/` are CRLF, newer files LF); do not convert them, it makes diffs unreadable.
+
+## Test
+
+- **CI** (`.github/workflows/build-msi.yml`, "Build Yajes Plus"): runs on pull requests, on pushes to `release/**`, on `v*` tags, and on demand (Actions > Build Yajes Plus > Run workflow, or `POST /repos/samie3/YajesPlus-/actions/workflows/build-msi.yml/dispatches {"ref":"<branch>"}`).
+  It builds, checks the Web UI scripts, builds the MSI, installs it on a clean Windows runner and runs 62 installer checks (first start, activation, upgrade from the previous release with the app open, Google Maps search, uninstall), then the activation gate check, the real-window screenshots and the send queue crash tests. Each installer check is printed twice in the job log (when it runs and again in the summary table), so counting "PASS" in the log gives 124; the "122 checks" noted for 1.0.10 was the same double count of 61 checks. Artifacts:
+  - `yajes-plus-<version>`: MSI, ZIP, Maps engine zip, `SHA256SUMS.txt`, `update.json`.
+  - `installer-test-logs`: full test log.
+  - `ui-evidence`: real screenshots of the installed app's windows, cold start time and memory (`tools/uishots`, CI only, not shipped).
+- A change is ready when three consecutive CI runs on the same commit are green.
+
+## Release
+
+1. Merge the pull request into its `rel/<version>` branch.
+2. Version lives in `Properties/AssemblyInfo.cs`, `YajesPlus.csproj` and the README badge; release notes in `docs/release-notes/<version>.md` (the workflow uses this file as the release text and for the in-app update notes).
+3. Push tag `v<version>` on that commit. The workflow publishes the release with the MSI, ZIP, engine zip, checksums and `update.json`. Installed apps find it through `YajesPlus/ReleaseFeed.cs`.
+
+## Where things are
+
+- Every web address the app opens: `YajesPlus/AppLinks.cs` (the installer reads the goodbye page from it).
+- Release location: `YajesPlus/ReleaseFeed.cs`.
+- Interface: `YajesPlus/WebUI/` (`app.js`, `i18n.js` with English and Arabic, `styles.css`, `pages/`). The C# side of each page is in `YajesPlus/YajesForm.*.cs`.
+- Messages from background work to the main window (dialogs and toasts in the interface language): `YajesPlus/YajesForm.Notices.cs`.
+- Release notes: `docs/release-notes/` (1.0.14: English bullets start with `- ` and become the in-app update notes in `update.json`; the Arabic section uses `* ` so it shows on the release page only).
+- 1.0.11 interface audit (which old windows are still reachable and what was done with them): `docs/release-notes/1.0.11.md` for users; the developer audit is summarised under "Open items" below.
+
+## Sending and schedules (ux2/sending, 1.0.12)
+
+- One source of truth for the WhatsApp window: `YajesPlus/WhatsAppSession.cs` (Find / FindFor / CanServe). A campaign reuses the connected window when it can send from the chosen accounts and only closes it (quietly, no "disconnected" toast) when it cannot. Pages read the live state with `YAJES.ui.whatsapp()` / `ui.whatsappConnected()` and the `yajes:connection` event.
+- Schedules are started by the app itself (timer in `YajesForm.Schedules.cs`, every 15 s, same 3-minute window as before) while Yajes Plus is open or minimized. `ScheduleChecker.exe` (vendor helper with the old green window) is still installed for upgrade/uninstall compatibility but is never started; a copy left running by an older version is stopped and its `RUnONStartUpScheduleChecker` Run entry removed. Schedules do not run while the app is fully closed.
+- Quick send: route `quick-send` (`WebUI/pages/quick-send.js`, strings in `i18n-sending2.js`, styles in `sending2.css`), the "Send" nav item and Home's "New message". It uses `campaign.start` with `firstMessageOnly`.
+
+## Open items (1.0.11)
+
+- Campaign run windows (RunSingle, RunGroup): moved into the main window on `ux/runner` (route `campaign-run`, results in `campaign-results`, C# side `YajesForm.CampaignRun.cs` + `CampaignRun.cs`; the run windows stay hidden and keep the sending logic). The quick filter dialog and the old Settings window were moved in by 1.0.14 (A3).
+- Activation enforced by the main window itself and activation page time cut: done in 1.0.14 (A1, A2).
+- Terms and goodbye pages on plus.yaajes.com: published and live (checked 20 Dec 2026), see "Web addresses".
+
+## Status 20 Dec 2026, 21:40 +03 (read this first)
+
+- Latest code: branch `rel-1.0.14`, PR #12 into `release/1.0.0` (3 green CI runs on 86ea4dc). Not tagged or published. Users are on v1.0.10.
+- Owner test installer: branch `test-builds`, file `test/YajesPlus-1.0.14.msi` (sha256 7cc0c9e7...fb66). Delete the branch once a real release is out.
+- **Bug found by the owner on a real PC (1.0.14, WebView2 159): every campaign recipient failed at once with "Not on WhatsApp" (0 sec, nothing sent).** Root cause found and fixed on `rel-1.0.14` (version now **1.0.15**, because the installer refuses a same-version reinstall over the owner's 1.0.14). See "WhatsApp number check and sending (1.0.15)" below.
+- Do not publish until a real send works on the owner's PC (test installer `test/YajesPlus-1.0.15.msi` on branch `test-builds`).
+- Owner decisions still open: OV code-signing certificate (SSL.com eSigner, ~$129/yr, needs his ID) or the free Microsoft Store route (PR #5); moving user data from %ProgramData% to %LocalAppData%; Velopack bridge release.
+- Other repos: site `samie3/yajes-plus-site` (plus.yaajes.com, live). Owner's second account `yaj3es-netizen` has Umal.ai, wazifati-ai, fursa-job-assistant.

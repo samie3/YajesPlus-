@@ -7,8 +7,9 @@
 
   const I18N = {
     en: {
+      appName: "Yajes Plus",
       brandTagline: "WhatsApp campaigns, leads and automation in one workspace.",
-      point1: "Your data stays on this PC",
+      point1: "Campaigns, leads and tools in one place",
       point2: "Full interface in English and Arabic",
       point3: "One key unlocks every tool",
       needHelp: "Need help?",
@@ -21,6 +22,7 @@
       activating: "Checking your license key…",
       success: "Activated. Opening your workspace…",
       secureNote: "Your key is checked online with the Yajes Plus license server.",
+      terms: "Terms and privacy",
       errInvalid: "This license key is not valid. Check the key and try again.",
       errServerDown: "The license server is not responding. Try again in a moment or contact support.",
       errRejected: "The license server rejected this connection. Contact support.",
@@ -28,8 +30,9 @@
       errBridge: "The activation service is unavailable. Restart Yajes Plus and try again."
     },
     ar: {
+      appName: "ياجس بلس",
       brandTagline: "حملات واتساب والعملاء المحتملون والأتمتة في مساحة عمل واحدة.",
-      point1: "بياناتك تبقى على هذا الجهاز",
+      point1: "الحملات والعملاء المحتملون والأدوات في مكان واحد",
       point2: "واجهة كاملة بالعربية والإنجليزية",
       point3: "مفتاح واحد يفتح كل الأدوات",
       needHelp: "تحتاج مساعدة؟",
@@ -42,6 +45,7 @@
       activating: "جارٍ التحقق من مفتاح الترخيص…",
       success: "تم التفعيل. جارٍ فتح مساحة العمل…",
       secureNote: "يُتحقَّق من مفتاحك عبر خادم تراخيص ياجس بلس.",
+      terms: "الشروط والخصوصية",
       errInvalid: "مفتاح الترخيص غير صالح. راجع المفتاح وحاول مرة أخرى.",
       errServerDown: "خادم الترخيص لا يستجيب. حاول بعد قليل أو تواصل مع الدعم.",
       errRejected: "رفض خادم الترخيص هذا الاتصال. تواصل مع الدعم.",
@@ -181,6 +185,7 @@
     language = next === "ar" ? "ar" : "en";
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+    document.title = t("appName");
     document.querySelectorAll("[data-i18n]").forEach((element) => {
       element.textContent = t(element.dataset.i18n);
     });
@@ -274,11 +279,15 @@
     bridge.send("window-drag", {}, 2000).catch(() => {});
   });
 
+  // Web addresses come from the app (AppLinks.cs) with the "ready" reply; the terms page follows the interface language.
+  let links = {};
+  const linkUrl = (key) => key === "terms" ? (language === "ar" ? links.termsAr : links.termsEn) : links[key];
   document.addEventListener("click", (event) => {
-    const link = event.target.closest("[data-external]");
+    const link = event.target.closest("[data-link]");
     if (!link) return;
     event.preventDefault();
-    bridge.send("open-external", { url: link.dataset.external }, 5000).catch(() => {});
+    const url = linkUrl(link.dataset.link);
+    if (url) bridge.send("open-external", { url }, 5000).catch(() => {});
   });
 
   document.addEventListener("keydown", (event) => {
@@ -293,6 +302,7 @@
     setStatus("error", t("errBridge"));
   } else {
     bridge.send("ready", {}, 8000).then((data) => {
+      if (data && data.links) links = data.links;
       if (data && data.language && data.language !== language) applyLanguage(data.language, false);
     }).catch(() => {});
   }

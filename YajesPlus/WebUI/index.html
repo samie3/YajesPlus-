@@ -7,6 +7,13 @@
   <title>Yajes Plus</title>
   <script>(function(){var a="yajes";try{var p=JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{};if(/^(yajes|green|blue|purple|orange|rose)$/.test(p.accent))a=p.accent;}catch(e){}document.documentElement.setAttribute("data-accent",a);})();</script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="runner.css">
+  <link rel="stylesheet" href="composer.css">
+  <link rel="stylesheet" href="maps.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="sending2.css">
+  <link rel="stylesheet" href="content2.css">
+  <link rel="stylesheet" href="rel14.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -14,21 +21,19 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <button class="brand-mark" data-route="home" data-i18n-aria="nav.home" aria-label="Overview">
-          <img src="logo.png" alt="" width="22" height="22">
+          <img src="logo.svg" alt="" width="34" height="34" draggable="false">
         </button>
         <div class="brand-copy">
           <strong data-i18n="app.name">Yajes Plus</strong>
           <span data-i18n="tagline">WhatsApp growth workspace</span>
         </div>
-        <button class="icon-button sidebar-collapse" data-action="toggle-sidebar" data-i18n-aria="nav.collapse" aria-label="Collapse navigation">
-          <span class="icon" data-icon="panel"></span>
-        </button>
       </div>
 
       <nav class="nav" data-i18n-aria="nav.main" aria-label="Main">
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
           <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span></button>
+          <button class="nav-item" data-route="quick-send"><span class="icon" data-icon="bolt"></span><span data-i18n="nav.send">Send</span></button>
           <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
           <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
           <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span></button>
@@ -56,10 +61,15 @@
           </span>
           <span class="icon" data-icon="chevron"></span>
         </button>
-        <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
-          <span class="avatar" id="sidebar-avatar"></span>
-          <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong><small id="version-label">v1.0.7</small></span>
-        </button>
+        <div class="sidebar-account-row">
+          <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
+            <span class="avatar" id="sidebar-avatar"></span>
+            <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong></span>
+          </button>
+          <button type="button" class="sidebar-collapse" data-action="toggle-sidebar" aria-label="Collapse navigation" title="Collapse navigation">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="sidebar-collapse-arrow" d="m15.5 9.5-2.5 2.5 2.5 2.5"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -85,7 +95,7 @@
 
       <div class="content" id="content">
         <div class="boot-screen">
-          <div class="boot-mark"><img src="logo.png" alt="" width="30" height="30"></div>
+          <div class="boot-mark"><img src="logo.svg" alt="" width="44" height="44"></div>
           <div class="spinner"></div>
           <p id="boot-text">Preparing your workspace…</p>
         </div>
@@ -99,7 +109,15 @@
   <div class="command-palette" id="command-palette" aria-hidden="true"></div>
 
   <script src="i18n.js"></script>
+  <script src="i18n-sending2.js"></script>
+  <script src="i18n-content2.js"></script>
+  <script src="i18n-runner.js"></script>
+  <script src="i18n-composer.js"></script>
+  <script src="i18n-maps.js"></script>
+  <script src="i18n-shell.js"></script>
+  <script src="i18n-rel14.js"></script>
   <script src="message-variables.js"></script>
+  <script src="composer-kit.js"></script>
   <script src="app.js"></script>
   <script src="pages/paste-numbers.js"></script>
   <script src="pages/leads.js"></script>
@@ -126,7 +144,10 @@
   <script src="pages/google-sync.js"></script>
   <script src="pages/templates.js"></script>
   <script src="pages/safety.js"></script>
+  <script src="pages/campaign-run.js"></script>
+  <script src="pages/quick-send.js"></script>
   <script src="tour.js"></script>
+  <script src="shell.js"></script>
 </body>
 </html>
 

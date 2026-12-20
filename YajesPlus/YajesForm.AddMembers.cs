@@ -155,61 +155,31 @@ public partial class YajesForm
 				throw new InvalidOperationException(AddMembersText("Stop the run before importing numbers.", "أوقف التشغيل قبل استيراد الأرقام."));
 			}
 		}
-		using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
-		{
-			Title = AddMembersText("Select the Excel file with phone numbers", "اختر ملف Excel الذي يحتوي أرقام الهاتف"),
-			DefaultExt = "xlsx",
-			Filter = AddMembersText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-			Multiselect = false,
-			CheckFileExists = true,
-			RestoreDirectory = true
-		});
-		if (dialog.ShowDialog(this) != DialogResult.OK)
+		string path = PickImportFile("Choose a file with phone numbers", "اختر ملفًا يحتوي أرقام الهاتف");
+		if (path == null)
 		{
 			return new WebCommandResult { Data = new { cancelled = true, snapshot = AddMembersSnapshot() } };
 		}
-		string path = dialog.FileName;
-		if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-		{
-			throw new InvalidOperationException(AddMembersText("Select an Excel file in .xlsx format.", "اختر ملف Excel بصيغة .xlsx."));
-		}
-		int read = 0;
+		// Any file type (YajesForm.FileImport.cs): the phone column is found, numbers are normalised and repeats counted.
+		ContactFileImportResult imported = ImportContactsFromFile(path, null, 100000);
+		int read = imported.Rows;
 		int added = 0;
-		int duplicates = 0;
-		int invalid = 0;
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using (ExcelPackage package = new ExcelPackage(new FileInfo(path)))
+		int duplicates = imported.Duplicates;
+		int invalid = imported.Invalid;
+		foreach (ImportedContact contact in imported.Contacts)
 		{
-			ExcelWorksheet sheet = package.Workbook.Worksheets.FirstOrDefault();
-			if (sheet == null || sheet.Dimension == null)
+			string result = AddMembersAddNumber(contact.Number);
+			if (result == "added")
 			{
-				throw new InvalidOperationException(AddMembersText("The Excel file is empty.", "ملف Excel فارغ."));
+				added++;
 			}
-			for (int row = 1; row <= sheet.Dimension.Rows; row++)
+			else if (result == "duplicate")
 			{
-				string value = AddMembersCellText(sheet.Cells[row, 1].Value);
-				if (row == 1 && value.Length > 0 && !value.Any(char.IsDigit))
-				{
-					continue;
-				}
-				if (string.IsNullOrWhiteSpace(value))
-				{
-					continue;
-				}
-				read++;
-				string result = AddMembersAddNumber(value);
-				if (result == "added")
-				{
-					added++;
-				}
-				else if (result == "duplicate")
-				{
-					duplicates++;
-				}
-				else
-				{
-					invalid++;
-				}
+				duplicates++;
+			}
+			else
+			{
+				invalid++;
 			}
 		}
 		return new WebCommandResult

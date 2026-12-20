@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CI-only screenshot tool. Built after YajesPlus.csproj, never copied into the build output or the installer. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
+    <LangVersion>12</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>UiShots</AssemblyName>
+    <!-- The app reads Application.ProductVersion, which is this tool's version when it hosts the main window. -->
+    <AppVersion Condition="'$(AppVersion)' == ''">1.0.0</AppVersion>
+    <Version>$(AppVersion)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AppBin>..\..\bin\Release\net48\</AppBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="YajesPlus"><HintPath>$(AppBin)YajesPlus.exe</HintPath><Private>false</Private></Reference>
+    <Reference Include="Models"><HintPath>$(AppBin)Models.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(AppBin)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ProjectCommon"><HintPath>$(AppBin)ProjectCommon.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MaterialSkin"><HintPath>$(AppBin)MaterialSkin.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

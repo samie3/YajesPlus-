@@ -300,6 +300,18 @@ public partial class YajesForm
 			{
 				return ExecuteMapsCommand(type, payload);
 			}
+			if (type.StartsWith("send-queue.", StringComparison.Ordinal))
+			{
+				return ExecuteSendQueueCommand(type, payload);
+			}
+			if (type.StartsWith("blocklist.", StringComparison.Ordinal))
+			{
+				return ExecuteBlockListCommand(type, payload);
+			}
+			if (IsCampaignRunCommand(type))
+			{
+				return ExecuteCampaignRunCommand(type, payload);
+			}
 			if (IsToolCommand(type))
 			{
 				return ExecuteToolCommand(type, payload);
@@ -383,6 +395,7 @@ public partial class YajesForm
 				groups = new[] { txtMsgOneGroup.Text ?? "", txtMsgTwoGroup.Text ?? "", txtMsgTHreeGroup.Text ?? "", txtMsgFourGroup.Text ?? "", txtMsgFiveGroup.Text ?? "" }
 			},
 			savedButtons = ReadSavedButtonsForWeb(),
+			savedButtonMeta = ReadSavedButtonMetaForWeb(),
 			campaign = CampaignWebState(),
 			pacing = new
 			{
@@ -406,8 +419,10 @@ public partial class YajesForm
 				}
 			},
 			running = FindRunningCampaign() != null,
+			interrupted = InterruptedForWeb(),
 			advanced = ReadAdvancedSettings(),
-			tools = ToolsHub.CatalogForWeb()
+			tools = ToolsHub.CatalogForWeb(),
+			links = AppLinks.ForWeb()
 		};
 	}
 
@@ -437,11 +452,10 @@ public partial class YajesForm
 		{
 			target = variant == 0 ? buttonsModelList1 : variant == 1 ? buttonsModelList2 : variant == 2 ? buttonsModelList3 : variant == 3 ? buttonsModelList4 : buttonsModelList5;
 		}
-		target.Clear();
 		ButtonHolderModel holder = new ButtonHolderModel
 		{
-			title = (payload.Value<string>("title") ?? "").Trim(),
-			footer = (payload.Value<string>("footer") ?? "").Trim(),
+			title = CapButtonMeta(payload.Value<string>("title")),
+			footer = CapButtonMeta(payload.Value<string>("footer")),
 			buttons = new List<ButtonsModel>()
 		};
 		foreach (JToken token in items)
@@ -473,6 +487,12 @@ public partial class YajesForm
 				{
 					continue;
 				}
+				// Same rules as the dialog (message-variables.js validatePhone): digits and one leading + only.
+				phone = MessageSpin.CleanButtonPhone(phone, out string phoneError);
+				if (phone.Length == 0)
+				{
+					throw new InvalidOperationException(Strings.IsRTL() ? "رقم زر الاتصال «" + text + "» غير صحيح. اكتب أرقامًا فقط مع + اختيارية في البداية (7 إلى 15 رقمًا)." : "The call button \"" + text + "\" needs a phone number: digits only, with an optional + at the start (7 to 15 digits).");
+				}
 				button.buttonTypeEnum = ButtonTypeEnum.PHONE_NUMBER;
 				button.phoneNumber = phone;
 			}
@@ -483,6 +503,11 @@ public partial class YajesForm
 				{
 					continue;
 				}
+				url = MessageSpin.CleanButtonUrl(url, out string urlError);
+				if (url.Length == 0)
+				{
+					throw new InvalidOperationException(Strings.IsRTL() ? "رابط الزر «" + text + "» غير صحيح. اكتب رابطًا كاملًا مثل https://example.com" : "The link button \"" + text + "\" needs a valid web address, like https://example.com");
+				}
 				button.buttonTypeEnum = ButtonTypeEnum.URL;
 				button.url = url;
 			}
@@ -492,6 +517,8 @@ public partial class YajesForm
 				break;
 			}
 		}
+		// Cleared only now, so a rejected button leaves the saved ones as they were.
+		target.Clear();
 		if (holder.buttons.Count > 0)
 		{
 			target.Add(holder);
@@ -504,6 +531,42 @@ public partial class YajesForm
 				count = holder.buttons.Count
 			}
 		};
+	}
+
+	/// <summary>Title and footer of a button message: one line, at most 60 characters (WhatsApp's limit).</summary>
+	private static string CapButtonMeta(string value)
+	{
+		string text = (value ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+		return text.Length > 60 ? text.Substring(0, 60).TrimEnd() : text;
+	}
+
+	/// <summary>Title and footer saved with each slot's buttons, keyed like savedButtons ("contacts:0").</summary>
+	private Dictionary<string, object> ReadSavedButtonMetaForWeb()
+	{
+		Dictionary<string, object> result = new Dictionary<string, object>();
+		List<ButtonHolderModel>[] contacts = { buttonsModelList1, buttonsModelList2, buttonsModelList3, buttonsModelList4, buttonsModelList5 };
+		List<ButtonHolderModel>[] groups = { buttonsModelList6, buttonsModelList7, buttonsModelList8, buttonsModelList9, buttonsModelList10 };
+		for (int variant = 0; variant < 5; variant++)
+		{
+			AddSavedButtonMeta(result, "contacts", variant, contacts[variant]);
+			AddSavedButtonMeta(result, "groups", variant, groups[variant]);
+		}
+		return result;
+	}
+
+	private static void AddSavedButtonMeta(Dictionary<string, object> result, string audience, int variant, List<ButtonHolderModel> holders)
+	{
+		ButtonHolderModel holder = holders == null ? null : holders.FirstOrDefault(item => item != null && item.buttons != null && item.buttons.Count > 0);
+		if (holder == null)
+		{
+			return;
+		}
+		string title = CapButtonMeta(holder.title);
+		string footer = CapButtonMeta(holder.footer);
+		if (title.Length > 0 || footer.Length > 0)
+		{
+			result[audience + ":" + variant] = new { title, footer };
+		}
 	}
 
 	private Dictionary<string, object> ReadSavedButtonsForWeb()
@@ -570,26 +633,8 @@ public partial class YajesForm
 
 	private WebCommandResult ImportWebRows(bool isGroups)
 	{
-		int before = isGroups ? GroupRowCount() : ContactRowCount();
-		if (isGroups)
-		{
-			btnUploadExcelGroup_Click(this, EventArgs.Empty);
-		}
-		else
-		{
-			btnUploadExcel_Click(this, EventArgs.Empty);
-		}
-		int after = isGroups ? GroupRowCount() : ContactRowCount();
-		RefreshMainScreens();
-		PushWebState();
-		return new WebCommandResult
-		{
-			Data = new
-			{
-				count = after,
-				added = Math.Max(0, after - before)
-			}
-		};
+		// Any file type, one dialog, results shown in the page (YajesForm.FileImport.cs).
+		return isGroups ? ImportWebGroupsFile() : ImportWebContactsFile();
 	}
 
 	private WebCommandResult ExportWebContacts()
@@ -651,7 +696,10 @@ public partial class YajesForm
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
 		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		Strings.ReloadLanguage(language);
-		Strings.ApplyRTL(this);
+		// No Strings.ApplyRTL(this) here: changing RightToLeft/RightToLeftLayout on the main window recreates its
+		// handle, which hid the window and reloaded the workspace. The web page switches direction by itself; the
+		// main window's own layout direction follows the language at the next start.
+		Text = Strings.AppTitle;
 		if (toolHost != null)
 		{
 			toolHost.RightToLeft = Strings.IsRTL() ? RightToLeft.Yes : RightToLeft.No;
@@ -1190,19 +1238,8 @@ public partial class YajesForm
 		{
 			return;
 		}
-		YajesBrowser browser = Utils.waSenderBrowser;
-		if (browser == null || browser.IsDisposed)
-		{
-			browser = toolHost != null ? toolHost.LiveBrowser : null;
-			if (browser == null)
-			{
-				browser = FindOpenBrowser();
-			}
-			if (browser != null)
-			{
-				Utils.waSenderBrowser = browser;
-			}
-		}
+		HookWhatsAppSession();
+		YajesBrowser browser = WhatsAppSession.Find();
 		if (browser == null || browser.IsDisposed)
 		{
 			SetWebConnection("disconnected");
@@ -1232,6 +1269,19 @@ public partial class YajesForm
 		{
 			webRunningState = running;
 			PushWebState();
+		}
+	}
+
+	/// <summary>Lets WhatsAppSession see the window inside the main window and the per-account windows.</summary>
+	private void HookWhatsAppSession()
+	{
+		if (WhatsAppSession.HostBrowser == null)
+		{
+			WhatsAppSession.HostBrowser = () => toolHost != null ? toolHost.LiveBrowser : null;
+		}
+		if (WhatsAppSession.KnownBrowsers == null)
+		{
+			WhatsAppSession.KnownBrowsers = WebAccountBrowsersSnapshot;
 		}
 	}
 
@@ -1293,7 +1343,14 @@ public partial class YajesForm
 		string previous = webConnection;
 		webConnection = next;
 		bool isConnected = next == "connected";
-		if (previous == "connected" && !isConnected)
+		if (isConnected)
+		{
+			WhatsAppSession.EndHandover();
+		}
+		// No toast when the app itself swapped the WhatsApp window for a campaign, or while a campaign is getting
+		// WhatsApp ready (its run page already shows that).
+		bool intentional = WhatsAppSession.InHandover || (ActiveRunningCampaign() is ICampaignRunEngine running && running.Connection == WASender.enums.InitStatusEnum.Initialising);
+		if (previous == "connected" && !isConnected && !intentional)
 		{
 			try
 			{

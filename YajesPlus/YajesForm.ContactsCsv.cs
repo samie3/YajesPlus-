@@ -34,27 +34,19 @@ public partial class YajesForm
 			return new WebCommandResult { Data = ContactsFileSnapshot() };
 		case "contacts-file-pick":
 		{
-			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
-			{
-				Title = ContactsFileText("Choose an Excel file", "اختر ملف Excel"),
-				Filter = ContactsFileText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-				DefaultExt = "xlsx",
-				CheckFileExists = true,
-				Multiselect = false,
-				RestoreDirectory = true
-			});
-			if (dialog.ShowDialog(this) != DialogResult.OK)
+			string picked = PickImportFile("Choose a contacts file", "اختر ملف جهات اتصال");
+			if (picked == null)
 			{
 				return new WebCommandResult { Data = new { cancelled = true } };
 			}
-			return new WebCommandResult { Data = LoadContactsFile(dialog.FileName) };
+			return new WebCommandResult { Data = LoadContactsFile(picked) };
 		}
 		case "contacts-file-load":
 		{
 			string path = payload.Value<string>("path") ?? "";
-			if (!File.Exists(path) || !string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
+			if (!File.Exists(path))
 			{
-				throw new InvalidOperationException(ContactsFileText("Choose an existing Excel (.xlsx) file.", "اختر ملف Excel (.xlsx) موجودًا."));
+				throw new InvalidOperationException(ContactsFileText("Choose an existing file.", "اختر ملفًا موجودًا."));
 			}
 			return new WebCommandResult { Data = LoadContactsFile(path) };
 		}
@@ -168,13 +160,18 @@ public partial class YajesForm
 
 	private object LoadContactsFile(string path)
 	{
-		ContactCsvImport import = ContactsCsvService.Load(path);
+		// Any file type (YajesForm.FileImport.cs): phone column found, numbers normalised, repeats dropped.
+		ContactFileImportResult import = ImportContactsFromFile(path, null, ContactsCsvService.MaxRows);
+		if (import.Contacts.Count == 0)
+		{
+			throw new InvalidOperationException(ContactsFileText("No phone numbers were found in that file.", "لم يتم العثور على أرقام هواتف في هذا الملف."));
+		}
 		contactsFileRows.Clear();
-		contactsFileRows.AddRange(import.Rows);
+		contactsFileRows.AddRange(import.Contacts.Select(contact => new ContactCsvRow { Number = contact.Number, Name = contact.Name }));
 		contactsFilePath = Path.GetFullPath(path);
 		contactsFileSource = "file";
-		contactsFileSkipped = import.Skipped;
-		contactsFileTruncated = import.Truncated;
+		contactsFileSkipped = import.Invalid + import.Duplicates;
+		contactsFileTruncated = import.Truncated || import.OverLimit > 0;
 		return ContactsFileSnapshot();
 	}
 

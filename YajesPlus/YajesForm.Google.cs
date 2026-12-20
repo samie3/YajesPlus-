@@ -102,7 +102,7 @@ public partial class YajesForm
 			contacts = tokens != null && tokens.HasScope(GoogleConfig.ScopeContacts),
 			calendar = tokens != null && tokens.HasScope(GoogleConfig.ScopeCalendar),
 			sheets = tokens != null && tokens.HasScope(GoogleConfig.ScopeSheets),
-			privacyUrl = GoogleConfig.PrivacyUrl
+			privacyUrl = AppLinks.Terms(Strings.IsRTL())
 		};
 	}
 
@@ -162,6 +162,8 @@ public partial class YajesForm
 		try
 		{
 			await Google.SignInAsync(url => BeginInvoke(new Action(() => GoogleLaunch(url))), googleSignIn.Token, hint);
+			// The browser tab says it closes itself; bring the app back to the front so the user sees the result.
+			BeginInvoke(new Action(BringAppToFront));
 			return new { connected = true, status = GoogleStatus() };
 		}
 		catch (GoogleException ex)
@@ -206,7 +208,7 @@ public partial class YajesForm
 			return;
 		}
 		string host = uri.Host.ToLowerInvariant();
-		string[] allowed = { "yaajes.com", "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
+		string[] allowed = { new Uri(AppLinks.Site).Host, new Uri(AppLinks.TermsEnglish).Host, new Uri(AppLinks.TermsArabic).Host, "docs.google.com", "calendar.google.com", "contacts.google.com", "myaccount.google.com", "www.google.com" };
 		if (allowed.Contains(host))
 		{
 			GoogleLaunch(uri.AbsoluteUri);
@@ -235,7 +237,7 @@ public partial class YajesForm
 
 	private List<MapsPlaceRow> GoogleLeadRows(JObject payload)
 	{
-		return MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "").ToList();
+		return MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "", payload.Value<string>("jobId") ?? "").ToList();
 	}
 
 	private List<GoogleContactInput> GoogleLeadContacts(JObject payload)
@@ -525,11 +527,9 @@ public partial class YajesForm
 		if (source == "leads")
 		{
 			List<MapsPlaceRow> leads = GoogleLeadRows(payload);
-			title = GoogleText("Yajes Plus leads ", "نتائج ياجس بلس ") + stamp;
+			title = MapsExportName(payload.Value<string>("q") ?? "", payload.Value<string>("jobId") ?? "");
 			tab = GoogleText("Leads", "النتائج");
-			header = rtl
-				? new List<string> { "النشاط", "التصنيف", "الجوال", "الموقع", "البريد", "العنوان", "التقييم", "المراجعات", "خط العرض", "خط الطول", "رابط Google Maps", "معرّف المكان", "أول ظهور", "آخر ظهور", "مرات الظهور" }
-				: MapsExportHeaders.ToList();
+			header = (rtl ? MapsExportHeadersArabic : MapsExportHeaders).ToList();
 			rows = leads.Select(row => (IList<string>)MapsExportCells(row).ToList()).ToList();
 		}
 		else if (source == "campaigns")

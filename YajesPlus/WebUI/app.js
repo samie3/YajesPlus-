@@ -9,9 +9,10 @@
   const palette = document.getElementById("command-palette");
 
   // The only external site the app links to. Terms and privacy live on one page; change it here only.
-  const SITE_URL = "https://yaajes.com";
-  const TERMS_URL = "https://yaajes.com/p/terms";
-  const HELP_EMAIL = "help@yaajes.com";
+  // Web addresses come from the app (AppLinks.cs) in state.links; nothing here names a page.
+  const appLinks = () => (state && state.links) || {};
+  const siteUrl = () => appLinks().site || "";
+  const termsUrl = () => (state && state.language === "ar" ? appLinks().termsAr : appLinks().termsEn) || "";
   const PREFS_KEY = "yajes.prefs.v1";
   const ACTIVITY_KEY = "yajes.activity.v1";
   const FAVORITES_KEY = "yajes.favorites.v1";
@@ -35,7 +36,7 @@
     running: false,
     advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
     tools: [],
-    campaign: { attachments: {}, pace: { preset: "normal", waitFrom: 12, waitTo: 25, pauseEvery: 20, pauseFrom: 120, pauseTo: 300 } }
+    campaign: { attachments: {}, pace: { preset: "safe", waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 } }
   };
 
   let route = "home";
@@ -61,6 +62,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let paletteFocusBefore = null;
   let composerSaveTimer = null;
   let composerButtons = {};
+  let composerButtonMeta = {};
   let composerButtonsRestored = false;
   let previewExpanded = false;
   const previewRandom = 1000 + Math.floor(Math.random() * 9000);
@@ -93,6 +95,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
   let templates = loadJson(TEMPLATES_KEY, []);
+  // Built-in and saved templates from the Templates page (C# templates.state), shown in the composer dropdown.
+  let libraryTemplates = [];
+  let libraryLoadedAt = 0;
   let activity = loadJson(ACTIVITY_KEY, []);
 
   const ICONS = {
@@ -149,7 +154,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     group: '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="4.8" cy="10" r="2.2"/><circle cx="19.2" cy="10" r="2.2"/><path d="M1.5 18.5a3.6 3.6 0 0 1 4-3.3M22.5 18.5a3.6 3.6 0 0 0-4-3.3"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
-    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    // 1.0.12: one icon per tool instead of one per category.
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    link: '<path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+    "link-check": '<path d="M9.5 12.5a4 4 0 0 0 5.7.4l2.7-2.7a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M12.5 9.5a4 4 0 0 0-5.7-.4l-2.7 2.7a4 4 0 0 0 5.7 5.7l.7-.7"/><path d="m14 18.5 2.2 2.2 4.8-4.8"/>',
+    shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2 2 4-4"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.01M15 13h.01"/><path d="M9.5 16.5h5"/>',
+    flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-2.5 2-5 4.5-5 8-1-.5-1.8-1.6-2-3-1.6 1.7-1.5 3.9-1.5 6A6.5 6.5 0 0 0 12 21Z"/>',
+    "user-plus": '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/>',
+    "group-plus": '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M15.5 4.8a3.2 3.2 0 0 1 0 6.2"/><path d="M19 15v6M16 18h6"/>',
+    poll: '<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="5" width="3" height="12" rx="1"/><rect x="16" y="8" width="3" height="9" rx="1"/>',
+    join: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
+    "phone-check": '<rect x="4.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M8.5 18.5h3"/><path d="m15.5 12.5 2.2 2.2 4.3-4.3"/>',
+    template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>'
   };
 
   const ACTIVITY_TEXT = {
@@ -209,8 +229,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         toast(message.message, message.kind || "info");
         return;
       }
+      if (message.type === "notice") {
+        // Sent by background work in the language already chosen by the app (campaign windows, Chrome support).
+        showModal(String(message.title || ""), String(message.body || ""), [{ label: t("common.close"), kind: "primary" }]);
+        return;
+      }
       if (message.type === "maps") {
         if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        return;
+      }
+      if (message.type === "campaign-run") {
+        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
         return;
       }
       if (message.type === "google") {
@@ -348,6 +377,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
   }
 
+  // The one live answer to "is WhatsApp connected?" for every page (ui.whatsapp()).
+  function whatsappInfo() {
+    const key = connectionKey();
+    return { key, connected: key === "connected", busy: key === "connecting" || key === "qr", title: connectionCopy().title, sub: connectionCopy().sub, value: connectionValue() };
+  }
+
+  // A page's own idea of the connection only counts while the app's check is still unsure (connecting); once the app
+  // knows WhatsApp is connected, or that it is not, every page says the same thing.
+  function whatsappConnected(pageValue) {
+    const key = connectionKey();
+    if (key === "connected") return true;
+    if (key === "disconnected" || key === "qr") return false;
+    return !!pageValue;
+  }
+
+  // One "WhatsApp is not connected" line with the button that fixes it; empty when connected.
+  function whatsappNotice(textKey) {
+    const info = whatsappInfo();
+    if (info.connected) return "";
+    const busy = info.busy;
+    return `<div class="notice warning wa-offline" role="status">${icon(busy ? "qr" : "wifi")}<span>${esc(textKey ? t(textKey) : info.title + " · " + info.sub)}</span><button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t(busy ? "sending2.openWhatsapp" : "home.quick.connect"))}</button></div>`;
+  }
+
   function connectionValue() {
     const key = connectionKey();
     if (key === "connected") return t("home.stats.connectionOnline");
@@ -371,8 +423,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     state.webviewVersion = next.webview || state.versions.webview || "";
     state.dataFolder = next.dataFolder || "";
     state.license = next.license || "";
+    const previousConnection = state.connection;
     state.connection = typeof next.connection === "string" ? next.connection : (next.connected ? "connected" : "disconnected");
     state.connected = state.connection === "connected";
+    // Pages that show WhatsApp's state listen for this instead of keeping their own copy.
+    if (previousConnection !== state.connection) {
+      try { window.dispatchEvent(new CustomEvent("yajes:connection", { detail: whatsappInfo() })); } catch (error) { /* old engines */ }
+    }
     state.counts = {
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
@@ -386,14 +443,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
     if (!composerButtonsRestored) {
       composerButtonsRestored = true;
-      restoreComposerButtons(next.savedButtons);
+      restoreComposerButtons(next.savedButtons, next.savedButtonMeta);
     }
     state.campaign = normalizeCampaign(next.campaign);
     state.running = !!next.running;
+    state.interrupted = Array.isArray(next.interrupted) ? next.interrupted : [];
     if (next.advanced && typeof next.advanced === "object") {
       state.advanced = Object.assign({}, state.advanced, next.advanced);
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
+    if (next.links && typeof next.links === "object") state.links = next.links;
     applyPreferences();
     applyStaticText();
     renderChrome();
@@ -418,7 +477,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return result;
   }
 
-  function restoreComposerButtons(saved) {
+  function restoreComposerButtons(saved, meta) {
+    if (meta && typeof meta === "object") {
+      Object.keys(meta).forEach((key) => {
+        const item = meta[key] || {};
+        composerButtonMeta[key] = { title: String(item.title || ""), footer: String(item.footer || "") };
+      });
+    }
     if (!saved || typeof saved !== "object") return;
     Object.keys(saved).forEach((key) => {
       const buttons = saved[key];
@@ -453,8 +518,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function applyPreferences() {
-    document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
-    document.body.classList.toggle("compact", !!prefs.compact);
+    // Compact tables and Reduce motion were removed from Settings (1.0.12); an old saved choice no longer applies.
+    document.documentElement.classList.remove("reduce-motion");
+    document.body.classList.remove("compact");
     document.body.classList.toggle("dark", prefs.theme === "dark");
     document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
     const app = document.getElementById("app");
@@ -522,7 +588,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
       favoritesGroup.hidden = items.length === 0;
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
@@ -635,7 +701,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const done = steps.filter((step) => step.done).length;
     const next = steps.find((step) => !step.done);
     let nextCard;
-    if (state.running) {
+    const unfinished = Array.isArray(state.interrupted) ? state.interrupted : [];
+    if (!state.running && unfinished.length) {
+      // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
+      const c = unfinished[0];
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${icon("alert")}${esc(t("rel14.resumeEyebrow"))}</span>
+          <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? esc(t("rel14.resumeSep")) + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
+    } else if (state.running) {
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
           <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
@@ -674,7 +747,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       : `<div class="hm-empty">${esc(reportsCampaignsLoaded ? t("home.campaigns.empty") : t("reports.loading"))}</div>`;
 
     const quick = [
-      ["compose", "home.quick.compose", 'data-route="composer"'],
+      ["compose", "home.quick.compose", 'data-route="quick-send"'],
       ["upload", "home.quick.import", 'data-action="import-contacts"'],
       ["map", "home.quick.leads", 'data-route="leads"'],
       ["tools", "home.quick.tools", 'data-route="tools"']
@@ -878,8 +951,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const segments = Math.max(1, Math.ceil(count / 153));
     const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
-    const templatesForAudience = templates.filter((item) => !item.audience || item.audience === audience);
-    const options = templatesForAudience.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("");
+    const options = templateOptionsHtml();
     return `<div class="page">
       ${header("composer.title", "composer.subtitle", `
         <button class="button secondary" data-action="open-buttons">${icon("plus")}${esc(t("composer.buttons"))}</button>
@@ -933,6 +1005,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <span class="token-label">${esc(t("composer.variables"))}</span>
               ${variableChipsHtml()}
             </div>
+            <div id="composer-kit"></div>
           </div>
           <div class="composer-actions">
             <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
@@ -981,7 +1054,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function previewVariables(text) {
     const variables = window.YAJES.messageVariables;
     const recipient = previewRecipient();
-    return variables.expand(text, {
+    // fill = {a|b} spintax + variables, the same as MessageVariables.Fill; with no rng the first option shows.
+    return variables.fill(text, {
       name: recipient.name,
       number: recipient.number,
       params: [],
@@ -1178,21 +1252,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function openButtonsModal() {
     const key = audience + ":" + variant;
     const current = composerButtons[key] || [];
+    const meta = composerButtonMeta[key] || {};
     const body = showModal(t("composer.buttonsTitle"), t("composer.buttonsBody"), [
       { label: t("modal.cancel") },
       { label: t("composer.buttonsSave"), kind: "primary", onClick: (element) => {
-        const buttons = [];
-        for (let i = 0; i < 3; i += 1) {
-          const text = (element.querySelector("#btn-text-" + i)?.value || "").trim();
-          const type = element.querySelector("#btn-type-" + i)?.value || "url";
-          const value = (element.querySelector("#btn-value-" + i)?.value || "").trim();
-          if (!text || !value) continue;
-          buttons.push(type === "phone" ? { text, type: "phone", phone: value } : { text, type: "url", url: value });
-        }
+        // Call buttons take a phone number only, link buttons a valid web address (composer-kit.js); the dialog
+        // stays open with the error under the field until every filled row is valid.
+        const checked = window.YAJES.composerKit.validateButtonRows(element, 3);
+        if (!checked.ok) return false;
+        const buttons = checked.buttons;
         const title = (element.querySelector("#buttons-title")?.value || "").trim();
         const footer = (element.querySelector("#buttons-footer")?.value || "").trim();
         bridge.send("save-buttons", { audience, variant, title, footer, buttons }).then((data) => {
           composerButtons[key] = buttons;
+          composerButtonMeta[key] = data && data.count ? { title: title.slice(0, 60), footer: footer.slice(0, 60) } : { title: "", footer: "" };
           updatePreviewBubble();
           toast(data && data.count ? t("composer.buttonsSaved", { count: num(data.count) }) : t("composer.buttonsCleared"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -1204,13 +1277,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="field-grid" style="grid-template-columns:1.1fr .7fr 1.6fr;gap:8px;margin-bottom:8px">
         <input id="btn-text-${i}" type="text" maxlength="60" placeholder="${esc(t("composer.buttonText"))}" value="${esc(existing.text || "")}">
         <select id="btn-type-${i}" class="select"><option value="url" ${existing.type === "phone" ? "" : "selected"}>${esc(t("composer.buttonLink"))}</option><option value="phone" ${existing.type === "phone" ? "selected" : ""}>${esc(t("composer.buttonCall"))}</option></select>
-        <input id="btn-value-${i}" type="text" dir="ltr" placeholder="https://example.com / +9665…" value="${esc(value)}">
+        <input id="btn-value-${i}" type="text" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(value)}">
       </div>`;
     }).join("");
     body.innerHTML = `<div class="field-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60"></label>
-      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60"></label>
+      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60" dir="auto" value="${esc(meta.title || "")}"></label>
+      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60" dir="auto" value="${esc(meta.footer || "")}"></label>
     </div>${rows}<div class="text-xs subtle">${esc(t("composer.buttonsHint"))}</div>`;
+    window.YAJES.composerKit.bindButtonRows(body, 3);
   }
 
   function previewBubbleHtml(text) {
@@ -1221,7 +1295,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const moreHtml = long ? `<button type="button" class="wa-more" data-action="preview-expand">${esc(t(previewExpanded ? "composer.showLess" : "composer.expand"))}</button>` : "";
     const saved = composerButtons[audience + ":" + variant] || [];
     const buttonsHtml = saved.length ? `<div class="wa-buttons">${saved.map((item) => `<span class="wa-btn">${esc(item.text)}</span>`).join("")}</div>` : "";
-    return `${textHtml}${moreHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
+    // Title and footer of a button message (WhatsApp shows them above and below the text).
+    const meta = saved.length ? (composerButtonMeta[audience + ":" + variant] || {}) : {};
+    const titleHtml = meta.title ? `<div class="wa-title" dir="auto">${esc(meta.title)}</div>` : "";
+    const footerHtml = meta.footer ? `<div class="wa-footer" dir="auto">${esc(meta.footer)}</div>` : "";
+    return `${titleHtml}${textHtml}${moreHtml}${footerHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
   }
 
   function updatePreviewBubble() {
@@ -1256,10 +1334,57 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (state.messages[audience]) state.messages[audience][variant] = text;
   }
 
+  // Dropdown: my quick templates, then the template library with the interface language first.
+  function templateOptionsHtml() {
+    const option = (item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`;
+    const mine = templates.filter((item) => !item.audience || item.audience === audience);
+    const first = state.language === "ar" ? "ar" : "en";
+    const own = libraryTemplates.filter((item) => item.lang === first);
+    const other = libraryTemplates.filter((item) => item.lang !== first);
+    if (!own.length && !other.length) return mine.map(option).join("");
+    let html = mine.length ? `<optgroup label="${esc(t("composer.tplMine"))}">${mine.map(option).join("")}</optgroup>` : "";
+    if (own.length) html += `<optgroup label="${esc(t("composer.tplLibrary"))}">${own.map(option).join("")}</optgroup>`;
+    if (other.length) html += `<optgroup label="${esc(t("composer.tplLibraryOther"))}">${other.map(option).join("")}</optgroup>`;
+    return html;
+  }
+
+  function findComposerTemplate(id) {
+    return templates.find((item) => item.id === id) || libraryTemplates.find((item) => item.id === id) || null;
+  }
+
+  function loadLibraryTemplates() {
+    if (Date.now() - libraryLoadedAt < 15000 || !bridge.available) return;
+    libraryLoadedAt = Date.now();
+    bridge.send("templates.state", {}, 20000).then((data) => {
+      const rows = [].concat(Array.isArray(data && data.customs) ? data.customs : [], Array.isArray(data && data.builtins) ? data.builtins : []);
+      libraryTemplates = rows.filter((item) => item && item.id && item.text).map((item) => ({
+        id: "lib:" + item.id,
+        name: String(item.name || ""),
+        text: String(item.text || ""),
+        lang: item.lang === "ar" ? "ar" : "en"
+      }));
+      const select = document.getElementById("template-select");
+      if (!select) return;
+      const value = select.value;
+      select.innerHTML = `<option value="">${esc(t("composer.templateNone"))}</option>${templateOptionsHtml()}`;
+      select.value = value;
+    }).catch(() => { libraryLoadedAt = 0; });
+  }
+
   function bindComposer() {
     const textarea = document.getElementById("composer-text");
     const select = document.getElementById("template-select");
     if (!textarea) return;
+    loadLibraryTemplates();
+    if (window.YAJES.composerKit) {
+      // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the preview recipient.
+      window.YAJES.composerKit.mount(document.getElementById("composer-kit"), textarea, {
+        context: () => {
+          const recipient = previewRecipient();
+          return recipient.real && recipient.name.trim() ? { name: recipient.name, number: recipient.number || "+966551234567" } : {};
+        }
+      });
+    }
     textarea.addEventListener("input", () => {
       updateComposerPreview();
       clearTimeout(composerSaveTimer);
@@ -1276,7 +1401,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     if (select) {
       select.addEventListener("change", () => {
-        const found = templates.find((item) => item.id === select.value);
+        const found = findComposerTemplate(select.value);
         selectedTemplateId = select.value;
         if (!found) return;
         textarea.value = found.text;
@@ -1315,6 +1440,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (launch.audience !== audience && !launch.loading) loadLaunchInfo();
     return `<div class="page">
       ${header("campaigns.title", "campaigns.subtitle", `
+        <button class="button ghost" data-route="campaign-results">${icon("doc")}${esc(t("campaigns.results"))}</button>
         <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.editMessage"))}</button>`)}
       <div class="toolbar">
         <div class="panel-tabs">
@@ -1348,6 +1474,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-body">
               <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(connectionCopy().title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
+              ${state.running ? `<button class="button primary w-full mt-12" data-route="campaign-run">${icon("gauge")}${esc(t("campaigns.openLive"))}</button>` : ""}
               <div class="flex gap-8 mt-12">
                 <button class="button secondary flex-1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
                 <button class="button danger flex-1" data-action="stop-campaign" ${state.running ? "" : "disabled"}>${icon("x")}${esc(t("campaigns.stop"))}</button>
@@ -1614,7 +1741,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       <div class="tool-categories">
         ${categories.map((category) => `<button class="category-chip ${!toolFavoritesOnly && toolCategory === category.id ? "active" : ""}" data-category="${category.id}">${esc(t(category.key))}</button>`).join("")}
       </div>
-      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
+      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
       ${toolFavoritesOnly && !favoritesList.length ? emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`) : `
         <div class="section-heading"><h2>${esc(toolFavoritesOnly ? t("tools.favorites") : toolCategory === "all" ? t("tools.all") : t("tools.category." + toolCategory))}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}</span></div>
         ${list.length ? `<div class="tool-grid">${cards}</div>` : emptyState("search", t("tools.emptyTitle"), t("tools.emptyBody"), "")}`}
@@ -1626,7 +1753,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const title = toolTitle(tool);
     return `<div class="tool-card">
       <div class="tool-card-top">
-        <span class="tool-tile">${icon(categoryIcon(tool.category))}</span>
+        <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
         <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
       </div>
       <h3>${esc(title)}</h3>
@@ -1803,7 +1930,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function uploadContactCsv() {
-    bridge.send("contacts-file-pick", {}).then((data) => {
+    bridge.send("contacts-file-pick", {}, 600000).then((data) => {
       if (!data || data.cancelled) return;
       applyContactCsvSnapshot(data);
       toast(t("contactCsv.loadedToast", { count: num(contactCsvState.rows.length) }), "success");
@@ -2145,6 +2272,80 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // Block list (Settings > Sending): numbers that never get a message. Replaces the old Settings window's block list.
+  let blockList = null;
+  let blockListLoading = false;
+
+  function loadBlockList(force) {
+    if ((blockList && !force) || blockListLoading) return;
+    blockListLoading = true;
+    bridge.send("blocklist.get", {}).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : [];
+    }).catch(() => {
+      blockList = [];
+    }).finally(() => {
+      blockListLoading = false;
+      if (route === "settings" && settingsTab === "sending") render();
+    });
+  }
+
+  function saveBlockList() {
+    const box = document.getElementById("blocklist-numbers");
+    if (!box) return;
+    const numbers = box.value.split(/[\s,;]+/).map((n) => latinDigits(n).replace(/[^0-9]/g, "")).filter((n) => n.length >= 5);
+    const unique = Array.from(new Set(numbers));
+    bridge.send("blocklist.save", { numbers: unique }).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : unique;
+      render();
+      toast(t("rel14.blockSaved", { count: blockList.length }), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function blockListCard() {
+    loadBlockList();
+    const count = blockList ? blockList.length : 0;
+    const body = blockList === null
+      ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
+        <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
+    return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
+  }
+
+  // Campaigns left unfinished by a crash, power cut or restart (crash-safe sending queue). Shown on Home and on the
+  // campaign page; "Resume" continues with the numbers not sent yet and never sends to a number twice.
+  function resumeSummary(c) {
+    let text = t("rel14.resumeSummary", { sent: num(c.sent || 0), total: num(c.total || 0), left: num(c.left || 0) });
+    if (c.interrupted > 0) text += t("rel14.resumeSep") + t("rel14.resumeInterrupted", { count: num(c.interrupted) });
+    return text;
+  }
+
+  function resumeCardsHtml() {
+    const list = Array.isArray(state.interrupted) ? state.interrupted : [];
+    if (!list.length) return "";
+    return `<section class="card resume-card"><div class="card-header"><div><h2>${esc(t("rel14.resumeTitle"))}</h2><p>${esc(t("rel14.resumeBody"))}</p></div></div><div class="card-body">${list.map((c) => `<div class="resume-row">
+        <div class="resume-copy"><strong dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</strong><small>${esc(t(c.kind === "groups" ? "run.kind.groups" : "run.kind.contacts"))} · ${esc(resumeSummary(c))}${c.at ? " · " + esc(formatDate(c.at, "auto")) : ""}</small></div>
+        <div class="resume-actions"><button type="button" class="button primary small" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button type="button" class="button ghost small" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>
+      </div>`).join("")}</div></section>`;
+  }
+
+  function resumeQueued(id) {
+    if (!id) return;
+    bridge.send("send-queue.resume", { id }).then(() => {
+      toast(t("rel14.resumed"), "success");
+      navigate("campaign-run");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function discardQueued(id) {
+    if (!id) return;
+    confirmAction(t("rel14.discardTitle"), t("rel14.discardBody"), t("rel14.discard"), () => {
+      bridge.send("send-queue.discard", { id }).then(() => {
+        state.interrupted = (state.interrupted || []).filter((c) => c.id !== id);
+        render();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
+  }
+
   function loadReportsCampaigns(force) {
     if ((reportsCampaignsLoaded && !force) || reportsCampaignsLoading) return;
     reportsCampaignsLoading = true;
@@ -2156,7 +2357,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).finally(() => {
       reportsCampaignsLoading = false;
       reportsCampaignsLoaded = true;
-      if ((route === "settings" && settingsTab === "activity") || route === "home") render();
+      if ((route === "settings" && (settingsTab === "activity" || settingsTab === "advanced")) || route === "home") render();
     });
   }
 
@@ -2184,6 +2385,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function installUpdate() {
     if (!updateInfo || !updateInfo.available || !updateInfo.url) return;
+    // Asked here, in the app's own dialog: the app closes, installs the update and reopens.
+    showModal(t("settings.updateConfirmTitle", { version: updateInfo.latest || "" }), t("settings.updateConfirmBody"), [
+      { label: t("common.cancel"), kind: "ghost" },
+      { label: t("settings.updateConfirmAction"), kind: "primary", onClick: () => { startUpdateDownload(); } }
+    ]);
+  }
+
+  function startUpdateDownload() {
     toast(t("settings.updateDownloading"), "info");
     bridge.send("updates.install", { url: updateInfo.url, sha256: updateInfo.sha256, version: updateInfo.latest }, 600000).then(() => {
       toast(t("settings.updateStarted"), "success");
@@ -2267,11 +2476,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         ${notice}
         <div class="g-features">
           ${feature("contacts", g.contacts, "contacts")}
-          ${feature("calendar", g.calendar, "clock")}
+          ${feature("calendar", g.calendar, "calendar")}
           ${feature("sheets", g.sheets, "layers")}
         </div>
         <div class="g-foot">
-          <span class="g-safe">${icon("info")}<span>${esc(t("google.safe"))}</span></span>
           <span class="spacer"></span>
           <button class="text-link" data-action="google-privacy">${esc(t("google.privacy"))}</button>
           ${g.connected || g.needsReconnect ? `<button class="button ghost small danger-text" data-action="google-disconnect">${esc(t("google.disconnect"))}</button>` : ""}
@@ -2343,6 +2551,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
   }
 
+  function leadsJobId() {
+    return window.YAJES.leads && window.YAJES.leads.jobId ? window.YAJES.leads.jobId() : "";
+  }
+
   function leadsQuery() {
     return window.YAJES.leads ? window.YAJES.leads.query() : "";
   }
@@ -2366,7 +2578,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleSaveContacts(source) {
     if (!googleReady()) return;
     googleBusy(t("google.savingTitle"));
-    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "" }, 900000).then((data) => {
+    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleContactsSaved");
       const line = (key, value, tone) => Number(value) > 0 || key === "added" ? `<div class="g-sum-row${tone ? " " + tone : ""}"><span>${esc(t("google.sum." + key))}</span><strong>${num(value)}</strong></div>` : "";
@@ -2400,7 +2612,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleExportSheet(source, id) {
     if (!googleReady()) return;
     googleBusy(t("google.sheetTitle"));
-    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", id: id || "" }, 900000).then((data) => {
+    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "", id: id || "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleSheetExported");
       toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");
@@ -2455,18 +2667,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   }
 
+  // Settings tabs (1.0.12): General (profile, language, look) / Sending / Connections / Maps / Advanced (activity
+  // and reports) / About. Older tab ids still open the tab that now holds their content.
+  const SETTINGS_TAB_ALIASES = { appearance: "general", activity: "advanced", connections: "integrations" };
+
   function settings() {
     const tabs = [
-      { id: "general", label: t("settings.general") },
-      { id: "appearance", label: t("settings.appearance") },
-      { id: "sending", label: t("settings.sendingPace") },
-      { id: "integrations", label: t("settings.integrations"), beta: true },
-      { id: "activity", label: t("settings.activity") },
-      { id: "advanced", label: t("settings.advanced") },
-      { id: "about", label: t("settings.about") }
+      { id: "general", label: t("settings.general"), icon: "settings" },
+      { id: "sending", label: t("settings.tabSending"), icon: "campaigns" },
+      { id: "integrations", label: t("settings.tabConnections"), icon: "plug" },
+      { id: "maps", label: t("settings.tabMaps"), icon: "map" },
+      { id: "advanced", label: t("settings.advanced"), icon: "activity" },
+      { id: "about", label: t("settings.about"), icon: "info" }
     ];
+    settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
     if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
     let body = "";
+    let bodyClass = "";
+    const adv = state.advanced || {};
     if (settingsTab === "general") {
       const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
           <div class="avatar-preview">${avatarHtml()}</div>
@@ -2481,10 +2699,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <input id="profile-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
         </div>
         <label class="field mt-16"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" dir="auto" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>`;
-      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
-        + settingsCard("", "", settingRow(t("settings.language"), t("settings.languageDesc"),
-          `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`));
-    } else if (settingsTab === "appearance") {
       const dark = prefs.theme === "dark";
       const swatches = `<div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
         const selected = accentId(prefs.accent) === accent.id;
@@ -2492,29 +2706,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
       }).join("")}</div>`;
       const mode = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div>`;
-      body = settingsCard("", "",
-          settingRow(t("settings.theme"), "", mode)
+      const language = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`;
+      bodyClass = "two-col";
+      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
+        + settingsCard(t("settings.appearance"), "",
+          settingRow(t("settings.language"), t("settings.languageDesc"), language)
+          + settingRow(t("settings.theme"), "", mode)
           + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
-          + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
-          + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
-        + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+          + settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
     } else if (settingsTab === "sending") {
-      body = paceSettingsHtml();
-    } else if (settingsTab === "integrations") {
-      if (!googleLoaded) loadGoogleStatus();
-      body = googleCard();
-    } else if (settingsTab === "advanced") {
-      const adv = state.advanced || {};
-      body = settingsCard(t("settings.sending"), "",
+      body = paceSettingsHtml()
+        + `<div class="settings-pair">`
+        + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + settingsCard(t("settings.mapsSection"), "",
+        + `</div>`
+        + blockListCard();
+    } else if (settingsTab === "integrations") {
+      if (!googleLoaded) loadGoogleStatus();
+      body = settingsCard("", "",
+          settingRow(t("settings.whatsappAccounts"), t("settings.whatsappAccountsDesc"), `<button class="button secondary small" data-action="open-accounts">${icon("device")}${esc(t("settings.manageAccounts"))}</button>`))
+        + googleCard();
+    } else if (settingsTab === "maps") {
+      body = settingsCard(t("settings.mapsSection"), "",
           settingRow(t("settings.mapsLayout"), t("settings.mapsLayoutDesc"), `<select class="select" id="adv-maps-layout" aria-label="${esc(t("settings.mapsLayout"))}"><option value="1" ${Number(adv.mapsLayout) !== 2 ? "selected" : ""}>${esc(t("settings.mapsNew"))}</option><option value="2" ${Number(adv.mapsLayout) === 2 ? "selected" : ""}>${esc(t("settings.mapsClassic"))}</option></select>`)
           + settingRow(t("settings.scrollDelay"), t("settings.scrollDelayDesc"), `<div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px" aria-label="${esc(t("settings.scrollDelay"))}"><span class="text-sm muted">${esc(t("settings.seconds"))}</span></div>`));
-    } else if (settingsTab === "activity") {
+    } else if (settingsTab === "advanced") {
       loadReportsCampaigns();
       const list = activity.length
         ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
@@ -2552,8 +2772,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<div class="page narrow">
       ${header("settings.title", "settings.subtitle", "")}
       <div class="settings-layout">
-        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
-        <div class="settings-body">${body}</div>
+        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
+        <div class="settings-body${bodyClass ? " " + bodyClass : ""}">${body}</div>
       </div>
     </div>`;
   }
@@ -2585,10 +2805,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         useAvatarFile(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
       });
     }
-    [["pref-compact", "compact"], ["pref-motion", "reduceMotion"]].forEach(([id, key]) => {
-      const input = document.getElementById(id);
-      if (input) input.addEventListener("change", () => setPreference(key, !!input.checked));
-    });
     ["adv-link-previews", "adv-filter-numbers", "adv-maps-layout", "adv-scroll-delay", "adv-country-code", "adv-auto-prefix"].forEach((id) => {
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
@@ -2646,7 +2862,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return translated === key ? (tool.summary || "") : translated;
   }
 
-  function categoryIcon(category) {
+  const TOOL_ICONS = {
+    GrabGroupMembers: "group", GrabActiveGroupMembers: "activity", ContactListGrabber: "contacts", GrabChatList: "message",
+    PollReport: "poll", AutoGroupJoiner: "join", GetWhatsAppGroupLinksfromweb: "link", GroupFinder: "search",
+    BulkGroupGenerator: "group-plus", BulkAddGroupMembers: "user-plus", GroupLinkVerify: "link-check",
+    WhatsAppAutoreplyBot: "bot", WhatsAppNumberFilter: "phone-check", WhatsAppWarmer: "flame", WhatsAppWarmerGroup: "flame",
+    Scheduler: "calendar", GoogleMagDataExtractor: "map", WebsiteEmailMobileExtractor: "globe", SocialMediaExtractor: "share",
+    GoogleContactCSVGenerator: "file", AIReply: "spark", BroadcastStudio: "campaigns", SavedNumbers: "bookmark",
+    GoogleContactsSync: "refresh", MessageTemplates: "template", SafetyCenter: "shield"
+  };
+
+  function categoryIcon(category, toolId) {
+    if (toolId && TOOL_ICONS[toolId]) return TOOL_ICONS[toolId];
     const key = String(category || "").toLowerCase();
     if (key === "collect") return "download";
     if (key === "groups") return "group";
@@ -2695,6 +2922,43 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   let modalCloseLayer = null;
+  // ---- First-run welcome -----------------------------------------------------------------------------
+  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): three short steps,
+  // each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
+  const ONBOARDING_KEY = "yajes.onboarding.v1";
+  function maybeShowOnboarding() {
+    if (route !== "home" || state.running) return;
+    let seen = true;
+    try { seen = !!localStorage.getItem(ONBOARDING_KEY); } catch (error) { }
+    if (seen) return;
+    const fresh = !state.counts.contacts && !state.counts.groups && connectionKey() !== "connected";
+    try { localStorage.setItem(ONBOARDING_KEY, fresh ? "shown" : "skipped-existing"); } catch (error) { }
+    if (!fresh) return;
+    const steps = [
+      { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
+      { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
+      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "onboarding.campaign.button", run: () => navigate("quick-send") }
+    ];
+    // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
+    let chosen = false;
+    const runStep = (step) => { chosen = true; closeModal(); step.run(); };
+    const body = showModal(t("onboarding.title"), t("onboarding.subtitle"), [
+      { label: t("onboarding.skip"), kind: "ghost" },
+      { label: t("onboarding.start"), kind: "primary", onClick: () => { runStep(steps[0]); return false; } }
+    ], { onClose: () => { if (!chosen && window.YAJES.tour) window.YAJES.tour.onRender(route, state.language); } });
+    body.innerHTML = `<ol class="onboarding-steps">${steps.map((step, index) => `<li class="onboarding-step">
+        <span class="onboarding-mark">${num(index + 1)}</span>
+        <span class="onboarding-copy"><strong>${esc(t(step.title))}</strong><small>${esc(t(step.body))}</small></span>
+        <button type="button" class="button secondary small" data-onboarding-step="${index}">${icon(step.icon)}${esc(t(step.button))}</button>
+      </li>`).join("")}</ol>`;
+    body.querySelectorAll("[data-onboarding-step]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        runStep(steps[Number(button.getAttribute("data-onboarding-step"))]);
+      });
+    });
+  }
+
   function showModal(title, body, actions, options) {
     const opts = options || {};
     // A modal opened from another modal replaces it; focus still returns to what opened the first one.
@@ -3282,7 +3546,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const values = Object.assign({ preset }, PACE_PRESETS[preset]);
       const active = pace.preset === preset;
       return `<button type="button" role="radio" aria-checked="${active}" class="pace-option${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
-        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "normal" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
+        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "safe" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
         <small>${esc(t("pace." + preset + "Desc"))}</small>
         <span class="pace-option-detail">${esc(paceDetail(values))}</span>
       </button>`;
@@ -3363,6 +3627,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const id = select && select.value;
     if (!id) {
       toast(t("composer.templateNone"), "info");
+      return;
+    }
+    if (id.indexOf("lib:") === 0) {
+      toast(t("composer.tplLibraryManage"), "info");
       return;
     }
     const found = templates.find((item) => item.id === id);
@@ -3469,7 +3737,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   // External links go only to Yajes Plus's own site and support address.
   function openSite(url) {
-    const target = url === "help" ? "mailto:" + HELP_EMAIL : url === "terms" ? TERMS_URL : SITE_URL;
+    const target = url === "help" ? appLinks().help : url === "terms" ? termsUrl() : siteUrl();
+    if (!target) return;
     try { window.open(target, "_blank"); } catch (error) { }
   }
 
@@ -3577,6 +3846,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "open-activity": settingsTab = "activity"; navigate("settings"); break;
       case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
+      case "blocklist-save": saveBlockList(); break;
+      case "queue-resume": resumeQueued(element.getAttribute("data-id")); break;
+      case "queue-discard": discardQueued(element.getAttribute("data-id")); break;
       case "save-template": saveTemplate(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
@@ -3658,7 +3930,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "google-connect": googleConnect(); break;
       case "google-cancel": bridge.send("google.cancel", {}).catch(() => { }); break;
       case "google-disconnect": googleDisconnect(); break;
-      case "google-privacy": bridge.send("google.open", { url: TERMS_URL }).catch(() => { }); break;
+      case "google-privacy": bridge.send("google.open", { url: termsUrl() }).catch(() => { }); break;
       case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
       case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
       case "google-save-leads": googleSaveContacts("leads"); break;
@@ -3703,15 +3975,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
-  function importRows(command, groups) {    const before = groups ? state.counts.groups : state.counts.contacts;
-    bridge.send(command, {}).then((data) => {
-      const after = data && typeof data.count === "number" ? data.count : before;
-      const delta = Math.max(0, after - before);
-      if (delta > 0) {
-        logActivity(groups ? "importGroups" : "importContacts", { value: String(delta) });
-        toast(t(groups ? "contacts.importedGroups" : "contacts.imported", { count: delta }), "success");
+  function importRows(command, groups) {
+    // Any file type is read in C# (YajesForm.FileImport.cs); the result says what was added and what was skipped.
+    bridge.send(command, {}, 600000).then((data) => {
+      if (!data || data.cancelled) return;
+      const added = Number(data.added) || 0;
+      const parts = [];
+      if (added > 0) parts.push(t(groups ? "import.addedGroups" : "import.added", { count: num(added) }));
+      if (data.duplicates) parts.push(t("import.duplicates", { count: num(data.duplicates) }));
+      if (data.invalid) parts.push(t("import.invalid", { count: num(data.invalid) }));
+      if (data.existing) parts.push(t("import.existing", { count: num(data.existing) }));
+      if (data.overLimit) parts.push(t("import.overLimit", { count: num(data.overLimit) }));
+      if (added > 0) {
+        logActivity(groups ? "importGroups" : "importContacts", { value: String(added) });
+        toast(parts.join(" · "), "success");
+      } else if (parts.length) {
+        toast(t(groups ? "import.noneGroups" : "import.none") + ": " + parts.join(" · "), "info");
       } else {
-        toast(t("contacts.importNoChange"), "info");
+        toast(t(groups ? "import.noGroups" : "import.noNumbers"), "warning");
       }
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
@@ -3785,6 +4066,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     paletteOpen = true;
     palette.classList.add("open");
     palette.setAttribute("aria-hidden", "false");
+    // Search covers pages, tools, Settings items and synonyms in both languages (shell.js builds the index).
+    const finder = window.YAJES.search || null;
     const pages = [
       { id: "home", title: t("nav.home"), icon: "home" },
       { id: "composer", title: t("nav.composer"), icon: "compose" },
@@ -3794,16 +4077,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "ai-reply", title: t("nav.ai"), icon: "spark" },
       { id: "tools", title: t("nav.tools"), icon: "tools" },
       { id: "accounts", title: t("nav.accounts"), icon: "device" },
-      { id: "activity", title: t("nav.activity"), icon: "activity" },
       { id: "settings", title: t("nav.settings"), icon: "settings" }
-    ].map((page) => Object.assign({ type: "page" }, page));
+    ].map((page) => Object.assign({ type: "page", keywords: finder ? finder.keywords("page", page.id) : "" }, page));
     const seen = new Set(pages.map((page) => page.id));
     const tools = state.tools.filter((tool) => !seen.has(tool.id))
-      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), keywords: toolDescription(tool) }));
+      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category, tool.id), keywords: toolDescription(tool) + " " + (finder ? finder.keywords("tool", tool.id, tool) : "") }));
+    const settingItems = finder ? finder.settings().map((item) => ({ id: item.tab, title: item.title, type: "setting", icon: item.icon || "settings", sub: item.sub, keywords: item.keywords })) : [];
     const people = state.contacts.slice(0, 400).map((contact) => ({ id: contact.phone, title: contact.name || formatPhone(contact.phone), type: "contact", icon: "contacts", sub: contact.name ? formatPhone(contact.phone) : "" }));
     const groups = [
       { key: "page", label: t("palette.pages"), items: pages },
       { key: "tool", label: t("palette.tools"), items: tools },
+      { key: "setting", label: t("palette.settings"), items: settingItems },
       { key: "contact", label: t("palette.contacts"), items: people }
     ];
     palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true" aria-label="${esc(t("top.command"))}">
@@ -3818,6 +4102,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const id = button.getAttribute("data-palette-id");
       closePalette(true);
       if (type === "tool") openTool(id);
+      else if (type === "setting") { settingsTab = id || "general"; navigate("settings"); }
       else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
       else navigate(id);
     };
@@ -3834,7 +4119,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       let index = 0;
       const html = groups.map((group) => {
         const limit = q ? 8 : group.key === "page" ? pages.length : group.key === "tool" ? 6 : 0;
-        const matches = group.items.filter((item) => !q || [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
+        const matches = !q ? group.items.slice(0, limit)
+          : finder ? group.items.map((item) => ({ item, score: finder.score(query, item) })).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.item)
+          : group.items.filter((item) => [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
         if (!matches.length) return "";
         return `<div class="command-group" role="presentation"><div class="command-group-label">${esc(group.label)}</div>${matches.map((item) => `<button type="button" class="command-item" role="option" aria-selected="false" id="palette-item-${index++}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}" data-tip="">${icon(item.icon)}<span class="command-title">${esc(item.title)}</span>${item.sub ? `<small><bdi>${esc(item.sub)}</bdi></small>` : ""}</button>`).join("")}</div>`;
       }).join("");
@@ -4069,9 +4356,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
       if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
     });
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter(visible);
-    if (primaries.length < 2) return;
-    const keep = empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
+    // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
+    // action: it stays primary and every other primary on the screen becomes secondary.
+    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
+    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    if (!pinned.length && primaries.length < 2) return;
+    const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
       if (button === keep) return;
       button.classList.remove("primary");
@@ -4184,9 +4474,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
-    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: () => TERMS_URL,
+    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    resumeCards: resumeCardsHtml,
+    whatsapp: whatsappInfo,
+    whatsappConnected,
+    whatsappNotice,
     google: () => google,
     googleBadge: betaBadge,
     openIntegrations
@@ -4227,6 +4521,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           render();
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
+          maybeShowOnboarding();
         } catch (error) {
           bootFailed(error);
         }

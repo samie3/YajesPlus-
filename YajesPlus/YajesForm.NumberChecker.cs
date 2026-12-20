@@ -151,75 +151,42 @@ public partial class YajesForm
 
 	private WebCommandResult NumberCheckerImport()
 	{
-		string path;
-		using (OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
+		string path = PickImportFile("Import numbers from a file", "استيراد الأرقام من ملف");
+		if (path == null)
 		{
-			Title = NumberCheckerText("Import numbers from Excel", "استيراد الأرقام من Excel"),
-			Filter = NumberCheckerText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-			DefaultExt = "xlsx",
-			CheckFileExists = true,
-			Multiselect = false,
-			RestoreDirectory = true
-		}))
-		{
-			if (dialog.ShowDialog(this) != DialogResult.OK)
-			{
-				return new WebCommandResult { Data = new { cancelled = true, added = 0, snapshot = NumberCheckerSnapshot() } };
-			}
-			path = dialog.FileName;
+			return new WebCommandResult { Data = new { cancelled = true, added = 0, snapshot = NumberCheckerSnapshot() } };
 		}
-		int added = NumberCheckerImportFile(path);
-		return new WebCommandResult { Data = new { cancelled = false, added = added, snapshot = NumberCheckerSnapshot() } };
+		int added = NumberCheckerImportFile(path, out ContactFileImportResult imported);
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				cancelled = false,
+				added = added,
+				duplicates = imported.Duplicates,
+				existing = imported.Existing,
+				invalid = imported.Invalid,
+				fileName = Path.GetFileName(path),
+				snapshot = NumberCheckerSnapshot()
+			}
+		};
 	}
 
-	private int NumberCheckerImportFile(string path)
+	/// <summary>Any file type (YajesForm.FileImport.cs): the phone column is found and every number normalised.</summary>
+	private int NumberCheckerImportFile(string path, out ContactFileImportResult imported)
 	{
-		if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+		List<string> existing;
+		lock (numberCheckerLock)
 		{
-			throw new InvalidOperationException(NumberCheckerText("Choose an Excel file first.", "اختر ملف Excel أولًا."));
+			existing = numberCheckerEntries.Select(entry => entry.Normalized).ToList();
 		}
-		if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-		{
-			throw new InvalidOperationException(NumberCheckerText("Only .xlsx Excel files are supported.", "تُدعم ملفات Excel بصيغة .xlsx فقط."));
-		}
-		ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+		imported = ImportContactsFromFile(path, existing, 200000);
 		int added = 0;
-		using (ExcelPackage package = new ExcelPackage(new FileInfo(path)))
+		foreach (ImportedContact contact in imported.Contacts)
 		{
-			ExcelWorksheet sheet = package.Workbook.Worksheets.FirstOrDefault();
-			if (sheet == null || sheet.Dimension == null)
+			if (NumberCheckerAppend(contact.Number))
 			{
-				throw new InvalidOperationException(NumberCheckerText("That file has no numbers in its first sheet.", "لا يحتوي هذا الملف على أرقام في الورقة الأولى."));
-			}
-			for (int row = 1; row <= sheet.Dimension.Rows; row++)
-			{
-				object raw = sheet.Cells[row, 1].Value;
-				string value;
-				if (raw == null)
-				{
-					continue;
-				}
-				if (raw is double || raw is int || raw is long || raw is decimal)
-				{
-					value = Convert.ToDouble(raw, CultureInfo.InvariantCulture).ToString("0", CultureInfo.InvariantCulture);
-				}
-				else
-				{
-					value = Convert.ToString(raw, CultureInfo.InvariantCulture) ?? "";
-				}
-				value = value.Trim();
-				if (value.Length == 0)
-				{
-					continue;
-				}
-				if (row == 1 && !NumberCheckerLooksNumeric(value))
-				{
-					continue;
-				}
-				if (NumberCheckerAppend(value))
-				{
-					added++;
-				}
+				added++;
 			}
 		}
 		return added;

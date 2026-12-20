@@ -127,7 +127,9 @@ public static class MessageVariables
 		}
 		foreach (Match match in TokenPattern.Matches(text))
 		{
-			if (Tokens.TryGetValue(Key(match.Groups[1].Value), out var token) && (token.Kind == Kind.FullName || token.Kind == Kind.FirstName))
+			string content = match.Groups[1].Value;
+			int bar = content.IndexOf('|');
+			if (Tokens.TryGetValue(Key(bar > 0 ? content.Substring(0, bar) : content), out var token) && (token.Kind == Kind.FullName || token.Kind == Kind.FirstName))
 			{
 				return true;
 			}
@@ -135,14 +137,85 @@ public static class MessageVariables
 		return false;
 	}
 
-	/// <summary>Replaces every known variable. Unknown [x|y] groups are spintax (one option chosen at random).</summary>
+	/// <summary>
+	/// THE one function that turns a message into what one recipient gets. Use it for the text that is sent AND
+	/// for the text a report or log shows, so both are the same: call it once per recipient, send the result and
+	/// store that same string. (To produce the same text again later, pass the same seed, for example
+	/// MessageSpin.SeedFor(campaignId, number).)
+	/// Order: old {{ KEY : a|b }}, {{ RANDOM }}, {{sys.date}} and {{column}} markers, then {a|b} spintax (nested
+	/// allowed), then [variables] such as [NAME], [الاسم الأول], [التحية], [NAME|friend] (name or the fallback) and
+	/// old [a|b] choices. WhatsApp-specific clean-up (backticks) stays in ProjectCommon.ReplaceKeyMarker.
+	/// </summary>
+	public static string Fill(string text, string name, string number, IEnumerable<ParameterModel> parameters = null, int? seed = null, DateTime? now = null)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return "";
+		}
+		Random rng = seed.HasValue ? new Random(seed.Value) : random;
+		DateTime at = now ?? DateTime.Now;
+		string result = text.Replace("\r\n", "\n");
+		result = ReplaceColumnMarkers(result, parameters, rng, at);
+		result = MessageSpin.Spin(result, rng);
+		return Expand(result, name, number, parameters, at, rng);
+	}
+
+	// The old WA-Sender markers, kept for saved messages and templates that still use them.
+	private static string ReplaceColumnMarkers(string text, IEnumerable<ParameterModel> parameters, Random rng, DateTime at)
+	{
+		if (text.IndexOf("{{", StringComparison.Ordinal) < 0)
+		{
+			return text;
+		}
+		string result = Regex.Replace(text, @"\{\{ KEY :([^\n]*?)\}\}", delegate (Match match)
+		{
+			string[] options = match.Groups[1].Value.Split('|');
+			return options[Next(rng, 0, options.Length)];
+		});
+		result = result.Replace("{{ RANDOM }}", Next(rng, 10000, 50000).ToString(CultureInfo.InvariantCulture));
+		result = result.Replace("{{sys.date}}", at.Year + "-" + at.Month + "-" + at.Day + " " + at.Hour + ":" + at.Minute + ":" + at.Second);
+		if (parameters != null)
+		{
+			foreach (ParameterModel parameterModel in parameters)
+			{
+				if (parameterModel == null || string.IsNullOrEmpty(parameterModel.ParameterName))
+				{
+					continue;
+				}
+				string marker = "{{" + parameterModel.ParameterName + "}}";
+				string value = parameterModel.ParameterValue ?? "";
+				int found = result.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+				while (found >= 0)
+				{
+					result = result.Substring(0, found) + value + result.Substring(found + marker.Length);
+					found = result.IndexOf(marker, found + value.Length, StringComparison.OrdinalIgnoreCase);
+				}
+			}
+		}
+		return result;
+	}
+
+	private static int Next(Random rng, int min, int max)
+	{
+		lock (rng)
+		{
+			return rng.Next(min, max);
+		}
+	}
+
+	/// <summary>Replaces every known variable. Unknown [x|y] groups are spintax (one option chosen at random);
+	/// [NAME|friend] gives the name, or "friend" when the recipient has none.</summary>
 	public static string Expand(string text, string name, string number, IEnumerable<ParameterModel> parameters, DateTime? now = null)
+	{
+		return Expand(text, name, number, parameters, now ?? DateTime.Now, random);
+	}
+
+	private static string Expand(string text, string name, string number, IEnumerable<ParameterModel> parameters, DateTime at, Random rng)
 	{
 		if (string.IsNullOrEmpty(text) || text.IndexOf('[') < 0)
 		{
 			return text;
 		}
-		DateTime at = now ?? DateTime.Now;
 		bool removedSomething = false;
 		string result = TokenPattern.Replace(text, delegate (Match match)
 		{
@@ -153,22 +226,36 @@ public static class MessageVariables
 			}
 			if (Tokens.TryGetValue(Key(content), out var token))
 			{
-				string value = Value(token.Kind, token.Arabic, name, number, parameters, at);
+				string value = Value(token.Kind, token.Arabic, name, number, parameters, at, rng);
 				if (string.IsNullOrEmpty(value))
 				{
 					removedSomething = true;
 				}
 				return value ?? "";
 			}
+			int bar = content.IndexOf('|');
+			if (bar > 0 && Tokens.TryGetValue(Key(content.Substring(0, bar)), out var withFallback))
+			{
+				// [NAME|friend]: the variable, or the fallback when it is empty.
+				string value = Value(withFallback.Kind, withFallback.Arabic, name, number, parameters, at, rng);
+				if (!string.IsNullOrEmpty(value))
+				{
+					return value;
+				}
+				string[] fallbacks = content.Substring(bar + 1).Split('|').Select(item => item.Trim()).Where(item => item.Length > 0).ToArray();
+				if (fallbacks.Length == 0)
+				{
+					removedSomething = true;
+					return "";
+				}
+				return fallbacks[Next(rng, 0, fallbacks.Length)];
+			}
 			if (content.IndexOf('|') >= 0 || content.IndexOf(',') >= 0 || content.IndexOf('،') >= 0)
 			{
 				string[] options = content.Split(new[] { '|', ',', '،' }, StringSplitOptions.RemoveEmptyEntries).Select(item => item.Trim()).Where(item => item.Length > 0).ToArray();
 				if (options.Length > 0)
 				{
-					lock (random)
-					{
-						return options[random.Next(options.Length)];
-					}
+					return options[Next(rng, 0, options.Length)];
 				}
 			}
 			return match.Value;
@@ -184,7 +271,7 @@ public static class MessageVariables
 		return result;
 	}
 
-	private static string Value(Kind kind, bool arabic, string name, string number, IEnumerable<ParameterModel> parameters, DateTime at)
+	private static string Value(Kind kind, bool arabic, string name, string number, IEnumerable<ParameterModel> parameters, DateTime at, Random rng)
 	{
 		switch (kind)
 		{
@@ -215,10 +302,7 @@ public static class MessageVariables
 			}
 			return at.Hour < 12 ? "Good morning" : at.Hour < 17 ? "Good afternoon" : "Good evening";
 		case Kind.Random:
-			lock (random)
-			{
-				return random.Next(1000, 10000).ToString(CultureInfo.InvariantCulture);
-			}
+			return Next(rng, 1000, 10000).ToString(CultureInfo.InvariantCulture);
 		default:
 			return "";
 		}

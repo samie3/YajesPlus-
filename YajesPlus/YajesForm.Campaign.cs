@@ -403,12 +403,26 @@ public partial class YajesForm
 			throw new InvalidOperationException(CampaignText("A campaign is already running. Stop it before starting another.", "توجد حملة قيد التشغيل. أوقفها قبل بدء حملة أخرى."));
 		}
 		CampaignLaunchRequest request = CampaignLaunchRequest.Parse(payload, DateTime.Now, Strings.IsRTL());
-		return request.IsGroups ? StartGroupCampaign(request) : StartSingleCampaign(request);
+		// Quick send: only the first message is sent, even when the full editor holds more versions.
+		bool firstMessageOnly = payload != null && (payload.Value<bool?>("firstMessageOnly") ?? false);
+		return request.IsGroups ? StartGroupCampaign(request) : StartSingleCampaign(request, firstMessageOnly);
 	}
 
-	private WebCommandResult StartSingleCampaign(CampaignLaunchRequest request)
+	private WebCommandResult StartSingleCampaign(CampaignLaunchRequest request, bool firstMessageOnly = false)
 	{
 		WASenderSingleTransModel model = BuildSingleCampaignModel(null);
+		if (firstMessageOnly && model.messages != null)
+		{
+			for (int i = 1; i < model.messages.Count; i++)
+			{
+				model.messages[i] = null;
+			}
+			if (model.messages.Count == 0 || model.messages[0] == null)
+			{
+				throw new InvalidOperationException(CampaignText("Write your message or add an attachment first.", "اكتب رسالتك أو أضف مرفقًا أولًا."));
+			}
+			model.validationFailures = new WASenderSingleTransModelValidator().Validate(model).Errors;
+		}
 		string problem = SingleCampaignProblem(model);
 		if (problem != null)
 		{
@@ -455,13 +469,12 @@ public partial class YajesForm
 			Data = new { started = true, scheduled = false },
 			After = delegate
 			{
-				if (Utils.waSenderBrowser != null)
-				{
-					Utils.waSenderBrowser.Close();
-					Utils.waSenderBrowser = null;
-				}
+				// Keep the WhatsApp window that is already open when it can send from the chosen accounts; only a
+				// window that cannot (other accounts) is closed, quietly, and the run opens the right one.
+				HookWhatsAppSession();
+				PrepareWhatsAppFor(general != null && general.browserType == 2 ? selected : null);
 				RunSingle run = new RunSingle(model, this);
-				OpenTool(run, run.Text);
+				StartRunInApp(run);
 			}
 		};
 	}
@@ -494,10 +507,25 @@ public partial class YajesForm
 			Data = new { started = true, scheduled = false },
 			After = delegate
 			{
+				HookWhatsAppSession();
+				WhatsAppSession.Find();
 				RunGroup run = new RunGroup(model, this);
-				OpenTool(run, run.Text);
+				StartRunInApp(run);
 			}
 		};
+	}
+
+	/// <summary>Makes the shared WhatsApp window the one that can send from these accounts. Returns it, or null when
+	/// none is open that can (the shared window is then closed as an intentional handover).</summary>
+	internal static YajesBrowser PrepareWhatsAppFor(List<ConnectedAccountModel> accounts)
+	{
+		YajesBrowser usable = WhatsAppSession.FindFor(accounts);
+		if (usable != null)
+		{
+			return usable;
+		}
+		WhatsAppSession.ReleaseFor(accounts);
+		return null;
 	}
 
 	private WebCommandResult ScheduleCampaign(CampaignLaunchRequest request, string json, string type)

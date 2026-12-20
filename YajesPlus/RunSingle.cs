@@ -27,7 +27,7 @@ using WASender;
 
 namespace YajesPlus;
 
-public class RunSingle : MaterialForm
+public partial class RunSingle : MaterialForm, ICampaignRunEngine
 {
 	private WASenderSingleTransModel wASenderSingleTransModel;
 
@@ -153,9 +153,16 @@ public class RunSingle : MaterialForm
 			driver = Utils.Driver;
 			initWA();
 		}
-		if (Utils.waSenderBrowser != null)
+		if (generalSettingsModel.browserType == 2)
+		{
+			// Reuse the connected WhatsApp window when it can send from the chosen accounts; close it only when it
+			// cannot (that close is a handover, not a lost connection).
+			YajesForm.PrepareWhatsAppFor(wASenderSingleTransModel.selectedAccounts);
+		}
+		else if (Utils.waSenderBrowser != null)
 		{
 			Utils.waSenderBrowser.Close();
+			Utils.waSenderBrowser = null;
 		}
 		_statusNotifier = Utils.statusNotifier;
 		_statusNotifier.OnUpdateStatus += OnStatusUpdate;
@@ -165,15 +172,25 @@ public class RunSingle : MaterialForm
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
-		if (Utils.waSenderBrowser != null)
+		YajesBrowser usable = WhatsAppSession.FindFor(wASenderSingleTransModel.selectedAccounts);
+		if (usable != null)
 		{
-			browser = Utils.waSenderBrowser;
+			browser = usable;
 		}
 		else
 		{
+			// The shared window cannot send from these accounts: hand it over quietly and open the right one.
+			YajesForm.PrepareWhatsAppFor(wASenderSingleTransModel.selectedAccounts);
 			browser = new YajesBrowser(wASenderSingleTransModel.selectedAccounts);
 			Utils.waSenderBrowser = browser;
-			browser.Show();
+			if (runBrowserPresenter != null)
+			{
+				runBrowserPresenter(browser);
+			}
+			else
+			{
+				browser.Show();
+			}
 		}
 		checkQRScanDoneBrowser();
 	}
@@ -392,28 +409,11 @@ public class RunSingle : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				string text6 = "Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings ";
-				Action action = delegate
-				{
-					waSenderForm.Show();
-					waSenderForm.OpenGeneralSettings();
-					Close();
-				};
-				ToastHost host = ToastHost.Current;
-				if (host != null && !host.IsDisposed)
-				{
-					host.Confirm(text6, Strings.Yes, action);
-				}
-				else
-				{
-					Utils.showError(text6);
-				}
+				Utils.ChromeDriverOutOfDate();
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
 			{
-				_Config.KillChromeDriverProcess();
-				MaterialSnackBar materialSnackBar = new MaterialSnackBar("Please Close All Previous Sessions and Browsers if open, Then try again", Strings.OK, UseAccentColor: true);
-				materialSnackBar.Show(this);
+				Utils.ChromeProfileBusy();
 			}
 		}
 	}
@@ -440,6 +440,7 @@ public class RunSingle : MaterialForm
 		if (schedulesModel != null)
 		{
 			await Task.Delay(2000);
+			OpenSendJournal();
 			if (generalSettingsModel.filterNumbersBeforeSendingMessage)
 			{
 				oppUpFilter();
@@ -482,25 +483,32 @@ public class RunSingle : MaterialForm
 		}
 		try
 		{
-			bool IsAllinitiated = false;
-			List<bool> initList = new List<bool>();
-			foreach (TabPage tabPage3 in browser.tabControl1.TabPages)
+			if (browser == null || browser.IsDisposed)
 			{
-				WebView2 webView = (WebView2)tabPage3.Controls.Find("webView21", searchAllChildren: true)[0];
-				initList.Add(await WPPHelper.isWaInited(webView));
+				return;
 			}
-			if (initList.Where((bool x) => x).Count() == browser.tabControl1.TabPages.Count)
+			// The accounts this campaign sends from: one window without tabs (single account) or one tab each.
+			List<MainUC> views = SendingViews();
+			if (views.Count == 0 || views.Any((MainUC view) => view.webView21 == null || view.webView21.IsDisposed || view.webView21.CoreWebView2 == null))
 			{
-				IsAllinitiated = true;
+				// Still loading: keep waiting, this is not a failure.
+				return;
+			}
+			bool IsAllinitiated = true;
+			foreach (MainUC view in views)
+			{
+				if (!(await WPPHelper.isWaInited(view.webView21)))
+				{
+					IsAllinitiated = false;
+					break;
+				}
 			}
 			if (IsAllinitiated)
 			{
 				timerInitChecker.Stop();
-				foreach (TabPage tabPage4 in browser.tabControl1.TabPages)
+				foreach (MainUC mainUC in views)
 				{
-					WebView2 webView2 = (WebView2)tabPage4.Controls.Find("webView21", searchAllChildren: true)[0];
-					MainUC mainUC = (MainUC)tabPage4.Controls.Find("MainUC", searchAllChildren: true)[0];
-					if (!(await WPPHelper.isWPPinjected(webView2)))
+					if (!(await WPPHelper.isWPPinjected(mainUC.webView21)))
 					{
 						mainUC._isWPPIJected = false;
 					}
@@ -510,14 +518,17 @@ public class RunSingle : MaterialForm
 				initBackgroundWorker();
 				startAutoRun();
 			}
-			if (schedulesModel == null || isAllFocused)
+			if ((schedulesModel == null && !runInApp) || isAllFocused)
 			{
 				return;
 			}
-			foreach (TabPage tabPage5 in browser.tabControl1.TabPages)
+			if (browser.singleMainUC == null)
 			{
-				browser.tabControl1.SelectedTab = tabPage5;
-				Thread.Sleep(500);
+				foreach (TabPage tabPage5 in browser.tabControl1.TabPages)
+				{
+					browser.tabControl1.SelectedTab = tabPage5;
+					Thread.Sleep(500);
+				}
 			}
 			isAllFocused = true;
 		}
@@ -534,6 +545,36 @@ public class RunSingle : MaterialForm
 				Thread.Sleep(1000);
 			}
 		}
+	}
+
+	/// <summary>The WhatsApp views this campaign sends from: the single view of a one-account window, else the tab of
+	/// each chosen account (all tabs when none were chosen).</summary>
+	private List<MainUC> SendingViews()
+	{
+		List<MainUC> views = new List<MainUC>();
+		if (browser == null || browser.IsDisposed)
+		{
+			return views;
+		}
+		if (browser.singleMainUC != null && !browser.singleMainUC.IsDisposed)
+		{
+			views.Add(browser.singleMainUC);
+			return views;
+		}
+		HashSet<string> chosen = new HashSet<string>((wASenderSingleTransModel.selectedAccounts ?? new List<ConnectedAccountModel>()).Where((ConnectedAccountModel x) => x != null).Select((ConnectedAccountModel x) => x.ID ?? ""), StringComparer.Ordinal);
+		foreach (TabPage page in browser.tabControl1.TabPages)
+		{
+			if (chosen.Count > 0 && (!(page.Tag is System.Data.DataRow row) || !chosen.Contains(Convert.ToString(row["ID"]) ?? "")))
+			{
+				continue;
+			}
+			Control[] found = page.Controls.Find("MainUC", searchAllChildren: true);
+			if (found.Length > 0 && found[0] is MainUC main)
+			{
+				views.Add(main);
+			}
+		}
+		return views;
 	}
 
 	private void initBackgroundWorker()
@@ -820,6 +861,41 @@ public class RunSingle : MaterialForm
 		}
 	}
 
+	/// <summary>Set when WhatsApp answered "no account" while sending to the current recipient.</summary>
+	private bool sendNotOnWhatsApp;
+
+	/// <summary>Set when the wa-js send failed for the current recipient (reported as Failed, never retried).</summary>
+	private bool sendFailed;
+
+	/// <summary>Sends a plain text message through wa-js (see WaJs). True when wa-js handled it: sent, or failed in a way
+	/// that must not be retried (throws then, so the recipient is marked Failed or Not on WhatsApp). False when wa-js could
+	/// not start the send; the old sending path is used then.</summary>
+	private async Task<bool> SendTextWithWaJs(ContactModel item, WebView2 wv, string text)
+	{
+		if (!await WaJs.EnsureAsync(wv, 10000))
+		{
+			logger.WriteLog("WhatsApp Web helper not ready; old sending path for " + item.number);
+			return false;
+		}
+		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview);
+		switch (result.State)
+		{
+		case WaJsResult.SendState.Sent:
+			return true;
+		case WaJsResult.SendState.NotOnWhatsApp:
+			sendNotOnWhatsApp = true;
+			sendFailed = true;
+			throw new InvalidOperationException("Not on WhatsApp: " + item.number);
+		case WaJsResult.SendState.FailedBeforeSend:
+			logger.WriteLog("Send check failed for " + item.number + " (" + result.Why + "); old sending path.");
+			return false;
+		default:
+			// May have gone out: never sent again.
+			sendFailed = true;
+			throw new InvalidOperationException("Send not confirmed for " + item.number + ": " + result.Why);
+		}
+	}
+
 	private async Task<bool> SendMessageSync(MesageModel mesageModel, bool isFirstMessage, ContactModel item, WebView2 wv)
 	{
 		_ = 19;
@@ -838,6 +914,7 @@ public class RunSingle : MaterialForm
 				contactNameForName = !string.IsNullOrWhiteSpace(item.name) ? item.name : ((generalSettingsModel.browserType != 1) ? (await WPPHelper.GetContactNameAsync(wv, item.number)) : WAPIHelper.GetContactName(driver, item.number));
 			}
 			string NewMessage = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, item.parameterModelList, contactNameForName, item.number);
+			runMonitor.RecordText(item, NewMessage ?? "");
 			ButtonHolderModel holder = null;
 			try
 			{
@@ -1074,7 +1151,7 @@ public class RunSingle : MaterialForm
 									WAPIHelper.SendMessage(driver, item.number, NewMessage, isGroup: false, tagAll: false, holder);
 								}
 							}
-							else if (generalSettingsModel.browserType == 2)
+							else if (generalSettingsModel.browserType == 2 && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 							{
 								try
 								{
@@ -1099,7 +1176,7 @@ public class RunSingle : MaterialForm
 								WAPIHelper.SendMessage(driver, item.number, NewMessage, isGroup: false, tagAll: false, holder);
 							}
 						}
-						else if (generalSettingsModel.browserType == 2 && NewMessage != "")
+						else if (generalSettingsModel.browserType == 2 && NewMessage != "" && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 						{
 							await WPPHelper.SendMessageSync(wv, item.number, YajesForm.EscapeJsTemplate(NewMessage), isGroup: false, tagAll: false, escapedHolder);
 						}
@@ -1137,6 +1214,11 @@ public class RunSingle : MaterialForm
 		catch (Exception ex9)
 		{
 			logger.WriteLog("1309=" + ex9.Message);
+			if (sendFailed)
+			{
+				// The recipient must show Failed or Not on WhatsApp, not Sent.
+				throw;
+			}
 		}
 		return true;
 	}
@@ -1183,9 +1265,17 @@ public class RunSingle : MaterialForm
 					}
 				}
 				List<string> blockList = Config.getAllBlockListes();
+				int queueIndex = -1;
 				foreach (ContactModel item in wASenderSingleTransModel.contactList)
 				{
+					queueIndex++;
+					if (QueueSettled(queueIndex))
+					{
+						// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+						continue;
+					}
 					writetrace("Starting for = " + item.number);
+					runMonitor.Begin(item.number, item.name);
 					bool isBlockListed = false;
 					bool isAuthenticated = true;
 					if (IsPaused)
@@ -1353,8 +1443,11 @@ public class RunSingle : MaterialForm
 					}
 					else
 					{
+						QueueBeforeSend(queueIndex);
 						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
+						sendNotOnWhatsApp = false;
+						sendFailed = false;
 						if (wASenderSingleTransModel.IsRotateMessages)
 						{
 							Random random = new Random();
@@ -1481,9 +1574,10 @@ public class RunSingle : MaterialForm
 							int num7 = wASenderSingleTransModel.contactList.Count();
 							_ = totalCounter * 100 / num7;
 							item.sendStatusModel.isDone = true;
-							item.sendStatusModel.sendStatusEnum = SendStatusEnum.Failed;
+							item.sendStatusModel.sendStatusEnum = sendNotOnWhatsApp ? SendStatusEnum.ContactNotFound : SendStatusEnum.Failed;
 						}
 					}
+					QueueAfter(queueIndex, item);
 					updateGrid();
 				}
 			}
@@ -1817,23 +1911,10 @@ public class RunSingle : MaterialForm
 		ChangeCampStatus(CampaignStatusEnum.Finish);
 		stopProgressbar();
 		string text = AutomationCommon.GenerateReport(wASenderSingleTransModel);
-		try
-		{
-			IJavaScriptExecutor javaScriptExecutor = (IJavaScriptExecutor)driver;
-			string text2 = "";
-			text2 += text;
-			string text3 = Guid.NewGuid().ToString() + ".html";
-			string text4 = Config.GetTempFolderPath() + "\\" + text3;
-			File.Create(text4).Dispose();
-			using (TextWriter textWriter = new StreamWriter(text4))
-			{
-				textWriter.WriteLine(text);
-			}
-			Process.Start(text4);
-		}
-		catch (Exception)
-		{
-		}
+		// The report is kept by the app and shown in the main window (Campaign results), not opened as a file.
+		runMonitor.Finish();
+		QueueFinish();
+		waSenderForm.SaveCampaignRunReport(this);
 		if (schedulesModel != null)
 		{
 			string camp_json_string = JsonConvert.SerializeObject(wASenderSingleTransModel);
@@ -1865,6 +1946,7 @@ public class RunSingle : MaterialForm
 
 	private void btnSTart_Click(object sender, EventArgs e)
 	{
+		OpenSendJournal();
 		if (generalSettingsModel.filterNumbersBeforeSendingMessage)
 		{
 			oppUpFilter();
@@ -1875,18 +1957,11 @@ public class RunSingle : MaterialForm
 		}
 	}
 
+	// Checking the numbers before sending now happens inside the campaign run page (RunSingle.Queue.cs), not in the old
+	// Quick filter window.
 	private void oppUpFilter()
 	{
-		QuickFilter quickFilter = new QuickFilter(wASenderSingleTransModel, this);
-		quickFilter.Show();
-	}
-
-	public void returnFromQuickFilter(WASenderSingleTransModel _wASenderSingleTransModel, bool isSkiped = false)
-	{
-		string value = JsonConvert.SerializeObject(_wASenderSingleTransModel);
-		wASenderSingleTransModel = JsonConvert.DeserializeObject<WASenderSingleTransModel>(value);
-		isSkippedNumberCHecking = isSkiped;
-		btnStartClick();
+		StartPrecheck();
 	}
 
 	private async void btnStartClick()
@@ -1922,6 +1997,7 @@ public class RunSingle : MaterialForm
 		}
 		if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
+			runMonitor.SetPaused(false);
 			IsPaused = false;
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
@@ -1978,6 +2054,7 @@ public class RunSingle : MaterialForm
 
 	private void materialButton1_Click(object sender, EventArgs e)
 	{
+		runMonitor.SetPaused(true);
 		IsPaused = true;
 		ChangeCampStatus(CampaignStatusEnum.Paused);
 		stopProgressbar();
@@ -1985,9 +2062,177 @@ public class RunSingle : MaterialForm
 
 	private void materialButton2_Click(object sender, EventArgs e)
 	{
+		runMonitor.StopRequested = true;
+		runMonitor.SetPaused(false);
 		stopProgressbar();
 		IsStopped = true;
 		IsPaused = false;
+	}
+
+	// ----- Run page in the main window -----------------------------------------------------------------
+	// This window is never shown any more: the main window's campaign page drives it through ICampaignRunEngine
+	// and reads its progress. The sending logic above is unchanged.
+
+	private readonly CampaignRunMonitor runMonitor = new CampaignRunMonitor();
+
+	private Action<YajesBrowser> runBrowserPresenter;
+
+	private bool runInApp;
+
+	private bool runReleased;
+
+	CampaignRunMonitor ICampaignRunEngine.Monitor => runMonitor;
+
+	bool ICampaignRunEngine.IsGroups => false;
+
+	bool ICampaignRunEngine.IsScheduled => schedulesModel != null;
+
+	string ICampaignRunEngine.CampaignName => wASenderSingleTransModel.CampaignName;
+
+	InitStatusEnum ICampaignRunEngine.Connection => initStatusEnum;
+
+	CampaignStatusEnum ICampaignRunEngine.Status => campaignStatusEnum;
+
+	YajesBrowser ICampaignRunEngine.Browser => browser;
+
+	SingleSettingModel ICampaignRunEngine.PaceSettings => wASenderSingleTransModel.settings;
+
+	List<MesageModel> ICampaignRunEngine.Templates => wASenderSingleTransModel.messages == null ? new List<MesageModel>() : wASenderSingleTransModel.messages.ToList();
+
+	void ICampaignRunEngine.AttachInApp(Action<YajesBrowser> presenter)
+	{
+		runInApp = true;
+		runBrowserPresenter = presenter;
+		// Invoke and the timers need a window handle; the window itself stays hidden.
+		_ = Handle;
+		RunSingle_Load(this, EventArgs.Empty);
+	}
+
+	void ICampaignRunEngine.Connect()
+	{
+		if (runReleased || initStatusEnum == InitStatusEnum.Initialised)
+		{
+			return;
+		}
+		if (initStatusEnum == InitStatusEnum.Initialising && browser != null && !browser.IsDisposed)
+		{
+			runBrowserPresenter?.Invoke(browser);
+			return;
+		}
+		try
+		{
+			timerInitChecker?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		if (browser != null && browser.IsDisposed)
+		{
+			browser = null;
+		}
+		if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+		{
+			Utils.waSenderBrowser = null;
+		}
+		initBaseWA();
+	}
+
+	void ICampaignRunEngine.StartSending()
+	{
+		if (runReleased || initStatusEnum != InitStatusEnum.Initialised || campaignStatusEnum != CampaignStatusEnum.NotStarted)
+		{
+			return;
+		}
+		btnSTart_Click(this, EventArgs.Empty);
+	}
+
+	void ICampaignRunEngine.Pause()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running)
+		{
+			materialButton1_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Resume()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			btnStartClick();
+		}
+	}
+
+	void ICampaignRunEngine.Stop()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running || campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			materialButton2_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Release()
+	{
+		if (runReleased)
+		{
+			return;
+		}
+		runReleased = true;
+		IsStopped = true;
+		IsPaused = false;
+		QueueRelease();
+		try
+		{
+			timerInitChecker?.Stop();
+			timerRunner?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			worker?.CancelAsync();
+			worker?.Dispose();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			_statusNotifier.OnUpdateStatus -= OnStatusUpdate;
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			logger.Complete();
+		}
+		catch (Exception)
+		{
+		}
+		Dispose();
+	}
+
+	List<CampaignRunTarget> ICampaignRunEngine.Targets()
+	{
+		List<CampaignRunTarget> list = new List<CampaignRunTarget>();
+		foreach (ContactModel contact in wASenderSingleTransModel.contactList ?? new List<ContactModel>())
+		{
+			if (contact == null)
+			{
+				continue;
+			}
+			list.Add(new CampaignRunTarget
+			{
+				Key = contact,
+				Target = contact.number,
+				Name = contact.name,
+				Sender = contact.senderName,
+				Done = contact.sendStatusModel != null && contact.sendStatusModel.isDone,
+				Status = QueueInterrupted(contact) ? "Interrupted" : contact.sendStatusModel != null ? contact.sendStatusModel.sendStatusEnum.ToString() : ""
+			});
+		}
+		return list;
 	}
 
 	protected override void Dispose(bool disposing)

@@ -20,8 +20,10 @@ public class LicenseControl
 		request.Timeout = HTTP_TIMEOUT;
 		request.ReadWriteTimeout = HTTP_TIMEOUT;
 		request.Headers.Add("LB-API-KEY", LicenseConstants.myServerApiKey);
+		// The public IP lookup is a network call and the machine ID a WMI query: run them side by side.
+		System.Threading.Tasks.Task<string> ip = System.Threading.Tasks.Task.Run(() => ComputerDataControl.GetMyIP().ToString());
 		request.Headers.Add("LB-URL", "http://" + GetHWID() + ".hwid");
-		request.Headers.Add("LB-IP", ComputerDataControl.GetMyIP().ToString());
+		request.Headers.Add("LB-IP", ip.GetAwaiter().GetResult());
 		return request;
 	}
 
@@ -144,13 +146,23 @@ public class LicenseControl
 		}
 	}
 
+	// The machine ID cannot change while the app runs; the WMI queries behind it are slow, so they run once.
+	private static string cachedHwid;
+
 	public static string GetHWID()
 	{
+		string known = cachedHwid;
+		if (known != null)
+		{
+			return LicenseConstants.myHWID = known;
+		}
 		try
 		{
 			string processorId = ComputerDataControl.GetProcessorId();
 			string motherBoardID = ComputerDataControl.GetMotherBoardID();
-			return LicenseConstants.myHWID = GenerateSHA(processorId + motherBoardID);
+			string id = GenerateSHA(processorId + motherBoardID);
+			cachedHwid = id;
+			return LicenseConstants.myHWID = id;
 		}
 		catch
 		{

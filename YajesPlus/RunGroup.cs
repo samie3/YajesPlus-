@@ -28,7 +28,7 @@ using WASender;
 
 namespace YajesPlus;
 
-public class RunGroup : MaterialForm
+public partial class RunGroup : MaterialForm, ICampaignRunEngine
 {
 	private WASenderGroupTransModel wASenderGroupTransModel;
 
@@ -146,8 +146,9 @@ public class RunGroup : MaterialForm
 			driver = Utils.Driver;
 			initWA();
 		}
-		if (Utils.waSenderBrowser != null)
+		if (WhatsAppSession.Find() != null)
 		{
+			// The WhatsApp window that is already open (and usually connected) sends to the groups.
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
@@ -159,7 +160,7 @@ public class RunGroup : MaterialForm
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
-		if (Utils.waSenderBrowser != null)
+		if (WhatsAppSession.Find() != null)
 		{
 			browser = Utils.waSenderBrowser;
 		}
@@ -167,13 +168,27 @@ public class RunGroup : MaterialForm
 		{
 			browser = new YajesBrowser();
 			Utils.waSenderBrowser = browser;
-			browser.Show();
+			if (runBrowserPresenter != null)
+			{
+				runBrowserPresenter(browser);
+			}
+			else
+			{
+				browser.Show();
+			}
 		}
 		else
 		{
 			browser = new YajesBrowser(wASenderGroupTransModel.sessionId);
 			Utils.waSenderBrowser = browser;
-			browser.Show();
+			if (runBrowserPresenter != null)
+			{
+				runBrowserPresenter(browser);
+			}
+			else
+			{
+				browser.Show();
+			}
 		}
 		checkQRScanDoneBrowser();
 	}
@@ -246,29 +261,11 @@ public class RunGroup : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				string text6 = "Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings";
-				Action action = delegate
-				{
-					Hide();
-					waSenderForm.Show();
-					GeneralSettings generalSettings = new GeneralSettings();
-					generalSettings.ShowDialog();
-				};
-				ToastHost host = ToastHost.Current;
-				if (host != null && !host.IsDisposed)
-				{
-					host.Confirm(text6, Strings.Yes, action);
-				}
-				else
-				{
-					Utils.showError(text6);
-				}
+				Utils.ChromeDriverOutOfDate();
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
 			{
-				_Config.KillChromeDriverProcess();
-				MaterialSnackBar materialSnackBar = new MaterialSnackBar("Please Close All Previous Sessions and Browsers if open, Then try again", Strings.OK, UseAccentColor: true);
-				materialSnackBar.Show(this);
+				Utils.ChromeProfileBusy();
 			}
 		}
 	}
@@ -346,6 +343,11 @@ public class RunGroup : MaterialForm
 		try
 		{
 			WebView2 activeWebView = Utils.GetActiveWebView(browser);
+			if (activeWebView == null || activeWebView.IsDisposed || activeWebView.CoreWebView2 == null)
+			{
+				// Still loading (a one-account window has no tabs, a new one has no view yet): keep waiting.
+				return;
+			}
 			if (await WPPHelper.isWaInited(activeWebView))
 			{
 				ChangeInitStatus(InitStatusEnum.Initialised);
@@ -397,6 +399,7 @@ public class RunGroup : MaterialForm
 			contactNameForNameVariable = item.Name;
 		}
 		string text = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, null, contactNameForNameVariable);
+		runMonitor.RecordText(item, text ?? "");
 		foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 		{
 			if (file.type == null || file.type == "" || file.type == StaticMethods.media)
@@ -685,7 +688,14 @@ public class RunGroup : MaterialForm
 		}
 	}
 
-	private async void worker_DoWork(object sender, DoWorkEventArgs e)
+	private void worker_DoWork(object sender, DoWorkEventArgs e)
+	{
+		// The sending loop is asynchronous; waiting for it here makes "completed" (and the report) come at the real end
+		// of the campaign instead of at its first await.
+		SendGroupsAsync().GetAwaiter().GetResult();
+	}
+
+	private async Task SendGroupsAsync()
 	{
 		int counter = 0;
 		int totalCounter = 0;
@@ -720,8 +730,20 @@ public class RunGroup : MaterialForm
 			{
 			}
 		}
+		// Sending queue: the result of each group is written when the next one starts (the loop body has several
+		// "continue"s) and after the last one.
+		int queueIndex = -1;
+		GroupModel queuePrevious = null;
 		foreach (GroupModel item in wASenderGroupTransModel.groupList)
 		{
+			QueueAfter(queueIndex, queuePrevious);
+			queuePrevious = null;
+			queueIndex++;
+			if (QueueSettled(queueIndex))
+			{
+				// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+				continue;
+			}
 			if (IsPaused)
 			{
 				while (IsPaused)
@@ -733,6 +755,8 @@ public class RunGroup : MaterialForm
 			{
 				return;
 			}
+			queuePrevious = item;
+			runMonitor.Begin(item.Name, "");
 			if (generalSettingsModel.browserType == 1)
 			{
 				if (!WAPIHelper.IsWAPIInjected(driver))
@@ -791,6 +815,7 @@ public class RunGroup : MaterialForm
 				worker.ReportProgress(totalCounter * 100 / numGuard);
 				continue;
 			}
+			QueueBeforeSend(queueIndex);
 			if (wASenderGroupTransModel.IsRotateMessages)
 			{
 				Random random = new Random();
@@ -859,6 +884,7 @@ public class RunGroup : MaterialForm
 				worker.ReportProgress(percentProgress3);
 			}
 		}
+		QueueAfter(queueIndex, queuePrevious);
 	}
 
 	private void worker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
@@ -866,23 +892,10 @@ public class RunGroup : MaterialForm
 		ChangeCampStatus(CampaignStatusEnum.Finish);
 		stopProgressbar();
 		string text = AutomationCommon.GenerateReport(wASenderGroupTransModel);
-		try
-		{
-			IJavaScriptExecutor javaScriptExecutor = (IJavaScriptExecutor)driver;
-			string text2 = "";
-			text2 += text;
-			string text3 = Guid.NewGuid().ToString() + ".html";
-			string text4 = Config.GetTempFolderPath() + "\\" + text3;
-			using (FileStream fileStream = File.Create(text4))
-			{
-				byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(text2);
-				fileStream.Write(bytes, 0, bytes.Length);
-			}
-			Process.Start(text4);
-		}
-		catch (Exception)
-		{
-		}
+		// The report is kept by the app and shown in the main window (Campaign results), not opened as a file.
+		runMonitor.Finish();
+		QueueFinish();
+		waSenderForm.SaveCampaignRunReport(this);
 		if (e.Error != null)
 		{
 			logger.WriteLog(e.Error.Message);
@@ -965,6 +978,7 @@ public class RunGroup : MaterialForm
 		if (campaignStatusEnum != CampaignStatusEnum.Running && campaignStatusEnum != CampaignStatusEnum.Paused)
 		{
 			IsStopped = false;
+			OpenSendJournal();
 			worker.RunWorkerAsync();
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
@@ -972,6 +986,7 @@ public class RunGroup : MaterialForm
 		}
 		else if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
+			runMonitor.SetPaused(false);
 			IsPaused = false;
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
@@ -1110,6 +1125,7 @@ public class RunGroup : MaterialForm
 
 	private void materialButton1_Click(object sender, EventArgs e)
 	{
+		runMonitor.SetPaused(true);
 		IsPaused = true;
 		ChangeCampStatus(CampaignStatusEnum.Paused);
 		stopProgressbar();
@@ -1117,9 +1133,167 @@ public class RunGroup : MaterialForm
 
 	private void materialButton2_Click(object sender, EventArgs e)
 	{
+		runMonitor.StopRequested = true;
+		runMonitor.SetPaused(false);
 		stopProgressbar();
 		IsStopped = true;
 		IsPaused = false;
+	}
+
+	// ----- Run page in the main window -----------------------------------------------------------------
+	// This window is never shown any more: the main window's campaign page drives it through ICampaignRunEngine
+	// and reads its progress. The sending logic above is unchanged.
+
+	private readonly CampaignRunMonitor runMonitor = new CampaignRunMonitor();
+
+	private Action<YajesBrowser> runBrowserPresenter;
+
+	private bool runReleased;
+
+	CampaignRunMonitor ICampaignRunEngine.Monitor => runMonitor;
+
+	bool ICampaignRunEngine.IsGroups => true;
+
+	bool ICampaignRunEngine.IsScheduled => schedulesModel != null;
+
+	string ICampaignRunEngine.CampaignName => wASenderGroupTransModel.CampaignName;
+
+	InitStatusEnum ICampaignRunEngine.Connection => initStatusEnum;
+
+	CampaignStatusEnum ICampaignRunEngine.Status => campaignStatusEnum;
+
+	YajesBrowser ICampaignRunEngine.Browser => browser;
+
+	SingleSettingModel ICampaignRunEngine.PaceSettings => wASenderGroupTransModel.settings;
+
+	List<MesageModel> ICampaignRunEngine.Templates => wASenderGroupTransModel.messages == null ? new List<MesageModel>() : wASenderGroupTransModel.messages.ToList();
+
+	void ICampaignRunEngine.AttachInApp(Action<YajesBrowser> presenter)
+	{
+		runBrowserPresenter = presenter;
+		// Invoke and the timers need a window handle; the window itself stays hidden.
+		_ = Handle;
+		RunGroup_Load(this, EventArgs.Empty);
+	}
+
+	void ICampaignRunEngine.Connect()
+	{
+		if (runReleased || initStatusEnum == InitStatusEnum.Initialised)
+		{
+			return;
+		}
+		if (initStatusEnum == InitStatusEnum.Initialising && browser != null && !browser.IsDisposed)
+		{
+			runBrowserPresenter?.Invoke(browser);
+			return;
+		}
+		try
+		{
+			timerInitChecker?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		if (browser != null && browser.IsDisposed)
+		{
+			browser = null;
+		}
+		if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+		{
+			Utils.waSenderBrowser = null;
+		}
+		initBaseWA();
+	}
+
+	void ICampaignRunEngine.StartSending()
+	{
+		if (runReleased || initStatusEnum != InitStatusEnum.Initialised || campaignStatusEnum != CampaignStatusEnum.NotStarted)
+		{
+			return;
+		}
+		btnStartClick();
+	}
+
+	void ICampaignRunEngine.Pause()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running)
+		{
+			materialButton1_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Resume()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			btnStartClick();
+		}
+	}
+
+	void ICampaignRunEngine.Stop()
+	{
+		if (campaignStatusEnum == CampaignStatusEnum.Running || campaignStatusEnum == CampaignStatusEnum.Paused)
+		{
+			materialButton2_Click(this, EventArgs.Empty);
+		}
+	}
+
+	void ICampaignRunEngine.Release()
+	{
+		if (runReleased)
+		{
+			return;
+		}
+		runReleased = true;
+		IsStopped = true;
+		IsPaused = false;
+		QueueRelease();
+		try
+		{
+			timerInitChecker?.Stop();
+			timerRunner?.Stop();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			worker?.CancelAsync();
+			worker?.Dispose();
+		}
+		catch (Exception)
+		{
+		}
+		try
+		{
+			_statusNotifier.OnUpdateStatus -= OnStatusUpdate;
+		}
+		catch (Exception)
+		{
+		}
+		Dispose();
+	}
+
+	List<CampaignRunTarget> ICampaignRunEngine.Targets()
+	{
+		List<CampaignRunTarget> list = new List<CampaignRunTarget>();
+		foreach (GroupModel group in (wASenderGroupTransModel.groupList ?? new List<GroupModel>()).ToList())
+		{
+			if (group == null)
+			{
+				continue;
+			}
+			list.Add(new CampaignRunTarget
+			{
+				Key = group,
+				Target = group.Name,
+				Name = "",
+				Sender = "",
+				Done = group.sendStatusModel != null && group.sendStatusModel.isDone,
+				Status = QueueInterrupted(group) ? "Interrupted" : group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
+			});
+		}
+		return list;
 	}
 
 	protected override void Dispose(bool disposing)

@@ -279,10 +279,20 @@ public sealed class GoogleClient
 
 	private static string ResultPage(bool ok)
 	{
-		string en = ok ? "Google is connected. You can close this tab and go back to Yajes Plus." : "Google did not finish connecting. Go back to Yajes Plus for details.";
-		string ar = ok ? "تم ربط Google. يمكنك إغلاق هذه الصفحة والعودة إلى ياجس بلس." : "لم يكتمل ربط Google. عد إلى ياجس بلس لمعرفة التفاصيل.";
-		return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Yajes Plus</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7fb;color:#101828}main{background:#fff;padding:32px 36px;border-radius:16px;box-shadow:0 8px 30px rgba(16,24,40,.08);max-width:440px;text-align:center}h1{font-size:20px;margin:0 0 12px}p{margin:8px 0;line-height:1.7}</style></head><body><main><h1>Yajes Plus</h1>"
-			+ "<p dir=\"rtl\" lang=\"ar\">" + ar + "</p><p lang=\"en\">" + en + "</p></main></body></html>";
+		// The app comes to the front by itself after sign-in; this tab tries to close itself (browsers only allow it
+		// for some tabs), and otherwise says the user can close it.
+		string en = ok ? "Google is connected. Yajes Plus is open again; this tab closes by itself." : "Google did not finish connecting. Go back to Yajes Plus for details.";
+		string ar = ok ? "تم ربط Google. عاد ياجس بلس إلى الواجهة، وستُغلق هذه الصفحة تلقائيًا." : "لم يكتمل ربط Google. عد إلى ياجس بلس لمعرفة التفاصيل.";
+		string enLater = "If this tab is still open, you can close it.";
+		string arLater = "إذا بقيت هذه الصفحة مفتوحة، يمكنك إغلاقها.";
+		string script = ok
+			? "<script>(function(){function c(){try{window.open('','_self');}catch(e){}try{window.close();}catch(e){}}setTimeout(c,400);setTimeout(function(){c();var n=document.getElementById('later');if(n)n.hidden=false;},1600);})();</script>"
+			: "";
+		return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Yajes Plus</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7fb;color:#101828}main{background:#fff;padding:32px 36px;border-radius:16px;box-shadow:0 8px 30px rgba(16,24,40,.08);max-width:440px;text-align:center}h1{font-size:20px;margin:0 0 12px}p{margin:8px 0;line-height:1.7}.ok{width:44px;height:44px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;background:#ecfdf3;color:#067647;font-size:24px}small{color:#667085}</style></head><body><main>"
+			+ (ok ? "<div class=\"ok\">&#10003;</div>" : "") + "<h1>Yajes Plus</h1>"
+			+ "<p dir=\"rtl\" lang=\"ar\">" + ar + "</p><p lang=\"en\">" + en + "</p>"
+			+ (ok ? "<p id=\"later\" hidden><small dir=\"rtl\" lang=\"ar\">" + arLater + "</small><br><small lang=\"en\">" + enLater + "</small></p>" : "")
+			+ "</main>" + script + "</body></html>";
 	}
 
 	// ----- Tokens ----------------------------------------------------------------------------

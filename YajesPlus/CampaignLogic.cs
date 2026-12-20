@@ -32,7 +32,7 @@ public sealed class SendingPace
 	public const int MaxPauseEvery = 1000;
 
 	[JsonProperty("preset")]
-	public string Preset { get; set; } = Normal;
+	public string Preset { get; set; } = Safe;
 
 	[JsonProperty("waitFrom")]
 	public int WaitFrom { get; set; }
@@ -112,7 +112,8 @@ public sealed class SendingPace
 		catch (Exception)
 		{
 		}
-		return FromPreset(Normal);
+		// New installs and new campaigns start on the careful (safest) pace until the user picks another one.
+		return FromPreset(Safe);
 	}
 
 	public void Save(string path)
