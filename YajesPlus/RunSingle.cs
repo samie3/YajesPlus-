@@ -861,6 +861,41 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		}
 	}
 
+	/// <summary>Set when WhatsApp answered "no account" while sending to the current recipient.</summary>
+	private bool sendNotOnWhatsApp;
+
+	/// <summary>Set when the wa-js send failed for the current recipient (reported as Failed, never retried).</summary>
+	private bool sendFailed;
+
+	/// <summary>Sends a plain text message through wa-js (see WaJs). True when wa-js handled it: sent, or failed in a way
+	/// that must not be retried (throws then, so the recipient is marked Failed or Not on WhatsApp). False when wa-js could
+	/// not start the send; the old sending path is used then.</summary>
+	private async Task<bool> SendTextWithWaJs(ContactModel item, WebView2 wv, string text)
+	{
+		if (!await WaJs.EnsureAsync(wv, 10000))
+		{
+			logger.WriteLog("WhatsApp Web helper not ready; old sending path for " + item.number);
+			return false;
+		}
+		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview);
+		switch (result.State)
+		{
+		case WaJsResult.SendState.Sent:
+			return true;
+		case WaJsResult.SendState.NotOnWhatsApp:
+			sendNotOnWhatsApp = true;
+			sendFailed = true;
+			throw new InvalidOperationException("Not on WhatsApp: " + item.number);
+		case WaJsResult.SendState.FailedBeforeSend:
+			logger.WriteLog("Send check failed for " + item.number + " (" + result.Why + "); old sending path.");
+			return false;
+		default:
+			// May have gone out: never sent again.
+			sendFailed = true;
+			throw new InvalidOperationException("Send not confirmed for " + item.number + ": " + result.Why);
+		}
+	}
+
 	private async Task<bool> SendMessageSync(MesageModel mesageModel, bool isFirstMessage, ContactModel item, WebView2 wv)
 	{
 		_ = 19;
@@ -1116,7 +1151,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 									WAPIHelper.SendMessage(driver, item.number, NewMessage, isGroup: false, tagAll: false, holder);
 								}
 							}
-							else if (generalSettingsModel.browserType == 2)
+							else if (generalSettingsModel.browserType == 2 && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 							{
 								try
 								{
@@ -1141,7 +1176,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 								WAPIHelper.SendMessage(driver, item.number, NewMessage, isGroup: false, tagAll: false, holder);
 							}
 						}
-						else if (generalSettingsModel.browserType == 2 && NewMessage != "")
+						else if (generalSettingsModel.browserType == 2 && NewMessage != "" && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 						{
 							await WPPHelper.SendMessageSync(wv, item.number, YajesForm.EscapeJsTemplate(NewMessage), isGroup: false, tagAll: false, escapedHolder);
 						}
@@ -1179,6 +1214,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		catch (Exception ex9)
 		{
 			logger.WriteLog("1309=" + ex9.Message);
+			if (sendFailed)
+			{
+				// The recipient must show Failed or Not on WhatsApp, not Sent.
+				throw;
+			}
 		}
 		return true;
 	}
@@ -1406,6 +1446,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						QueueBeforeSend(queueIndex);
 						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
+						sendNotOnWhatsApp = false;
+						sendFailed = false;
 						if (wASenderSingleTransModel.IsRotateMessages)
 						{
 							Random random = new Random();
@@ -1532,7 +1574,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							int num7 = wASenderSingleTransModel.contactList.Count();
 							_ = totalCounter * 100 / num7;
 							item.sendStatusModel.isDone = true;
-							item.sendStatusModel.sendStatusEnum = SendStatusEnum.Failed;
+							item.sendStatusModel.sendStatusEnum = sendNotOnWhatsApp ? SendStatusEnum.ContactNotFound : SendStatusEnum.Failed;
 						}
 					}
 					QueueAfter(queueIndex, item);

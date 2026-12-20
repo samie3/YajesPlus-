@@ -121,7 +121,8 @@ public partial class RunSingle
 	}
 
 	/// <summary>Checks which numbers are on WhatsApp, in batches with the campaign's pause between them (as the old
-	/// Quick filter did). Returns false when the user skipped the check.</summary>
+	/// Quick filter did). Returns false when the user skipped the check, or when the check cannot run (then the campaign
+	/// sends without it, and a number without WhatsApp is still found when its message is sent).</summary>
 	private async Task<bool> CheckNumbersAsync(List<ContactModel> contacts)
 	{
 		WebView2 wv = null;
@@ -135,11 +136,15 @@ public partial class RunSingle
 		}
 		else if (generalSettingsModel.browserType == 2)
 		{
-			wv = Utils.GetActiveWebView(browser ?? Utils.waSenderBrowser);
-			if (!await WPPHelper.isWPPinjected(wv))
+			// The account that sends (the old code asked whichever tab was selected).
+			wv = SendingViews().Select(view => view.webView21).FirstOrDefault(view => view != null && !view.IsDisposed)
+				?? Utils.GetActiveWebView(browser ?? Utils.waSenderBrowser);
+			if (!await WaJs.EnsureAsync(wv))
 			{
-				await ProjectCommon.injectWapi(wv, Config.GetSysFolderPath());
-				await Task.Delay(1000);
+				// Before 1.0.15 this used the vendor check, which answers "not on WhatsApp" for every number when it
+				// fails. Better to send without the check than to drop every recipient.
+				logger.WriteLog("Number check not available (WhatsApp Web helper did not load); sending without it.");
+				return false;
 			}
 		}
 		foreach (ContactModel contact in contacts)
@@ -171,29 +176,52 @@ public partial class RunSingle
 				return true;
 			}
 			List<ContactModel> part = batches[b];
-			List<NumberFilterFReturnModel> results = generalSettingsModel.browserType == 1
-				? await WAPIHelper.validateNumber3(driver, part, from, to)
-				: await WPPHelper.validateNumber_ThreeSync(part, from, to, wv);
-			for (int i = 0; i < part.Count; i++)
+			if (generalSettingsModel.browserType == 2)
 			{
-				ContactModel contact = part[i];
-				NumberFilterFReturnModel result = results != null && i < results.Count ? results[i] : null;
-				if (result == null || result.status == 999 || (!string.IsNullOrEmpty(result.id) && result.id.EndsWith("@g.us")))
+				foreach (ContactModel contact in part)
 				{
-					contact.sendStatusModel.sendStatusEnum = SendStatusEnum.Available;
-					contact.isBusiness = false;
+					if (precheckSkip)
+					{
+						return false;
+					}
+					if (runReleased || runMonitor.StopRequested)
+					{
+						return true;
+					}
+					WaJsResult.Check check = await WaJs.CheckAsync(wv, contact.number);
+					ApplyCheck(contact, check);
+					if (check.State == WaJsResult.NumberState.Unknown)
+					{
+						logger.WriteLog("Number check: no answer for " + contact.number + " (" + check.Why + "); it will be sent to.");
+					}
+					precheckDone++;
+					await Task.Delay(Utils.getRandom(200, 500));
 				}
-				else if (result.numberExists)
+			}
+			else
+			{
+				List<NumberFilterFReturnModel> results = await WAPIHelper.validateNumber3(driver, part, from, to);
+				for (int i = 0; i < part.Count; i++)
 				{
-					contact.sendStatusModel.sendStatusEnum = SendStatusEnum.Available;
-					contact.isBusiness = result.isBusiness;
+					ContactModel contact = part[i];
+					NumberFilterFReturnModel result = results != null && i < results.Count ? results[i] : null;
+					if (result == null || result.status == 999 || (!string.IsNullOrEmpty(result.id) && result.id.EndsWith("@g.us")))
+					{
+						contact.sendStatusModel.sendStatusEnum = SendStatusEnum.Available;
+						contact.isBusiness = false;
+					}
+					else if (result.numberExists)
+					{
+						contact.sendStatusModel.sendStatusEnum = SendStatusEnum.Available;
+						contact.isBusiness = result.isBusiness;
+					}
+					else
+					{
+						contact.sendStatusModel.sendStatusEnum = SendStatusEnum.NotAvailable;
+						contact.isBusiness = false;
+					}
+					precheckDone++;
 				}
-				else
-				{
-					contact.sendStatusModel.sendStatusEnum = SendStatusEnum.NotAvailable;
-					contact.isBusiness = false;
-				}
-				precheckDone++;
 			}
 			if (b < batches.Count - 1)
 			{
@@ -205,5 +233,22 @@ public partial class RunSingle
 			}
 		}
 		return !precheckSkip;
+	}
+
+	/// <summary>Only a clear "no account" from WhatsApp makes a number "Not on WhatsApp"; a number that could not be
+	/// checked is sent to (its send then checks again).</summary>
+	internal static void ApplyCheck(ContactModel contact, WaJsResult.Check check)
+	{
+		contact.sendStatusModel ??= new SendStatusModel();
+		if (check.State == WaJsResult.NumberState.NotOnWhatsApp)
+		{
+			contact.sendStatusModel.sendStatusEnum = SendStatusEnum.NotAvailable;
+			contact.isBusiness = false;
+		}
+		else
+		{
+			contact.sendStatusModel.sendStatusEnum = SendStatusEnum.Available;
+			contact.isBusiness = check.State == WaJsResult.NumberState.OnWhatsApp && check.IsBusiness;
+		}
 	}
 }

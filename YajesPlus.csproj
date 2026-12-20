@@ -14,9 +14,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Product>Yajes Plus</Product>
     <Company>Yajes</Company>
-    <Version>1.0.14</Version>
-    <FileVersion>1.0.14.0</FileVersion>
-    <InformationalVersion>1.0.14</InformationalVersion>
+    <Version>1.0.15</Version>
+    <FileVersion>1.0.15.0</FileVersion>
+    <InformationalVersion>1.0.15</InformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
@@ -208,6 +208,10 @@
   <ItemGroup>
     <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\chatTemplate.csv" Link="chatTemplate.csv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- WPPConnect wa-js (Apache-2.0) and the page script that uses it: number check and text sending (WaJs.cs). -->
+    <None Include="assets\wa\wppconnect-wa.js" Link="wa\wppconnect-wa.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\wa\wa-bridge.js" Link="wa\wa-bridge.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\wa\LICENSE-wa-js.txt" Link="wa\LICENSE-wa-js.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- x86\sqlite3.dll is not shipped: System.Data.SQLite only loads x86\SQLite.Interop.dll. -->
     <None Include="assets\db.db" Link="db.db" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lib\ScheduleChecker.exe" Link="ScheduleChecker.exe" CopyToOutputDirectory="PreserveNewest" />

@@ -5,7 +5,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 ## Current state (updated 20 Dec 2026)
 
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
-- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is already 1.0.14 in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge. Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
+- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
 
 ### 1.0.14 plan and progress (keep this list current on every push)
@@ -94,6 +94,23 @@ All `workflow_dispatch` on `rel-1.0.14`.
 
 The three consecutive green runs on the final head (this commit) are listed in the 1.0.14 pull request, because a commit cannot contain the ids of the runs made on it.
 
+## WhatsApp number check and sending (1.0.15)
+
+**Root cause.** The campaign checks every number before sending ("Skip numbers not on WhatsApp", on by default). For the WhatsApp window (WebView2) that check is the vendor library: `WPPHelper.validateNumber_ThreeSync` (closed `lib/WPPHelper.dll`) runs `FMARK.checkNumberStatus(...)` from `assets/chatTemplate.csv`, and marks the number "not on WhatsApp" for any answer other than `true`. `FMARK.checkListNumbers` builds a WhatsApp "USync" query and calls `asyncQuery.withStatusProtocol()`. Current WhatsApp Web (2.3000.1060104176, checked live on 20 Dec 2026) renamed that method to `withTextStatusProtocol`, so the call throws, `checkNumberStatus` catches it and returns `false` in 0 ms, and every number became "Not on WhatsApp" without WhatsApp ever being asked. Nothing in the app's own code changed: the same check ran in 1.0.10 to 1.0.13 (old Quick filter window, `NumberFilter.cs`), so it broke for every version the day WhatsApp Web shipped the rename. A second weakness: the vendor text send (`FMARK.sendTextMessage`) is fire-and-forget and the campaign marked every recipient "Sent" without any confirmation.
+
+Evidence: `tools/tests/wa-bridge/wa-bridge.test.js` reproduces it (the old `chatTemplate.csv` fails 3 checks with "asyncQuery.withStatusProtocol is not a function"); a live run against web.whatsapp.com (signed out, QR page) showed the old `FMARK.checkListNumbers` throwing that exact error and `FMARK.checkNumberStatus` returning `false` in 0 ms, while the patched one gets past building the query, and wa-js 4.8.6 loads next to FMARK in about 1 s.
+
+**Fix.**
+- `assets/wa/wppconnect-wa.js`: WPPConnect wa-js v4.8.6 (Apache-2.0, `assets/wa/LICENSE-wa-js.txt`), the official release file, the same version the owner's Umal.ai extension 0.5.6 uses on his PC. Shipped in `wa\` next to the exe.
+- `assets/wa/wa-bridge.js`: small page script. `check(number)` -> `yes` / `no` / `unknown` through `WPP.contact.queryExists`; only `no` (WhatsApp says no account) is "Not on WhatsApp"; not loaded, signed out, timeout (15 s) or error are `unknown`. `sendText` checks, then `WPP.chat.sendTextMessage(wid, text, {createChat: true})` and returns the message id. Answers go through `run(key)` / `take(key)` polling, never through `postMessage` (the vendor's `injectScript` takes the first web message of the page, which can be someone else's).
+- `YajesPlus/WaJs.cs` (injects wa-js and the bridge into the sending account's WebView2 on demand, waits up to 20 s for "ready") and `YajesPlus/WaJsResult.cs` (reads the answers; unit tested).
+- `RunSingle.Queue.cs` `CheckNumbersAsync`: the WebView2 check uses wa-js on the account that sends (`SendingViews()`, not whichever tab is selected). Unknown -> sent to (its send checks again). If wa-js cannot load, the check is skipped (campaign sends as with "Skip the check and send") instead of failing everyone. Selenium (browser type 1) keeps the vendor path, now working through the `chatTemplate.csv` patch.
+- `RunSingle.cs` `SendTextWithWaJs`: plain text messages (no buttons) go through wa-js. Sent -> Sent; no account -> "Not on WhatsApp"; failure before anything reached WhatsApp -> the old FMARK path; failure after the send started -> Failed, never sent again (the "never send twice" rule). Media, polls, buttons, location and contact cards still use the vendor path unchanged.
+- `assets/chatTemplate.csv`: `FMARK.checkListNumbers` and `FMARK.checkNumberStatus3` call only the USync protocols the page has (`withTextStatusProtocol` or the old `withStatusProtocol`). This also fixes the other tools that use the vendor check (Number filter, add members).
+- CI: step "WhatsApp number check and sending tests" (node `wa-bridge.test.js`: 29 checks for page states: chat loaded, no account, wa-js missing, still loading, slow load, signed out, timeout, error, group ids, send ok / no account / failing, run/take, double injection, vendor query on old and current WhatsApp Web; plus `wa-result-tests.csproj`, 14 checks). Build output and installed folder must contain `wa\wppconnect-wa.js` and `wa\wa-bridge.js`.
+
+**Only the owner's PC can confirm** (no WhatsApp account in CI): a real send to the two test numbers, the check answering "yes" for them and "no" for a number without WhatsApp, text with a link (preview), and that media/poll messages still go through the vendor path. If something fails, the app log (`Logger("RunSingle")`) now says "Number check: no answer for ..." or "WhatsApp Web helper not ready ...".
+
 ## Branches
 
 | Branch | What it is |
@@ -156,7 +173,7 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 
 - Latest code: branch `rel-1.0.14`, PR #12 into `release/1.0.0` (3 green CI runs on 86ea4dc). Not tagged or published. Users are on v1.0.10.
 - Owner test installer: branch `test-builds`, file `test/YajesPlus-1.0.14.msi` (sha256 7cc0c9e7...fb66). Delete the branch once a real release is out.
-- **Blocking bug found by the owner on a real PC (1.0.14, WebView2 159):** WhatsApp shows connected, but every campaign recipient fails at once with "Not on WhatsApp" (0 sec, nothing sent), for valid Saudi numbers. Owner says the same happened in earlier versions. Fix in progress on `rel-1.0.14`: find why the number check gives up before WhatsApp Web answers; planned robust path is WPPConnect wa-js (`WPP.contact.queryExists`, `WPP.chat.sendTextMessage`) injected into WhatsApp Web, with the current UI path as fallback. The owner's own Chrome extension Umal.ai (github.com/yaj3es-netizen/brandname-releases) already sends this way.
-- Do not publish 1.0.14 until a real send works on the owner's PC.
+- **Bug found by the owner on a real PC (1.0.14, WebView2 159): every campaign recipient failed at once with "Not on WhatsApp" (0 sec, nothing sent).** Root cause found and fixed on `rel-1.0.14` (version now **1.0.15**, because the installer refuses a same-version reinstall over the owner's 1.0.14). See "WhatsApp number check and sending (1.0.15)" below.
+- Do not publish until a real send works on the owner's PC (test installer `test/YajesPlus-1.0.15.msi` on branch `test-builds`).
 - Owner decisions still open: OV code-signing certificate (SSL.com eSigner, ~$129/yr, needs his ID) or the free Microsoft Store route (PR #5); moving user data from %ProgramData% to %LocalAppData%; Velopack bridge release.
 - Other repos: site `samie3/yajes-plus-site` (plus.yaajes.com, live). Owner's second account `yaj3es-netizen` has Umal.ai, wazifati-ai, fursa-job-assistant.
