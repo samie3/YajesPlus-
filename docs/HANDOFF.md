@@ -151,3 +151,12 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 - Campaign run windows (RunSingle, RunGroup): moved into the main window on `ux/runner` (route `campaign-run`, results in `campaign-results`, C# side `YajesForm.CampaignRun.cs` + `CampaignRun.cs`; the run windows stay hidden and keep the sending logic). The quick filter dialog and the old Settings window were moved in by 1.0.14 (A3).
 - Activation enforced by the main window itself and activation page time cut: done in 1.0.14 (A1, A2).
 - Terms and goodbye pages on plus.yaajes.com: published and live (checked 20 Dec 2026), see "Web addresses".
+
+## Status 20 Dec 2026, 21:40 +03 (read this first)
+
+- Latest code: branch `rel-1.0.14`, PR #12 into `release/1.0.0` (3 green CI runs on 86ea4dc). Not tagged or published. Users are on v1.0.10.
+- Owner test installer: branch `test-builds`, file `test/YajesPlus-1.0.14.msi` (sha256 7cc0c9e7...fb66). Delete the branch once a real release is out.
+- **Blocking bug found by the owner on a real PC (1.0.14, WebView2 159):** WhatsApp shows connected, but every campaign recipient fails at once with "Not on WhatsApp" (0 sec, nothing sent), for valid Saudi numbers. Owner says the same happened in earlier versions. Fix in progress on `rel-1.0.14`: find why the number check gives up before WhatsApp Web answers; planned robust path is WPPConnect wa-js (`WPP.contact.queryExists`, `WPP.chat.sendTextMessage`) injected into WhatsApp Web, with the current UI path as fallback. The owner's own Chrome extension Umal.ai (github.com/yaj3es-netizen/brandname-releases) already sends this way.
+- Do not publish 1.0.14 until a real send works on the owner's PC.
+- Owner decisions still open: OV code-signing certificate (SSL.com eSigner, ~$129/yr, needs his ID) or the free Microsoft Store route (PR #5); moving user data from %ProgramData% to %LocalAppData%; Velopack bridge release.
+- Other repos: site `samie3/yajes-plus-site` (plus.yaajes.com, live). Owner's second account `yaj3es-netizen` has Umal.ai, wazifati-ai, fursa-job-assistant.
