@@ -4,6 +4,24 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 20 Dec 2026)
 
+- **1.0.17 (sender works after QR, auto-resume, fewer steps)** on branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
+
+### 1.0.17 checklist (keep current on every push)
+
+| # | Item | State |
+|---|---|---|
+| 0 | Branch, PR, version 1.0.17 (csproj, AssemblyInfo, README), this checklist | done |
+| 1a | Trace the WebView2 send path and write down the root cause(s) of "not sending after the QR is scanned" | in progress |
+| 1b | One readiness probe (DOM + wa-js), re-inject on every reload, real ready signal with timeout and retries | next |
+| 1c | Init timer that never stops on a transient error; hidden account tabs initialised | next |
+| 1d | Media/poll sending through wa-js with confirmation; old path only when wa-js cannot start | next |
+| 1e | One-line AR/EN error instead of silent failure; hidden send diagnostics log | next |
+| 1f | Tests: readiness state machine (C#), bridge page states (node), live signed-out WebView2 probe in CI (warning only) | next |
+| 2 | Auto-resume after QR (start while signed out, or sign-out mid-campaign) without extra clicks, never twice | next |
+| 3 | Auto connect on start (saved session, background), auto sync once connected, reconnect after network loss/sleep, one status icon | next |
+| 4 | Fewer inputs: defaults, one Advanced toggle, one primary action per screen | next |
+| 5 | Release notes `docs/release-notes/1.0.17.md` (EN + AR), CI green, ui-evidence reviewed | next |
+
 - **1.0.16 (UI only, simpler screens)** on branch `ux-1.0.16`, PR #13 into `release/1.0.0`; see "1.0.16: simpler screens with icons" below. v1.0.15 is released from `release/1.0.0` (`a241123`).
 
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
