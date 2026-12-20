@@ -706,8 +706,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
       const c = unfinished[0];
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${icon("alert")}${esc(t("rel14.resumeEyebrow"))}</span>
-          <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? " " + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
-        <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}">${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
+          <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? esc(t("rel14.resumeSep")) + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
     } else if (state.running) {
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
           <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
@@ -2315,7 +2315,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // campaign page; "Resume" continues with the numbers not sent yet and never sends to a number twice.
   function resumeSummary(c) {
     let text = t("rel14.resumeSummary", { sent: num(c.sent || 0), total: num(c.total || 0), left: num(c.left || 0) });
-    if (c.interrupted > 0) text += " " + t("rel14.resumeInterrupted", { count: num(c.interrupted) });
+    if (c.interrupted > 0) text += t("rel14.resumeSep") + t("rel14.resumeInterrupted", { count: num(c.interrupted) });
     return text;
   }
 
@@ -2324,7 +2324,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (!list.length) return "";
     return `<section class="card resume-card"><div class="card-header"><div><h2>${esc(t("rel14.resumeTitle"))}</h2><p>${esc(t("rel14.resumeBody"))}</p></div></div><div class="card-body">${list.map((c) => `<div class="resume-row">
         <div class="resume-copy"><strong dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</strong><small>${esc(t(c.kind === "groups" ? "run.kind.groups" : "run.kind.contacts"))} · ${esc(resumeSummary(c))}${c.at ? " · " + esc(formatDate(c.at, "auto")) : ""}</small></div>
-        <div class="resume-actions"><button type="button" class="button primary small" data-action="queue-resume" data-id="${esc(c.id)}">${icon("play")}${esc(t("rel14.resume"))}</button><button type="button" class="button ghost small" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>
+        <div class="resume-actions"><button type="button" class="button primary small" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button type="button" class="button ghost small" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>
       </div>`).join("")}</div></section>`;
   }
 
@@ -4356,9 +4356,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
       if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
     });
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter(visible);
-    if (primaries.length < 2) return;
-    const keep = empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
+    // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
+    // action: it stays primary and every other primary on the screen becomes secondary.
+    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
+    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    if (!pinned.length && primaries.length < 2) return;
+    const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
       if (button === keep) return;
       button.classList.remove("primary");
