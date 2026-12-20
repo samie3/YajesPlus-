@@ -277,7 +277,14 @@ internal static class GateRun
 				if (activationSeen) break;
 			}
 			Thread.Sleep(3000);
-			try { mainVisibleDuringActivation = (bool)main.Invoke(new Func<bool>(() => main.Visible && main.Opacity > 0)); } catch { }
+			// Whether the main window is really on screen (a window Windows shows), not just its Visible flag, which
+			// WinForms already sets while the window is still loading.
+			try
+			{
+				IntPtr mainHandle = (IntPtr)main.Invoke(new Func<IntPtr>(() => main.IsHandleCreated ? main.Handle : IntPtr.Zero));
+				mainVisibleDuringActivation = mainHandle != IntPtr.Zero && Native.TopWindows(pid).Contains(mainHandle);
+			}
+			catch { }
 			foreach (IntPtr h in Native.TopWindows(pid))
 			{
 				Shot.Save(h, outDir, "gate-activation-from-main-window");
@@ -347,6 +354,7 @@ internal static class FormsRun
 			try { File.WriteAllText(Path.Combine(outDir, "forms-" + lang + "-timings.json"), "{" + string.Join(",", Timings) + "," + Json.Str("watchdog") + ":1}"); } catch { }
 			Environment.Exit(3);
 		}) { IsBackground = true }.Start();
+		SeedUnfinishedCampaign(app);
 		Mark("before main window");
 		main = new YajesPlus.YajesForm(new string[0]);
 		Mark("main window constructed");
@@ -361,6 +369,36 @@ internal static class FormsRun
 		};
 		Application.Run(main);
 		return 0;
+	}
+
+	// Evidence only: a campaign left unfinished (3 of 10 sent, one stopped mid-send) in this test user's sending queue,
+	// so the "Resume campaign" card on Home and on the campaign page can be captured.
+	private static void SeedUnfinishedCampaign(Assembly app)
+	{
+		try
+		{
+			Type queueType = app.GetType("YajesPlus.SendQueue");
+			Type targetType = app.GetType("YajesPlus.SendTarget");
+			object queue = queueType.GetProperty("Shared", Any).GetValue(null);
+			System.Collections.IList targets = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(targetType));
+			for (int i = 0; i < 10; i++) targets.Add(Activator.CreateInstance(targetType, "96650000000" + i, "Contact " + i));
+			string id = "evidence-" + lang;
+			string name = lang == "ar" ? "عرض نهاية الأسبوع" : "Weekend offer";
+			object journal = queueType.GetMethod("Begin", Any).Invoke(queue, new object[] { id, "contacts", name, "{}", targets });
+			Type journalType = journal.GetType();
+			for (int i = 0; i < 4; i++)
+			{
+				journalType.GetMethod("BeforeSend", Any).Invoke(journal, new object[] { i });
+				if (i < 3) journalType.GetMethod("After", Any).Invoke(journal, new object[] { i, "sent", "Success", "Hello" });
+			}
+			// Reopening it as the app does after a restart turns the one left in "sending" into "interrupted".
+			queueType.GetMethod("Begin", Any).Invoke(queue, new object[] { id, "contacts", name, "", targets });
+			Log("seeded unfinished campaign " + id);
+		}
+		catch (Exception ex)
+		{
+			Log("seed failed: " + (ex.InnerException ?? ex).Message);
+		}
 	}
 
 	private static void Mark(string what)
@@ -446,7 +484,7 @@ internal static class FormsRun
 		// The first-run welcome card covers every page; close it (as Skip does) so the pages below are readable.
 		await Js("try{localStorage.setItem('yajes.onboarding.v1','skipped-evidence');localStorage.setItem('yajes.tour.seen.v1','1');}catch(e){}var b=document.querySelector('#modal-layer .modal-close, #modal-layer [data-modal-close]');if(b)b.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));");
 		await Task.Delay(500);
-		foreach (string route in new[] { "quick-send", "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
+		foreach (string route in new[] { "quick-send", "contacts", "composer", "campaigns", "campaign-run", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
 		{
 			Invoke(main.GetType(), main, "OpenWebPage", route);
 			await Task.Delay(1500);
@@ -555,7 +593,7 @@ internal static class FormsRun
 	}
 
 	// Parameterless dialogs that a hosted screen can open; captured to see their look in the real runtime.
-	private static readonly string[] AppDialogs = { "YajesPlus.Progressbar", "YajesPlus.GeneralSettings", "YajesPlus.ManageAccounts", "YajesPlus.About" };
+	private static readonly string[] AppDialogs = { "YajesPlus.Progressbar", "YajesPlus.ManageAccounts" };
 
 	private static void CloseTool()
 	{

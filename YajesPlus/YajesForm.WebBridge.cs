@@ -300,6 +300,14 @@ public partial class YajesForm
 			{
 				return ExecuteMapsCommand(type, payload);
 			}
+			if (type.StartsWith("send-queue.", StringComparison.Ordinal))
+			{
+				return ExecuteSendQueueCommand(type, payload);
+			}
+			if (type.StartsWith("blocklist.", StringComparison.Ordinal))
+			{
+				return ExecuteBlockListCommand(type, payload);
+			}
 			if (IsCampaignRunCommand(type))
 			{
 				return ExecuteCampaignRunCommand(type, payload);
@@ -411,6 +419,7 @@ public partial class YajesForm
 				}
 			},
 			running = FindRunningCampaign() != null,
+			interrupted = InterruptedForWeb(),
 			advanced = ReadAdvancedSettings(),
 			tools = ToolsHub.CatalogForWeb(),
 			links = AppLinks.ForWeb()

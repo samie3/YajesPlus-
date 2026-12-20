@@ -28,7 +28,7 @@ using WASender;
 
 namespace YajesPlus;
 
-public class RunGroup : MaterialForm, ICampaignRunEngine
+public partial class RunGroup : MaterialForm, ICampaignRunEngine
 {
 	private WASenderGroupTransModel wASenderGroupTransModel;
 
@@ -730,8 +730,20 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 			{
 			}
 		}
+		// Sending queue: the result of each group is written when the next one starts (the loop body has several
+		// "continue"s) and after the last one.
+		int queueIndex = -1;
+		GroupModel queuePrevious = null;
 		foreach (GroupModel item in wASenderGroupTransModel.groupList)
 		{
+			QueueAfter(queueIndex, queuePrevious);
+			queuePrevious = null;
+			queueIndex++;
+			if (QueueSettled(queueIndex))
+			{
+				// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+				continue;
+			}
 			if (IsPaused)
 			{
 				while (IsPaused)
@@ -743,6 +755,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 			{
 				return;
 			}
+			queuePrevious = item;
 			runMonitor.Begin(item.Name, "");
 			if (generalSettingsModel.browserType == 1)
 			{
@@ -802,6 +815,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 				worker.ReportProgress(totalCounter * 100 / numGuard);
 				continue;
 			}
+			QueueBeforeSend(queueIndex);
 			if (wASenderGroupTransModel.IsRotateMessages)
 			{
 				Random random = new Random();
@@ -870,6 +884,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 				worker.ReportProgress(percentProgress3);
 			}
 		}
+		QueueAfter(queueIndex, queuePrevious);
 	}
 
 	private void worker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
@@ -879,6 +894,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 		string text = AutomationCommon.GenerateReport(wASenderGroupTransModel);
 		// The report is kept by the app and shown in the main window (Campaign results), not opened as a file.
 		runMonitor.Finish();
+		QueueFinish();
 		waSenderForm.SaveCampaignRunReport(this);
 		if (e.Error != null)
 		{
@@ -962,6 +978,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 		if (campaignStatusEnum != CampaignStatusEnum.Running && campaignStatusEnum != CampaignStatusEnum.Paused)
 		{
 			IsStopped = false;
+			OpenSendJournal();
 			worker.RunWorkerAsync();
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
@@ -1230,6 +1247,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 		runReleased = true;
 		IsStopped = true;
 		IsPaused = false;
+		QueueRelease();
 		try
 		{
 			timerInitChecker?.Stop();
@@ -1272,7 +1290,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 				Name = "",
 				Sender = "",
 				Done = group.sendStatusModel != null && group.sendStatusModel.isDone,
-				Status = group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
+				Status = QueueInterrupted(group) ? "Interrupted" : group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
 			});
 		}
 		return list;

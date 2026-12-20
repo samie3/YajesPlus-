@@ -152,14 +152,16 @@
 
   function stateBlock(info) {
     var s = info.state || "waiting";
-    var tone = s === "running" ? "success" : s === "paused" || s === "waiting" || s === "stopping" ? "warning" : s === "finished" ? "success" : "";
+    var tone = s === "running" ? "success" : s === "paused" || s === "waiting" || s === "stopping" || s === "checking" ? "warning" : s === "finished" ? "success" : "";
     var current = info.current
       ? '<div class="cr-now"><span class="cr-label">' + esc(t("run.now")) + "</span>" + targetHtml(info.current.target, info.kind) + (info.current.name ? ' <span class="muted cr-now-name" dir="auto">' + esc(info.current.name) + "</span>" : "") + "</div>"
       : "";
     return '<div class="cr-block">' +
       '<span class="cr-label">' + esc(t("run.status")) + "</span>" +
       '<div class="cr-line"><span class="status-chip ' + tone + '">' + (s === "running" ? '<span class="cr-pulse"></span>' : "") + esc(t("run.state." + s)) + "</span></div>" +
-      (s === "paused" ? '<p class="cr-hint">' + esc(t("run.pausedNote")) + "</p>" : current) +
+      (s === "paused" ? '<p class="cr-hint">' + esc(t("run.pausedNote")) + "</p>"
+        : s === "checking" && info.check ? '<p class="cr-hint">' + esc(t("rel14.checkProgress", { done: num(info.check.done || 0), total: num(info.check.total || 0) })) + "</p>"
+        : current) +
       "</div>";
   }
 
@@ -195,7 +197,8 @@
     if (s === "running") html += '<button type="button" class="button secondary" data-action="run-pause">' + icon("pause") + esc(t("run.pause")) + "</button>";
     if (s === "paused") html += '<button type="button" class="button primary" data-action="run-resume">' + icon("play") + esc(t("run.resume")) + "</button>";
     if (s === "waiting" && info.connection === "connected") html += '<button type="button" class="button primary" data-action="run-start">' + icon("play") + esc(t("run.start")) + "</button>";
-    if (s === "running" || s === "paused" || s === "waiting") html += '<button type="button" class="button danger" data-action="run-stop">' + icon("x") + esc(t("run.stop")) + "</button>";
+    if (s === "checking") html += '<button type="button" class="button secondary" data-action="run-skip-check" title="' + esc(t("rel14.skipCheckHint")) + '">' + icon("play") + esc(t("rel14.skipCheck")) + "</button>";
+    if (s === "running" || s === "paused" || s === "waiting" || s === "checking") html += '<button type="button" class="button danger" data-action="run-stop">' + icon("x") + esc(t("run.stop")) + "</button>";
     if (s === "finished" || s === "stopped") {
       if (info.reportId) html += '<button type="button" class="button primary" data-action="run-open-results" data-id="' + esc(info.reportId) + '">' + icon("doc") + esc(t("run.openResults")) + "</button>";
       html += '<button type="button" class="button secondary" data-action="run-new">' + icon("campaigns") + esc(t("run.newCampaign")) + "</button>";
@@ -257,7 +260,7 @@
       var actions = '<button type="button" class="button primary" data-route="campaigns">' + icon("campaigns") + esc(t("run.openCampaigns")) + "</button>" +
         (info.lastReportId ? '<button type="button" class="button secondary" data-action="run-open-results" data-id="' + esc(info.lastReportId) + '">' + icon("doc") + esc(t("run.openLastResults")) + "</button>" : "") +
         '<button type="button" class="button ghost" data-route="campaign-results">' + icon("layers") + esc(t("run.allResults")) + "</button>";
-      return '<div class="page" data-page="campaign-run"><div class="card">' + ui.emptyState("campaigns", t("run.noneTitle"), info.lastReportId ? t("run.lastDone") : t("run.noneBody"), actions) + "</div></div>";
+      return '<div class="page" data-page="campaign-run">' + (ui.resumeCards ? ui.resumeCards() : "") + '<div class="card">' + ui.emptyState("campaigns", t("run.noneTitle"), info.lastReportId ? t("run.lastDone") : t("run.noneBody"), actions) + "</div></div>";
     }
     var kind = info.kind === "groups" ? "groups" : "contacts";
     return '<div class="page cr-page" data-page="campaign-run">' +
@@ -510,9 +513,10 @@
       "run-show-whatsapp": function () { send("campaign-run.show-whatsapp"); },
       "run-start": function () { send("campaign-run.start"); },
       "run-pause": function () { send("campaign-run.pause"); },
+      "run-skip-check": function () { send("campaign-run.skip-check"); },
       "run-resume": function () { send("campaign-run.resume"); },
       "run-stop": function () {
-        var waiting = (run.info.state || "") === "waiting";
+        var waiting = (run.info.state || "") === "waiting" || (run.info.state || "") === "checking";
         ui.confirmAction(t(waiting ? "run.cancelTitle" : "run.stopTitle"), t(waiting ? "run.cancelBody" : "run.stopBody"), t("run.stopConfirm"), function () {
           send("campaign-run.stop").then(function (data) { if (data && data.cancelled) ui.toast(t("run.cancelled"), "info"); }).catch(function () { });
         });

@@ -20,6 +20,10 @@ jobs:
     runs-on: windows-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+    env:
+      # Code signing (OV certificate in SSL.com eSigner cloud signing). The signing steps run only when all four secrets
+      # exist; without them the build is unsigned exactly as before. See docs/HANDOFF.md "Code signing".
+      HAS_ESIGNER: ${{ secrets.ES_USERNAME != '' && secrets.ES_PASSWORD != '' && secrets.ES_CREDENTIAL_ID != '' && secrets.ES_TOTP_SECRET != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -67,6 +71,15 @@ jobs:
           }
           dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false -p:RequireMapsEngine=true
 
+      - name: Send queue tests (simulated crash in the middle of a campaign, resume, no duplicates)
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'send-queue-tests.txt'
+          $env:SEND_QUEUE_TEST_REPORT = $report
+          dotnet run --project tools\tests\send-queue\send-queue-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "Send queue tests failed ($code)" }
+
       - name: Check Web UI scripts
         run: |
           Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {
@@ -103,6 +116,39 @@ jobs:
           Write-Host 'Largest files:'
           Get-ChildItem $out -Recurse -File | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ("  {0,8:N1} MiB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path $out).Path.Length + 1)) }
 
+      - name: Collect the files to sign
+        if: env.HAS_ESIGNER == 'true'
+        run: |
+          $out = 'bin\Release\net48'
+          New-Item -ItemType Directory -Force -Path "$out\to-sign", "$out\signed" | Out-Null
+          foreach ($f in 'YajesPlus.exe', 'WaSender.exe') { Move-Item "$out\$f" "$out\to-sign\$f" -Force }
+
+      - name: Sign the app (only when the eSigner secrets exist)
+        if: env.HAS_ESIGNER == 'true'
+        uses: sslcom/esigner-codesign@develop
+        with:
+          command: batch_sign
+          username: ${{ secrets.ES_USERNAME }}
+          password: ${{ secrets.ES_PASSWORD }}
+          credential_id: ${{ secrets.ES_CREDENTIAL_ID }}
+          totp_secret: ${{ secrets.ES_TOTP_SECRET }}
+          dir_path: ${{ github.workspace }}/bin/Release/net48/to-sign
+          output_path: ${{ github.workspace }}/bin/Release/net48/signed
+          malware_block: false
+          environment_name: PROD
+
+      - name: Put the signed files back and check the signatures
+        if: env.HAS_ESIGNER == 'true'
+        run: |
+          $out = 'bin\Release\net48'
+          foreach ($f in 'YajesPlus.exe', 'WaSender.exe') {
+            Move-Item "$out\signed\$f" "$out\$f" -Force
+            $sig = Get-AuthenticodeSignature "$out\$f"
+            if ($sig.Status -ne 'Valid') { throw "$f is not validly signed: $($sig.Status) $($sig.StatusMessage)" }
+            Write-Host "$f signed by $($sig.SignerCertificate.Subject)"
+          }
+          Remove-Item "$out\to-sign", "$out\signed" -Recurse -Force
+
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 6.0.2
@@ -118,6 +164,39 @@ jobs:
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
           wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o "YajesPlus-$env:VERSION.msi" -arch x86
           if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
+
+      - name: Collect the installer to sign
+        if: env.HAS_ESIGNER == 'true'
+        run: |
+          New-Item -ItemType Directory -Force -Path msi-to-sign, msi-signed | Out-Null
+          Move-Item "YajesPlus-$env:VERSION.msi" "msi-to-sign\YajesPlus-$env:VERSION.msi" -Force
+
+      - name: Sign the installer (only when the eSigner secrets exist)
+        if: env.HAS_ESIGNER == 'true'
+        uses: sslcom/esigner-codesign@develop
+        with:
+          command: batch_sign
+          username: ${{ secrets.ES_USERNAME }}
+          password: ${{ secrets.ES_PASSWORD }}
+          credential_id: ${{ secrets.ES_CREDENTIAL_ID }}
+          totp_secret: ${{ secrets.ES_TOTP_SECRET }}
+          dir_path: ${{ github.workspace }}/msi-to-sign
+          output_path: ${{ github.workspace }}/msi-signed
+          malware_block: false
+          environment_name: PROD
+
+      - name: Put the signed installer back and check it
+        if: env.HAS_ESIGNER == 'true'
+        run: |
+          Move-Item "msi-signed\YajesPlus-$env:VERSION.msi" "YajesPlus-$env:VERSION.msi" -Force
+          $sig = Get-AuthenticodeSignature "YajesPlus-$env:VERSION.msi"
+          if ($sig.Status -ne 'Valid') { throw "The MSI is not validly signed: $($sig.Status) $($sig.StatusMessage)" }
+          Write-Host "MSI signed by $($sig.SignerCertificate.Subject)"
+          Remove-Item msi-to-sign, msi-signed -Recurse -Force
+
+      - name: Build note when unsigned
+        if: env.HAS_ESIGNER != 'true'
+        run: Write-Host '::notice::Unsigned build (no ES_USERNAME / ES_PASSWORD / ES_CREDENTIAL_ID / ES_TOTP_SECRET secrets). See docs/HANDOFF.md "Code signing".'
 
       - name: Test installer and first start on Windows
         run: |

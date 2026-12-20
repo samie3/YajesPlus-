@@ -3243,10 +3243,10 @@ public partial class YajesForm : MaterialForm
 		}
 	}
 
+	// Settings open in the Web UI (Settings page, Arabic and English); the old Settings window is not shown any more.
 	private void materialButton31_Click_1(object sender, EventArgs e)
 	{
-		GeneralSettings generalSettings = new GeneralSettings(this);
-		generalSettings.ShowDialog();
+		OpenWebPage("settings");
 	}
 
 	private CaptionModel GetCurrent(DataGridView dataGridView1)
@@ -3367,14 +3367,7 @@ public partial class YajesForm : MaterialForm
 
 	public void OpenGeneralSettings()
 	{
-		try
-		{
-			GeneralSettings generalSettings = new GeneralSettings();
-			generalSettings.ShowDialog();
-		}
-		catch (Exception)
-		{
-		}
+		OpenWebPage("settings");
 	}
 
 	public void checkForPendingSchedules(bool forceRetart = false)

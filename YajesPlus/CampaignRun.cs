@@ -51,6 +51,19 @@ internal interface ICampaignRunEngine
 	void Release();
 
 	List<CampaignRunTarget> Targets();
+
+	/// <summary>The campaign's id in the crash-safe sending queue (SendQueue).</summary>
+	string QueueId { get; }
+
+	/// <summary>True while the numbers are being checked on WhatsApp before sending ("Skip numbers not on WhatsApp").</summary>
+	bool Checking { get; }
+
+	int CheckedCount { get; }
+
+	int CheckTotal { get; }
+
+	/// <summary>Skips the number check and sends to everyone.</summary>
+	void SkipCheck();
 }
 
 internal sealed class CampaignRunTarget
@@ -196,6 +209,8 @@ internal sealed class CampaignRunMonitor
 			return "sent";
 		case "BlockListed_Ignored":
 		case "SafeMode_Ignored":
+		// The app stopped in the middle of this one send (crash, power loss): it may have gone out, so it is not sent again.
+		case "Interrupted":
 			return "skipped";
 		default:
 			return "failed";

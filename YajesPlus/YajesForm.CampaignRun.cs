@@ -345,7 +345,8 @@ public partial class YajesForm
 				pauseFrom = pace.delayAfterMessagesFrom,
 				pauseTo = pace.delayAfterMessagesTo
 			},
-			reportId = monitor.ReportId ?? ""
+			reportId = monitor.ReportId ?? "",
+			check = state == "checking" ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null
 		};
 	}
 
@@ -354,6 +355,10 @@ public partial class YajesForm
 		if (runCancelled)
 		{
 			return "cancelled";
+		}
+		if (engine.Checking && engine.Status == CampaignStatusEnum.NotStarted)
+		{
+			return engine.Monitor.StopRequested ? "stopping" : "checking";
 		}
 		switch (engine.Status)
 		{
@@ -538,6 +543,9 @@ public partial class YajesForm
 			return RunCommandDone();
 		case "campaign-run.pause":
 			RequireRun(engine).Pause();
+			return RunCommandDone();
+		case "campaign-run.skip-check":
+			RequireRun(engine).SkipCheck();
 			return RunCommandDone();
 		case "campaign-run.resume":
 			RequireRun(engine).Resume();
@@ -737,6 +745,8 @@ public partial class YajesForm
 			return rtl ? "الرقم ليس على واتساب" : "Not on WhatsApp";
 		case "BlockListed_Ignored":
 			return rtl ? "في قائمة الحظر" : "In your block list";
+		case "Interrupted":
+			return rtl ? "لم يُرسل مرة أخرى: توقف التطبيق أثناء الإرسال لهذا الرقم" : "Not sent again: the app stopped while sending to this one";
 		case "SafeMode_Ignored":
 			return rtl ? "تم التخطي للأمان (لا محادثة سابقة أو فترة انتظار)" : "Skipped for safety (no earlier chat, or cooling down)";
 		case "CantSend_Group_Admin_Only_Or_Removed":

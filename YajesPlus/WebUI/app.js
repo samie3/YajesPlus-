@@ -447,6 +447,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     state.campaign = normalizeCampaign(next.campaign);
     state.running = !!next.running;
+    state.interrupted = Array.isArray(next.interrupted) ? next.interrupted : [];
     if (next.advanced && typeof next.advanced === "object") {
       state.advanced = Object.assign({}, state.advanced, next.advanced);
     }
@@ -700,7 +701,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const done = steps.filter((step) => step.done).length;
     const next = steps.find((step) => !step.done);
     let nextCard;
-    if (state.running) {
+    const unfinished = Array.isArray(state.interrupted) ? state.interrupted : [];
+    if (!state.running && unfinished.length) {
+      // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
+      const c = unfinished[0];
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${icon("alert")}${esc(t("rel14.resumeEyebrow"))}</span>
+          <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? " " + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}">${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
+    } else if (state.running) {
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
           <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
@@ -2264,6 +2272,80 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // Block list (Settings > Sending): numbers that never get a message. Replaces the old Settings window's block list.
+  let blockList = null;
+  let blockListLoading = false;
+
+  function loadBlockList(force) {
+    if ((blockList && !force) || blockListLoading) return;
+    blockListLoading = true;
+    bridge.send("blocklist.get", {}).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : [];
+    }).catch(() => {
+      blockList = [];
+    }).finally(() => {
+      blockListLoading = false;
+      if (route === "settings" && settingsTab === "sending") render();
+    });
+  }
+
+  function saveBlockList() {
+    const box = document.getElementById("blocklist-numbers");
+    if (!box) return;
+    const numbers = box.value.split(/[\s,;]+/).map((n) => latinDigits(n).replace(/[^0-9]/g, "")).filter((n) => n.length >= 5);
+    const unique = Array.from(new Set(numbers));
+    bridge.send("blocklist.save", { numbers: unique }).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : unique;
+      render();
+      toast(t("rel14.blockSaved", { count: blockList.length }), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function blockListCard() {
+    loadBlockList();
+    const count = blockList ? blockList.length : 0;
+    const body = blockList === null
+      ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
+        <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
+    return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
+  }
+
+  // Campaigns left unfinished by a crash, power cut or restart (crash-safe sending queue). Shown on Home and on the
+  // campaign page; "Resume" continues with the numbers not sent yet and never sends to a number twice.
+  function resumeSummary(c) {
+    let text = t("rel14.resumeSummary", { sent: num(c.sent || 0), total: num(c.total || 0), left: num(c.left || 0) });
+    if (c.interrupted > 0) text += " " + t("rel14.resumeInterrupted", { count: num(c.interrupted) });
+    return text;
+  }
+
+  function resumeCardsHtml() {
+    const list = Array.isArray(state.interrupted) ? state.interrupted : [];
+    if (!list.length) return "";
+    return `<section class="card resume-card"><div class="card-header"><div><h2>${esc(t("rel14.resumeTitle"))}</h2><p>${esc(t("rel14.resumeBody"))}</p></div></div><div class="card-body">${list.map((c) => `<div class="resume-row">
+        <div class="resume-copy"><strong dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</strong><small>${esc(t(c.kind === "groups" ? "run.kind.groups" : "run.kind.contacts"))} · ${esc(resumeSummary(c))}${c.at ? " · " + esc(formatDate(c.at, "auto")) : ""}</small></div>
+        <div class="resume-actions"><button type="button" class="button primary small" data-action="queue-resume" data-id="${esc(c.id)}">${icon("play")}${esc(t("rel14.resume"))}</button><button type="button" class="button ghost small" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>
+      </div>`).join("")}</div></section>`;
+  }
+
+  function resumeQueued(id) {
+    if (!id) return;
+    bridge.send("send-queue.resume", { id }).then(() => {
+      toast(t("rel14.resumed"), "success");
+      navigate("campaign-run");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function discardQueued(id) {
+    if (!id) return;
+    confirmAction(t("rel14.discardTitle"), t("rel14.discardBody"), t("rel14.discard"), () => {
+      bridge.send("send-queue.discard", { id }).then(() => {
+        state.interrupted = (state.interrupted || []).filter((c) => c.id !== id);
+        render();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
+  }
+
   function loadReportsCampaigns(force) {
     if ((reportsCampaignsLoaded && !force) || reportsCampaignsLoading) return;
     reportsCampaignsLoading = true;
@@ -2641,7 +2723,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + `</div>`;
+        + `</div>`
+        + blockListCard();
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",
@@ -3763,6 +3846,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "open-activity": settingsTab = "activity"; navigate("settings"); break;
       case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
+      case "blocklist-save": saveBlockList(); break;
+      case "queue-resume": resumeQueued(element.getAttribute("data-id")); break;
+      case "queue-discard": discardQueued(element.getAttribute("data-id")); break;
       case "save-template": saveTemplate(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
@@ -4388,6 +4474,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    resumeCards: resumeCardsHtml,
     whatsapp: whatsappInfo,
     whatsappConnected,
     whatsappNotice,

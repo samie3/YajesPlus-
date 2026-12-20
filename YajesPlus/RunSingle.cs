@@ -27,7 +27,7 @@ using WASender;
 
 namespace YajesPlus;
 
-public class RunSingle : MaterialForm, ICampaignRunEngine
+public partial class RunSingle : MaterialForm, ICampaignRunEngine
 {
 	private WASenderSingleTransModel wASenderSingleTransModel;
 
@@ -440,6 +440,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 		if (schedulesModel != null)
 		{
 			await Task.Delay(2000);
+			OpenSendJournal();
 			if (generalSettingsModel.filterNumbersBeforeSendingMessage)
 			{
 				oppUpFilter();
@@ -1224,8 +1225,15 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 					}
 				}
 				List<string> blockList = Config.getAllBlockListes();
+				int queueIndex = -1;
 				foreach (ContactModel item in wASenderSingleTransModel.contactList)
 				{
+					queueIndex++;
+					if (QueueSettled(queueIndex))
+					{
+						// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+						continue;
+					}
 					writetrace("Starting for = " + item.number);
 					runMonitor.Begin(item.number, item.name);
 					bool isBlockListed = false;
@@ -1395,6 +1403,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 					}
 					else
 					{
+						QueueBeforeSend(queueIndex);
 						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
 						if (wASenderSingleTransModel.IsRotateMessages)
@@ -1526,6 +1535,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 							item.sendStatusModel.sendStatusEnum = SendStatusEnum.Failed;
 						}
 					}
+					QueueAfter(queueIndex, item);
 					updateGrid();
 				}
 			}
@@ -1861,6 +1871,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 		string text = AutomationCommon.GenerateReport(wASenderSingleTransModel);
 		// The report is kept by the app and shown in the main window (Campaign results), not opened as a file.
 		runMonitor.Finish();
+		QueueFinish();
 		waSenderForm.SaveCampaignRunReport(this);
 		if (schedulesModel != null)
 		{
@@ -1893,6 +1904,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 
 	private void btnSTart_Click(object sender, EventArgs e)
 	{
+		OpenSendJournal();
 		if (generalSettingsModel.filterNumbersBeforeSendingMessage)
 		{
 			oppUpFilter();
@@ -1903,18 +1915,11 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 		}
 	}
 
+	// Checking the numbers before sending now happens inside the campaign run page (RunSingle.Queue.cs), not in the old
+	// Quick filter window.
 	private void oppUpFilter()
 	{
-		QuickFilter quickFilter = new QuickFilter(wASenderSingleTransModel, this);
-		quickFilter.Show();
-	}
-
-	public void returnFromQuickFilter(WASenderSingleTransModel _wASenderSingleTransModel, bool isSkiped = false)
-	{
-		string value = JsonConvert.SerializeObject(_wASenderSingleTransModel);
-		wASenderSingleTransModel = JsonConvert.DeserializeObject<WASenderSingleTransModel>(value);
-		isSkippedNumberCHecking = isSkiped;
-		btnStartClick();
+		StartPrecheck();
 	}
 
 	private async void btnStartClick()
@@ -2132,6 +2137,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 		runReleased = true;
 		IsStopped = true;
 		IsPaused = false;
+		QueueRelease();
 		try
 		{
 			timerInitChecker?.Stop();
@@ -2181,7 +2187,7 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 				Name = contact.name,
 				Sender = contact.senderName,
 				Done = contact.sendStatusModel != null && contact.sendStatusModel.isDone,
-				Status = contact.sendStatusModel != null ? contact.sendStatusModel.sendStatusEnum.ToString() : ""
+				Status = QueueInterrupted(contact) ? "Interrupted" : contact.sendStatusModel != null ? contact.sendStatusModel.sendStatusEnum.ToString() : ""
 			});
 		}
 		return list;
