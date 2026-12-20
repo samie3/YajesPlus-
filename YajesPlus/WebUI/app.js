@@ -2767,7 +2767,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const steps = [
       { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
       { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
-      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "onboarding.campaign.button", run: () => navigate("composer") }
+      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "onboarding.campaign.button", run: () => navigate("quick-send") }
     ];
     // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
     let chosen = false;
