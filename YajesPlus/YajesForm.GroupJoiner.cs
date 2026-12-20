@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
 using WASender;
+using YajesPlus.Contacts;
 
 namespace YajesPlus;
 
@@ -129,20 +130,11 @@ public partial class YajesForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
-			{
-				Title = GroupJoinerText("Import group links", "استيراد روابط المجموعات"),
-				Filter = GroupJoinerText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-				DefaultExt = "xlsx",
-				CheckFileExists = true,
-				Multiselect = false,
-				RestoreDirectory = true
-			});
-			if (dialog.ShowDialog(this) != DialogResult.OK)
+			path = PickImportFile("Import group links", "استيراد روابط المجموعات");
+			if (path == null)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, added = 0, duplicates = 0, state = GroupJoinerSnapshot() } };
 			}
-			path = dialog.FileName;
 		}
 		List<string> incoming = ReadGroupJoinerExcel(path);
 		AddGroupJoinerLinks(incoming, out int added, out int duplicates);
@@ -371,30 +363,13 @@ public partial class YajesForm
 		return "https://chat.whatsapp.com/" + code;
 	}
 
+	/// <summary>Group invite links from any file type: every link found in any cell.</summary>
 	private static List<string> ReadGroupJoinerExcel(string path)
 	{
-		if (!File.Exists(path))
-		{
-			throw new InvalidOperationException(GroupJoinerText("That Excel file was not found.", "لم يُعثر على ملف Excel هذا."));
-		}
 		List<string> links = new List<string>();
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage package = new ExcelPackage(new FileInfo(path));
-		ExcelWorksheet sheet = package.Workbook.Worksheets.FirstOrDefault();
-		if (sheet == null || sheet.Dimension == null)
+		foreach (string cell in ReadImportFileCells(path))
 		{
-			return links;
-		}
-		int firstRow = 1;
-		string header = Convert.ToString(sheet.Cells[1, 1].Value) ?? "";
-		if (header.Trim().Length > 0 && header.IndexOf("chat.whatsapp.com", StringComparison.OrdinalIgnoreCase) < 0)
-		{
-			firstRow = 2;
-		}
-		for (int row = firstRow; row <= sheet.Dimension.End.Row; row++)
-		{
-			string value = Convert.ToString(sheet.Cells[row, 1].Value) ?? "";
-			links.AddRange(ParseGroupJoinerLinks(value));
+			links.AddRange(ParseGroupJoinerLinks(cell));
 		}
 		return links;
 	}

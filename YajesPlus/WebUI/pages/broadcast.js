@@ -109,7 +109,7 @@
     "broadcast.targetsPlaceholder": "Paste numbers here…",
     "broadcast.groupsPlaceholder": "Paste group links here…",
     "broadcast.import": "Normalize & dedupe",
-    "broadcast.importCsv": "Import CSV",
+    "broadcast.importCsv": "Import file",
     "broadcast.imported": "{count} numbers ready",
     "broadcast.importedDuplicates": "{count} duplicates removed",
     "broadcast.importedInvalid": "{count} invalid lines skipped",
@@ -281,7 +281,7 @@
     "broadcast.targetsPlaceholder": "الصق الأرقام هنا…",
     "broadcast.groupsPlaceholder": "الصق روابط المجموعات هنا…",
     "broadcast.import": "تنسيق وإزالة التكرار",
-    "broadcast.importCsv": "استيراد CSV",
+    "broadcast.importCsv": "استيراد ملف",
     "broadcast.imported": "{count} رقمًا جاهزًا",
     "broadcast.importedDuplicates": "أُزيل {count} مكررًا",
     "broadcast.importedInvalid": "تُخطّي {count} سطرًا غير صالح",
@@ -1217,7 +1217,7 @@
   }
 
   function importCsv(body, editor) {
-    ui.bridge.send("broadcast.pick-file", { purpose: "csv" }, 600000).then(function (data) {
+    ui.bridge.send("broadcast.pick-file", { purpose: "csv", kind: editor.kind }, 600000).then(function (data) {
       if (!data || data.cancelled) return;
       var textarea = body.querySelector("#bc-f-targets");
       if (!textarea || !data.text) return;

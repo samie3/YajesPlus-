@@ -1657,113 +1657,14 @@ public partial class YajesForm : MaterialForm
 
 	private void btnUploadExcel_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
-		openFileDialog.Title = Strings.SelectExcel;
-		openFileDialog.DefaultExt = "xlsx";
-		openFileDialog.Filter = "Excel Files|*.xlsx;";
-		openFileDialog.Multiselect = false;
-		if (openFileDialog.ShowDialog() != DialogResult.OK)
-		{
-			return;
-		}
-		string fileName = openFileDialog.FileName;
-		FileInfo fileInfo = new FileInfo(fileName);
-		if (fileInfo.Extension != ".xlsx")
-		{
-			Utils.showAlert(Strings.PleaseselectExcelfilesformatonly, Alert.enmType.Error);
-			return;
-		}
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage excelPackage = new ExcelPackage(fileInfo);
+		// Same import as the web page (any file type, results in the page); YajesForm.FileImport.cs.
 		try
 		{
-			ExcelWorksheet excelWorksheet = excelPackage.Workbook.Worksheets.FirstOrDefault();
-			if (excelWorksheet == null || excelWorksheet.Dimension == null || excelWorksheet.Dimension.Rows < 2)
-			{
-				Utils.showAlert("No phone numbers found in this file.", Alert.enmType.Error);
-				return;
-			}
-			int num = gridTargets.Rows.Count - 1;
-			int columns = excelWorksheet.Dimension.Columns;
-			if (columns > 2)
-			{
-				for (int i = 3; i <= columns; i++)
-				{
-					try
-					{
-						string headerText = excelWorksheet.Cells[1, i].Value.ToString();
-						gridTargets.Columns.Add("NewColumn" + i, headerText);
-					}
-					catch (Exception)
-					{
-					}
-				}
-			}
-			SuspendMainRefresh();
-			try
-			{
-				for (int j = 1; j < excelWorksheet.Dimension.Rows; j++)
-				{
-					try
-					{
-						gridTargets.Rows.Add();
-						string text2 = excelWorksheet.Cells[j + 1, 1].Value.ToString();
-						try
-						{
-							text2 = text2.Replace("+", "");
-							text2 = text2.Replace(" ", "");
-							text2 = text2.Replace(" ", "");
-							long num2 = Convert.ToInt64(text2);
-						}
-						catch (Exception)
-						{
-						}
-						string value = "";
-						try
-						{
-							value = excelWorksheet.Cells[j + 1, 2].Value.ToString();
-						}
-						catch (Exception)
-						{
-						}
-						gridTargets.Rows[num].Cells[0].Value = text2;
-						gridTargets.Rows[num].Cells[1].Value = value;
-						try
-						{
-							if (columns > 1)
-							{
-								for (int k = 2; k <= columns; k++)
-								{
-									try
-									{
-										string value2 = excelWorksheet.Cells[j + 1, k].Value.ToString();
-										gridTargets.Rows[num].Cells[k - 1].Value = value2;
-									}
-									catch (Exception)
-									{
-									}
-								}
-							}
-						}
-						catch (Exception)
-						{
-						}
-					}
-					catch (Exception)
-					{
-					}
-					num++;
-				}
-			}
-			finally
-			{
-				ResumeMainRefresh();
-			}
+			ImportWebContactsFile();
 		}
-		catch (Exception ex7)
+		catch (InvalidOperationException ex)
 		{
-			Utils.LogError("YajesForm", ex7);
-			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
+			Notice("Import", "الاستيراد", ex.Message, ex.Message);
 		}
 	}
 
@@ -2068,52 +1969,13 @@ public partial class YajesForm : MaterialForm
 
 	private void btnUploadExcelGroup_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
-		openFileDialog.Title = Strings.SelectExcel;
-		openFileDialog.DefaultExt = "xlsx";
-		openFileDialog.Filter = "Excel Files|*.xlsx;";
-		openFileDialog.Multiselect = false;
-		if (openFileDialog.ShowDialog() != DialogResult.OK)
-		{
-			return;
-		}
-		string fileName = openFileDialog.FileName;
-		FileInfo fileInfo = new FileInfo(fileName);
-		if (fileInfo.Extension != ".xlsx")
-		{
-			Utils.showAlert(Strings.PleaseselectExcelfilesformatonly, Alert.enmType.Error);
-			return;
-		}
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage excelPackage = new ExcelPackage(fileInfo);
 		try
 		{
-			ExcelWorksheet excelWorksheet = excelPackage.Workbook.Worksheets.FirstOrDefault();
-			if (excelWorksheet == null || excelWorksheet.Dimension == null || excelWorksheet.Dimension.Rows < 2)
-			{
-				Utils.showAlert("No groups found in this file.", Alert.enmType.Error);
-				return;
-			}
-			int num = gridTargetsGroup.Rows.Count - 1;
-			for (int i = 1; i < excelWorksheet.Dimension.Rows; i++)
-			{
-				gridTargetsGroup.Rows.Add();
-				gridTargetsGroup.Rows[num].Cells[0].Value = excelWorksheet.Cells[i + 1, 1].Value.ToString();
-				gridTargetsGroup.Rows[num].Cells[1].Value = excelWorksheet.Cells[i + 1, 2].Value.ToString();
-				try
-				{
-					gridTargetsGroup.Rows[num].Cells[2].Value = excelWorksheet.Cells[i + 1, 3].Value.ToString();
-				}
-				catch (Exception)
-				{
-				}
-				num++;
-			}
+			ImportWebGroupsFile();
 		}
-		catch (Exception ex2)
+		catch (InvalidOperationException ex)
 		{
-			Utils.LogError("YajesForm", ex2);
-			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
+			Notice("Import", "الاستيراد", ex.Message, ex.Message);
 		}
 	}
 

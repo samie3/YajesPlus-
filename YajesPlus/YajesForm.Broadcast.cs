@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using WASender;
+using YajesPlus.Contacts;
 
 namespace YajesPlus
 {
@@ -1396,8 +1397,8 @@ namespace YajesPlus
 			string title;
 			if (purpose == "csv")
 			{
-				title = BroadcastText("Import numbers from a file", "استيراد الأرقام من ملف");
-				filter = BroadcastText("CSV or text file (*.csv;*.txt)|*.csv;*.txt|All files (*.*)|*.*", "ملف CSV أو نص (*.csv;*.txt)|*.csv;*.txt|كل الملفات (*.*)|*.*");
+				title = BroadcastText("Import from a file", "استيراد من ملف");
+				filter = ContactFileReader.DialogFilter(Strings.IsRTL());
 			}
 			else if (purpose == "status")
 			{
@@ -1433,11 +1434,18 @@ namespace YajesPlus
 				}
 				if (purpose == "csv")
 				{
-					if (size > 10L * 1024L * 1024L)
+					// Any file type (YajesForm.FileImport.cs). Numbers come back clean, one per line; for a group broadcast
+					// every cell is returned so the page can pick the group ids.
+					string text;
+					if (string.Equals(payload.Value<string>("kind"), "group", StringComparison.OrdinalIgnoreCase))
 					{
-						throw new InvalidOperationException(BroadcastText("That file is too large. Choose a CSV under 10 MB.", "الملف كبير جدًا. اختر ملف CSV أقل من 10 ميغابايت."));
+						text = string.Join("\n", ReadImportFileCells(path));
 					}
-					string text = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF');
+					else
+					{
+						ContactFileImportResult imported = ImportContactsFromFile(path, null, 100000);
+						text = string.Join("\n", imported.Contacts.Select(contact => contact.Number));
+					}
 					return new WebCommandResult
 					{
 						Data = new

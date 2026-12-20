@@ -62,6 +62,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let paletteFocusBefore = null;
   let composerSaveTimer = null;
   let composerButtons = {};
+  let composerButtonMeta = {};
   let composerButtonsRestored = false;
   let previewExpanded = false;
   const previewRandom = 1000 + Math.floor(Math.random() * 9000);
@@ -94,6 +95,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
   let templates = loadJson(TEMPLATES_KEY, []);
+  // Built-in and saved templates from the Templates page (C# templates.state), shown in the composer dropdown.
+  let libraryTemplates = [];
+  let libraryLoadedAt = 0;
   let activity = loadJson(ACTIVITY_KEY, []);
 
   const ICONS = {
@@ -396,7 +400,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
     if (!composerButtonsRestored) {
       composerButtonsRestored = true;
-      restoreComposerButtons(next.savedButtons);
+      restoreComposerButtons(next.savedButtons, next.savedButtonMeta);
     }
     state.campaign = normalizeCampaign(next.campaign);
     state.running = !!next.running;
@@ -429,7 +433,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return result;
   }
 
-  function restoreComposerButtons(saved) {
+  function restoreComposerButtons(saved, meta) {
+    if (meta && typeof meta === "object") {
+      Object.keys(meta).forEach((key) => {
+        const item = meta[key] || {};
+        composerButtonMeta[key] = { title: String(item.title || ""), footer: String(item.footer || "") };
+      });
+    }
     if (!saved || typeof saved !== "object") return;
     Object.keys(saved).forEach((key) => {
       const buttons = saved[key];
@@ -890,8 +900,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const segments = Math.max(1, Math.ceil(count / 153));
     const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
-    const templatesForAudience = templates.filter((item) => !item.audience || item.audience === audience);
-    const options = templatesForAudience.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("");
+    const options = templateOptionsHtml();
     return `<div class="page">
       ${header("composer.title", "composer.subtitle", `
         <button class="button secondary" data-action="open-buttons">${icon("plus")}${esc(t("composer.buttons"))}</button>
@@ -1192,6 +1201,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function openButtonsModal() {
     const key = audience + ":" + variant;
     const current = composerButtons[key] || [];
+    const meta = composerButtonMeta[key] || {};
     const body = showModal(t("composer.buttonsTitle"), t("composer.buttonsBody"), [
       { label: t("modal.cancel") },
       { label: t("composer.buttonsSave"), kind: "primary", onClick: (element) => {
@@ -1204,6 +1214,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const footer = (element.querySelector("#buttons-footer")?.value || "").trim();
         bridge.send("save-buttons", { audience, variant, title, footer, buttons }).then((data) => {
           composerButtons[key] = buttons;
+          composerButtonMeta[key] = data && data.count ? { title: title.slice(0, 60), footer: footer.slice(0, 60) } : { title: "", footer: "" };
           updatePreviewBubble();
           toast(data && data.count ? t("composer.buttonsSaved", { count: num(data.count) }) : t("composer.buttonsCleared"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -1219,8 +1230,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       </div>`;
     }).join("");
     body.innerHTML = `<div class="field-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60"></label>
-      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60"></label>
+      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60" dir="auto" value="${esc(meta.title || "")}"></label>
+      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60" dir="auto" value="${esc(meta.footer || "")}"></label>
     </div>${rows}<div class="text-xs subtle">${esc(t("composer.buttonsHint"))}</div>`;
     window.YAJES.composerKit.bindButtonRows(body, 3);
   }
@@ -1233,7 +1244,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const moreHtml = long ? `<button type="button" class="wa-more" data-action="preview-expand">${esc(t(previewExpanded ? "composer.showLess" : "composer.expand"))}</button>` : "";
     const saved = composerButtons[audience + ":" + variant] || [];
     const buttonsHtml = saved.length ? `<div class="wa-buttons">${saved.map((item) => `<span class="wa-btn">${esc(item.text)}</span>`).join("")}</div>` : "";
-    return `${textHtml}${moreHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
+    // Title and footer of a button message (WhatsApp shows them above and below the text).
+    const meta = saved.length ? (composerButtonMeta[audience + ":" + variant] || {}) : {};
+    const titleHtml = meta.title ? `<div class="wa-title" dir="auto">${esc(meta.title)}</div>` : "";
+    const footerHtml = meta.footer ? `<div class="wa-footer" dir="auto">${esc(meta.footer)}</div>` : "";
+    return `${titleHtml}${textHtml}${moreHtml}${footerHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
   }
 
   function updatePreviewBubble() {
@@ -1268,10 +1283,48 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (state.messages[audience]) state.messages[audience][variant] = text;
   }
 
+  // Dropdown: my quick templates, then the template library with the interface language first.
+  function templateOptionsHtml() {
+    const option = (item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`;
+    const mine = templates.filter((item) => !item.audience || item.audience === audience);
+    const first = state.language === "ar" ? "ar" : "en";
+    const own = libraryTemplates.filter((item) => item.lang === first);
+    const other = libraryTemplates.filter((item) => item.lang !== first);
+    if (!own.length && !other.length) return mine.map(option).join("");
+    let html = mine.length ? `<optgroup label="${esc(t("composer.tplMine"))}">${mine.map(option).join("")}</optgroup>` : "";
+    if (own.length) html += `<optgroup label="${esc(t("composer.tplLibrary"))}">${own.map(option).join("")}</optgroup>`;
+    if (other.length) html += `<optgroup label="${esc(t("composer.tplLibraryOther"))}">${other.map(option).join("")}</optgroup>`;
+    return html;
+  }
+
+  function findComposerTemplate(id) {
+    return templates.find((item) => item.id === id) || libraryTemplates.find((item) => item.id === id) || null;
+  }
+
+  function loadLibraryTemplates() {
+    if (Date.now() - libraryLoadedAt < 15000 || !bridge.available) return;
+    libraryLoadedAt = Date.now();
+    bridge.send("templates.state", {}, 20000).then((data) => {
+      const rows = [].concat(Array.isArray(data && data.customs) ? data.customs : [], Array.isArray(data && data.builtins) ? data.builtins : []);
+      libraryTemplates = rows.filter((item) => item && item.id && item.text).map((item) => ({
+        id: "lib:" + item.id,
+        name: String(item.name || ""),
+        text: String(item.text || ""),
+        lang: item.lang === "ar" ? "ar" : "en"
+      }));
+      const select = document.getElementById("template-select");
+      if (!select) return;
+      const value = select.value;
+      select.innerHTML = `<option value="">${esc(t("composer.templateNone"))}</option>${templateOptionsHtml()}`;
+      select.value = value;
+    }).catch(() => { libraryLoadedAt = 0; });
+  }
+
   function bindComposer() {
     const textarea = document.getElementById("composer-text");
     const select = document.getElementById("template-select");
     if (!textarea) return;
+    loadLibraryTemplates();
     if (window.YAJES.composerKit) {
       // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the preview recipient.
       window.YAJES.composerKit.mount(document.getElementById("composer-kit"), textarea, {
@@ -1297,7 +1350,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     if (select) {
       select.addEventListener("change", () => {
-        const found = templates.find((item) => item.id === select.value);
+        const found = findComposerTemplate(select.value);
         selectedTemplateId = select.value;
         if (!found) return;
         textarea.value = found.text;
@@ -1826,7 +1879,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function uploadContactCsv() {
-    bridge.send("contacts-file-pick", {}).then((data) => {
+    bridge.send("contacts-file-pick", {}, 600000).then((data) => {
       if (!data || data.cancelled) return;
       applyContactCsvSnapshot(data);
       toast(t("contactCsv.loadedToast", { count: num(contactCsvState.rows.length) }), "success");
@@ -3431,6 +3484,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       toast(t("composer.templateNone"), "info");
       return;
     }
+    if (id.indexOf("lib:") === 0) {
+      toast(t("composer.tplLibraryManage"), "info");
+      return;
+    }
     const found = templates.find((item) => item.id === id);
     if (!found) return;
     confirmAction(t("common.delete"), found.name, t("modal.remove"), () => {
@@ -3770,15 +3827,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
-  function importRows(command, groups) {    const before = groups ? state.counts.groups : state.counts.contacts;
-    bridge.send(command, {}).then((data) => {
-      const after = data && typeof data.count === "number" ? data.count : before;
-      const delta = Math.max(0, after - before);
-      if (delta > 0) {
-        logActivity(groups ? "importGroups" : "importContacts", { value: String(delta) });
-        toast(t(groups ? "contacts.importedGroups" : "contacts.imported", { count: delta }), "success");
+  function importRows(command, groups) {
+    // Any file type is read in C# (YajesForm.FileImport.cs); the result says what was added and what was skipped.
+    bridge.send(command, {}, 600000).then((data) => {
+      if (!data || data.cancelled) return;
+      const added = Number(data.added) || 0;
+      const parts = [];
+      if (added > 0) parts.push(t(groups ? "import.addedGroups" : "import.added", { count: num(added) }));
+      if (data.duplicates) parts.push(t("import.duplicates", { count: num(data.duplicates) }));
+      if (data.invalid) parts.push(t("import.invalid", { count: num(data.invalid) }));
+      if (data.existing) parts.push(t("import.existing", { count: num(data.existing) }));
+      if (data.overLimit) parts.push(t("import.overLimit", { count: num(data.overLimit) }));
+      if (added > 0) {
+        logActivity(groups ? "importGroups" : "importContacts", { value: String(added) });
+        toast(parts.join(" · "), "success");
+      } else if (parts.length) {
+        toast(t(groups ? "import.noneGroups" : "import.none") + ": " + parts.join(" · "), "info");
       } else {
-        toast(t("contacts.importNoChange"), "info");
+        toast(t(groups ? "import.noGroups" : "import.noNumbers"), "warning");
       }
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }

@@ -250,29 +250,21 @@ public partial class YajesForm
 		string path = payload.Value<string>("path") ?? "";
 		if (string.IsNullOrWhiteSpace(path))
 		{
-			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
-			{
-				Title = GoogleSyncText("Choose a Google Contacts CSV", "اختر ملف CSV لجهات Google"),
-				Filter = GoogleSyncText("CSV file (*.csv)|*.csv|All files (*.*)|*.*", "ملف CSV (*.csv)|*.csv|كل الملفات (*.*)|*.*"),
-				DefaultExt = "csv",
-				CheckFileExists = true,
-				Multiselect = false,
-				RestoreDirectory = true
-			});
-			if (dialog.ShowDialog(this) != DialogResult.OK)
+			path = PickImportFile("Choose a contacts file", "اختر ملف جهات اتصال");
+			if (path == null)
 			{
 				return new WebCommandResult { Data = new { cancelled = true } };
 			}
-			path = dialog.FileName;
 		}
 		if (!File.Exists(path))
 		{
-			throw new FileNotFoundException(GoogleSyncText("The CSV file was not found.", "لم يتم العثور على ملف CSV."), path);
+			throw new FileNotFoundException(GoogleSyncText("The file was not found.", "لم يتم العثور على الملف."), path);
 		}
-		GoogleSyncParseResult result = GoogleSyncParseCsv(File.ReadAllText(path, Encoding.UTF8), "csv");
+		// Any file type (YajesForm.FileImport.cs), turned into CSV rows for the Google Contacts column matching.
+		GoogleSyncParseResult result = GoogleSyncParseCsv(ContactFileReader.ToCsv(ReadImportFile(path)), "csv");
 		if (result.Rows.Count == 0 && result.Duplicates == 0)
 		{
-			throw new InvalidOperationException(GoogleSyncText("No usable phone numbers were found in that CSV.", "لم يتم العثور على أرقام هاتف صالحة في ملف CSV."));
+			throw new InvalidOperationException(GoogleSyncText("No usable phone numbers were found in that file.", "لم يتم العثور على أرقام هاتف صالحة في هذا الملف."));
 		}
 		return new WebCommandResult { Data = GoogleSyncImportPayload(result) };
 	}

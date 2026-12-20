@@ -387,6 +387,7 @@ public partial class YajesForm
 				groups = new[] { txtMsgOneGroup.Text ?? "", txtMsgTwoGroup.Text ?? "", txtMsgTHreeGroup.Text ?? "", txtMsgFourGroup.Text ?? "", txtMsgFiveGroup.Text ?? "" }
 			},
 			savedButtons = ReadSavedButtonsForWeb(),
+			savedButtonMeta = ReadSavedButtonMetaForWeb(),
 			campaign = CampaignWebState(),
 			pacing = new
 			{
@@ -444,8 +445,8 @@ public partial class YajesForm
 		}
 		ButtonHolderModel holder = new ButtonHolderModel
 		{
-			title = (payload.Value<string>("title") ?? "").Trim(),
-			footer = (payload.Value<string>("footer") ?? "").Trim(),
+			title = CapButtonMeta(payload.Value<string>("title")),
+			footer = CapButtonMeta(payload.Value<string>("footer")),
 			buttons = new List<ButtonsModel>()
 		};
 		foreach (JToken token in items)
@@ -523,6 +524,42 @@ public partial class YajesForm
 		};
 	}
 
+	/// <summary>Title and footer of a button message: one line, at most 60 characters (WhatsApp's limit).</summary>
+	private static string CapButtonMeta(string value)
+	{
+		string text = (value ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+		return text.Length > 60 ? text.Substring(0, 60).TrimEnd() : text;
+	}
+
+	/// <summary>Title and footer saved with each slot's buttons, keyed like savedButtons ("contacts:0").</summary>
+	private Dictionary<string, object> ReadSavedButtonMetaForWeb()
+	{
+		Dictionary<string, object> result = new Dictionary<string, object>();
+		List<ButtonHolderModel>[] contacts = { buttonsModelList1, buttonsModelList2, buttonsModelList3, buttonsModelList4, buttonsModelList5 };
+		List<ButtonHolderModel>[] groups = { buttonsModelList6, buttonsModelList7, buttonsModelList8, buttonsModelList9, buttonsModelList10 };
+		for (int variant = 0; variant < 5; variant++)
+		{
+			AddSavedButtonMeta(result, "contacts", variant, contacts[variant]);
+			AddSavedButtonMeta(result, "groups", variant, groups[variant]);
+		}
+		return result;
+	}
+
+	private static void AddSavedButtonMeta(Dictionary<string, object> result, string audience, int variant, List<ButtonHolderModel> holders)
+	{
+		ButtonHolderModel holder = holders == null ? null : holders.FirstOrDefault(item => item != null && item.buttons != null && item.buttons.Count > 0);
+		if (holder == null)
+		{
+			return;
+		}
+		string title = CapButtonMeta(holder.title);
+		string footer = CapButtonMeta(holder.footer);
+		if (title.Length > 0 || footer.Length > 0)
+		{
+			result[audience + ":" + variant] = new { title, footer };
+		}
+	}
+
 	private Dictionary<string, object> ReadSavedButtonsForWeb()
 	{
 		Dictionary<string, object> result = new Dictionary<string, object>();
@@ -587,26 +624,8 @@ public partial class YajesForm
 
 	private WebCommandResult ImportWebRows(bool isGroups)
 	{
-		int before = isGroups ? GroupRowCount() : ContactRowCount();
-		if (isGroups)
-		{
-			btnUploadExcelGroup_Click(this, EventArgs.Empty);
-		}
-		else
-		{
-			btnUploadExcel_Click(this, EventArgs.Empty);
-		}
-		int after = isGroups ? GroupRowCount() : ContactRowCount();
-		RefreshMainScreens();
-		PushWebState();
-		return new WebCommandResult
-		{
-			Data = new
-			{
-				count = after,
-				added = Math.Max(0, after - before)
-			}
-		};
+		// Any file type, one dialog, results shown in the page (YajesForm.FileImport.cs).
+		return isGroups ? ImportWebGroupsFile() : ImportWebContactsFile();
 	}
 
 	private WebCommandResult ExportWebContacts()
