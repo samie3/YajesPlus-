@@ -2,21 +2,43 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
-## Current state (updated 19 Dec 2026)
+## Current state (updated 20 Dec 2026)
 
-- Shipped: **1.0.9** (tag `v1.0.9`). **1.0.10** is integrated on `rel/1.0.10` (CI green, not tagged).
-- In progress: **1.0.11** on branch `app-1.0.11`, pull request into `rel/1.0.11` (base `118b0caf7a22797fdafd6052d954c44d9d3be30c`, which is 1.0.10).
+- Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
+- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is already 1.0.14 in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.14 plan and progress (keep this list current on every push)
+
+| # | Item | State |
+|---|---|---|
+| A1 | Main window refuses to run without a valid activation (not only the splash) | todo |
+| A2 | Activation page delay: measure before/after in CI, guard against regressions | todo |
+| A3 | Quick filter dialog and old Settings window moved to the Web UI (AR + EN) | todo |
+| A4 | plus.yaajes.com terms/goodbye live; links consistent | done (see "Web addresses") |
+| B1 | Local-first data audit; .NET 8 evaluation | todo |
+| B3 | Crash-safe sending queue (SQLite) + "Resume campaign" + tests; Hangfire evaluation | todo |
+| B6 | Velopack evaluation (must coexist with MSI + update.json); OV cloud signing step (SSL.com eSigner) that runs only when secrets exist | todo |
+
+Owner rules for this round: super light, modern, smart; never break what works today. Keep the current WhatsApp Web sending as the default (no WAHA/Baileys). Do not touch PRs #5 to #8, `store/msix`, `feat/*`, `dev/1.1.0`; no tag, no release publish, no repo visibility change. No Azure Artifact/Trusted Signing (not available to individuals in Saudi Arabia).
+
+### Web addresses (A4)
+
+All live and checked on 20 Dec 2026 (HTTP 200): https://plus.yaajes.com/terms/ (Arabic), https://plus.yaajes.com/en/terms/, https://plus.yaajes.com/goodbye/ (Arabic), https://plus.yaajes.com/en/goodbye/. `yaajes.com/p/terms` still redirects (302) to the Arabic terms page. The app uses only the plus.yaajes.com language pages, with the trailing "/" (no redirect):
+- `YajesPlus/AppLinks.cs`: `TermsArabic`, `TermsEnglish`, `Goodbye`, `GoodbyeEnglish` (the one source).
+- `WebUI/app.js` `termsUrl()` and `WebUI/activate.js` read `termsAr` / `termsEn` from `AppLinks.ForWeb()`; there is no separate `TERMS_URL` constant any more.
+- Google sign-in privacy link: `YajesForm.Google.cs` uses `AppLinks.Terms(rtl)`.
+- Installer: `Installer/make-wxs.ps1` reads `$GoodbyeUrl` from the `Goodbye` line of `AppLinks.cs` (Arabic page; it links to English).
 
 ## Branches
 
 | Branch | What it is |
 |---|---|
-| `release/1.0.0` | Last shipped release line (v1.0.9). Pushes here build automatically. |
-| `rel/1.0.10` | 1.0.10, integrated and green, not tagged. |
-| `rel/1.0.11` | Target of the 1.0.11 pull request (same commit as `rel/1.0.10`). |
-| `app-1.0.11` | 1.0.11 work in progress. |
-| `store/msix`, `feat/*`, PRs #5 to #8 | Owner's separate work. Leave them alone. |
+| `release/1.0.0` | Last shipped release line (v1.0.10, `118b0ca`). Pushes here build automatically. Target of the 1.0.14 pull request. |
+| `rel/1.0.10`, `rel/1.0.11` | Older integration branches (1.0.10). |
+| `app-1.0.11`, `ux-1.0.12`, `ux-1.0.13` | 1.0.11 to 1.0.13 work, integrated in that order, never tagged. Do not start from `app-1.0.11`. |
+| `rel-1.0.14` | 1.0.14 work (this round). |
+| `store/msix` (PR #5, Microsoft Store MSIX, signed free by Microsoft), `feat/*`, `dev/1.1.0`, PRs #5 to #8 | Owner's separate work. Leave them alone. |
 
 ## Build
 
@@ -65,4 +87,4 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 - Campaign run windows (RunSingle, RunGroup): moved into the main window on `ux/runner` (route `campaign-run`, results in `campaign-results`, C# side `YajesForm.CampaignRun.cs` + `CampaignRun.cs`; the run windows stay hidden and keep the sending logic). The quick filter dialog (shown when "filter numbers before sending" is on) and the old Settings window still use the old look.
 - Activation check to be enforced by the main window itself, not only by the splash screen.
 - Activation page load time to be cut.
-- Terms and goodbye pages on plus.yaajes.com are not confirmed published.
+- Terms and goodbye pages on plus.yaajes.com: published and live (checked 20 Dec 2026), see "Web addresses".
