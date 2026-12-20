@@ -340,36 +340,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		{
 			return;
 		}
-		try
-		{
-			WebView2 activeWebView = Utils.GetActiveWebView(browser);
-			if (activeWebView == null || activeWebView.IsDisposed || activeWebView.CoreWebView2 == null)
-			{
-				// Still loading (a one-account window has no tabs, a new one has no view yet): keep waiting.
-				return;
-			}
-			if (await WPPHelper.isWaInited(activeWebView))
-			{
-				ChangeInitStatus(InitStatusEnum.Initialised);
-				timerInitChecker.Stop();
-				initBackgroundWorker();
-				Activate();
-				startAutoRun();
-			}
-		}
-		catch (Exception)
-		{
-			if (retryAttempt == 5)
-			{
-				retryAttempt = 0;
-				timerInitChecker.Stop();
-			}
-			else
-			{
-				retryAttempt++;
-				Thread.Sleep(1000);
-			}
-		}
+		await InitTickWebView2Async();
 	}
 
 	private void initBackgroundWorker()

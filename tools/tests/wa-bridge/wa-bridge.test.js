@@ -11,6 +11,7 @@ const vm = require("vm");
 const root = path.resolve(__dirname, "../../..");
 const bridgeSource = fs.readFileSync(path.join(root, "assets/wa/wa-bridge.js"), "utf8");
 const fmarkSource = fs.readFileSync(path.join(root, "assets/chatTemplate.csv"), "utf8");
+const probeSource = fs.readFileSync(path.join(root, "assets/wa/wa-probe.js"), "utf8");
 const results = [];
 
 function check(name, condition, detail) {
@@ -45,7 +46,17 @@ function fakeWpp(options) {
       sendTextMessage: async (to, text, opts) => {
         if (options.sendThrows) throw new Error(options.sendThrows);
         sent.push({ to, text, opts });
-        return { id: { _serialized: "true_" + to + "_ABC" }, ack: 0 };
+        return { id: { _serialized: "true_" + to + "_ABC" }, ack: 1 };
+      },
+      sendFileMessage: async (to, content, opts) => {
+        if (options.sendThrows) throw new Error(options.sendThrows);
+        sent.push({ to, file: content, opts });
+        return { id: { _serialized: "true_" + to + "_FILE" }, ack: 1 };
+      },
+      sendCreatePollMessage: async (to, name, choices, opts) => {
+        if (options.sendThrows) throw new Error(options.sendThrows);
+        sent.push({ to, poll: name, choices, opts });
+        return { id: { _serialized: "true_" + to + "_POLL" }, ack: 1 };
       },
     },
   };
@@ -145,6 +156,82 @@ async function bridgeTests() {
   vm.runInContext(bridgeSource, page);
   await new Promise((res) => setTimeout(res, 40));
   check("second injection keeps the first bridge", page.__yajesWa.take("kkeep") === '{"ok":true,"value":1}');
+
+  // 1.0.17 (bridge version 2): every send waits for WhatsApp's acknowledgement.
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  check("bridge version 2", page.__yajesWa.version === 2, page.__yajesWa.version);
+  await page.__yajesWa.sendText("966559577588", "hi");
+  check("text send waits for the server acknowledgement", wpp.sent[0].opts.waitForAck === true, wpp.sent[0].opts);
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  r = await viaRunTake(page, () => page.__yajesWa.sendFile("966561707319", { data: png, type: "image", caption: "صورة", filename: "a.png" }));
+  check("file send -> sent with id", r && r.ok && r.value.state === "sent" && r.value.id === "true_966561707319@c.us_FILE", r);
+  const f = wpp.sent[1] || {};
+  check("file send: data, type, caption, filename, createChat, waitForAck", f.file === png && f.opts.type === "image" && f.opts.caption === "صورة" && f.opts.filename === "a.png" && f.opts.createChat === true && f.opts.waitForAck === true, f);
+  await page.__yajesWa.sendFile("966561707319", { data: "data:audio/ogg;base64,AA==", type: "audio", ptt: true });
+  check("voice note is sent as push-to-talk", wpp.sent[2] && wpp.sent[2].opts.isPtt === true && wpp.sent[2].opts.type === "audio", wpp.sent[2]);
+  r = await page.__yajesWa.sendFile("966561707319", { data: "C:\\file.png" });
+  check("file without data -> error at check, nothing sent", r.state === "error" && r.stage === "check" && wpp.sent.length === 3, r);
+  r = await page.__yajesWa.sendFile("966500000000", { data: png, type: "image" });
+  check("file to no account -> no, nothing sent", r.state === "no" && wpp.sent.length === 3, r);
+  r = await page.__yajesWa.sendPoll("966559577588", { name: "Lunch?", choices: ["Yes", "No", ""], selectableCount: 1 });
+  const pl = wpp.sent[3] || {};
+  check("poll send -> sent, empty choices dropped", r.state === "sent" && pl.poll === "Lunch?" && pl.choices.length === 2 && pl.opts.selectableCount === 1, { r, pl });
+  r = await page.__yajesWa.sendPoll("966559577588", { name: "x", choices: ["only one"] });
+  check("poll with one choice -> error at check", r.state === "error" && r.stage === "check", r);
+  wpp = fakeWpp({ onWhatsApp: owner, sendThrows: "upload failed" });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendFile("966559577588", { data: png, type: "image" });
+  check("file send error -> error at send (never retried)", r.state === "error" && r.stage === "send", r);
+
+  // A page that still has the 1.0.15/1.0.16 bridge (version 1) gets version 2 on top, keeping answers in flight.
+  page = newPage(fakeWpp({ onWhatsApp: owner }));
+  page.__yajesWa = { version: 1, run: () => "started", take: () => null };
+  vm.runInContext(bridgeSource, page);
+  check("version 1 bridge is replaced by version 2", page.__yajesWa.version === 2 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
+}
+
+// wa-probe.js: the one look at the page that WaReadiness classifies. Mock documents for each WhatsApp Web state.
+function probePage(state) {
+  const ids = state.ids || [];
+  const selectors = state.selectors || [];
+  const document = state.noBody ? { body: null, getElementById: () => null, querySelector: () => null } : {
+    body: { innerText: state.text || "" },
+    getElementById: (id) => (ids.includes(id) ? {} : null),
+    querySelector: (sel) => (selectors.some((s) => sel.indexOf(s) >= 0) ? {} : null),
+  };
+  const context = { JSON, String, location: { href: "https://web.whatsapp.com/" }, document };
+  context.window = context;
+  context.globalThis = context;
+  if (state.loader) {
+    context.Debug = { VERSION: "2.3000.1060104176" };
+    context.require = function () {};
+  }
+  if (state.wpp) context.WPP = state.wpp;
+  if (state.bridge) context.__yajesWa = { version: state.bridge };
+  vm.createContext(context);
+  return JSON.parse(vm.runInContext(probeSource, context));
+}
+
+function probeTests() {
+  let p = probePage({ noBody: true });
+  check("probe: page without body -> loading", p.dom === "loading" && p.wpp === "missing" && !p.err, p);
+  p = probePage({ ids: ["app"], loader: true });
+  check("probe: WhatsApp starting -> loading, loader there", p.dom === "loading" && p.loader === true && p.wa === "2.3000.1060104176", p);
+  p = probePage({ selectors: ["[data-ref]"], loader: true });
+  check("probe: QR page -> qr", p.dom === "qr", p);
+  p = probePage({ ids: ["side"], loader: true, wpp: { isReady: true, conn: { isAuthenticated: () => true, isMainReady: () => true } }, bridge: 2 });
+  check("probe: chats + wa-js ready + bridge -> chats, auth, bridge 2", p.dom === "chats" && p.wpp === "ready" && p.auth === true && p.main === true && p.bridge === 2, p);
+  p = probePage({ ids: ["pane-side"], loader: true, wpp: { isReady: false } });
+  check("probe: chats while wa-js loads -> wpp loading, auth unknown", p.dom === "chats" && p.wpp === "loading" && p.auth === null, p);
+  p = probePage({ ids: ["side"], loader: true, wpp: { isReady: true, conn: { isAuthenticated: () => { throw new Error("x"); } } } });
+  check("probe: wa-js throwing -> auth unknown, no error", p.auth === null && !p.err, p);
+  p = probePage({ text: "WhatsApp is open in another window. Click Use here to use WhatsApp in this window.", loader: true });
+  check("probe: open in another window -> elsewhere", p.dom === "elsewhere", p);
+  p = probePage({ text: "واتساب مفتوح في نافذة أخرى. انقر على استخدام هنا", loader: true });
+  check("probe: open in another window (Arabic) -> elsewhere", p.dom === "elsewhere", p);
+  p = probePage({ text: "something else" });
+  check("probe: unrelated page -> other, no loader", p.dom === "other" && p.loader === false, p);
 }
 
 function fmarkFunction(name) {
@@ -218,6 +305,7 @@ async function fmarkTests() {
 
 (async () => {
   await bridgeTests();
+  probeTests();
   await fmarkTests();
   const failed = results.filter((r) => !r.ok);
   const lines = ["## WhatsApp number check and sending (wa-bridge) tests", "", `${results.length - failed.length} of ${results.length} passed`, ""];

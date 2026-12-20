@@ -130,13 +130,13 @@
   function waBlock(info) {
     var c = info.connection || "idle";
     // "preparing": WhatsApp is already connected, the run is only getting its sending script ready (a few seconds).
-    var dot = c === "connected" || c === "preparing" ? "connected" : c === "connecting" ? "connecting" : "";
+    var dot = c === "connected" || c === "preparing" ? "connected" : c === "connecting" || c === "signin" || c === "elsewhere" || c === "offline" ? "connecting" : "";
     var finished = info.state === "finished" || info.state === "stopped" || info.state === "cancelled";
     var button = "";
     if (!finished) {
       if (c === "idle" || c === "failed" || c === "lost") {
         button = '<button type="button" class="button primary small" data-action="run-connect">' + icon("qr") + esc(t(c === "idle" ? "run.connect" : "run.reconnect")) + "</button>";
-      } else if (c === "connecting") {
+      } else if (c === "connecting" || c === "signin" || c === "elsewhere" || c === "offline") {
         button = '<button type="button" class="button secondary small" data-action="run-show-whatsapp">' + icon("external") + esc(t("run.showWhatsapp")) + "</button>";
       }
     } else if (c === "lost" || c === "failed") {
@@ -162,6 +162,7 @@
       (s === "paused" ? '<p class="cr-hint">' + esc(t("run.pausedNote")) + "</p>"
         : s === "checking" && info.check ? '<p class="cr-hint">' + esc(t("rel14.checkProgress", { done: num(info.check.done || 0), total: num(info.check.total || 0) })) + "</p>"
         : current) +
+      (info.problem ? '<p class="cr-hint cr-problem" role="status">' + icon("alert") + "<span>" + esc(info.problem) + "</span></p>" : "") +
       "</div>";
   }
 

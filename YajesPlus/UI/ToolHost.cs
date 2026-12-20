@@ -167,6 +167,46 @@ public sealed class ToolHost : UserControl
 		BringToFront();
 	}
 
+	/// <summary>1.0.17: hosts a WhatsApp window without showing it (auto connect on start). Open() later shows it.</summary>
+	public bool Park(Form form)
+	{
+		if (form == null || form.IsDisposed || current == form || parked == form)
+		{
+			return false;
+		}
+		if (parked != null && !parked.IsDisposed)
+		{
+			return false;
+		}
+		form.TopLevel = false;
+		form.FormBorderStyle = FormBorderStyle.None;
+		form.ShowInTaskbar = false;
+		form.RightToLeft = YajesPlus.Strings.IsRTL() ? RightToLeft.Yes : RightToLeft.No;
+		form.RightToLeftLayout = YajesPlus.Strings.IsRTL();
+		form.Dock = DockStyle.None;
+		if (form is MaterialForm materialForm)
+		{
+			materialForm.FormStyle = MaterialForm.FormStyles.StatusAndActionBar_None;
+		}
+		form.Size = new Size(Math.Max(body.Width, 1000), Math.Max(body.Height, 700));
+		body.Controls.Add(form);
+		form.FormClosed += ToolFormClosed;
+		parked = form;
+		// Shown inside this hidden host. A child of a hidden control is not created by Show(), so it is created here
+		// ignoring visibility (Control.CreateControl(true)): its Load runs and the account view exists, nothing appears.
+		form.Show();
+		try
+		{
+			System.Reflection.MethodInfo create = typeof(Control).GetMethod("CreateControl", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+			create?.Invoke(form, new object[] { true });
+		}
+		catch (Exception ex)
+		{
+			YajesPlus.Utils.LogError("ToolHost.Park", ex);
+		}
+		return true;
+	}
+
 	public void SetTitle(string title)
 	{
 		titleLabel.Text = title ?? "";

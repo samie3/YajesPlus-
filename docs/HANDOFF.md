@@ -4,11 +4,49 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 20 Dec 2026)
 
+- **1.0.17 (sender works after QR, auto-resume, fewer steps)** on branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
+
+### 1.0.17 checklist (keep current on every push)
+
+| # | Item | State |
+|---|---|---|
+| 0 | Branch, PR, version 1.0.17 (csproj, AssemblyInfo, README), this checklist | done |
+| 1a | Trace the WebView2 send path and write down the root cause(s) of "not sending after the QR is scanned" | done (see "1.0.17: why sending failed after the QR scan") |
+| 1b | One readiness probe (DOM + wa-js), re-inject on every reload, real ready signal with timeout and retries | done: `assets/wa/wa-probe.js`, `YajesPlus/WaReadiness.cs`, `YajesPlus/WaJs.cs` (`Watch`, `EnsureDetailedAsync`), `MainUC` calls `WaJs.Watch` |
+| 1c | Init timer that never stops on a transient error; hidden account tabs initialised | done: `RunSingle.Ready.cs` `InitTickWebView2Async`, `RunGroup.Queue.cs` same for groups; QR shown by itself when signed out |
+| 1d | Media/poll sending through wa-js with confirmation; old path only when wa-js cannot start | done (contacts): `RunSingle.Ready.cs` `SendWholeWithWaJsAsync` (text, image/video/document/voice note/audio, polls; waitForAck). Buttons, location, contact card, sticker, video note and group campaigns keep the vendor path |
+| 1e | One-line AR/EN error instead of silent failure; hidden send diagnostics log | done: `SendDiagnostics.cs` (`send-diagnostics.log` in the app logs folder, numbers masked, no message text); `Problem` line on the run page |
+| 1f | Tests: readiness state machine (C#), bridge page states (node), live signed-out WebView2 probe in CI (warning only) | done: `tools/tests/wa-readiness` (33 checks), `wa-bridge.test.js` (+22 checks), `UiShots walive` (hidden WhatsApp view on the real site, signed out; warning only, `ui-evidence/walive.json` + `walive.png`) |
+| 2 | Auto-resume after QR (start while signed out, or sign-out mid-campaign) without extra clicks, never twice | in progress: done: `WaitUntilSignedInAsync` before each recipient (not yet marked sending, so never twice), `ICampaignRunEngine.WhatsAppWait/Problem`; `YajesForm.CampaignRun.RunTick` shows WhatsApp once and returns to the run page after the scan; run page states signin/elsewhere/offline + one-line problem (AR/EN) |
+| 3 | Auto connect on start (saved session, background), auto sync once connected, reconnect after network loss/sleep, one status icon | done, untested on a real PC: `YajesForm.AutoConnect.cs` (30 s check, wake/network events, reload when stuck 90 s), `ToolHost.Park`, `MainUC.InitializeInBackground`. Only for an account with a saved session. Auto sync = recent chats cache only; contacts/groups import stays one tap because it changes campaign lists (owner decision) |
+| 4 | Fewer inputs: defaults, one Advanced toggle, one primary action per screen | done by the flow changes: no Connect / Show WhatsApp / back / Start clicks around the QR scan; launch panel already keeps name, rotation, switching and safe mode under one "More options", pace has safe defaults (1.0.10/1.0.16). No feature removed |
+| 5 | Release notes `docs/release-notes/1.0.17.md` (EN + AR), CI green, ui-evidence reviewed | done: run 50677148921 (`ac84060`) green, live check passed (hidden view, WhatsApp 2.3000.1060110199: wa-js 4 s, bridge 5 s, QR + signed out 10 s). Waiting for the owner's real test; do not merge or tag before |
+
 - **1.0.16 (UI only, simpler screens)** on branch `ux-1.0.16`, PR #13 into `release/1.0.0`; see "1.0.16: simpler screens with icons" below. v1.0.15 is released from `release/1.0.0` (`a241123`).
 
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
 - In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.17: what only the owner's PC can confirm (no WhatsApp account in CI)
+
+1. Start a campaign while signed out: WhatsApp opens with the QR code; after the scan the campaign page comes back and sending starts by itself.
+2. Text to the two test numbers arrives and shows "Sent"; a picture, a PDF, a voice note (.ogg) and a poll arrive (wa-js path); a message with buttons/location still goes through the old path.
+3. Sign out from the phone (Linked devices) in the middle of a campaign: the page shows "Scan the QR code", the campaign continues after the scan, nobody gets a message twice.
+4. Close and reopen the app: the status turns green by itself without opening WhatsApp; after sleep / Wi-Fi off and on it reconnects.
+5. If anything fails, send `send-diagnostics.log` from the app's logs folder (each step, numbers shortened, no message text).
+
+### 1.0.17: why sending failed after the QR scan
+
+Traced on 20 Dec 2026 from the campaign page to the page scripts (vendor `lib/WPPHelper.dll` decompiled with ILSpy to read the scripts it runs), plus a live run of WhatsApp Web 2.3000.1060104176 (signed out) with the shipped `chatTemplate.csv` and wa-js 4.8.6. No owner log was available, so the order below is by how surely each one breaks the path, not a reproduction on the owner's PC.
+
+1. **The campaign never saw "connected" after the scan (stuck on "Connecting").** `RunSingle.timerInitChecker_Tick` asked the vendor `WPPHelper.isWaInited` = `bool.Parse(ExecuteScriptAsync("document.body.contains(document.getElementById('side'))"))`. While the page is between two documents (navigation, the reload WhatsApp does around sign-in) the script answers `null`, `bool.Parse("null")` throws, and each throw added 1 to `retryAttempt`, which was never reset; the 5th throw stopped the timer for good (plus `Thread.Sleep(1000)` on the UI thread, and overlapping `async void` ticks). After that nothing ever started the campaign, even with the chats on screen.
+2. **Two or more accounts: waited forever.** A tab's WhatsApp view is only created when the tab is visible (`MainUC.EnsureInitialized`), and the timer returned early while any chosen account had no view; the code that selects each tab was after that early return.
+3. **"Signed in" was always true.** The vendor test `FMARK.isLoggedIn()` returns `Store.Contact.length >= 0`, which is true on the QR page too (checked live), and the fallback `typeof FMARK != 'undefined'` is also true. A campaign running while WhatsApp was signed out (scan not finished, or signed out in the middle) could not notice it.
+4. **Unconfirmed sends marked "Sent".** wa-js was loaded only when the first message was about to go (10 s budget). Right after a scan WhatsApp is still loading the chats, so it often missed that budget and the message went through the vendor `FMARK.sendTextMessage`, which is fire-and-forget: the campaign showed "Sent" without any answer from WhatsApp. Images, video, documents, voice notes and polls always went that way.
+5. **Slow per recipient.** Before every message `WPPHelper.findChatLongSync` polled `FMARK.getChat` for up to 25 s, twice.
+
+What 1.0.17 does about each: see the checklist rows 1b to 1e and 2.
 
 ### 1.0.14 plan and progress (keep this list current on every push)
 

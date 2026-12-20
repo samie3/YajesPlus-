@@ -19,6 +19,8 @@
     <Reference Include="Models"><HintPath>$(AppBin)Models.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(AppBin)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="ProjectCommon"><HintPath>$(AppBin)ProjectCommon.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>$(AppBin)Microsoft.Web.WebView2.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>$(AppBin)Microsoft.Web.WebView2.WinForms.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MaterialSkin"><HintPath>$(AppBin)MaterialSkin.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

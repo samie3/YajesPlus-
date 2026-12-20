@@ -13,7 +13,8 @@ using System.Runtime.Versioning;
 [assembly: AssemblyTrademark("")]
 [assembly: ComVisible(false)]
 [assembly: Guid("ba4703b1-1e88-42fa-ba2c-214ba1eb3983")]
-[assembly: AssemblyFileVersion("1.0.16.0")]
-[assembly: AssemblyVersion("1.0.16.0")]
-[assembly: AssemblyInformationalVersion("1.0.16")]
-
+[assembly: AssemblyFileVersion("1.0.17.0")]
+[assembly: AssemblyVersion("1.0.17.0")]
+[assembly: AssemblyInformationalVersion("1.0.17")]
+// CI-only evidence tool (tools/uishots, never shipped): reads the WhatsApp page state in the live probe.
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("UiShots")]

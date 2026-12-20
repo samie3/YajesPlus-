@@ -29,6 +29,8 @@
 .cr-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
 .cr-line strong { font-weight: 650; }
 .cr-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.cr-problem { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: var(--warning, #b54708); }
+.cr-problem svg { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; }
 .cr-block-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .cr-dot-bad { background: var(--danger); }
 .cr-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 13px; }

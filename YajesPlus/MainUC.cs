@@ -93,6 +93,29 @@ public class MainUC : UserControl
 		});
 	}
 
+	/// <summary>1.0.17: starts WhatsApp Web without showing it (auto connect on start with the saved session). The page
+	/// loads hidden; showing the view later just shows it.</summary>
+	public void InitializeInBackground()
+	{
+		if (initStarted || IsDisposed || Disposing)
+		{
+			return;
+		}
+		try
+		{
+			_ = Handle;
+			_ = webView21.Handle;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("MainUC.Background", ex);
+			return;
+		}
+		initStarted = true;
+		VisibleChanged -= OnVisibleForInit;
+		InitBrowser();
+	}
+
 	private void OnVisibleForInit(object sender, EventArgs e)
 	{
 		if (Visible)
@@ -163,6 +186,8 @@ public class MainUC : UserControl
 			webView21.CoreWebView2.ProcessFailed += CoreWebView2_ProcessFailed;
 			ApplyAccountUserAgent();
 			_ = webView21.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(LoginFitScript);
+			// Load the sending helper (wa-js) after every page load, and log page changes (1.0.17).
+			WaJs.Watch(webView21);
 		}
 		catch (Exception ex)
 		{

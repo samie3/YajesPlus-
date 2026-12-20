@@ -1,28 +1,48 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 
 namespace YajesPlus;
 
 /// <summary>
-/// Number check and text sending for contact campaigns through WPPConnect wa-js (wa\wppconnect-wa.js, Apache-2.0) and
-/// the small page script wa\wa-bridge.js, injected into the WhatsApp Web page of the account that sends.
+/// Number check and sending for contact campaigns through WPPConnect wa-js (wa\wppconnect-wa.js, Apache-2.0) and
+/// the small page script wa\wa-bridge.js, in the WhatsApp Web page of the account that sends.
 ///
-/// Why: the vendor script (chatTemplate.csv, "FMARK") answers "false" for every number when anything goes wrong, and the
-/// old check turned that "false" into "Not on WhatsApp". Since WhatsApp Web 2.3000.106x its number query throws
-/// ("withStatusProtocol is not a function"), so every recipient failed at once. wa-js is maintained against current
-/// WhatsApp Web and tells "no account" apart from "could not ask". Only a real "no" is reported as "Not on WhatsApp";
-/// when wa-js cannot load the campaign falls back to the old sending path without the check.
+/// Why: the vendor script (chatTemplate.csv, "FMARK") answers "false" for every number when anything goes wrong, its
+/// sends are fire-and-forget (the campaign marked "Sent" without any answer from WhatsApp), and its "signed in" test
+/// (FMARK.isLoggedIn) is true even on the QR page. wa-js is maintained against current WhatsApp Web, tells "no account"
+/// apart from "could not ask", and waits for WhatsApp's acknowledgement of each message.
+///
+/// 1.0.17: one look at the page (wa\wa-probe.js, rules in WaReadiness) decides everything; wa-js is loaded as soon as
+/// WhatsApp's loader is in the page (also on the QR page, so it is ready right after the scan) and loaded again after
+/// every page load or reload (<see cref="Watch"/>); every step is written to the hidden send log (SendDiagnostics).
 /// </summary>
 internal static class WaJs
 {
 	private const string ConfigScript = "window.WPPConfig = window.WPPConfig || { deviceName: false, poweredBy: null, disableGoogleAnalytics: true, googleAnalyticsId: null, linkPreviewApiServers: null, sendStatusToDevice: false, syncAllStatus: false };";
 
+	private const string FallbackProbe = "(function(){try{var d=document;var dom=!d.body?'loading':(d.getElementById('side')||d.getElementById('pane-side'))?'chats':d.querySelector('[data-ref]')?'qr':'other';var w=window.WPP;return JSON.stringify({v:1,dom:dom,loader:!!(window.Debug&&window.Debug.VERSION&&(typeof window.require==='function'||typeof window.__d==='function')),wa:(window.Debug&&window.Debug.VERSION)||null,wpp:w?(w.isReady?'ready':'loading'):'missing',auth:(function(){try{return w&&w.isReady?!!w.conn.isAuthenticated():null}catch(e){return null}})(),bridge:(window.__yajesWa&&window.__yajesWa.version)||0,err:null});}catch(e){return JSON.stringify({err:String(e&&e.message||e)})}})()";
+
 	private static string library;
 
 	private static string bridge;
+
+	private static string probe;
+
+	private sealed class WatchState
+	{
+		public int Generation;
+
+		public WaStage LastStage = WaStage.Unknown;
+
+		public string LastWa;
+	}
+
+	private static readonly ConditionalWeakTable<WebView2, WatchState> Watched = new ConditionalWeakTable<WebView2, WatchState>();
 
 	private static string ReadFile(string name)
 	{
@@ -71,68 +91,220 @@ internal static class WaJs
 		}
 	}
 
-	/// <summary>"missing", "nobridge", "loading", "logged_out" or "ready".</summary>
-	private static async Task<string> State(WebView2 view)
-	{
-		return await ExecString(view, "(function(){ try { if (window.__yajesWa) return window.__yajesWa.state(); return window.WPP ? 'nobridge' : 'missing'; } catch (e) { return 'loading'; } })()") ?? "loading";
-	}
+	// ----- Looking at the page -----------------------------------------------------------------------------
 
-	/// <summary>Loads wa-js and the bridge into the page when needed and waits until WhatsApp Web is signed in and
-	/// wa-js is ready. False when that does not happen within the time (the caller then uses the old path).</summary>
-	internal static async Task<bool> EnsureAsync(WebView2 view, int timeoutMs = 20000)
+	/// <summary>One look at the page. Never throws; a look that could not run is an invalid probe (stage Unknown).</summary>
+	internal static async Task<WaProbe> ProbeAsync(WebView2 view)
 	{
 		if (!Usable(view))
 		{
-			return false;
+			return new WaProbe { Error = "no page" };
 		}
 		try
 		{
-			DateTime until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+			probe ??= ReadFile("wa-probe.js") ?? FallbackProbe;
+			return WaProbe.Parse(await Exec(view, probe));
+		}
+		catch (Exception ex)
+		{
+			return new WaProbe { Error = ex.GetType().Name };
+		}
+	}
+
+	internal static async Task<WaStage> StageAsync(WebView2 view)
+	{
+		return WaReadiness.Classify(await ProbeAsync(view));
+	}
+
+	/// <summary>Loads wa-js or the bridge into the page. False when the file is missing or the page refused it.</summary>
+	private static async Task<bool> ActAsync(WebView2 view, WaAction action)
+	{
+		try
+		{
+			if (action == WaAction.InjectLibrary)
+			{
+				library ??= ReadFile("wppconnect-wa.js");
+				if (library == null)
+				{
+					SendDiagnostics.Write("wa-js", "wa\\wppconnect-wa.js is missing from the install folder");
+					return false;
+				}
+				await Exec(view, ConfigScript);
+				await Exec(view, "if (!window.WPP) {\n" + library + "\n}\n;'ok'");
+				SendDiagnostics.Write("wa-js", "wa-js loaded into the page");
+				return true;
+			}
+			if (action == WaAction.InjectBridge)
+			{
+				bridge ??= ReadFile("wa-bridge.js");
+				if (bridge == null)
+				{
+					SendDiagnostics.Write("wa-js", "wa\\wa-bridge.js is missing from the install folder");
+					return false;
+				}
+				await Exec(view, bridge + "\n;'ok'");
+				return true;
+			}
+		}
+		catch (Exception ex)
+		{
+			SendDiagnostics.Write("wa-js", "loading " + action + " failed: " + ex.GetType().Name + " " + ex.Message);
+		}
+		return false;
+	}
+
+	/// <summary>Result of <see cref="EnsureDetailedAsync"/>.</summary>
+	internal sealed class Readiness
+	{
+		public bool Ready;
+
+		public WaStage Stage;
+
+		public WaReadiness.Waiter.Verdict Verdict;
+
+		public string Detail;
+	}
+
+	/// <summary>Loads wa-js and the bridge when needed (again after a reload) and waits until the page is signed in and
+	/// ready to send. Returns at once when the page shows the QR code. Never throws.</summary>
+	internal static async Task<Readiness> EnsureDetailedAsync(WebView2 view, int timeoutMs = 20000)
+	{
+		Readiness result = new Readiness { Stage = WaStage.Unknown, Verdict = WaReadiness.Waiter.Verdict.TimedOut };
+		if (!Usable(view))
+		{
+			result.Detail = "no WhatsApp page";
+			return result;
+		}
+		WaReadiness.Waiter waiter = new WaReadiness.Waiter(DateTime.UtcNow, TimeSpan.FromMilliseconds(timeoutMs), waitForUser: false);
+		try
+		{
 			while (true)
 			{
-				string state = await State(view);
-				if (state == "ready")
+				WaProbe look = await ProbeAsync(view);
+				WaReadiness.Waiter.Verdict verdict = waiter.Feed(look, DateTime.UtcNow);
+				result.Stage = waiter.Last;
+				result.Verdict = verdict;
+				result.Detail = look.ToString();
+				if (verdict == WaReadiness.Waiter.Verdict.Act)
 				{
-					return true;
+					await ActAsync(view, waiter.Action);
+					await Task.Delay(300);
 				}
-				if (state == "missing")
+				else if (verdict == WaReadiness.Waiter.Verdict.Ready)
 				{
-					library ??= ReadFile("wppconnect-wa.js");
-					if (library == null)
+					result.Ready = true;
+					return result;
+				}
+				else if (verdict == WaReadiness.Waiter.Verdict.NeedsUser)
+				{
+					// Prepare wa-js on the QR page anyway, so it is ready right after the scan.
+					WaAction pending = WaReadiness.NextAction(look);
+					if (pending != WaAction.None)
 					{
-						return false;
+						await ActAsync(view, pending);
 					}
-					await Exec(view, ConfigScript);
-					await Exec(view, "if (!window.WPP) {\n" + library + "\n}\n;'ok'");
-					state = "nobridge";
+					SendDiagnostics.Write("ready", "not signed in: " + look);
+					return result;
 				}
-				if (state == "nobridge")
+				else if (verdict != WaReadiness.Waiter.Verdict.Wait)
 				{
-					bridge ??= ReadFile("wa-bridge.js");
-					if (bridge == null)
-					{
-						return false;
-					}
-					await Exec(view, bridge + "\n;'ok'");
+					SendDiagnostics.Write("ready", "not ready after " + timeoutMs / 1000 + " s (" + verdict + ", " + waiter.Probes + " looks, " + waiter.FailedProbes + " failed): " + look);
+					return result;
 				}
-				if (DateTime.UtcNow > until)
+				else
 				{
-					Utils.LogError("WaJs.Ensure", new TimeoutException("wa-js not ready: " + state));
-					return false;
+					await Task.Delay(250);
 				}
-				await Task.Delay(250);
 				if (!Usable(view))
 				{
-					return false;
+					result.Detail = "WhatsApp page closed";
+					return result;
 				}
 			}
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("WaJs.Ensure", ex);
-			return false;
+			result.Detail = ex.Message;
+			return result;
 		}
 	}
+
+	/// <summary>True when the page is ready to send through wa-js (see <see cref="EnsureDetailedAsync"/>).</summary>
+	internal static async Task<bool> EnsureAsync(WebView2 view, int timeoutMs = 20000)
+	{
+		return (await EnsureDetailedAsync(view, timeoutMs)).Ready;
+	}
+
+	// ----- Watching the page (load wa-js after every page load) ----------------------------------------------
+
+	/// <summary>Called once per WhatsApp view, right after its WebView2 is created: after every page load (first load,
+	/// reload after sign-in or sign-out, crash recovery) wa-js and the bridge are loaded again as soon as WhatsApp's loader
+	/// is there, and page changes (QR shown, signed in, signed out) go to the send log.</summary>
+	internal static void Watch(WebView2 view)
+	{
+		if (!Usable(view))
+		{
+			return;
+		}
+		if (Watched.TryGetValue(view, out _))
+		{
+			return;
+		}
+		WatchState state = new WatchState();
+		Watched.Add(view, state);
+		view.CoreWebView2.NavigationCompleted += (sender, e) =>
+		{
+			int generation = ++state.Generation;
+			SendDiagnostics.Write("page", "page loaded (" + (e.IsSuccess ? "ok" : "error " + e.WebErrorStatus) + ")");
+			_ = PrewarmAsync(view, state, generation);
+		};
+	}
+
+	private static async Task PrewarmAsync(WebView2 view, WatchState state, int generation)
+	{
+		DateTime until = DateTime.UtcNow.AddMinutes(10);
+		int libraryLoads = 0;
+		try
+		{
+			while (DateTime.UtcNow < until && generation == state.Generation && Usable(view))
+			{
+				WaProbe look = await ProbeAsync(view);
+				WaStage stage = WaReadiness.Classify(look);
+				if (stage != state.LastStage && stage != WaStage.Unknown)
+				{
+					SendDiagnostics.Write("page", state.LastStage + " -> " + stage + " (" + look + ")");
+					state.LastStage = stage;
+				}
+				if (look.WaVersion != null && look.WaVersion != state.LastWa)
+				{
+					state.LastWa = look.WaVersion;
+				}
+				WaAction action = WaReadiness.NextAction(look);
+				if (action == WaAction.InjectLibrary && libraryLoads >= WaReadiness.Waiter.MaxLibraryInjections)
+				{
+					action = WaAction.None;
+				}
+				if (action != WaAction.None)
+				{
+					if (action == WaAction.InjectLibrary)
+					{
+						libraryLoads++;
+					}
+					await ActAsync(view, action);
+				}
+				// Keep watching after wa-js is in: page changes (signed in, signed out) still go to the log, every few seconds.
+				bool settled = look.Wpp != "missing" && look.Bridge >= WaReadiness.BridgeVersion;
+				await Task.Delay(settled ? 5000 : 1000);
+			}
+		}
+		catch (Exception ex)
+		{
+			SendDiagnostics.Write("page", "watch stopped: " + ex.GetType().Name + " " + ex.Message);
+		}
+	}
+
+	// ----- Calls into the bridge -----------------------------------------------------------------------------
 
 	/// <summary>Runs one bridge call (a JS expression returning a promise) and waits for its JSON answer. Returns
 	/// <see cref="WaJsResult.NotStarted"/> when the call never reached the page, null when no answer came in time.</summary>
@@ -168,7 +340,9 @@ internal static class WaJs
 		{
 			string expression = "window.__yajesWa.check(" + JsonConvert.SerializeObject(number ?? "") + ", " + timeoutMs + ")";
 			string answer = await Call(view, expression, timeoutMs + 5000);
-			return WaJsResult.ParseCheck(answer);
+			WaJsResult.Check result = WaJsResult.ParseCheck(answer);
+			SendDiagnostics.Write("check", SendDiagnostics.Mask(number) + " -> " + result.State + (string.IsNullOrEmpty(result.Why) ? "" : " (" + result.Why + ")"));
+			return result;
 		}
 		catch (Exception ex)
 		{
@@ -177,21 +351,46 @@ internal static class WaJs
 		}
 	}
 
-	/// <summary>Sends one text message and reports what happened. Never throws.</summary>
-	internal static async Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview)
+	private static async Task<WaJsResult.Send> SendAsync(WebView2 view, string what, string number, string expression, int timeoutMs)
 	{
 		try
 		{
-			string options = "{ checkMs: 15000, sendMs: 60000" + (linkPreview ? "" : ", linkPreview: false") + " }";
-			string expression = "window.__yajesWa.sendText(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(text ?? "") + ", " + options + ")";
-			string answer = await Call(view, expression, 90000);
-			return WaJsResult.ParseSend(answer);
+			string answer = await Call(view, expression, timeoutMs);
+			WaJsResult.Send result = WaJsResult.ParseSend(answer);
+			SendDiagnostics.Write("send", what + " to " + SendDiagnostics.Mask(number) + " -> " + result.State + (string.IsNullOrEmpty(result.Why) ? "" : " (" + result.Why + ")") + (string.IsNullOrEmpty(result.MessageId) ? "" : " id ok"));
+			return result;
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("WaJs.Send", ex);
+			SendDiagnostics.Write("send", what + " to " + SendDiagnostics.Mask(number) + " -> exception " + ex.GetType().Name);
 			// The call may have reached the page: treat it as "may have been sent", never send it again.
 			return new WaJsResult.Send { State = WaJsResult.SendState.FailedWhileSending, Why = ex.Message };
 		}
+	}
+
+	/// <summary>Sends one text message and reports what happened (WhatsApp acknowledged it, no account, failed before or
+	/// after the send started). Never throws.</summary>
+	internal static Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview)
+	{
+		string options = "{ checkMs: 15000, sendMs: 60000" + (linkPreview ? "" : ", linkPreview: false") + " }";
+		string expression = "window.__yajesWa.sendText(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(text ?? "") + ", " + options + ")";
+		return SendAsync(view, "text", number, expression, 90000);
+	}
+
+	/// <summary>Sends one file (image, video, voice note/audio, document) with its caption. Never throws.</summary>
+	internal static Task<WaJsResult.Send> SendFileAsync(WebView2 view, string number, string dataUrl, string type, string caption, string fileName, string mimeType, bool ptt)
+	{
+		var file = new { data = dataUrl ?? "", type = type ?? "auto-detect", caption = caption ?? "", filename = fileName ?? "", mimetype = mimeType ?? "", ptt };
+		string expression = "window.__yajesWa.sendFile(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(file) + ", { checkMs: 15000, sendMs: 180000 })";
+		return SendAsync(view, type + " file", number, expression, 210000);
+	}
+
+	/// <summary>Sends one poll. Never throws.</summary>
+	internal static Task<WaJsResult.Send> SendPollAsync(WebView2 view, string number, string name, string[] choices, int selectableCount)
+	{
+		var poll = new { name = name ?? "", choices = choices ?? new string[0], selectableCount };
+		string expression = "window.__yajesWa.sendPoll(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(poll) + ", { checkMs: 15000, sendMs: 60000 })";
+		return SendAsync(view, "poll", number, expression, 90000);
 	}
 }

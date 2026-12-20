@@ -28,6 +28,8 @@ public partial class YajesForm
 
 	private bool runBrowserShown;
 
+	private bool runWaitShown;
+
 	private bool runNeedsNavigate;
 
 	private bool runCancelled;
@@ -172,7 +174,23 @@ public partial class YajesForm
 			runNeedsNavigate = false;
 			OpenWebPage("campaign-run");
 		}
-		if (engine.Connection == InitStatusEnum.Initialised)
+		// 1.0.17: signed out in the middle of a campaign: show WhatsApp (QR code) once; when it is signed in again the
+		// run continues by itself and the run page comes back (below).
+		string wait = engine.WhatsAppWait;
+		if (wait == "qr" || wait == "elsewhere")
+		{
+			if (!runWaitShown && engine.Browser != null && !engine.Browser.IsDisposed)
+			{
+				runWaitShown = true;
+				runBrowserShown = true;
+				OpenTool(engine.Browser, Strings.Browser);
+			}
+		}
+		else
+		{
+			runWaitShown = false;
+		}
+		if (engine.Connection == InitStatusEnum.Initialised && wait == null)
 		{
 			if (!runAutoStarted)
 			{
@@ -346,7 +364,8 @@ public partial class YajesForm
 				pauseTo = pace.delayAfterMessagesTo
 			},
 			reportId = monitor.ReportId ?? "",
-			check = state == "checking" ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null
+			check = state == "checking" ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null,
+			problem = engine.Problem ?? ""
 		};
 	}
 
@@ -377,6 +396,20 @@ public partial class YajesForm
 
 	private string RunConnectionName(ICampaignRunEngine engine)
 	{
+		// 1.0.17: waiting for the QR scan / "Use here" / the network, before the start or in the middle.
+		string wait = engine.WhatsAppWait;
+		if (wait == "qr")
+		{
+			return "signin";
+		}
+		if (wait == "elsewhere")
+		{
+			return "elsewhere";
+		}
+		if (wait == "offline")
+		{
+			return "offline";
+		}
 		switch (engine.Connection)
 		{
 		case InitStatusEnum.Initialising:

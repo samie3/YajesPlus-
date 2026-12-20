@@ -14,9 +14,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Product>Yajes Plus</Product>
     <Company>Yajes</Company>
-    <Version>1.0.16</Version>
-    <FileVersion>1.0.16.0</FileVersion>
-    <InformationalVersion>1.0.16</InformationalVersion>
+    <Version>1.0.17</Version>
+    <FileVersion>1.0.17.0</FileVersion>
+    <InformationalVersion>1.0.17</InformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
@@ -211,6 +211,7 @@
     <!-- WPPConnect wa-js (Apache-2.0) and the page script that uses it: number check and text sending (WaJs.cs). -->
     <None Include="assets\wa\wppconnect-wa.js" Link="wa\wppconnect-wa.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\wa\wa-bridge.js" Link="wa\wa-bridge.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\wa\wa-probe.js" Link="wa\wa-probe.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\wa\LICENSE-wa-js.txt" Link="wa\LICENSE-wa-js.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- x86\sqlite3.dll is not shipped: System.Data.SQLite only loads x86\SQLite.Interop.dll. -->
     <None Include="assets\db.db" Link="db.db" CopyToOutputDirectory="PreserveNewest" />
