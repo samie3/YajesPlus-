@@ -61,6 +61,12 @@ public partial class RunSingle
 
 	private void QueueAfter(int index, ContactModel contact) => SendQueueFor.After(index, contact, contact?.sendStatusModel);
 
+	/// <summary>THE status of a recipient (run page, results and queue all read this one).</summary>
+	private string QueueStatus(ContactModel contact) => SendQueueFor.StatusOf(contact, contact?.sendStatusModel);
+
+	/// <summary>Sets a status the vendor enum cannot hold (Pending, Cooldown...); null clears it.</summary>
+	private void QueueSetStatus(ContactModel contact, string status) => SendQueueFor.SetStatus(contact, status);
+
 	private void QueueFinish() => SendQueueFor.Finish(runReleased);
 
 	private void QueueRelease() => SendQueueFor.Release();
@@ -84,7 +90,7 @@ public partial class RunSingle
 
 	private async void StartPrecheck()
 	{
-		if (precheckActive)
+		if (precheckActive || sendLoop.IsActive || runMonitor.FinishedAt.HasValue)
 		{
 			return;
 		}

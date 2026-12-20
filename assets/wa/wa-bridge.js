@@ -4,11 +4,21 @@
  *
  * check(number) answers "yes" (on WhatsApp), "no" (WhatsApp said the number has no account) or "unknown" (could not
  * ask: wa-js not loaded yet, signed out, timeout, error). Only "no" may be reported to the user as "Not on WhatsApp".
+ *
+ * sendText(number, text) answers "sent" only when WhatsApp's server confirmed the message (ack >= 1: one grey tick).
+ * A message still waiting for the server (ack 0: clock icon in the chat) is "pending"; ack < 0 or an error result from
+ * WhatsApp is "error". Before 1.0.16 any send that did not throw was "sent", also when it never left the PC.
+ *
+ * confirm(number, text, since) looks in the chat itself for a message the app sent through the old (vendor) path and
+ * answers "sent", "pending", "error", "missing" (not in the chat) or "unknown" (could not look).
+ *
+ * Version 2 (1.0.16). A page that still has version 1 gets version 2 on the next injection.
  */
 (function () {
   "use strict";
+  var VERSION = 2;
   var root = typeof window !== "undefined" ? window : globalThis;
-  if (root.__yajesWa && root.__yajesWa.version === 1) {
+  if (root.__yajesWa && root.__yajesWa.version >= VERSION) {
     return;
   }
   var results = {};
@@ -19,6 +29,12 @@
 
   function message(error) {
     return String((error && error.message) || error || "error");
+  }
+
+  function sleep(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
   }
 
   function withTimeout(value, ms, code) {
@@ -39,7 +55,7 @@
     });
   }
 
-  /** "missing" (wa-js not injected), "loading", "logged_out" or "ready". */
+  /** "missing" (wa-js not injected), "loading", "logged_out" or "ready" (signed in and the chat list is loaded). */
   function state() {
     var w = wpp();
     if (!w) {
@@ -49,7 +65,14 @@
       return "loading";
     }
     try {
-      return w.conn.isAuthenticated() ? "ready" : "logged_out";
+      if (!w.conn.isAuthenticated()) {
+        return "logged_out";
+      }
+      // Signed in is not enough: until the main screen is loaded WhatsApp queues messages without sending them.
+      if (typeof w.conn.isMainReady === "function" && !w.conn.isMainReady()) {
+        return "loading";
+      }
+      return "ready";
     } catch (e) {
       return "loading";
     }
@@ -96,7 +119,69 @@
     if (!found) {
       return { state: "no" };
     }
-    return { state: "yes", wid: serialized(found.wid) || id, biz: !!found.biz };
+    // The chat id WhatsApp itself gives for the number (its wid), not the one built from the digits.
+    return { state: "yes", wid: serialized(found.wid) || id, lid: serialized(found.lid), biz: !!found.biz };
+  }
+
+  /** "OK", an error code such as "ERROR_NETWORK", or "" when WhatsApp gave none. */
+  function sendResultCode(result) {
+    if (result == null) {
+      return "";
+    }
+    if (typeof result === "string") {
+      return result;
+    }
+    if (typeof result === "object") {
+      var code = result.messageSendResult != null ? result.messageSendResult : result.result;
+      return code == null ? "" : String(code);
+    }
+    return String(result);
+  }
+
+  function ackNumber(value) {
+    var n = Number(value);
+    return isFinite(n) ? n : 0;
+  }
+
+  async function readAck(id) {
+    var w = wpp();
+    try {
+      if (w.chat && typeof w.chat.getMessageById === "function") {
+        var msg = await withTimeout(w.chat.getMessageById(id), 5000, "timeout");
+        if (msg) {
+          return { found: true, ack: ackNumber(msg.ack) };
+        }
+        return { found: false, ack: 0 };
+      }
+    } catch (e) {
+      return { found: false, ack: 0, why: message(e) };
+    }
+    return { found: false, ack: 0, why: "no getMessageById" };
+  }
+
+  /** Waits until the server confirmed (ack >= 1), failed (ack < 0) or the time is up. */
+  async function waitForServer(id, ack, ms, stepMs) {
+    var until = Date.now() + (ms || 20000);
+    var inChat = null;
+    var last = ack;
+    while (last === 0 && Date.now() < until) {
+      await sleep(stepMs || 500);
+      var read = await readAck(id);
+      if (read.found) {
+        inChat = true;
+        last = read.ack;
+      } else if (inChat === null) {
+        inChat = false;
+      }
+    }
+    if (inChat === null) {
+      var final = await readAck(id);
+      inChat = final.found;
+      if (final.found) {
+        last = final.ack;
+      }
+    }
+    return { ack: last, inChat: inChat };
   }
 
   async function sendText(number, text, options) {
@@ -108,17 +193,137 @@
     if (checked.state !== "yes") {
       return { state: "error", stage: "check", why: checked.why };
     }
-    var sendOptions = { createChat: true };
+    var sendOptions = { createChat: true, waitForAck: true };
     if (options.linkPreview === false) {
       sendOptions.linkPreview = false;
     }
+    var sent;
     try {
-      var sent = await withTimeout(wpp().chat.sendTextMessage(checked.wid, String(text == null ? "" : text), sendOptions), options.sendMs || 60000, "timeout");
-      return { state: "sent", stage: "send", wid: checked.wid, id: serialized(sent && sent.id) };
+      sent = await withTimeout(wpp().chat.sendTextMessage(checked.wid, String(text == null ? "" : text), sendOptions), options.sendMs || 60000, "timeout");
     } catch (e) {
       // From here the message may already be on its way: the caller must not send it again.
-      return { state: "error", stage: "send", why: message(e) };
+      return { state: "error", stage: "send", wid: checked.wid, why: message(e) };
     }
+    var id = serialized(sent && sent.id);
+    var code = sendResultCode(sent && sent.sendMsgResult);
+    var ack = ackNumber(sent && sent.ack);
+    var raw = { id: id, ack: ack, sendMsgResult: code };
+    if (code && code !== "OK") {
+      return { state: "error", stage: "send", wid: checked.wid, id: id, ack: ack, why: code, raw: raw };
+    }
+    if (!id) {
+      return { state: "error", stage: "send", wid: checked.wid, why: "no message id", raw: raw };
+    }
+    var waited = ack === 0 ? await waitForServer(id, ack, options.ackMs, options.ackStepMs) : { ack: ack, inChat: null };
+    raw.finalAck = waited.ack;
+    raw.inChat = waited.inChat;
+    var result = { stage: "send", wid: checked.wid, id: id, ack: waited.ack, inChat: waited.inChat, raw: raw };
+    if (waited.ack >= 1) {
+      result.state = "sent";
+    } else if (waited.ack < 0) {
+      result.state = "error";
+      result.why = "ack " + waited.ack;
+    } else {
+      // Still the clock icon: handed to WhatsApp Web, not confirmed by WhatsApp's server.
+      result.state = "pending";
+    }
+    return result;
+  }
+
+  function messagesOf(chatId) {
+    var w = wpp();
+    var list = [];
+    try {
+      var chat = w.chat && typeof w.chat.get === "function" ? w.chat.get(chatId) : null;
+      if (chat && chat.msgs) {
+        list = typeof chat.msgs.getModelsArray === "function" ? chat.msgs.getModelsArray() : chat.msgs._models || [];
+      }
+    } catch (e) {
+      list = [];
+    }
+    return Promise.resolve(list && list.length ? list : null).then(function (found) {
+      if (found) {
+        return found;
+      }
+      if (w.chat && typeof w.chat.getMessages === "function") {
+        return withTimeout(w.chat.getMessages(chatId, { count: 20 }), 5000, "timeout").then(
+          function (more) {
+            return more || [];
+          },
+          function () {
+            return [];
+          }
+        );
+      }
+      return [];
+    });
+  }
+
+  function fromMe(msg) {
+    return !!(msg && ((msg.id && msg.id.fromMe) || msg.fromMe));
+  }
+
+  function bodyOf(msg) {
+    return String((msg && (msg.body != null ? msg.body : msg.caption)) || "");
+  }
+
+  function normalise(text) {
+    return String(text == null ? "" : text).replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
+  }
+
+  /** Finds the message the app sent through the old path: from me, sent since "since" (unix seconds), same text when
+   * a text is given (any message otherwise, for media). */
+  async function confirm(number, text, since, options) {
+    options = options || {};
+    var current = state();
+    if (current !== "ready") {
+      return { state: "unknown", why: current };
+    }
+    var chatId = toId(number);
+    if (/@c\.us$/.test(chatId)) {
+      var checked = await check(number, options.checkMs);
+      if (checked.state === "no") {
+        return { state: "missing", why: "no account" };
+      }
+      if (checked.state === "yes" && checked.wid) {
+        chatId = checked.wid;
+      }
+    }
+    var wanted = normalise(text);
+    var until = Date.now() + (options.ms || 20000);
+    var best = null;
+    while (true) {
+      var list = await messagesOf(chatId);
+      best = null;
+      for (var i = list.length - 1; i >= 0; i--) {
+        var msg = list[i];
+        if (!fromMe(msg) || Number(msg.t || 0) < Number(since || 0) - 5) {
+          continue;
+        }
+        if (wanted && normalise(bodyOf(msg)) !== wanted) {
+          continue;
+        }
+        best = msg;
+        break;
+      }
+      var ack = best ? ackNumber(best.ack) : 0;
+      if ((best && ack !== 0) || Date.now() >= until) {
+        break;
+      }
+      await sleep(options.stepMs || 500);
+    }
+    if (!best) {
+      return { state: "missing", chat: chatId };
+    }
+    var finalAck = ackNumber(best.ack);
+    var id = serialized(best.id);
+    if (finalAck >= 1) {
+      return { state: "sent", id: id, ack: finalAck, chat: chatId };
+    }
+    if (finalAck < 0) {
+      return { state: "error", id: id, ack: finalAck, chat: chatId, why: "ack " + finalAck };
+    }
+    return { state: "pending", id: id, ack: finalAck, chat: chatId };
   }
 
   function run(key, task) {
@@ -145,5 +350,5 @@
     return value;
   }
 
-  root.__yajesWa = { version: 1, state: state, check: check, sendText: sendText, run: run, take: take };
+  root.__yajesWa = { version: VERSION, state: state, check: check, sendText: sendText, confirm: confirm, run: run, take: take };
 })();

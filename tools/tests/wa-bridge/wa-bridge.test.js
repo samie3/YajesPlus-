@@ -30,25 +30,56 @@ function newPage(wpp) {
 function fakeWpp(options) {
   options = options || {};
   const sent = [];
-  return {
+  const messages = {}; // id -> message model (what WhatsApp Web keeps in the chat)
+  const chats = {}; // chat id -> [message]
+  let counter = 0;
+  const w = {
     sent,
+    messages,
+    chats,
     isReady: options.ready !== false,
-    conn: { isAuthenticated: () => options.signedIn !== false },
+    conn: {
+      isAuthenticated: () => options.signedIn !== false,
+      isMainReady: () => options.mainReady !== false,
+    },
     contact: {
       queryExists: async (id) => {
         if (options.queryDelayMs) await new Promise((r) => setTimeout(r, options.queryDelayMs));
         if (options.queryThrows) throw new Error(options.queryThrows);
-        return (options.onWhatsApp || []).includes(id.split("@")[0]) ? { wid: { _serialized: id }, biz: options.biz === true } : null;
+        const digits = id.split("@")[0];
+        if (!(options.onWhatsApp || []).includes(digits)) return null;
+        // WhatsApp may answer with its own chat id for the number (options.widFor), not the one built from the digits.
+        const wid = (options.widFor && options.widFor[digits]) || id;
+        return { wid: { _serialized: wid }, lid: options.lidFor ? { _serialized: options.lidFor[digits] } : undefined, biz: options.biz === true };
       },
     },
     chat: {
       sendTextMessage: async (to, text, opts) => {
         if (options.sendThrows) throw new Error(options.sendThrows);
         sent.push({ to, text, opts });
-        return { id: { _serialized: "true_" + to + "_ABC" }, ack: 0 };
+        const id = "true_" + to + "_" + (counter++ === 0 ? "ABC" : "M" + counter);
+        if (options.dropFromChat) {
+          // wa-js answered, but the message never made it into the chat.
+          return { id, ack: 0, sendMsgResult: { messageSendResult: options.sendResult || "OK" } };
+        }
+        const msg = { id: { _serialized: id, fromMe: true }, body: text, t: Math.floor(Date.now() / 1000), ack: options.sendAck === undefined ? 1 : options.sendAck };
+        messages[id] = msg;
+        (chats[to] = chats[to] || []).push(msg);
+        if (options.ackLater !== undefined) setTimeout(() => (msg.ack = options.ackLater), options.ackLaterMs || 30);
+        return { id, ack: msg.ack, sendMsgResult: options.sendResult === undefined ? { messageSendResult: "OK" } : options.sendResult };
       },
+      getMessageById: async (id) => messages[id] || null,
+      get: (chatId) => (chats[chatId] ? { msgs: { getModelsArray: () => chats[chatId].slice() } } : null),
+      getMessages: async (chatId) => (chats[chatId] || []).slice(),
+    },
+    // A message the vendor path put in the chat (FMARK), for confirm().
+    vendorMessage(chatId, text, ack, ageSeconds) {
+      const msg = { id: { _serialized: "vendor_" + counter++, fromMe: true }, body: text, t: Math.floor(Date.now() / 1000) - (ageSeconds || 0), ack };
+      (chats[chatId] = chats[chatId] || []).push(msg);
+      return msg;
     },
   };
+  return w;
 }
 
 async function viaRunTake(page, call) {
@@ -113,15 +144,58 @@ async function bridgeTests() {
   r = await page.__yajesWa.check("120363000000000000@g.us");
   check("group id -> unknown (caller keeps it)", r.state === "unknown" && r.why === "not_a_phone", r);
 
-  // Sending.
+  // Sending: "sent" only with the server's confirmation (ack >= 1).
   let wpp = fakeWpp({ onWhatsApp: owner });
   page = newPage(wpp);
   r = await viaRunTake(page, () => page.__yajesWa.sendText("966559577588", "السلام عليكم `test` ${x}\nline 2", { linkPreview: false }));
-  check("send to an account -> sent with id", r && r.ok && r.value.state === "sent" && r.value.id === "true_966559577588@c.us_ABC", r);
+  check("send, server ack 1 -> sent with id and ack", r && r.ok && r.value.state === "sent" && r.value.id === "true_966559577588@c.us_ABC" && r.value.ack === 1, r);
+  check("raw send result is returned for the log", r && r.value.raw && r.value.raw.sendMsgResult === "OK" && r.value.raw.ack === 1, r && r.value);
   check("text reaches WhatsApp unchanged", wpp.sent.length === 1 && wpp.sent[0].text === "السلام عليكم `test` ${x}\nline 2", wpp.sent);
-  check("send options: createChat, link preview off when asked", wpp.sent[0].opts.createChat === true && wpp.sent[0].opts.linkPreview === false, wpp.sent[0].opts);
+  check("send options: createChat, waitForAck, link preview off when asked", wpp.sent[0].opts.createChat === true && wpp.sent[0].opts.waitForAck === true && wpp.sent[0].opts.linkPreview === false, wpp.sent[0].opts);
   r = await page.__yajesWa.sendText("966500000000", "hi");
   check("send to no account -> no, nothing sent", r.state === "no" && wpp.sent.length === 1, r);
+
+  // The owner's 1.0.15 report: "Sent" in the app, nothing on the phone. A message that stays at ack 0 (clock icon in
+  // the chat) is pending, never "sent".
+  wpp = fakeWpp({ onWhatsApp: owner, sendAck: 0 });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966559577588", "Ramadan Kareem. Our Ramadan offer is here", { ackMs: 120, ackStepMs: 20 });
+  check("ack stays 0 (clock) -> pending, not sent", r.state === "pending" && r.ack === 0, r);
+  check("pending message is in the chat (clock icon), inChat true", r.inChat === true, r);
+  wpp = fakeWpp({ onWhatsApp: owner, sendAck: 0, ackLater: 1, ackLaterMs: 40 });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966561707319", "hi", { ackMs: 500, ackStepMs: 20 });
+  check("ack 0 then server ack 1 -> sent", r.state === "sent" && r.ack === 1 && r.inChat === true, r);
+  wpp = fakeWpp({ onWhatsApp: owner, sendAck: 0, ackLater: -1, ackLaterMs: 30 });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966559577588", "hi", { ackMs: 500, ackStepMs: 20 });
+  check("ack -1 (error) -> error at send", r.state === "error" && r.stage === "send" && r.ack === -1, r);
+  wpp = fakeWpp({ onWhatsApp: owner, sendResult: { messageSendResult: "ERROR_NETWORK" } });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966559577588", "hi");
+  check("WhatsApp send result ERROR_NETWORK -> error at send, not sent", r.state === "error" && r.stage === "send" && r.why === "ERROR_NETWORK", r);
+  wpp = fakeWpp({ onWhatsApp: owner, dropFromChat: true });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966559577588", "hi", { ackMs: 100, ackStepMs: 20 });
+  check("message never appears in the chat -> pending with inChat false", r.state === "pending" && r.inChat === false, r);
+
+  // Readiness: signed in but the main screen not loaded yet -> not ready (messages would sit in a queue).
+  wpp = fakeWpp({ onWhatsApp: owner, mainReady: false });
+  page = newPage(wpp);
+  check("signed in, main screen loading -> state loading", page.__yajesWa.state() === "loading");
+  r = await page.__yajesWa.sendText("966559577588", "hi");
+  check("send before the main screen is ready -> error at check, nothing sent", r.state === "error" && r.stage === "check" && wpp.sent.length === 0, r);
+
+  // The chat id comes from WhatsApp's answer (queryExists wid), e.g. a number WhatsApp knows under another id.
+  wpp = fakeWpp({ onWhatsApp: owner, widFor: { "966559577588": "966559577588@c.us" }, lidFor: { "966559577588": "12345678901234@lid" } });
+  page = newPage(wpp);
+  r = await page.__yajesWa.check("966559577588");
+  check("check returns wid and lid from WhatsApp", r.wid === "966559577588@c.us" && r.lid === "12345678901234@lid", r);
+  wpp = fakeWpp({ onWhatsApp: owner, widFor: { "966561707319": "966561707319@c.us-moved" } });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966561707319", "hi");
+  check("send goes to the wid WhatsApp answered, not the digits", wpp.sent.length === 1 && wpp.sent[0].to === "966561707319@c.us-moved" && r.wid === "966561707319@c.us-moved", wpp.sent);
+
   page = newPage(fakeWpp({ signedIn: false }));
   r = await page.__yajesWa.sendText("966559577588", "hi");
   check("send while signed out -> error at check (old path may try)", r.state === "error" && r.stage === "check", r);
@@ -129,6 +203,34 @@ async function bridgeTests() {
   page = newPage(wpp);
   r = await page.__yajesWa.sendText("966559577588", "hi");
   check("send error -> error at send (never retried)", r.state === "error" && r.stage === "send", r);
+
+  // confirm(): a message sent through the old (vendor) path, looked up in the chat itself.
+  const since = Math.floor(Date.now() / 1000);
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  wpp.vendorMessage("966559577588@c.us", "Ramadan Kareem. Offer", 2);
+  r = await page.__yajesWa.confirm("966559577588", "Ramadan  Kareem.\r\nOffer", since, { ms: 100, stepMs: 20 });
+  check("confirm: vendor message in the chat with ack 2 -> sent", r.state === "sent" && r.ack === 2, r);
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  wpp.vendorMessage("966559577588@c.us", "Offer", 0);
+  r = await page.__yajesWa.confirm("966559577588", "Offer", since, { ms: 80, stepMs: 20 });
+  check("confirm: stuck with the clock icon -> pending", r.state === "pending" && r.ack === 0, r);
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  wpp.vendorMessage("966559577588@c.us", "Offer", 3, 3600);
+  r = await page.__yajesWa.confirm("966559577588", "Offer", since, { ms: 60, stepMs: 20 });
+  check("confirm: only an older copy of the text in the chat -> missing", r.state === "missing", r);
+  r = await page.__yajesWa.confirm("966561707319", "Offer", since, { ms: 60, stepMs: 20 });
+  check("confirm: nothing in the chat -> missing", r.state === "missing", r);
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  wpp.vendorMessage("966559577588@c.us", "", 1);
+  r = await page.__yajesWa.confirm("966559577588", "", since, { ms: 60, stepMs: 20 });
+  check("confirm: media (no text) found by time -> sent", r.state === "sent", r);
+  page = newPage(fakeWpp({ ready: false }));
+  r = await page.__yajesWa.confirm("966559577588", "Offer", since);
+  check("confirm: helper not ready -> unknown (shown as not confirmed)", r.state === "unknown", r);
 
   // run/take: an answer is read once, and unknown keys give nothing.
   page = newPage(fakeWpp({ onWhatsApp: owner }));
@@ -145,6 +247,12 @@ async function bridgeTests() {
   vm.runInContext(bridgeSource, page);
   await new Promise((res) => setTimeout(res, 40));
   check("second injection keeps the first bridge", page.__yajesWa.take("kkeep") === '{"ok":true,"value":1}');
+
+  // A page still holding the 1.0.15 bridge (version 1) gets the new one.
+  page = newPage(fakeWpp({ onWhatsApp: owner }));
+  page.__yajesWa = { version: 1, state: () => "ready" };
+  vm.runInContext(bridgeSource, page);
+  check("version 1 bridge is replaced by version 2", page.__yajesWa.version === 2 && typeof page.__yajesWa.confirm === "function");
 }
 
 function fmarkFunction(name) {

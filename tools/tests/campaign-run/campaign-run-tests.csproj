@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Regression tests for the 1.0.15 campaign page report (completed in 0 s, every recipient "skipped", the second
+       number missing, counters and table disagreeing, "Sent" without delivery, "Ramadan Kareem,."). Compiles the app's
+       own CampaignOutcome.cs, SendQueue.cs and MessageVariables.cs. Run: dotnet run -c Release (from this folder).
+       Runs in CI ("Campaign run tests"). The page side is checked by run-page.test.js (node). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/CampaignOutcome.cs" Link="src/CampaignOutcome.cs" />
+    <Compile Include="../../../YajesPlus/SendQueue.cs" Link="src/SendQueue.cs" />
+    <Compile Include="../../../YajesPlus/MessageSpin.cs" Link="src/MessageSpin.cs" />
+    <Compile Include="../../../YajesPlus/MessageVariables.cs" Link="src/MessageVariables.cs" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+    <Reference Include="Models">
+      <HintPath>../../../lib/Models.dll</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>../../../lib/Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

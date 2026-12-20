@@ -64,4 +64,10 @@ public partial class RunGroup
 	private void QueueRelease() => SendQueueFor.Release();
 
 	private bool QueueInterrupted(GroupModel group) => SendQueueFor.WasInterrupted(group);
+
+	/// <summary>THE status of a group (run page, results and queue all read this one).</summary>
+	private string QueueStatus(GroupModel group) => SendQueueFor.StatusOf(group, group?.sendStatusModel);
+
+	/// <summary>True while the group sending loop runs.</summary>
+	bool ICampaignRunEngine.Sending => worker != null && worker.IsBusy;
 }

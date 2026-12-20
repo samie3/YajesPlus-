@@ -374,6 +374,11 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 
 	private void initBackgroundWorker()
 	{
+		if (worker != null)
+		{
+			// Already prepared: never put a campaign that is sending or done back to "not started".
+			return;
+		}
 		worker = new BackgroundWorker();
 		worker.WorkerReportsProgress = true;
 		worker.WorkerSupportsCancellation = true;
@@ -1290,7 +1295,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				Name = "",
 				Sender = "",
 				Done = group.sendStatusModel != null && group.sendStatusModel.isDone,
-				Status = QueueInterrupted(group) ? "Interrupted" : group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
+				Status = QueueStatus(group)
 			});
 		}
 		return list;

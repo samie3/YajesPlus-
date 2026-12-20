@@ -159,12 +159,23 @@
       }
       return match;
     });
-    if (removed) {
-      result = result.replace(/[ \t]{2,}/g, " ");
-      result = result.replace(/[ \t]+([,،.!؟?:؛])/g, "$1");
-      result = result.replace(/(^|\n)[ \t]+/g, "$1");
-      result = result.replace(/[ \t]+(\n|$)/g, "$1");
-    }
+    if (removed) result = tidyAfterEmptyVariable(result);
+    return result;
+  }
+
+  /* Mirrors MessageVariables.TidyAfterEmptyVariable: "Ramadan Kareem, [NAME]. Offer" with no name becomes
+     "Ramadan Kareem. Offer", "Hello [NAME], ..." becomes "Hello, ...". */
+  function tidyAfterEmptyVariable(text) {
+    let result = String(text == null ? "" : text);
+    result = result.replace(/[ \t]{2,}/g, " ");
+    result = result.replace(/\([ \t]*\)|\[[ \t]*\]/g, "");
+    result = result.replace(/[ \t]+([,،.!؟?:؛;])/g, "$1");
+    result = result.replace(/[,،:؛;]+(?=[.!؟?,،:؛;])/g, "");
+    result = result.replace(/(^|[^.])\.\.(?!\.)/g, "$1.");
+    result = result.replace(/(^|\n)[ \t]*[,،:؛;]+[ \t]*/g, "$1");
+    result = result.replace(/[ \t]{2,}/g, " ");
+    result = result.replace(/(^|\n)[ \t]+/g, "$1");
+    result = result.replace(/[ \t]+(\n|$)/g, "$1");
     return result;
   }
 

@@ -32,9 +32,8 @@ public partial class YajesForm
 
 	private bool runCancelled;
 
-	private readonly List<CampaignRunRow> runRows = new List<CampaignRunRow>();
-
-	private readonly HashSet<object> runLogged = new HashSet<object>();
+	/// <summary>The rows of the live table, the counters and the saved results all come from here (one source).</summary>
+	private readonly CampaignRunLedger runLedger = new CampaignRunLedger();
 
 	private string runLastPush = "";
 
@@ -52,13 +51,28 @@ public partial class YajesForm
 			OpenTool(engineForm, engineForm.Text);
 			return;
 		}
+		if (activeRun != null && activeRun != engine && activeRun.Sending)
+		{
+			// Never replace a run whose loop is still sending: its last message would be lost from the results and the
+			// next run would start in the middle of it. The callers already refuse while a campaign runs; this is the
+			// last guard.
+			Utils.LogError("CampaignRun", new InvalidOperationException("A campaign is still sending; the new one was not started."));
+			try
+			{
+				engine.Release();
+			}
+			catch (Exception)
+			{
+			}
+			Utils.showError(CampaignText("A campaign is still sending. Wait for it to finish or stop it first.", "توجد حملة قيد الإرسال الآن. انتظر انتهاءها أو أوقفها أولًا."));
+			return;
+		}
 		ReleaseActiveRun();
 		activeRun = engine;
 		runAutoStarted = false;
 		runBrowserShown = false;
 		runCancelled = false;
-		runRows.Clear();
-		runLogged.Clear();
+		runLedger.Clear();
 		runLastPush = "";
 		try
 		{
@@ -116,7 +130,8 @@ public partial class YajesForm
 
 	private bool RunIsFinished(ICampaignRunEngine engine)
 	{
-		return engine != null && (runCancelled || engine.Status == CampaignStatusEnum.Finish || engine.Monitor.FinishedAt.HasValue);
+		// A loop that is still sending is never finished, whatever the status says.
+		return engine != null && (runCancelled || !engine.Sending && (engine.Status == CampaignStatusEnum.Finish || engine.Monitor.FinishedAt.HasValue));
 	}
 
 	/// <summary>The running campaign for the old "is a campaign running" checks (launch, pause and stop buttons).</summary>
@@ -198,14 +213,8 @@ public partial class YajesForm
 				}
 			}
 		}
-		List<CampaignRunRow> fresh = CollectRunRows(engine);
-		object summary = RunSummary(engine);
-		string key = Newtonsoft.Json.JsonConvert.SerializeObject(summary);
-		if (fresh.Count > 0 || key != runLastPush)
-		{
-			runLastPush = key;
-			PostRun(summary, fresh, runRows.Count - fresh.Count);
-		}
+		CollectRunRows(engine);
+		PushRunProgress(engine);
 		if (RunIsFinished(engine))
 		{
 			runTicker?.Stop();
@@ -213,65 +222,63 @@ public partial class YajesForm
 		}
 	}
 
-	private void PostRun(object run, List<CampaignRunRow> rows = null, int rowBase = 0)
+	/// <summary>Hands the page every row it does not have yet (in order, with the index of the first) together with the
+	/// counters computed from the same rows. Rows are marked as handed over only when the page got them, so a row that
+	/// finished while the page was busy (or in the same second the campaign ended) still arrives.</summary>
+	private void PushRunProgress(ICampaignRunEngine engine)
+	{
+		List<RunLedgerRow> fresh = runLedger.Unposted(out int rowBase);
+		object summary = RunSummary(engine);
+		string key = Newtonsoft.Json.JsonConvert.SerializeObject(summary);
+		if (fresh.Count == 0 && key == runLastPush)
+		{
+			return;
+		}
+		if (PostRun(summary, fresh, rowBase))
+		{
+			runLastPush = key;
+			runLedger.MarkPosted(rowBase, fresh.Count);
+		}
+	}
+
+	private bool PostRun(object run, List<RunLedgerRow> rows = null, int rowBase = 0)
 	{
 		if (webShell == null || !webShell.IsReady)
 		{
-			return;
+			return false;
 		}
 		webShell.PostObject(new
 		{
 			type = "campaign-run",
 			run,
 			rowBase,
-			rows = (rows ?? new List<CampaignRunRow>()).Select(RowView).ToList()
+			rows = (rows ?? new List<RunLedgerRow>()).Select(RowView).ToList()
 		});
+		return true;
+	}
+
+	/// <summary>Every recipient as the engine sees it now, with the texts really sent to them.</summary>
+	private static List<RunTargetSnapshot> RunSnapshots(ICampaignRunEngine engine)
+	{
+		return engine.Targets().Select(target => new RunTargetSnapshot
+		{
+			Key = target.Key,
+			Target = target.Target,
+			Name = target.Name,
+			Sender = target.Sender,
+			Done = target.Done,
+			Status = target.Status,
+			Texts = engine.Monitor.TextsFor(target.Key)
+		}).ToList();
 	}
 
 	/// <summary>Adds the recipients finished since the last check to the live table, in the order they finished.</summary>
-	private List<CampaignRunRow> CollectRunRows(ICampaignRunEngine engine)
+	private void CollectRunRows(ICampaignRunEngine engine)
 	{
-		List<CampaignRunRow> fresh = new List<CampaignRunRow>();
-		foreach (CampaignRunTarget target in engine.Targets())
-		{
-			if (!target.Done || runLogged.Contains(target.Key))
-			{
-				continue;
-			}
-			runLogged.Add(target.Key);
-			CampaignRunRow row = BuildRunRow(engine, target);
-			row.Key = target.Key;
-			row.At = DateTime.Now;
-			runRows.Add(row);
-			fresh.Add(row);
-		}
-		return fresh;
+		runLedger.Collect(RunSnapshots(engine), DateTime.Now);
 	}
 
-	private static CampaignRunRow BuildRunRow(ICampaignRunEngine engine, CampaignRunTarget target)
-	{
-		List<string> texts = engine.Monitor.TextsFor(target.Key);
-		string status = target.Done ? target.Status : (engine.Monitor.StopRequested || engine.Connection == InitStatusEnum.Stopped ? "Stopped" : "NotReached");
-		string outcome = target.Done ? CampaignRunMonitor.Outcome(status) : "notSent";
-		// The old loop marks a recipient as sent even when WhatsApp logged out before anything went out; a recipient
-		// with no message prepared for them was not sent to.
-		if (outcome == "sent" && texts.Count == 0)
-		{
-			outcome = "failed";
-			status = "NotSent";
-		}
-		return new CampaignRunRow
-		{
-			Target = target.Target ?? "",
-			Name = target.Name ?? "",
-			Sender = target.Sender ?? "",
-			Outcome = outcome,
-			Reason = status,
-			Texts = texts
-		};
-	}
-
-	private static object RowView(CampaignRunRow row)
+	private static object RowView(RunLedgerRow row)
 	{
 		string text = row.Texts != null && row.Texts.Count > 0 ? string.Join("\n\n", row.Texts) : "";
 		return new
@@ -289,13 +296,11 @@ public partial class YajesForm
 	private object RunSummary(ICampaignRunEngine engine)
 	{
 		CampaignRunMonitor monitor = engine.Monitor;
-		List<CampaignRunTarget> targets = engine.Targets();
-		int total = targets.Count;
-		int done = runRows.Count;
-		int sent = runRows.Count(r => r.Outcome == "sent");
-		int failed = runRows.Count(r => r.Outcome == "failed");
-		int skipped = runRows.Count(r => r.Outcome == "skipped");
-		int remaining = Math.Max(0, total - done);
+		// The counters are computed from the very rows the table shows.
+		RunCounts counts = runLedger.Counts();
+		int total = counts.Total;
+		int done = counts.Done;
+		int remaining = counts.Remaining;
 		string state = RunStateName(engine);
 		SingleSettingModel pace = engine.PaceSettings;
 		double eta = -1;
@@ -328,11 +333,13 @@ public partial class YajesForm
 			state,
 			total,
 			done,
-			sent,
-			failed,
-			skipped,
+			sent = counts.Sent,
+			pending = counts.Pending,
+			failed = counts.Failed,
+			skipped = counts.Skipped,
+			notSent = counts.NotSent,
 			remaining,
-			percent = total > 0 ? (int)Math.Floor(done * 100.0 / total) : 0,
+			percent = counts.Percent,
 			current = showCurrent && !string.IsNullOrEmpty(monitor.CurrentTarget) ? new { target = monitor.CurrentTarget, name = monitor.CurrentName } : null,
 			startedAt = monitor.StartedAt.HasValue ? monitor.StartedAt.Value.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "",
 			elapsed = (int)monitor.ActiveTime().TotalSeconds,
@@ -359,6 +366,11 @@ public partial class YajesForm
 		if (engine.Checking && engine.Status == CampaignStatusEnum.NotStarted)
 		{
 			return engine.Monitor.StopRequested ? "stopping" : "checking";
+		}
+		if (engine.Sending && engine.Status != CampaignStatusEnum.Paused)
+		{
+			// The loop is sending: running (or stopping), whatever an old status flag says.
+			return engine.Monitor.StopRequested ? "stopping" : "running";
 		}
 		switch (engine.Status)
 		{
@@ -411,28 +423,21 @@ public partial class YajesForm
 		try
 		{
 			CampaignRunMonitor monitor = engine.Monitor;
-			if (engine == activeRun)
+			bool isActive = engine == activeRun;
+			List<RunTargetSnapshot> snapshots = RunSnapshots(engine);
+			if (isActive)
 			{
-				CollectRunRows(engine);
+				// Rows added here are handed to the page by the RunTick below (PushRunProgress), like any other row.
+				runLedger.Collect(snapshots, DateTime.Now);
 			}
-			Dictionary<object, CampaignRunRow> logged = new Dictionary<object, CampaignRunRow>();
-			if (engine == activeRun)
-			{
-				foreach (CampaignRunRow seenRow in runRows)
-				{
-					if (seenRow.Key != null && !logged.ContainsKey(seenRow.Key))
-					{
-						logged[seenRow.Key] = seenRow;
-					}
-				}
-			}
+			bool stopped = monitor.StopRequested || engine.Connection == InitStatusEnum.Stopped;
 			CampaignRunReport report = new CampaignRunReport
 			{
 				Id = monitor.Id,
 				Name = string.IsNullOrWhiteSpace(engine.CampaignName) ? DateTime.Now.ToString("yyyy-MM-dd HH:mm") : engine.CampaignName,
 				Kind = engine.IsGroups ? "groups" : "contacts",
 				Scheduled = engine.IsScheduled,
-				Stopped = monitor.StopRequested || engine.Connection == InitStatusEnum.Stopped,
+				Stopped = stopped,
 				StartedAt = monitor.StartedAt ?? monitor.CreatedAt,
 				FinishedAt = monitor.FinishedAt ?? DateTime.Now,
 				ActiveSeconds = (int)monitor.ActiveTime().TotalSeconds
@@ -452,9 +457,9 @@ public partial class YajesForm
 					Files = (message.files ?? new List<FilesModel>()).Where(f => f != null && !string.IsNullOrWhiteSpace(f.filePath)).Select(f => Path.GetFileName(f.filePath)).ToList()
 				});
 			}
-			foreach (CampaignRunTarget target in engine.Targets())
+			foreach (RunTargetSnapshot target in snapshots)
 			{
-				CampaignRunRow row = logged.TryGetValue(target.Key, out CampaignRunRow seen) ? seen : BuildRunRow(engine, target);
+				RunLedgerRow row = (isActive ? runLedger.RowFor(target.Key) : null) ?? CampaignRunLedger.BuildRow(target, target.Done, stopped);
 				report.Rows.Add(new CampaignRunRow
 				{
 					Target = row.Target,
@@ -463,14 +468,15 @@ public partial class YajesForm
 					Outcome = row.Outcome,
 					Reason = row.Reason,
 					At = row.At,
-					Texts = engine.Monitor.TextsFor(target.Key)
+					Texts = target.Texts
 				});
 			}
 			report.Total = report.Rows.Count;
-			report.Sent = report.Rows.Count(r => r.Outcome == "sent");
-			report.Failed = report.Rows.Count(r => r.Outcome == "failed");
-			report.Skipped = report.Rows.Count(r => r.Outcome == "skipped");
-			report.NotSent = report.Rows.Count(r => r.Outcome == "notSent");
+			report.Sent = report.Rows.Count(r => r.Outcome == CampaignOutcome.Sent);
+			report.Pending = report.Rows.Count(r => r.Outcome == CampaignOutcome.Pending);
+			report.Failed = report.Rows.Count(r => r.Outcome == CampaignOutcome.Failed);
+			report.Skipped = report.Rows.Count(r => r.Outcome == CampaignOutcome.Skipped);
+			report.NotSent = report.Rows.Count(r => r.Outcome == CampaignOutcome.NotSent);
 			CampaignRunReportStore.Save(CampaignRunDataFolder(), report);
 			monitor.ReportId = report.Id;
 			runLastReportId = report.Id;
@@ -503,7 +509,16 @@ public partial class YajesForm
 		switch (type)
 		{
 		case "campaign-run.state":
-			return new WebCommandResult { Data = new { run = engine == null ? (object)new { active = false, lastReportId = runLastReportId } : RunSummary(engine), rows = runRows.Select(RowView).ToList() } };
+		{
+			// The page reloads everything: rows and counters from the same ledger, in one answer.
+			List<RunLedgerRow> all = runLedger.All();
+			object current = engine == null ? (object)new { active = false, lastReportId = runLastReportId } : RunSummary(engine);
+			if (engine != null)
+			{
+				runLastPush = Newtonsoft.Json.JsonConvert.SerializeObject(current);
+			}
+			return new WebCommandResult { Data = new { run = current, rows = all.Select(RowView).ToList() } };
+		}
 		case "campaign-run.connect":
 			return new WebCommandResult
 			{
@@ -560,8 +575,7 @@ public partial class YajesForm
 				run.Monitor.StopRequested = true;
 				run.Monitor.Finish();
 				ReleaseActiveRun();
-				runRows.Clear();
-				runLogged.Clear();
+				runLedger.Clear();
 				runTicker?.Stop();
 				return new WebCommandResult
 				{
@@ -582,8 +596,7 @@ public partial class YajesForm
 				throw new InvalidOperationException(CampaignText("Stop the campaign before closing it.", "أوقف الحملة قبل إغلاقها."));
 			}
 			ReleaseActiveRun();
-			runRows.Clear();
-			runLogged.Clear();
+			runLedger.Clear();
 			return new WebCommandResult { Data = new { ok = true }, After = PushWebState };
 		case "campaign-report.list":
 			return new WebCommandResult { Data = new { reports = CampaignRunReportStore.List(CampaignRunDataFolder(), 300) } };
@@ -725,6 +738,8 @@ public partial class YajesForm
 			return rtl ? "تم الإرسال" : "Sent";
 		case "skipped":
 			return rtl ? "تم التخطي" : "Skipped";
+		case "pending":
+			return rtl ? "بانتظار التأكيد" : "Pending";
 		case "notSent":
 			return rtl ? "لم يُرسل" : "Not sent";
 		default:
@@ -745,6 +760,16 @@ public partial class YajesForm
 			return rtl ? "الرقم ليس على واتساب" : "Not on WhatsApp";
 		case "BlockListed_Ignored":
 			return rtl ? "في قائمة الحظر" : "In your block list";
+		case CampaignOutcome.StatusPending:
+			return rtl ? "سُلّمت إلى واتساب ولم يؤكد الخادم وصولها بعد (أيقونة الساعة)" : "Handed to WhatsApp, not yet confirmed by its server (clock icon)";
+		case CampaignOutcome.StatusUnconfirmed:
+			return rtl ? "أُرسلت بالطريقة القديمة ولم يمكن التحقق منها في المحادثة" : "Sent the old way; could not be checked in the chat";
+		case CampaignOutcome.StatusNotInChat:
+			return rtl ? "لم تظهر الرسالة في محادثة واتساب" : "The message never appeared in the WhatsApp chat";
+		case CampaignOutcome.StatusCooldown:
+			return rtl ? "تمت مراسلته خلال فترة التهدئة (مركز الأمان)" : "Messaged within the cooldown period (Safety Center)";
+		case CampaignOutcome.StatusSafetyPaused:
+			return rtl ? "الأتمتة متوقفة مؤقتًا في مركز الأمان" : "Automation is paused in the Safety Center";
 		case "Interrupted":
 			return rtl ? "لم يُرسل مرة أخرى: توقف التطبيق أثناء الإرسال لهذا الرقم" : "Not sent again: the app stopped while sending to this one";
 		case "SafeMode_Ignored":

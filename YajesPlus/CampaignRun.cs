@@ -64,6 +64,10 @@ internal interface ICampaignRunEngine
 
 	/// <summary>Skips the number check and sends to everyone.</summary>
 	void SkipCheck();
+
+	/// <summary>True while the sending loop runs (also while a message is on its way). A run whose loop still runs is
+	/// never treated as finished, so no second campaign can replace it in the middle of a send.</summary>
+	bool Sending { get; }
 }
 
 internal sealed class CampaignRunTarget
@@ -200,21 +204,10 @@ internal sealed class CampaignRunMonitor
 		}
 	}
 
-	/// <summary>Sent, failed or skipped, from the engine's own result names.</summary>
+	/// <summary>Sent, pending, failed or skipped, from a recipient's status (see CampaignOutcome.Classify).</summary>
 	public static string Outcome(string status)
 	{
-		switch (status ?? "")
-		{
-		case "Success":
-			return "sent";
-		case "BlockListed_Ignored":
-		case "SafeMode_Ignored":
-		// The app stopped in the middle of this one send (crash, power loss): it may have gone out, so it is not sent again.
-		case "Interrupted":
-			return "skipped";
-		default:
-			return "failed";
-		}
+		return CampaignOutcome.Classify(status, 1).Outcome;
 	}
 }
 
@@ -256,6 +249,11 @@ internal sealed class CampaignRunReport
 
 	[JsonProperty("skipped")]
 	public int Skipped { get; set; }
+
+	/// <summary>Handed to WhatsApp, not confirmed by its server (clock icon), or sent through the old path without a
+	/// way to check it.</summary>
+	[JsonProperty("pending")]
+	public int Pending { get; set; }
 
 	[JsonProperty("notSent")]
 	public int NotSent { get; set; }

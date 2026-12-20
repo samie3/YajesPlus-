@@ -20,6 +20,9 @@ internal static class WaJs
 {
 	private const string ConfigScript = "window.WPPConfig = window.WPPConfig || { deviceName: false, poweredBy: null, disableGoogleAnalytics: true, googleAnalyticsId: null, linkPreviewApiServers: null, sendStatusToDevice: false, syncAllStatus: false };";
 
+	/// <summary>The version of wa\wa-bridge.js this build needs (its VERSION).</summary>
+	internal const int BridgeVersion = 2;
+
 	private static string library;
 
 	private static string bridge;
@@ -74,7 +77,8 @@ internal static class WaJs
 	/// <summary>"missing", "nobridge", "loading", "logged_out" or "ready".</summary>
 	private static async Task<string> State(WebView2 view)
 	{
-		return await ExecString(view, "(function(){ try { if (window.__yajesWa) return window.__yajesWa.state(); return window.WPP ? 'nobridge' : 'missing'; } catch (e) { return 'loading'; } })()") ?? "loading";
+		// A page that still has an older bridge (version 1, 1.0.15) gets the current one injected ("nobridge").
+		return await ExecString(view, "(function(){ try { if (window.__yajesWa && window.__yajesWa.version >= " + BridgeVersion + ") return window.__yajesWa.state(); return window.WPP ? 'nobridge' : 'missing'; } catch (e) { return 'loading'; } })()") ?? "loading";
 	}
 
 	/// <summary>Loads wa-js and the bridge into the page when needed and waits until WhatsApp Web is signed in and
@@ -177,14 +181,15 @@ internal static class WaJs
 		}
 	}
 
-	/// <summary>Sends one text message and reports what happened. Never throws.</summary>
-	internal static async Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview)
+	/// <summary>Sends one text message and reports what happened: Sent only when WhatsApp's server confirmed it (ack 1
+	/// or more), Pending when it still shows the clock after <paramref name="ackMs"/>. Never throws.</summary>
+	internal static async Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview, int ackMs = 20000)
 	{
 		try
 		{
-			string options = "{ checkMs: 15000, sendMs: 60000" + (linkPreview ? "" : ", linkPreview: false") + " }";
+			string options = "{ checkMs: 15000, sendMs: 60000, ackMs: " + ackMs + (linkPreview ? "" : ", linkPreview: false") + " }";
 			string expression = "window.__yajesWa.sendText(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(text ?? "") + ", " + options + ")";
-			string answer = await Call(view, expression, 90000);
+			string answer = await Call(view, expression, 60000 + 15000 + ackMs + 15000);
 			return WaJsResult.ParseSend(answer);
 		}
 		catch (Exception ex)
@@ -192,6 +197,28 @@ internal static class WaJs
 			Utils.LogError("WaJs.Send", ex);
 			// The call may have reached the page: treat it as "may have been sent", never send it again.
 			return new WaJsResult.Send { State = WaJsResult.SendState.FailedWhileSending, Why = ex.Message };
+		}
+	}
+
+	/// <summary>Looks in the chat itself for a message sent to this number through the old (vendor) path since
+	/// <paramref name="sinceUnix"/> (seconds), with this text (any message when the text is empty, for media), and reads
+	/// its ack. Never throws; Unknown when the helper is not ready.</summary>
+	internal static async Task<WaJsResult.Confirm> ConfirmAsync(WebView2 view, string number, string text, long sinceUnix, int timeoutMs = 20000)
+	{
+		try
+		{
+			if (!await EnsureAsync(view, 10000))
+			{
+				return new WaJsResult.Confirm { State = WaJsResult.ConfirmState.Unknown, Why = "helper not ready" };
+			}
+			string expression = "window.__yajesWa.confirm(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(text ?? "") + ", " + sinceUnix + ", { ms: " + timeoutMs + " })";
+			string answer = await Call(view, expression, timeoutMs + 20000);
+			return WaJsResult.ParseConfirm(answer);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WaJs.Confirm", ex);
+			return new WaJsResult.Confirm { State = WaJsResult.ConfirmState.Unknown, Why = ex.Message };
 		}
 	}
 }

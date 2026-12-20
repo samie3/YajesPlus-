@@ -262,12 +262,29 @@ public static class MessageVariables
 		});
 		if (removedSomething)
 		{
-			// "Hello [NAME], ..." with no name becomes "Hello, ..." rather than "Hello , ...".
-			result = Regex.Replace(result, @"[ \t]{2,}", " ");
-			result = Regex.Replace(result, @"[ \t]+([,،.!؟?:؛])", "$1");
-			result = Regex.Replace(result, @"(^|\n)[ \t]+", "$1");
-			result = Regex.Replace(result, @"[ \t]+(\n|$)", "$1");
+			result = TidyAfterEmptyVariable(result);
 		}
+		return result;
+	}
+
+	/// <summary>
+	/// Cleans the gaps a variable with no value leaves: "Hello [NAME], ..." becomes "Hello, ..." (not "Hello , ..."), and
+	/// "Ramadan Kareem, [NAME]. Our offer" becomes "Ramadan Kareem. Our offer" (not "Ramadan Kareem,."). A comma, Arabic
+	/// comma, semicolon or colon left dangling in front of other punctuation or at the start of a line is dropped, as are
+	/// empty brackets and a doubled full stop (an ellipsis "..." stays). Mirrored in WebUI/message-variables.js.
+	/// </summary>
+	public static string TidyAfterEmptyVariable(string text)
+	{
+		string result = text ?? "";
+		result = Regex.Replace(result, @"[ \t]{2,}", " ");
+		result = Regex.Replace(result, @"\([ \t]*\)|\[[ \t]*\]", "");
+		result = Regex.Replace(result, @"[ \t]+([,،.!؟?:؛;])", "$1");
+		result = Regex.Replace(result, @"[,،:؛;]+(?=[.!؟?,،:؛;])", "");
+		result = Regex.Replace(result, @"(?<!\.)\.\.(?!\.)", ".");
+		result = Regex.Replace(result, @"(^|\n)[ \t]*[,،:؛;]+[ \t]*", "$1");
+		result = Regex.Replace(result, @"[ \t]{2,}", " ");
+		result = Regex.Replace(result, @"(^|\n)[ \t]+", "$1");
+		result = Regex.Replace(result, @"[ \t]+(\n|$)", "$1");
 		return result;
 	}
 

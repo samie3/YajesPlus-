@@ -452,7 +452,29 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		}
 	}
 
+	/// <summary>True while a tick of timerInitChecker is running. The tick awaits the page, and a WinForms timer fires
+	/// again meanwhile: before 1.0.16 two ticks could both find WhatsApp ready and the second put a running campaign back
+	/// to "not started".</summary>
+	private bool initTickBusy;
+
 	public async void timerInitChecker_Tick(object sender, EventArgs e)
+	{
+		if (initTickBusy)
+		{
+			return;
+		}
+		initTickBusy = true;
+		try
+		{
+			await InitTickCore();
+		}
+		finally
+		{
+			initTickBusy = false;
+		}
+	}
+
+	private async Task InitTickCore()
 	{
 		if (generalSettingsModel.browserType == 1)
 		{
@@ -503,7 +525,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					break;
 				}
 			}
-			if (IsAllinitiated)
+			if (IsAllinitiated && initStatusEnum != InitStatusEnum.Initialised)
 			{
 				timerInitChecker.Stop();
 				foreach (MainUC mainUC in views)
@@ -579,6 +601,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 
 	private void initBackgroundWorker()
 	{
+		if (worker != null)
+		{
+			// Already prepared: never put a campaign that is checking, sending or done back to "not started".
+			return;
+		}
 		worker = new BackgroundWorker();
 		worker.WorkerReportsProgress = true;
 		worker.WorkerSupportsCancellation = true;
@@ -864,12 +891,27 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	/// <summary>Set when WhatsApp answered "no account" while sending to the current recipient.</summary>
 	private bool sendNotOnWhatsApp;
 
-	/// <summary>Set when the wa-js send failed for the current recipient (reported as Failed, never retried).</summary>
+	/// <summary>Set when the send failed for the current recipient (reported as Failed, never retried).</summary>
 	private bool sendFailed;
 
-	/// <summary>Sends a plain text message through wa-js (see WaJs). True when wa-js handled it: sent, or failed in a way
-	/// that must not be retried (throws then, so the recipient is marked Failed or Not on WhatsApp). False when wa-js could
-	/// not start the send; the old sending path is used then.</summary>
+	/// <summary>Set with sendFailed when the message may still have reached WhatsApp (counts for the cooldown).</summary>
+	private bool sendMayHaveGoneOut;
+
+	/// <summary>CampaignOutcome.StatusPending when WhatsApp's server did not confirm the current recipient's message in
+	/// time (clock icon), StatusUnconfirmed when it went through the old path and could not be checked; null when
+	/// confirmed.</summary>
+	private string sendPending;
+
+	/// <summary>True when part of the current recipient's message went through the old (vendor) path.</summary>
+	private bool sendUsedVendorPath;
+
+	/// <summary>The text the old path sent to the current recipient (looked for in the chat afterwards).</summary>
+	private string sendVendorText;
+
+	/// <summary>Sends a plain text message through wa-js (see WaJs). True when wa-js handled it: confirmed by WhatsApp's
+	/// server, or pending (handed to WhatsApp, not confirmed in time: never sent again, shown as Pending), or failed in a
+	/// way that must not be retried (throws then, so the recipient is marked Failed or Not on WhatsApp). False when wa-js
+	/// could not start the send; the old sending path is used then.</summary>
 	private async Task<bool> SendTextWithWaJs(ContactModel item, WebView2 wv, string text)
 	{
 		if (!await WaJs.EnsureAsync(wv, 10000))
@@ -878,9 +920,14 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			return false;
 		}
 		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview);
+		// The raw answer (message id, ack, WhatsApp's send result, found in the chat) for the log.
+		logger.WriteLog("wa-js send " + item.number + ": " + result.State + " ack=" + (result.Ack.HasValue ? result.Ack.Value.ToString() : "-") + " inChat=" + (result.InChat.HasValue ? result.InChat.Value.ToString() : "-") + " raw=" + Clip(result.Raw, 600));
 		switch (result.State)
 		{
 		case WaJsResult.SendState.Sent:
+			return true;
+		case WaJsResult.SendState.Pending:
+			sendPending = CampaignOutcome.StatusPending;
 			return true;
 		case WaJsResult.SendState.NotOnWhatsApp:
 			sendNotOnWhatsApp = true;
@@ -892,7 +939,38 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		default:
 			// May have gone out: never sent again.
 			sendFailed = true;
+			sendMayHaveGoneOut = true;
 			throw new InvalidOperationException("Send not confirmed for " + item.number + ": " + result.Why);
+		}
+	}
+
+	private static string Clip(string text, int max)
+	{
+		text ??= "";
+		return text.Length > max ? text.Substring(0, max) + "..." : text;
+	}
+
+	/// <summary>After the old (vendor) path sent to this recipient: looks for the message in the WhatsApp Web chat and
+	/// reads its ack. In the chat with the server's tick -> sent; with the clock -> pending; not there -> failed
+	/// ("never appeared in the chat"); cannot look -> pending ("could not be checked"), never "Sent".</summary>
+	private async Task ConfirmVendorSend(ContactModel item, WebView2 wv, long sinceUnix)
+	{
+		WaJsResult.Confirm confirm = await WaJs.ConfirmAsync(wv, item.number, sendVendorText ?? "", sinceUnix);
+		logger.WriteLog("Old-path send " + item.number + " checked in the chat: " + confirm.State + " ack=" + (confirm.Ack.HasValue ? confirm.Ack.Value.ToString() : "-") + " raw=" + Clip(confirm.Raw, 400));
+		switch (confirm.State)
+		{
+		case WaJsResult.ConfirmState.Sent:
+			break;
+		case WaJsResult.ConfirmState.Pending:
+			sendPending ??= CampaignOutcome.StatusPending;
+			break;
+		case WaJsResult.ConfirmState.Failed:
+		case WaJsResult.ConfirmState.Missing:
+			sendFailed = true;
+			break;
+		default:
+			sendPending ??= CampaignOutcome.StatusUnconfirmed;
+			break;
 		}
 	}
 
@@ -927,7 +1005,14 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			{
 			}
 			ButtonHolderModel escapedHolder = YajesForm.EscapeButtonHolder(holder);
-			foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
+			List<FilesModel> filesToSend = MessageVariables.CloneFiles(mesageModel.files);
+			if (generalSettingsModel.browserType == 2 && (filesToSend.Count > 0 || mesageModel.polls != null && mesageModel.polls.Count() > 0))
+			{
+				// Media and polls always go through the old path; checked in the chat afterwards by time (any message).
+				sendUsedVendorPath = true;
+				sendVendorText = "";
+			}
+			foreach (FilesModel file in filesToSend)
 			{
 				if (file.type == StaticMethods.media || file.type == null || file.type == "")
 				{
@@ -1153,6 +1238,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							}
 							else if (generalSettingsModel.browserType == 2 && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 							{
+								sendUsedVendorPath = true;
+								sendVendorText = NewMessage;
 								try
 								{
 									if (generalSettingsModel.disableLinkPreview || holder != null)
@@ -1178,6 +1265,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						}
 						else if (generalSettingsModel.browserType == 2 && NewMessage != "" && (holder != null || !await SendTextWithWaJs(item, wv, NewMessage)))
 						{
+							sendUsedVendorPath = true;
+							sendVendorText = NewMessage;
 							await WPPHelper.SendMessageSync(wv, item.number, YajesForm.EscapeJsTemplate(NewMessage), isGroup: false, tagAll: false, escapedHolder);
 						}
 					}
@@ -1435,19 +1524,26 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					{
 						item.sendStatusModel.isDone = true;
 						item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
+						// Its own reason on the run page and in the results (before 1.0.16 "Skipped for safety" for both).
+						bool paused = waSenderForm.SendGuardIsPaused();
+						QueueSetStatus(item, paused ? CampaignOutcome.StatusSafetyPaused : CampaignOutcome.StatusCooldown);
 						counter++;
 						totalCounter++;
 						int numCooldown = wASenderSingleTransModel.contactList.Count();
 						_ = totalCounter * 100 / numCooldown;
-						logger.WriteLog("Cooldown skip = " + item.number);
+						logger.WriteLog((paused ? "Safety pause skip = " : "Cooldown skip = ") + item.number + " (" + waSenderForm.SendGuardReason(item.number) + ")");
 					}
 					else
 					{
 						QueueBeforeSend(queueIndex);
-						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
 						sendNotOnWhatsApp = false;
 						sendFailed = false;
+						sendMayHaveGoneOut = false;
+						sendPending = null;
+						sendUsedVendorPath = false;
+						sendVendorText = null;
+						long recipientSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 						if (wASenderSingleTransModel.IsRotateMessages)
 						{
 							Random random = new Random();
@@ -1562,12 +1658,18 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							logger.WriteLog("1324=" + ex7.Message);
 						}
 						totalCounter++;
+						if (!IsError && generalSettingsModel.browserType == 2 && sendUsedVendorPath)
+						{
+							// The old (vendor) path does not say whether WhatsApp got the message: look for it in the chat.
+							await ConfirmVendorSend(item, wv, recipientSince);
+						}
 						if (!IsError)
 						{
 							int num6 = wASenderSingleTransModel.contactList.Count();
 							_ = totalCounter * 100 / num6;
 							item.sendStatusModel.isDone = true;
-							item.sendStatusModel.sendStatusEnum = SendStatusEnum.Success;
+							item.sendStatusModel.sendStatusEnum = sendFailed ? SendStatusEnum.Failed : SendStatusEnum.Success;
+							QueueSetStatus(item, sendFailed ? CampaignOutcome.StatusNotInChat : sendPending);
 						}
 						else
 						{
@@ -1575,6 +1677,14 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							_ = totalCounter * 100 / num7;
 							item.sendStatusModel.isDone = true;
 							item.sendStatusModel.sendStatusEnum = sendNotOnWhatsApp ? SendStatusEnum.ContactNotFound : SendStatusEnum.Failed;
+						}
+						// The Safety Center cooldown counts a number only when a message may have reached it. Before 1.0.16 it
+						// was recorded before the send, also for sends that failed, so the next campaign skipped the number for
+						// 14 days ("skipped" in 0 s).
+						(string outcomeNow, _) = CampaignOutcome.Classify(QueueStatus(item), runMonitor.TextsFor(item).Count);
+						if (CampaignOutcome.MayHaveGoneOut(outcomeNow) || sendFailed && !sendNotOnWhatsApp && sendMayHaveGoneOut)
+						{
+							waSenderForm.SendGuardRecord(item.number, item.name);
 						}
 					}
 					QueueAfter(queueIndex, item);
@@ -1978,6 +2088,19 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		}
 		if (campaignStatusEnum != CampaignStatusEnum.Running && campaignStatusEnum != CampaignStatusEnum.Paused)
 		{
+			if (campaignStatusEnum == CampaignStatusEnum.Finish && runMonitor.FinishedAt.HasValue)
+			{
+				// This run is over (its results are saved); a new campaign is a new run.
+				logger.WriteLog("Start ignored: this campaign already finished.");
+				return;
+			}
+			if (!sendLoop.TryEnter())
+			{
+				// A second start of the same campaign (see SendLoopGate): the loop that runs keeps going alone.
+				logger.WriteLog("Start ignored: the campaign is already sending.");
+				return;
+			}
+			bool completed = false;
 			try
 			{
 				IsStopped = false;
@@ -1985,15 +2108,22 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				ChangeCampStatus(CampaignStatusEnum.Running);
 				startProgressBar();
 				await doStartWork();
-				campaign_completed();
-				return;
+				completed = true;
 			}
 			catch (Exception ex)
 			{
 				Utils.LogError("RunSingle", ex);
 				Utils.showError(Strings.IsRTL() ? "تعذر بدء الحملة. يرجى المحاولة مرة أخرى." : "The campaign could not be started. Please try again.");
-				return;
 			}
+			finally
+			{
+				sendLoop.Exit();
+			}
+			if (completed)
+			{
+				campaign_completed();
+			}
+			return;
 		}
 		if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
@@ -2083,6 +2213,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 
 	CampaignRunMonitor ICampaignRunEngine.Monitor => runMonitor;
 
+	/// <summary>Exactly one sending loop per run (see SendLoopGate).</summary>
+	private readonly SendLoopGate sendLoop = new SendLoopGate();
+
+	bool ICampaignRunEngine.Sending => sendLoop.IsActive;
+
 	bool ICampaignRunEngine.IsGroups => false;
 
 	bool ICampaignRunEngine.IsScheduled => schedulesModel != null;
@@ -2139,7 +2274,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 
 	void ICampaignRunEngine.StartSending()
 	{
-		if (runReleased || initStatusEnum != InitStatusEnum.Initialised || campaignStatusEnum != CampaignStatusEnum.NotStarted)
+		if (runReleased || initStatusEnum != InitStatusEnum.Initialised || campaignStatusEnum != CampaignStatusEnum.NotStarted || sendLoop.IsActive || precheckActive || runMonitor.FinishedAt.HasValue)
 		{
 			return;
 		}
@@ -2229,7 +2364,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				Name = contact.name,
 				Sender = contact.senderName,
 				Done = contact.sendStatusModel != null && contact.sendStatusModel.isDone,
-				Status = QueueInterrupted(contact) ? "Interrupted" : contact.sendStatusModel != null ? contact.sendStatusModel.sendStatusEnum.ToString() : ""
+				Status = QueueStatus(contact)
 			});
 		}
 		return list;

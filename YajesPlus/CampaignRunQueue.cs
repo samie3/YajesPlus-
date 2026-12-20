@@ -41,6 +41,12 @@ internal sealed class CampaignRunQueue
 
 	private readonly HashSet<object> interrupted = new HashSet<object>(new ByReference());
 
+	/// <summary>Statuses the app sets itself (CampaignOutcome.Status*: Pending, Unconfirmed, Cooldown...), by recipient.
+	/// They win over the vendor's SendStatusEnum, which has no such values.</summary>
+	private readonly Dictionary<object, string> statuses = new Dictionary<object, string>(new ByReference());
+
+	private readonly object statusGate = new object();
+
 	private SendJournal journal;
 
 	private bool opened;
@@ -81,15 +87,28 @@ internal sealed class CampaignRunQueue
 				if (item.State == SendQueue.Sent)
 				{
 					recipient.Status.sendStatusEnum = SendStatusEnum.Success;
+					if (item.Reason == CampaignOutcome.StatusPending || item.Reason == CampaignOutcome.StatusUnconfirmed)
+					{
+						SetStatus(recipient.Key, item.Reason);
+					}
 				}
 				else if (item.State == SendQueue.Interrupted)
 				{
 					recipient.Status.sendStatusEnum = SendStatusEnum.Failed;
 					interrupted.Add(recipient.Key);
 				}
+				else if (Enum.TryParse(item.Reason, out SendStatusEnum reason))
+				{
+					recipient.Status.sendStatusEnum = reason;
+				}
 				else
 				{
-					recipient.Status.sendStatusEnum = Enum.TryParse(item.Reason, out SendStatusEnum reason) ? reason : SendStatusEnum.Failed;
+					// A status the app set itself (Pending, Cooldown...): kept as it was.
+					recipient.Status.sendStatusEnum = item.State == SendQueue.Sent ? SendStatusEnum.Success : SendStatusEnum.Failed;
+					if (!string.IsNullOrEmpty(item.Reason))
+					{
+						SetStatus(recipient.Key, item.Reason);
+					}
 				}
 				foreach (string text in (item.Texts ?? "").Split(new[] { TextSeparator }, StringSplitOptions.RemoveEmptyEntries))
 				{
@@ -128,6 +147,47 @@ internal sealed class CampaignRunQueue
 		}
 	}
 
+	/// <summary>Sets a status the vendor enum cannot hold (CampaignOutcome.Status*); null removes it.</summary>
+	public void SetStatus(object key, string status)
+	{
+		if (key == null)
+		{
+			return;
+		}
+		lock (statusGate)
+		{
+			if (string.IsNullOrEmpty(status))
+			{
+				statuses.Remove(key);
+			}
+			else
+			{
+				statuses[key] = status;
+			}
+		}
+	}
+
+	/// <summary>THE status of a recipient, for the run page, the results and the queue: a status the app set, else
+	/// "Interrupted" after a restart, else the vendor's status name.</summary>
+	public string StatusOf(object key, SendStatusModel status)
+	{
+		if (key != null)
+		{
+			lock (statusGate)
+			{
+				if (statuses.TryGetValue(key, out string own))
+				{
+					return own;
+				}
+			}
+			if (WasInterrupted(key))
+			{
+				return CampaignOutcome.StatusInterrupted;
+			}
+		}
+		return status != null ? status.sendStatusEnum.ToString() : "";
+	}
+
 	public void After(int index, object key, SendStatusModel status)
 	{
 		if (journal == null || status == null || !status.isDone)
@@ -136,15 +196,12 @@ internal sealed class CampaignRunQueue
 		}
 		try
 		{
-			string reason = status.sendStatusEnum.ToString();
 			List<string> texts = monitor.TextsFor(key);
-			string outcome = CampaignRunMonitor.Outcome(reason);
-			if (outcome == "sent" && texts.Count == 0)
-			{
-				outcome = "failed";
-				reason = "NotSent";
-			}
-			journal.After(index, outcome == "sent" ? SendQueue.Sent : outcome == "skipped" ? SendQueue.Skipped : SendQueue.Failed, reason, string.Join(TextSeparator, texts));
+			(string outcome, string reason) = CampaignOutcome.Classify(StatusOf(key, status), texts.Count);
+			// Pending may have reached WhatsApp: stored as sent (never sent again) with its reason, so a resume shows it as
+			// pending again.
+			string state = CampaignOutcome.MayHaveGoneOut(outcome) ? SendQueue.Sent : outcome == CampaignOutcome.Skipped ? SendQueue.Skipped : SendQueue.Failed;
+			journal.After(index, state, reason, string.Join(TextSeparator, texts));
 		}
 		catch (Exception ex)
 		{

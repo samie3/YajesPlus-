@@ -41,14 +41,14 @@
   }
 
   function outcomeChip(outcome, reason) {
-    var key = outcome === "sent" ? "sent" : outcome === "skipped" ? "skipped" : outcome === "notSent" ? "notSent" : "failed";
+    var key = outcome === "sent" ? "sent" : outcome === "pending" ? "pending" : outcome === "skipped" ? "skipped" : outcome === "notSent" ? "notSent" : "failed";
     var reasonText = "";
     if (key !== "sent" && reason) {
       var rk = "run.reason." + reason;
       reasonText = t(rk);
       if (reasonText === rk) reasonText = t("run.reason.Failed");
     }
-    return '<span class="cr-chip cr-' + key + '">' + icon(key === "sent" ? "check" : key === "skipped" ? "arrow" : key === "notSent" ? "clock" : "alert") + esc(t("run.outcome." + key)) + "</span>" +
+    return '<span class="cr-chip cr-' + key + '">' + icon(key === "sent" ? "check" : key === "skipped" ? "arrow" : key === "notSent" || key === "pending" ? "clock" : "alert") + esc(t("run.outcome." + key)) + "</span>" +
       (reasonText ? '<small class="cr-reason">' + esc(reasonText) + "</small>" : "");
   }
 
@@ -67,7 +67,9 @@
   }
 
   function filterTabs(action, active, counts) {
-    var names = ["all", "sent", "failed", "skipped"];
+    var names = ["all", "sent"];
+    if (counts.pending) names.push("pending");
+    names.push("failed", "skipped");
     if (counts.notSent) names.push("notSent");
     return '<div class="panel-tabs cr-tabs" role="tablist">' + names.map(function (name) {
       var count = name === "all" ? counts.all : counts[name];
@@ -76,7 +78,7 @@
   }
 
   function countRows(rows) {
-    var c = { all: rows.length, sent: 0, failed: 0, skipped: 0, notSent: 0 };
+    var c = { all: rows.length, sent: 0, pending: 0, failed: 0, skipped: 0, notSent: 0 };
     rows.forEach(function (row) { if (c[row.outcome] !== undefined) c[row.outcome]++; });
     return c;
   }
@@ -103,8 +105,12 @@
   function onRunEvent(message) {
     var info = message.run || { active: false };
     var rows = Array.isArray(message.rows) ? message.rows : [];
+    var rowsChanged = rows.length > 0;
     if (info.active && run.info.active && info.id !== run.info.id) {
+      // Another campaign: its rows replace the old ones, table included (before 1.0.16 the old table stayed on screen
+      // while the counters and filter chips showed the new campaign).
       run.rows = [];
+      rowsChanged = true;
     }
     if (rows.length) {
       if (Number(message.rowBase) !== run.rows.length) {
@@ -113,6 +119,12 @@
         return;
       }
       run.rows = run.rows.concat(rows);
+    }
+    if (info.active && typeof info.done === "number" && info.done !== run.rows.length) {
+      // The counters and the table come from the same rows on the app side; if this page missed some, read them again.
+      run.info = info;
+      loadRun();
+      return;
     }
     var previous = lastState;
     run.info = info;
@@ -124,7 +136,7 @@
         ui.toast(t(lastState === "finished" ? "run.finishedToast" : "run.stoppedToast", { name: info.name || "", sent: num(info.sent), failed: num(info.failed) }), lastState === "finished" ? "success" : "info");
       }
     }
-    if (isRoute("campaign-run")) updateRunPage(rows.length > 0);
+    if (isRoute("campaign-run")) updateRunPage(rowsChanged);
   }
 
   function waBlock(info) {
@@ -178,17 +190,19 @@
 
   function progressBlock(info) {
     var pct = Math.max(0, Math.min(100, info.percent || 0));
-    var stats = [
-      ["sent", "run.sent", info.sent],
-      ["failed", "run.failed", info.failed],
-      ["skipped", "run.skipped", info.skipped],
-      ["remaining", "run.remaining", info.remaining]
-    ].map(function (x) {
+    var list = [["sent", "run.sent", info.sent]];
+    if (info.pending) list.push(["pending", "run.pending", info.pending]);
+    list.push(["failed", "run.failed", info.failed], ["skipped", "run.skipped", (info.skipped || 0) + (info.notSent || 0)], ["remaining", "run.remaining", info.remaining]);
+    var stats = list.map(function (x) {
       return '<span class="cr-stat cr-stat-' + x[0] + '"><i></i>' + esc(t(x[1])) + "<strong>" + num(x[2] || 0) + "</strong></span>";
     }).join("");
+    // One segment per outcome: red only for failed; skipped is grey and pending amber.
+    var width = function (n) { return (info.total ? ((Number(n) || 0) / info.total) * 100 : 0).toFixed(2); };
+    var bar = [["sent", info.sent], ["pending", info.pending], ["failed", info.failed], ["skipped", (info.skipped || 0) + (info.notSent || 0)]].map(function (x) {
+      return '<span class="cr-bar-' + x[0] + '" style="width:' + width(x[1]) + '%"></span>';
+    }).join("");
     return '<div class="cr-progress-head"><strong>' + esc(t("run.progress")) + "</strong><span class=\"muted\">" + esc(t("run.progressOf", { done: num(info.done || 0), total: num(info.total || 0) })) + '</span><span class="cr-stats">' + stats + '</span><span class="cr-pct">' + num(pct) + "%</span></div>" +
-      '<div class="cr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span class="cr-bar-sent" style="width:' + ((info.total ? (info.sent / info.total) * 100 : 0).toFixed(2)) + '%"></span><span class="cr-bar-other" style="width:' + ((info.total ? ((info.failed + info.skipped) / info.total) * 100 : 0).toFixed(2)) + '%"></span></div>' +
-      "";
+      '<div class="cr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '">' + bar + "</div>";
   }
 
   function runActions(info) {
@@ -379,7 +393,7 @@
         '<div class="cell-sub">' + esc(t("run.kind." + (r.kind === "groups" ? "groups" : "contacts"))) + (r.stopped ? " · " + esc(t("results.stoppedBadge")) : "") + (r.scheduled ? " · " + esc(t("results.scheduledBadge")) : "") + "</div></div></div></td>" +
         '<td class="muted">' + ui.formatDate(r.finishedAt || r.startedAt, "auto") + "</td>" +
         "<td>" + num(total) + "</td>" +
-        '<td><span class="cr-num-sent">' + num(r.sent || 0) + "</span></td>" +
+        '<td><span class="cr-num-sent">' + num(r.sent || 0) + "</span>" + (r.pending ? ' <small class="cr-num-pending" title="' + esc(t("run.pending")) + '">+' + num(r.pending) + " " + esc(t("run.pending")) + "</small>" : "") + "</td>" +
         '<td><span class="' + (r.failed ? "cr-num-failed" : "muted") + '">' + num(r.failed || 0) + "</span></td>" +
         '<td class="muted">' + num((r.skipped || 0) + (r.notSent || 0)) + "</td>" +
         '<td class="align-end"><button type="button" class="button secondary small" data-action="results-open" data-id="' + esc(r.id) + '">' + esc(t("results.open")) + icon("arrow") + "</button></td>" +
@@ -430,13 +444,10 @@
         "</div>";
     }).join("");
     var badges = (report.stopped ? '<span class="badge danger">' + esc(t("results.stoppedBadge")) + "</span>" : "") + (report.scheduled ? '<span class="badge proxy">' + esc(t("results.scheduledBadge")) + "</span>" : "");
-    var tiles = [
-      ["total", "results.total", report.total],
-      ["sent", "run.sent", report.sent],
-      ["failed", "run.failed", report.failed],
-      ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)],
-      ["time", "results.duration", null]
-    ].map(function (x) {
+    var tileList = [["total", "results.total", report.total], ["sent", "run.sent", report.sent]];
+    if (report.pending) tileList.push(["pending", "run.pending", report.pending]);
+    tileList.push(["failed", "run.failed", report.failed], ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)], ["time", "results.duration", null]);
+    var tiles = tileList.map(function (x) {
       return '<div class="cr-tile cr-tile-' + x[0] + '"><span>' + esc(t(x[1])) + "</span><strong>" + (x[0] === "time" ? esc(duration(report.activeSeconds)) : num(x[2] || 0)) + "</strong></div>";
     }).join("");
     return '<div class="page cr-page" data-page="campaign-results">' +
@@ -448,7 +459,7 @@
         '<button type="button" class="button ghost danger-text" data-action="results-delete">' + icon("trash") + esc(t("results.delete")) + "</button>" +
         '<button type="button" class="button primary" data-action="results-export">' + icon("download") + esc(t("results.export")) + "</button>" +
       "</div></div>" +
-      '<div class="card cr-progress"><div class="cr-tiles cr-tiles-5">' + tiles + "</div></div>" +
+      '<div class="card cr-progress"><div class="cr-tiles cr-tiles-' + tileList.length + '">' + tiles + "</div></div>" +
       '<details class="card cr-templates-inline"' + (results.templatesOpen ? " open" : "") + '><summary data-action="results-templates">' + icon("chevron") + "<strong>" + esc(t("results.messages")) + '</strong><span class="count">' + num((report.templates || []).length) + '</span><span class="muted cr-summary-hint">' + esc(t("results.messagesHint")) + '</span></summary><div class="cr-templates-row">' + (templates || '<div class="empty-inline">—</div>') + "</div></details>" +
       '<div class="cr-report-grid">' +
         '<div class="card cr-table-card">' +
