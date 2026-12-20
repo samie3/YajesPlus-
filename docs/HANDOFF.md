@@ -20,13 +20,21 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | 2 | Auto-resume after QR (start while signed out, or sign-out mid-campaign) without extra clicks, never twice | in progress: done: `WaitUntilSignedInAsync` before each recipient (not yet marked sending, so never twice), `ICampaignRunEngine.WhatsAppWait/Problem`; `YajesForm.CampaignRun.RunTick` shows WhatsApp once and returns to the run page after the scan; run page states signin/elsewhere/offline + one-line problem (AR/EN) |
 | 3 | Auto connect on start (saved session, background), auto sync once connected, reconnect after network loss/sleep, one status icon | done, untested on a real PC: `YajesForm.AutoConnect.cs` (30 s check, wake/network events, reload when stuck 90 s), `ToolHost.Park`, `MainUC.InitializeInBackground`. Only for an account with a saved session. Auto sync = recent chats cache only; contacts/groups import stays one tap because it changes campaign lists (owner decision) |
 | 4 | Fewer inputs: defaults, one Advanced toggle, one primary action per screen | done by the flow changes: no Connect / Show WhatsApp / back / Start clicks around the QR scan; launch panel already keeps name, rotation, switching and safe mode under one "More options", pace has safe defaults (1.0.10/1.0.16). No feature removed |
-| 5 | Release notes `docs/release-notes/1.0.17.md` (EN + AR), CI green, ui-evidence reviewed | notes done; run 50675635938 (`890b2cc`) green; live check: hidden view on WhatsApp 2.3000.1060110199 loaded wa-js at 3 s, bridge at 5 s, QR + signed out at 10 s (the tool then hung on the capture; fixed in the next commit) |
+| 5 | Release notes `docs/release-notes/1.0.17.md` (EN + AR), CI green, ui-evidence reviewed | done: run 50677148921 (`ac84060`) green, live check passed (hidden view, WhatsApp 2.3000.1060110199: wa-js 4 s, bridge 5 s, QR + signed out 10 s). Waiting for the owner's real test; do not merge or tag before |
 
 - **1.0.16 (UI only, simpler screens)** on branch `ux-1.0.16`, PR #13 into `release/1.0.0`; see "1.0.16: simpler screens with icons" below. v1.0.15 is released from `release/1.0.0` (`a241123`).
 
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
 - In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.17: what only the owner's PC can confirm (no WhatsApp account in CI)
+
+1. Start a campaign while signed out: WhatsApp opens with the QR code; after the scan the campaign page comes back and sending starts by itself.
+2. Text to the two test numbers arrives and shows "Sent"; a picture, a PDF, a voice note (.ogg) and a poll arrive (wa-js path); a message with buttons/location still goes through the old path.
+3. Sign out from the phone (Linked devices) in the middle of a campaign: the page shows "Scan the QR code", the campaign continues after the scan, nobody gets a message twice.
+4. Close and reopen the app: the status turns green by itself without opening WhatsApp; after sleep / Wi-Fi off and on it reconnects.
+5. If anything fails, send `send-diagnostics.log` from the app's logs folder (each step, numbers shortened, no message text).
 
 ### 1.0.17: why sending failed after the QR scan
 
