@@ -5,7 +5,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 ## Current state (updated 20 Dec 2026)
 
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
-- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is already 1.0.14 in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge.
+- In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is already 1.0.14 in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge. Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
 
 ### 1.0.14 plan and progress (keep this list current on every push)
@@ -13,7 +13,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | # | Item | State |
 |---|---|---|
 | A1 | Main window refuses to run without a valid activation (not only the splash) | done: `LicenseSession.cs` (set only by a server-accepted check), `YajesForm.Activation.cs` (OnLoad gate), CI check `UiShots gate` -> `gate.json` |
-| A2 | Activation page delay: measure before/after in CI, guard against regressions | done: 2.5 s -> 0.5 s (see "Activation screen timing"); CI now fails above 1.5 s |
+| A2 | Activation page delay: measure before/after in CI, guard against regressions | done: 2.5 s -> 0.5 to 0.75 s (see "Activation screen timing"); CI now fails above 1.5 s |
 | A3 | Quick filter dialog and old Settings window moved to the Web UI (AR + EN) | done: `GeneralSettings`, `About`, `BlockList` and `QuickFilter` windows deleted; block list in Settings > Sending; number check inside the campaign page with "Skip the check and send"; old entry points open the Settings page. See "Old windows moved in (A3)" |
 | A4 | plus.yaajes.com terms/goodbye live; links consistent | done (see "Web addresses") |
 | B1 | Local-first data audit; .NET 8 evaluation | done (decisions, no data move): data stays in `%ProgramData%\YajesPlus`; stay on .NET Framework 4.8 with a migration plan. See "Decisions (B1, B3, B6)" |
@@ -36,8 +36,9 @@ Time from process start to "activation-ready" (page answered), real installed ex
 |---|---|---|---|---|---|
 | 1.0.11 (`app-1.0.11`, run 50495543031) | before | 2.59 s | 2.65 s | 2.48 s | 2.48 s |
 | 1.0.13 (`ux-1.0.13`, run 50631623361) | after the host change | 0.53 s | 0.45 s | 0.48 s | 0.75 s |
+| 1.0.14 (`rel-1.0.14` `3d1e56d`, run 50657819604) | activation lock in the main window | 0.74 s | 0.68 s | 0.66 s | 0.67 s |
 
-The 2 s came from the page host `yajes.local`: ".local" names wait on a multicast name lookup before the first request. 1.0.13 serves the pages from `yajes.localhost` (never looked up) and prewarms the WebView2 environment during the splash. 1.0.14 keeps that and makes CI fail when the activation screen takes more than 1.5 s (`ui-evidence.ps1 -ActivationLimit`). 1.0.14 numbers: see the CI runs listed under "1.0.14 CI runs".
+The 2 s came from the page host `yajes.local`: ".local" names wait on a multicast name lookup before the first request. 1.0.13 serves the pages from `yajes.localhost` (never looked up) and prewarms the WebView2 environment during the splash. 1.0.14 keeps that and makes CI fail when the activation screen takes more than 1.5 s (`ui-evidence.ps1 -ActivationLimit`). 1.0.14 numbers are in the table above (CI limit 1.5 s).
 
 ### Web addresses (A4)
 
@@ -81,7 +82,14 @@ All live and checked on 20 Dec 2026 (HTTP 200): https://plus.yaajes.com/terms/ (
 
 ### 1.0.14 CI runs
 
-CI_RUNS_PLACEHOLDER
+All `workflow_dispatch` on `rel-1.0.14`.
+
+| Run | Commit | Result | Notes |
+|---|---|---|---|
+| 50656101159 | `42083b5` | failure | Only "Real window screenshots": the gate check read the WinForms `Visible` flag, which is already true while the window is loading, and reported the main window as shown. Fixed in `UiShots gate` (checks that Windows really lists the window). |
+| 50657819604 | `3d1e56d` | success | 62/62 installer checks, send queue tests 5/5, gate passed, screenshots include the campaign page with Resume in primary style. Evidence in the `ui-evidence` and `installer-test-logs` artifacts. |
+
+The three consecutive green runs on the final head (this commit) are listed in the 1.0.14 pull request, because a commit cannot contain the ids of the runs made on it.
 
 ## Branches
 
@@ -108,7 +116,7 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 ## Test
 
 - **CI** (`.github/workflows/build-msi.yml`, "Build Yajes Plus"): runs on pull requests, on pushes to `release/**`, on `v*` tags, and on demand (Actions > Build Yajes Plus > Run workflow, or `POST /repos/samie3/YajesPlus-/actions/workflows/build-msi.yml/dispatches {"ref":"<branch>"}`).
-  It builds, checks the Web UI scripts, builds the MSI, installs it on a clean Windows runner and runs about 120 checks (first start, activation, upgrade from the previous release with the app open, Google Maps search, uninstall). Artifacts:
+  It builds, checks the Web UI scripts, builds the MSI, installs it on a clean Windows runner and runs 62 installer checks (first start, activation, upgrade from the previous release with the app open, Google Maps search, uninstall), then the activation gate check, the real-window screenshots and the send queue crash tests. Each installer check is printed twice in the job log (when it runs and again in the summary table), so counting "PASS" in the log gives 124; the "122 checks" noted for 1.0.10 was the same double count of 61 checks. Artifacts:
   - `yajes-plus-<version>`: MSI, ZIP, Maps engine zip, `SHA256SUMS.txt`, `update.json`.
   - `installer-test-logs`: full test log.
   - `ui-evidence`: real screenshots of the installed app's windows, cold start time and memory (`tools/uishots`, CI only, not shipped).
