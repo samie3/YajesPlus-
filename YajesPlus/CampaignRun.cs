@@ -64,6 +64,13 @@ internal interface ICampaignRunEngine
 
 	/// <summary>Skips the number check and sends to everyone.</summary>
 	void SkipCheck();
+
+	/// <summary>1.0.17: "qr" (signed out, scan the QR code), "elsewhere" (open in another window) or "offline" while
+	/// the run waits for WhatsApp, before the start or in the middle; null otherwise. The run continues by itself.</summary>
+	string WhatsAppWait { get; }
+
+	/// <summary>1.0.17: one line (interface language) for the run page when something needs attention; null when all is well.</summary>
+	string Problem { get; }
 }
 
 internal sealed class CampaignRunTarget

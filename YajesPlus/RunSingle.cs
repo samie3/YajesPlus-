@@ -481,70 +481,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		{
 			return;
 		}
-		try
-		{
-			if (browser == null || browser.IsDisposed)
-			{
-				return;
-			}
-			// The accounts this campaign sends from: one window without tabs (single account) or one tab each.
-			List<MainUC> views = SendingViews();
-			if (views.Count == 0 || views.Any((MainUC view) => view.webView21 == null || view.webView21.IsDisposed || view.webView21.CoreWebView2 == null))
-			{
-				// Still loading: keep waiting, this is not a failure.
-				return;
-			}
-			bool IsAllinitiated = true;
-			foreach (MainUC view in views)
-			{
-				if (!(await WPPHelper.isWaInited(view.webView21)))
-				{
-					IsAllinitiated = false;
-					break;
-				}
-			}
-			if (IsAllinitiated)
-			{
-				timerInitChecker.Stop();
-				foreach (MainUC mainUC in views)
-				{
-					if (!(await WPPHelper.isWPPinjected(mainUC.webView21)))
-					{
-						mainUC._isWPPIJected = false;
-					}
-				}
-				await Task.Delay(1000);
-				ChangeInitStatus(InitStatusEnum.Initialised);
-				initBackgroundWorker();
-				startAutoRun();
-			}
-			if ((schedulesModel == null && !runInApp) || isAllFocused)
-			{
-				return;
-			}
-			if (browser.singleMainUC == null)
-			{
-				foreach (TabPage tabPage5 in browser.tabControl1.TabPages)
-				{
-					browser.tabControl1.SelectedTab = tabPage5;
-					Thread.Sleep(500);
-				}
-			}
-			isAllFocused = true;
-		}
-		catch (Exception)
-		{
-			if (retryAttempt == 5)
-			{
-				retryAttempt = 0;
-				timerInitChecker.Stop();
-			}
-			else
-			{
-				retryAttempt++;
-				Thread.Sleep(1000);
-			}
-		}
+		// 1.0.17: readiness from one look at the page (RunSingle.Ready.cs); never stops on a transient error.
+		await InitTickWebView2Async();
 	}
 
 	/// <summary>The WhatsApp views this campaign sends from: the single view of a one-account window, else the tab of
@@ -927,6 +865,17 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			{
 			}
 			ButtonHolderModel escapedHolder = YajesForm.EscapeButtonHolder(holder);
+			if (generalSettingsModel.browserType == 2 && holder == null && WaJsCanSendWhole(mesageModel))
+			{
+				// 1.0.17: text, files and polls through wa-js, each confirmed by WhatsApp. Null: nothing went out, the old
+				// path below sends the whole message.
+				bool? whole = await SendWholeWithWaJsAsync(mesageModel, item, wv, NewMessage, contactNameForName);
+				if (whole == true)
+				{
+					await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+					return true;
+				}
+			}
 			foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 			{
 				if (file.type == StaticMethods.media || file.type == null || file.type == "")
@@ -1266,6 +1215,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				}
 				List<string> blockList = Config.getAllBlockListes();
 				int queueIndex = -1;
+				WaStage waStage = WaStage.Unknown;
 				foreach (ContactModel item in wASenderSingleTransModel.contactList)
 				{
 					queueIndex++;
@@ -1315,16 +1265,27 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 								browser.tabControl1.SelectedTab = tabPageById;
 							}
 							MainUC mainUC = Utils.GetMainUCId(browser, item.senderId);
+							// 1.0.17: signed out (QR) or open in another window -> wait here until signed in again, then
+							// continue with this recipient (not marked "sending" yet, so never sent twice).
+							waStage = await WaitUntilSignedInAsync(wv);
+							if (IsStopped || runReleased)
+							{
+								return true;
+							}
 							if (!(await WPPHelper.isWPPinjected(wv)))
 							{
 								writetrace("!await WPPHelper.isWPPinjected");
 								await ProjectCommon.injectWapi(wv, Config.GetSysFolderPath());
-								mainUC._isWPPIJected = true;
+								if (mainUC != null)
+								{
+									mainUC._isWPPIJected = true;
+								}
 								await Task.Delay(1000);
 							}
 						}
-						catch (Exception)
+						catch (Exception ex)
 						{
+							SendDiagnostics.Write("send", "before " + SendDiagnostics.Mask(item.number) + ": " + ex.GetType().Name + " " + ex.Message);
 						}
 					}
 					bool isNumberValid = !generalSettingsModel.filterNumbersBeforeSendingMessage || isSkippedNumberCHecking || item.sendStatusModel.sendStatusEnum == SendStatusEnum.Available;
@@ -1377,19 +1338,9 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					}
 					if (generalSettingsModel.browserType == 2)
 					{
-						writetrace("isAuthenticated start= " + isAuthenticated);
-						isAuthenticated = await WPPHelper.isAuthenticated(wv);
-						writetrace("isAuthenticated end = " + isAuthenticated);
-						if (!isAuthenticated)
-						{
-							writetrace(" isWPPinjected start= ");
-							bool flag = await WPPHelper.isWPPinjected(wv);
-							writetrace(" isWPPinjected end= ");
-							if (flag)
-							{
-								isAuthenticated = true;
-							}
-						}
+						// 1.0.17: from the page itself (the vendor FMARK.isLoggedIn() is true even on the QR page). Only a
+						// stop while waiting for the QR scan leaves the recipient unsent.
+						isAuthenticated = WaReadiness.IsSignedIn(waStage) || !IsStopped;
 					}
 					else if (generalSettingsModel.browserType == 1)
 					{
@@ -1463,7 +1414,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 								{
 									isAuthenticated = true;
 								}
-								if (isAuthenticated)
+								if (isAuthenticated && waStage != WaStage.Ready)
 								{
 									writetrace("findChatLongSync start---");
 									bool flag2 = await WPPHelper.findChatLongSync(wv, item.number);
@@ -1509,7 +1460,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 									{
 										isAuthenticated = true;
 									}
-									if (isAuthenticated && !(await WPPHelper.findChatLongSync(wv, item.number)))
+									if (isAuthenticated && waStage != WaStage.Ready && !(await WPPHelper.findChatLongSync(wv, item.number)))
 									{
 										await WPPHelper.findChatLongSync(wv, item.number);
 									}

@@ -13,11 +13,11 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | 0 | Branch, PR, version 1.0.17 (csproj, AssemblyInfo, README), this checklist | done |
 | 1a | Trace the WebView2 send path and write down the root cause(s) of "not sending after the QR is scanned" | done (see "1.0.17: why sending failed after the QR scan") |
 | 1b | One readiness probe (DOM + wa-js), re-inject on every reload, real ready signal with timeout and retries | done: `assets/wa/wa-probe.js`, `YajesPlus/WaReadiness.cs`, `YajesPlus/WaJs.cs` (`Watch`, `EnsureDetailedAsync`), `MainUC` calls `WaJs.Watch` |
-| 1c | Init timer that never stops on a transient error; hidden account tabs initialised | next |
-| 1d | Media/poll sending through wa-js with confirmation; old path only when wa-js cannot start | next |
+| 1c | Init timer that never stops on a transient error; hidden account tabs initialised | done: `RunSingle.Ready.cs` `InitTickWebView2Async`, `RunGroup.Queue.cs` same for groups; QR shown by itself when signed out |
+| 1d | Media/poll sending through wa-js with confirmation; old path only when wa-js cannot start | done (contacts): `RunSingle.Ready.cs` `SendWholeWithWaJsAsync` (text, image/video/document/voice note/audio, polls; waitForAck). Buttons, location, contact card, sticker, video note and group campaigns keep the vendor path |
 | 1e | One-line AR/EN error instead of silent failure; hidden send diagnostics log | in progress: `YajesPlus/SendDiagnostics.cs` (`send-diagnostics.log`) written by WaJs; error line next |
 | 1f | Tests: readiness state machine (C#), bridge page states (node), live signed-out WebView2 probe in CI (warning only) | in progress: `tools/tests/wa-readiness` (33 checks) and `wa-bridge.test.js` (+22 checks) run in CI; live probe next |
-| 2 | Auto-resume after QR (start while signed out, or sign-out mid-campaign) without extra clicks, never twice | next |
+| 2 | Auto-resume after QR (start while signed out, or sign-out mid-campaign) without extra clicks, never twice | in progress: engine side done (`WaitUntilSignedInAsync` before each recipient, `ICampaignRunEngine.WhatsAppWait/Problem`); run page wiring next |
 | 3 | Auto connect on start (saved session, background), auto sync once connected, reconnect after network loss/sleep, one status icon | next |
 | 4 | Fewer inputs: defaults, one Advanced toggle, one primary action per screen | next |
 | 5 | Release notes `docs/release-notes/1.0.17.md` (EN + AR), CI green, ui-evidence reviewed | next |
