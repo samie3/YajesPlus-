@@ -109,6 +109,8 @@ Evidence: `tools/tests/wa-bridge/wa-bridge.test.js` reproduces it (the old `chat
 - `assets/chatTemplate.csv`: `FMARK.checkListNumbers` and `FMARK.checkNumberStatus3` call only the USync protocols the page has (`withTextStatusProtocol` or the old `withStatusProtocol`). This also fixes the other tools that use the vendor check (Number filter, add members).
 - CI: step "WhatsApp number check and sending tests" (node `wa-bridge.test.js`: 29 checks for page states: chat loaded, no account, wa-js missing, still loading, slow load, signed out, timeout, error, group ids, send ok / no account / failing, run/take, double injection, vendor query on old and current WhatsApp Web; plus `wa-result-tests.csproj`, 14 checks). Build output and installed folder must contain `wa\wppconnect-wa.js` and `wa\wa-bridge.js`.
 
+CI on `4b6938e`: runs 50665450299 (dispatch) and 50665452369 (PR #12) green, including the new test step, the installer tests and the installed-files check.
+
 **Only the owner's PC can confirm** (no WhatsApp account in CI): a real send to the two test numbers, the check answering "yes" for them and "no" for a number without WhatsApp, text with a link (preview), and that media/poll messages still go through the vendor path. If something fails, the app log (`Logger("RunSingle")`) now says "Number check: no answer for ..." or "WhatsApp Web helper not ready ...".
 
 ## Branches
@@ -172,7 +174,7 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 ## Status 20 Dec 2026, 21:40 +03 (read this first)
 
 - Latest code: branch `rel-1.0.14`, PR #12 into `release/1.0.0` (3 green CI runs on 86ea4dc). Not tagged or published. Users are on v1.0.10.
-- Owner test installer: branch `test-builds`, file `test/YajesPlus-1.0.14.msi` (sha256 7cc0c9e7...fb66). Delete the branch once a real release is out.
+- Owner test installer: branch `test-builds`, file `test/YajesPlus-1.0.15.msi` (8,773,632 bytes, sha256 `a34811b40a2ec6724b6abd509a739fcc3a9cfba7883f04a394b90861df35256a`, from CI run 50665450299 on `4b6938e`, checked by download): https://raw.githubusercontent.com/samie3/YajesPlus-/test-builds/test/YajesPlus-1.0.15.msi . It upgrades the 1.0.14 test build in place. The older `test/YajesPlus-1.0.14.msi` (7cc0c9e7...fb66) has the bug. Delete the branch once a real release is out.
 - **Bug found by the owner on a real PC (1.0.14, WebView2 159): every campaign recipient failed at once with "Not on WhatsApp" (0 sec, nothing sent).** Root cause found and fixed on `rel-1.0.14` (version now **1.0.15**, because the installer refuses a same-version reinstall over the owner's 1.0.14). See "WhatsApp number check and sending (1.0.15)" below.
 - Do not publish until a real send works on the owner's PC (test installer `test/YajesPlus-1.0.15.msi` on branch `test-builds`).
 - Owner decisions still open: OV code-signing certificate (SSL.com eSigner, ~$129/yr, needs his ID) or the free Microsoft Store route (PR #5); moving user data from %ProgramData% to %LocalAppData%; Velopack bridge release.
