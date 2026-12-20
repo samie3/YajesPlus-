@@ -6,7 +6,7 @@
   window.YAJES.i18n.add("en", {
     "numberChecker.title": "Number Checker",
     "numberChecker.subtitle": "Check which numbers are registered on WhatsApp before you message them.",
-    "numberChecker.import": "Import Excel",
+    "numberChecker.import": "Import file",
     "numberChecker.paste": "Paste numbers",
     "numberChecker.clear": "Clear",
     "numberChecker.exportAvailable": "Export available",
@@ -36,7 +36,7 @@
     "numberChecker.normalized": "Normalized",
     "numberChecker.status": "Status",
     "numberChecker.empty": "No numbers yet",
-    "numberChecker.emptyBody": "Import an Excel file or paste a list of numbers to begin.",
+    "numberChecker.emptyBody": "Import any file (Excel, CSV, text, vCard, JSON) or paste a list of numbers to begin.",
     "numberChecker.pasteTitle": "Paste numbers",
     "numberChecker.pasteBody": "Numbers are read as soon as you paste, in any layout. Repeats are removed.",
     "numberChecker.imported": "{count} numbers added from the file.",
@@ -60,7 +60,7 @@
   window.YAJES.i18n.add("ar", {
     "numberChecker.title": "فاحص الأرقام",
     "numberChecker.subtitle": "تحقق من الأرقام المسجّلة على واتساب قبل إرسال الرسائل إليها.",
-    "numberChecker.import": "استيراد Excel",
+    "numberChecker.import": "استيراد ملف",
     "numberChecker.paste": "لصق الأرقام",
     "numberChecker.clear": "مسح",
     "numberChecker.exportAvailable": "تصدير المتاحة",
@@ -90,7 +90,7 @@
     "numberChecker.normalized": "بعد التوحيد",
     "numberChecker.status": "الحالة",
     "numberChecker.empty": "لا توجد أرقام بعد",
-    "numberChecker.emptyBody": "استورد ملف Excel أو الصق قائمة أرقام للبدء.",
+    "numberChecker.emptyBody": "استورد أي ملف (Excel أو CSV أو نص أو vCard أو JSON) أو الصق قائمة أرقام للبدء.",
     "numberChecker.pasteTitle": "لصق الأرقام",
     "numberChecker.pasteBody": "تُقرأ الأرقام فور لصقها بأي ترتيب، وتُحذف المكررة.",
     "numberChecker.imported": "تمت إضافة {count} رقمًا من الملف.",
@@ -165,6 +165,7 @@
 
   function isConnected(snap) {
     const s = snap || snapshot();
+    if (ui.whatsappConnected) return ui.whatsappConnected(s.connected === true);
     if (s.connected === true || s.connected === false) return s.connected;
     return !!ui.state().connected;
   }
@@ -299,8 +300,8 @@
     const results = document.getElementById("nc-results");
     if (results) results.innerHTML = resultsHtml(snap);
     const connection = document.getElementById("nc-connection");
-    if (connection && snap.connected !== undefined) {
-      const connected = !!snap.connected;
+    if (connection) {
+      const connected = isConnected(snap);
       connection.className = "notice " + (connected ? "success" : "warning");
       connection.innerHTML = `${ui.icon(connected ? "check" : "plug")}<span>${ui.esc(connected ? t("numberChecker.connected") : t("numberChecker.notConnected"))}</span>`;
     }
@@ -310,7 +311,7 @@
       if (options && options.syncDelay) delayInput.value = String(snap.delay != null ? snap.delay : 5);
     }
     const start = document.getElementById("nc-start");
-    if (start) start.disabled = !!snap.running || !(Number(snap.total) > 0) || snap.connected === false;
+    if (start) start.disabled = !!snap.running || !(Number(snap.total) > 0) || !isConnected(snap);
     const stop = document.getElementById("nc-stop");
     if (stop) stop.disabled = !snap.running || !!snap.stopping;
     const clear = document.querySelector("[data-action='number-checker-clear']");

@@ -183,7 +183,7 @@ public class ActivateOnline : Form
 				return;
 			}
 			SetStage("creating the WebView2 environment (" + userData + ")");
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			CoreWebView2Environment environment = await YajesPlus.UI.WebUiAssets.GetEnvironmentAsync(userData, allowPrewarmed: true);
 			if (view != webView)
 			{
 				return;
@@ -324,6 +324,11 @@ public class ActivateOnline : Form
 
 	private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
+		// The one-time local storage migration page (old host) is never reported as a failed activation screen.
+		if (YajesPlus.UI.WebUiAssets.IsLegacyUrl((sender as CoreWebView2)?.Source))
+		{
+			return;
+		}
 		if (!e.IsSuccess)
 		{
 			ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
@@ -332,7 +337,7 @@ public class ActivateOnline : Form
 
 	private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
 	{
-		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		if (YajesPlus.UI.WebUiAssets.IsAppUrl(e.Uri))
 		{
 			return;
 		}

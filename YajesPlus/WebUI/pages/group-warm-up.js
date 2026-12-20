@@ -403,6 +403,13 @@
     if (!S.messageEdited && !S.message && snap.defaultMessage) S.message = snap.defaultMessage;
   }
 
+  // WhatsApp's live state from the app; this page's own check only counts while the app is still unsure.
+  function live() {
+    return ui.whatsappConnected ? ui.whatsappConnected(S.connected) : S.connected;
+  }
+
+  window.addEventListener("yajes:connection", function () { updateHeaderChip(); });
+
   function connectionChip(connected) {
     return `<span class="wu-chip ${connected ? "ok" : "warn"}" id="${PREFIX}-connection-chip">${icon(connected ? "check" : "plug")}${esc(t(connected ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}</span>`;
   }
@@ -410,8 +417,9 @@
   function updateHeaderChip() {
     const chip = document.getElementById(PREFIX + "-connection-chip");
     if (!chip) return;
-    chip.className = "wu-chip " + (S.connected ? "ok" : "warn");
-    chip.innerHTML = `${icon(S.connected ? "check" : "plug")}${esc(t(S.connected ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}`;
+    const on = live();
+    chip.className = "wu-chip " + (on ? "ok" : "warn");
+    chip.innerHTML = `${icon(on ? "check" : "plug")}${esc(t(on ? "groupWarmUp.connected" : "groupWarmUp.notConnected"))}`;
   }
 
   function pageHeader() {
@@ -419,7 +427,7 @@
       <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("groupWarmUp.tools"))}</button>
       <button class="button secondary" data-action="${act("refresh")}">${icon("refresh")}${esc(t("groupWarmUp.refresh"))}</button>
       <button class="button primary" data-action="${act("connect")}">${icon("qr")}${esc(t("groupWarmUp.connect"))}</button>
-      ${connectionChip(S.connected)}`);
+      ${connectionChip(live())}`);
   }
 
   function render() {
@@ -472,7 +480,7 @@
       </div>
       <div class="wu-account-list">${rows}</div>
       ${errorHtml("accounts")}
-      ${S.connected ? "" : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("groupWarmUp.connectHint"))}</span></div>`}
+      ${live() ? "" : (ui.whatsappNotice ? ui.whatsappNotice("groupWarmUp.connectHint").replace('class="notice warning', 'class="notice warning mt-12') : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("groupWarmUp.connectHint"))}</span></div>`)}
       <div class="notice mt-12">${icon("info")}<span>${esc(t("groupWarmUp.openHint"))}</span></div>`;
   }
 
@@ -693,7 +701,7 @@
   function start() {
     saveStep();
     if (!validateAll()) return;
-    if (!S.connected) {
+    if (!live()) {
       setError("connect", t("groupWarmUp.notConnectedInline"));
       ui.toast(t("groupWarmUp.notConnectedToast"), "warning");
       return;

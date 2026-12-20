@@ -146,8 +146,9 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 			driver = Utils.Driver;
 			initWA();
 		}
-		if (Utils.waSenderBrowser != null)
+		if (WhatsAppSession.Find() != null)
 		{
+			// The WhatsApp window that is already open (and usually connected) sends to the groups.
 			browser = Utils.waSenderBrowser;
 			initWABrowser();
 		}
@@ -159,7 +160,7 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
-		if (Utils.waSenderBrowser != null)
+		if (WhatsAppSession.Find() != null)
 		{
 			browser = Utils.waSenderBrowser;
 		}
@@ -342,6 +343,11 @@ public class RunGroup : MaterialForm, ICampaignRunEngine
 		try
 		{
 			WebView2 activeWebView = Utils.GetActiveWebView(browser);
+			if (activeWebView == null || activeWebView.IsDisposed || activeWebView.CoreWebView2 == null)
+			{
+				// Still loading (a one-account window has no tabs, a new one has no view yet): keep waiting.
+				return;
+			}
 			if (await WPPHelper.isWaInited(activeWebView))
 			{
 				ChangeInitStatus(InitStatusEnum.Initialised);

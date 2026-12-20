@@ -363,14 +363,51 @@ internal static class FormsRun
 		self.Refresh();
 		Timings.Add(Json.Str("workingSetMB") + ":" + (self.WorkingSet64 / 1048576));
 		CaptureAll("main-home");
-		foreach (string route in new[] { "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
+		// The first-run welcome card covers every page; close it (as Skip does) so the pages below are readable.
+		await Js("try{localStorage.setItem('yajes.onboarding.v1','skipped-evidence');localStorage.setItem('yajes.tour.seen.v1','1');}catch(e){}var b=document.querySelector('#modal-layer .modal-close, #modal-layer [data-modal-close]');if(b)b.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));");
+		await Task.Delay(500);
+		foreach (string route in new[] { "quick-send", "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
 		{
 			Invoke(main.GetType(), main, "OpenWebPage", route);
 			await Task.Delay(1500);
 			CaptureAll("page-" + route);
 		}
+		// Settings tabs (General / Sending / Connections / Maps / Advanced / About).
+		Invoke(main.GetType(), main, "OpenWebPage", "settings");
+		await Task.Delay(800);
+		foreach (string tab in new[] { "general", "sending", "integrations", "maps", "advanced", "about" })
+		{
+			await Js("var b=document.querySelector('[data-settings-tab=\"" + tab + "\"]');if(b)b.click();");
+			await Task.Delay(700);
+			CaptureAll("settings-" + tab);
+		}
 		Invoke(main.GetType(), main, "OpenWebPage", "home");
 		await Task.Delay(800);
+		// Sidebar collapsed (collapse control at the bottom, logo alone at the top), then back.
+		await Js("var b=document.querySelector('.sidebar-collapse');if(b)b.click();");
+		await Task.Delay(700);
+		CaptureAll("sidebar-collapsed");
+		await Js("var b=document.querySelector('.sidebar-collapse');if(b)b.click();");
+		await Task.Delay(500);
+		// Language switch from the top bar: must happen in place (same window handle, not minimized, page not reloaded).
+		await Step("language-switch", async () =>
+		{
+			IntPtr before = main.Handle;
+			await Js("window.__evidenceMarker='kept';");
+			string other = lang == "ar" ? "en" : "ar";
+			await Js("var b=document.querySelector('.lang-switch [data-lang=\"" + other + "\"]');if(b)b.click();");
+			await Task.Delay(1500);
+			string marker = await Js("window.__evidenceMarker||'reloaded'");
+			string dir = await Js("document.documentElement.dir");
+			bool sameHandle = main.Handle == before;
+			bool minimized = main.WindowState == FormWindowState.Minimized;
+			bool visible = main.Visible;
+			Log("language switch to " + other + ": handle " + (sameHandle ? "same" : "CHANGED") + ", minimized " + minimized + ", visible " + visible + ", page " + marker + ", dir " + dir);
+			Timings.Add(Json.Str("languageSwitchInPlace") + ":" + (sameHandle && !minimized && visible && marker.Contains("kept") ? 1 : 0));
+			CaptureAll("language-switched-" + other);
+			await Js("var b=document.querySelector('.lang-switch [data-lang=\"" + lang + "\"]');if(b)b.click();");
+			await Task.Delay(1000);
+		});
 
 		// The campaign run screen a user sees after Launch (contacts and groups).
 		await Step("run-single", async () =>
@@ -444,6 +481,25 @@ internal static class FormsRun
 	{
 		object host = Field(main, "toolHost");
 		if (host != null) Invoke(host.GetType(), host, "CloseCurrent");
+	}
+
+	// Runs a script in the workspace page and returns its JSON result ("" when the page is not there).
+	private static async Task<string> Js(string script)
+	{
+		try
+		{
+			object shell = Field(main, "webShell");
+			object view = shell == null ? null : Field(shell, "webView");
+			object core = view == null ? null : view.GetType().GetProperty("CoreWebView2").GetValue(view);
+			if (core == null) return "";
+			var task = (Task<string>)core.GetType().GetMethod("ExecuteScriptAsync").Invoke(core, new object[] { script });
+			return await task ?? "";
+		}
+		catch (Exception ex)
+		{
+			Log("script: " + (ex.InnerException ?? ex).Message);
+			return "";
+		}
 	}
 
 	private static async Task Step(string name, Func<Task> body)

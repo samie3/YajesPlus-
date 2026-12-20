@@ -129,7 +129,8 @@
 
   function waBlock(info) {
     var c = info.connection || "idle";
-    var dot = c === "connected" ? "connected" : c === "connecting" ? "connecting" : "";
+    // "preparing": WhatsApp is already connected, the run is only getting its sending script ready (a few seconds).
+    var dot = c === "connected" || c === "preparing" ? "connected" : c === "connecting" ? "connecting" : "";
     var finished = info.state === "finished" || info.state === "stopped" || info.state === "cancelled";
     var button = "";
     if (!finished) {

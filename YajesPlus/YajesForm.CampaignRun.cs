@@ -103,7 +103,13 @@ public partial class YajesForm
 		{
 			return;
 		}
+		bool alreadyShared = ReferenceEquals(Utils.waSenderBrowser, browser);
 		Utils.waSenderBrowser = browser;
+		if (alreadyShared && webConnection == "connected")
+		{
+			// Already connected: no need to show WhatsApp, the run page says it is getting ready.
+			return;
+		}
 		runBrowserShown = true;
 		OpenTool(browser, Strings.Browser);
 	}
@@ -318,7 +324,7 @@ public partial class YajesForm
 			name = engine.CampaignName ?? "",
 			kind = engine.IsGroups ? "groups" : "contacts",
 			scheduled = engine.IsScheduled,
-			connection = RunConnectionName(engine.Connection),
+			connection = RunConnectionName(engine),
 			state,
 			total,
 			done,
@@ -364,12 +370,13 @@ public partial class YajesForm
 		}
 	}
 
-	private static string RunConnectionName(InitStatusEnum status)
+	private string RunConnectionName(ICampaignRunEngine engine)
 	{
-		switch (status)
+		switch (engine.Connection)
 		{
 		case InitStatusEnum.Initialising:
-			return "connecting";
+			// The window the run uses is already connected: it is only getting the sending script ready.
+			return webConnection == "connected" && engine.Browser != null && !engine.Browser.IsDisposed && ReferenceEquals(engine.Browser, Utils.waSenderBrowser) ? "preparing" : "connecting";
 		case InitStatusEnum.Initialised:
 			return "connected";
 		case InitStatusEnum.Unable:

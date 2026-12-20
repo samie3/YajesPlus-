@@ -54,6 +54,8 @@ internal static class Program
 		PrepareSysFiles();
 		StartupRunKey.Ensure();
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
+		// The activation and workspace windows reuse this environment instead of creating their own later.
+		WebUiAssets.Prewarm();
 		System.Threading.Tasks.Task.Run(delegate
 		{
 			try

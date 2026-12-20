@@ -29,6 +29,9 @@ public class MainUC : UserControl
 
 	public WebView2 webView21;
 
+	/// <summary>The account (profile) this view signs in as.</summary>
+	public string ProfileKey => ProfileId;
+
 	public bool _isWPPIJected { get; set; }
 
 	public bool _isFirstMessage { get; set; }

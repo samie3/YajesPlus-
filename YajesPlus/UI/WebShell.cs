@@ -69,6 +69,8 @@ public sealed class WebShell : UserControl
 
 	public WebShell()
 	{
+		// Start the WebView2 environment now; InitializeAsync picks it up once the window is shown.
+		WebUiAssets.Prewarm();
 		BackColor = BrandVisuals.Canvas;
 		webView.Dock = DockStyle.Fill;
 		webView.DefaultBackgroundColor = Color.FromArgb(245, 246, 248);
@@ -189,7 +191,8 @@ public sealed class WebShell : UserControl
 			// tool WebViews created from WEBVIEW2_USER_DATA_FOLDER, and WebView2 refuses a second environment on the same
 			// folder whose options (Language included) differ. Digits and dates are made locale-proof in the page
 			// itself instead (Latin digits, explicit Gregorian formats, text fields for numbers, times and dates).
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			// The environment started early by WebUiAssets.Prewarm() is reused on a normal start; a recovery retry makes its own.
+			CoreWebView2Environment environment = await WebUiAssets.GetEnvironmentAsync(userData, startupAttempts == 0);
 			if (view != webView)
 			{
 				return;
@@ -298,7 +301,7 @@ public sealed class WebShell : UserControl
 
 	private void CoreNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
 	{
-		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		if (WebUiAssets.IsAppUrl(e.Uri))
 		{
 			return;
 		}
@@ -421,6 +424,11 @@ public sealed class WebShell : UserControl
 	private void WebViewNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
 		if (sender != webView)
+		{
+			return;
+		}
+		// The one-time local storage migration page (old host) is never shown.
+		if (WebUiAssets.IsLegacyUrl(webView.CoreWebView2?.Source))
 		{
 			return;
 		}

@@ -9,7 +9,7 @@
     en: {
       appName: "Yajes Plus",
       brandTagline: "WhatsApp campaigns, leads and automation in one workspace.",
-      point1: "Your data stays on this PC",
+      point1: "Campaigns, leads and tools in one place",
       point2: "Full interface in English and Arabic",
       point3: "One key unlocks every tool",
       needHelp: "Need help?",
@@ -32,7 +32,7 @@
     ar: {
       appName: "ياجس بلس",
       brandTagline: "حملات واتساب والعملاء المحتملون والأتمتة في مساحة عمل واحدة.",
-      point1: "بياناتك تبقى على هذا الجهاز",
+      point1: "الحملات والعملاء المحتملون والأدوات في مكان واحد",
       point2: "واجهة كاملة بالعربية والإنجليزية",
       point3: "مفتاح واحد يفتح كل الأدوات",
       needHelp: "تحتاج مساعدة؟",

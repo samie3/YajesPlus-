@@ -35,3 +35,46 @@
 @media (min-width: 1700px) {
   .page { max-width: 1600px; }
 }
+
+/* Round 2 (1.0.12): the logo stands alone at the top; the collapse control lives at the bottom of the sidebar. */
+.brand { min-height: 70px; }
+.brand-mark { width: 36px; height: 36px; flex: 0 0 36px; }
+.app.sidebar-collapsed .brand { padding: 18px 0; justify-content: center; }
+.sidebar-account-row { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.sidebar-account-row .profile-trigger { flex: 1 1 auto; width: auto; margin-top: 0; }
+.profile-copy { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.profile-copy strong { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-collapse {
+  flex: 0 0 32px; width: 32px; height: 32px; margin: 0; padding: 0; opacity: 1;
+  display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--subtle); cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+.sidebar-collapse:hover, .sidebar-collapse:focus-visible { background: var(--surface-strong); color: var(--ink); outline: none; }
+.sidebar-collapse .icon { width: 18px; height: 18px; }
+.sidebar-collapse-arrow { transform-box: fill-box; transform-origin: center; transition: transform 160ms ease; }
+html[dir="rtl"] .sidebar-collapse svg { transform: scaleX(-1); }
+.app.sidebar-collapsed .sidebar-collapse-arrow { transform: scaleX(-1); }
+.app.sidebar-collapsed .sidebar-account-row { flex-direction: column; gap: 6px; }
+.app.sidebar-collapsed .sidebar-account-row .profile-trigger { width: 100%; }
+@media (max-width: 1000px) {
+  .sidebar-account-row { flex-direction: column; gap: 6px; }
+  .sidebar-account-row .profile-trigger { width: 100%; }
+  .brand { padding: 18px 0; }
+}
+@media (max-width: 720px) {
+  .sidebar-account-row { flex-direction: row; }
+  .sidebar .brand { padding: 20px 18px 16px; }
+}
+
+/* Settings: six tabs, two columns of cards on wide windows so the page has no empty half. */
+.settings-body.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.settings-body.two-col > .span-2 { grid-column: 1 / -1; }
+@media (max-width: 1180px) { .settings-body.two-col { grid-template-columns: 1fr; } }
+.settings-nav button { display: inline-flex; align-items: center; gap: 6px; }
+.settings-nav button .icon { width: 15px; height: 15px; opacity: 0.8; }
+.settings-nav button.active .icon { opacity: 1; color: var(--brand); }
+@media (max-width: 1000px) { .sidebar-collapse { display: none; } }
+@media (max-width: 720px) { .sidebar .sidebar-collapse { display: grid; } }
+.settings-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1180px) { .settings-pair { grid-template-columns: 1fr; } }

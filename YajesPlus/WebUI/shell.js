@@ -126,20 +126,21 @@
   var SETTINGS = [
     { tab: "general", key: "settings.profile", icon: "accounts", syn: "الملف الشخصي الاسم الصورة صورتي اسمي profile name avatar photo picture" },
     { tab: "general", key: "settings.language", icon: "globe", syn: "اللغة لغة عربي العربية انجليزي الانجليزية language english arabic translate" },
-    { tab: "appearance", key: "settings.theme", icon: "moon", syn: "المظهر الوضع داكن ليلي فاتح نهاري الثيم شكل appearance theme dark mode light mode night" },
-    { tab: "appearance", key: "settings.accent", icon: "sun", syn: "لون الالوان لون الواجهة accent color colour colors" },
+    { tab: "general", key: "settings.theme", icon: "moon", syn: "المظهر الوضع داكن ليلي فاتح نهاري الثيم شكل appearance theme dark mode light mode night" },
+    { tab: "general", key: "settings.accent", icon: "sun", syn: "لون الالوان لون الواجهة accent color colour colors" },
     { tab: "sending", key: "settings.sendingPace", icon: "clock", syn: "سرعة الارسال التاخير الفاصل المهلة انتظار بطء delay pace speed interval wait throttle" },
-    { tab: "integrations", key: "settings.integrations", icon: "globe", syn: "جوجل قوقل ربط جوجل تكامل جهات اتصال جوجل تقويم جداول google integrations connect google calendar sheets gmail" },
-    { tab: "activity", key: "settings.activity", icon: "activity", syn: "سجل النشاط النشاط التقارير تقرير سجل history log reports report activity" },
-    { tab: "advanced", key: "settings.countryCode", icon: "settings", syn: "رمز الدولة مفتاح الدولة كود الدولة 966 country code prefix dial code" },
-    { tab: "advanced", key: "settings.hideLinkPreviews", icon: "settings", syn: "معاينة الروابط روابط link preview previews" },
-    { tab: "advanced", key: "settings.mapsSection", icon: "map", syn: "خرائط جوجل اعدادات الخرائط maps layout scroll delay" },
+    { tab: "integrations", key: "settings.integrations", icon: "plug", syn: "الاتصالات اتصال جوجل قوقل ربط جوجل تكامل جهات اتصال جوجل تقويم جداول google integrations connections connect google calendar sheets gmail" },
+    { tab: "integrations", key: "settings.whatsappAccounts", icon: "device", syn: "حسابات واتساب الحسابات ربط واتساب whatsapp accounts connect whatsapp" },
+    { tab: "advanced", key: "settings.activity", icon: "activity", syn: "سجل النشاط النشاط التقارير تقرير سجل history log reports report activity" },
+    { tab: "sending", key: "settings.countryCode", icon: "settings", syn: "رمز الدولة مفتاح الدولة كود الدولة 966 country code prefix dial code" },
+    { tab: "sending", key: "settings.hideLinkPreviews", icon: "settings", syn: "معاينة الروابط روابط link preview previews" },
+    { tab: "maps", key: "settings.mapsSection", icon: "map", syn: "خرائط جوجل اعدادات الخرائط maps layout scroll delay" },
     { tab: "advanced", key: "settings.advanced", icon: "settings", syn: "متقدم متقدمة اعدادات متقدمة advanced" },
     { tab: "about", key: "settings.updateCheck", icon: "refresh", syn: "تحديث التحديثات الاصدار النسخة نسخة جديدة update updates version upgrade" },
     { tab: "about", key: "settings.dataFolder", icon: "folder", syn: "مجلد البيانات الملفات data folder files backup" },
     { tab: "about", key: "settings.support", icon: "mail", syn: "الدعم مساعدة تواصل الشروط الخصوصية حول support help contact terms privacy about" }
   ];
-  var TAB_KEYS = { general: "settings.general", appearance: "settings.appearance", sending: "settings.sendingPace", integrations: "settings.integrations", activity: "settings.activity", advanced: "settings.advanced", about: "settings.about" };
+  var TAB_KEYS = { general: "settings.general", sending: "settings.tabSending", integrations: "settings.tabConnections", maps: "settings.tabMaps", advanced: "settings.advanced", about: "settings.about" };
   function t(key, vars) { return Y.ui && Y.ui.t ? Y.ui.t(key, vars) : key; }
   function settings() {
     return SETTINGS.map(function (item) {
@@ -263,7 +264,22 @@
     pending = true;
     (window.requestAnimationFrame || setTimeout)(scan);
   }
+  // The sidebar's collapse control (bottom of the sidebar) says what it will do: collapse or expand.
+  function syncCollapse() {
+    var button = document.querySelector(".sidebar-collapse");
+    var app = document.getElementById("app");
+    if (!button || !app) return;
+    var label = t(app.classList.contains("sidebar-collapsed") ? "nav.expand" : "nav.collapse");
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    if (button.title !== label) button.title = label;
+  }
   function start() {
+    var app = document.getElementById("app");
+    if (app && window.MutationObserver) {
+      new MutationObserver(syncCollapse).observe(app, { attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(syncCollapse).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    }
+    syncCollapse();
     var content = document.getElementById("content");
     if (content && window.MutationObserver) new MutationObserver(schedule).observe(content, { childList: true, subtree: true });
     var stack = document.getElementById("toast-stack");
