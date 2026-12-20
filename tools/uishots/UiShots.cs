@@ -670,23 +670,27 @@ internal static class WaLiveRun
 				{
 					readyAt = w.Elapsed.TotalSeconds;
 					verdict = "passed";
+					timer.Stop();
 					try
 					{
+						// A hidden view may never paint: the capture gets 10 s, the verdict does not depend on it.
 						using (var ms = new MemoryStream())
 						{
-							await view.webView21.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, ms);
-							File.WriteAllBytes(Path.Combine(outDir, "walive.png"), ms.ToArray());
+							Task capture = view.webView21.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, ms);
+							if (await Task.WhenAny(capture, Task.Delay(10000)) == capture && ms.Length > 0) File.WriteAllBytes(Path.Combine(outDir, "walive.png"), ms.ToArray());
+							else steps.Add("no capture of the hidden page");
 						}
 					}
 					catch (Exception ex) { steps.Add("capture failed: " + ex.Message); }
-					timer.Stop();
 					form.Close();
+					Application.ExitThread();
 				}
 				else if (w.Elapsed.TotalSeconds > 120)
 				{
 					verdict = qr ? "qr-but-wa-js-not-ready" : "whatsapp-not-reached";
 					timer.Stop();
 					form.Close();
+					Application.ExitThread();
 				}
 			}
 			catch (Exception ex) { steps.Add("error " + ex.Message); }
