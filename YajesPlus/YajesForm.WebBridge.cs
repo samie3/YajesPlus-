@@ -60,6 +60,8 @@ public partial class YajesForm
 		}
 		await webShell.InitializeAsync();
 		RefreshWebConnection();
+		// 1.0.17: connect WhatsApp in the background with the saved session, reconnect after sleep/network loss.
+		StartAutoConnect();
 	}
 
 	private void PushWebState()
