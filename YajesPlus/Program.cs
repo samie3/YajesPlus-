@@ -27,8 +27,6 @@ internal static class Program
 	private static void Main(string[] args)
 	{
 		StartupTrace.Mark("Program.Main start");
-		// Before any WebView2 starts: the Web UI host name resolves instantly instead of waiting on a network lookup.
-		WebUiAssets.EnsureBrowserArguments();
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 		if (MapsCommandLine.Handles(args))
 		{

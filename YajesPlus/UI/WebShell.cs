@@ -301,7 +301,7 @@ public sealed class WebShell : UserControl
 
 	private void CoreNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
 	{
-		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		if (WebUiAssets.IsAppUrl(e.Uri))
 		{
 			return;
 		}
@@ -424,6 +424,11 @@ public sealed class WebShell : UserControl
 	private void WebViewNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
 		if (sender != webView)
+		{
+			return;
+		}
+		// The one-time local storage migration page (old host) is never shown.
+		if (WebUiAssets.IsLegacyUrl(webView.CoreWebView2?.Source))
 		{
 			return;
 		}
