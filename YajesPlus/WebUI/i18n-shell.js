@@ -5,6 +5,17 @@
   if (!I || typeof I.add !== "function") return;
 
   I.add("en", {
+    "nav.expand": "Expand navigation",
+    "settings.tabSending": "Sending",
+    "settings.tabConnections": "Connections",
+    "settings.tabMaps": "Maps",
+    "settings.sending": "Message options",
+    "settings.whatsappAccounts": "WhatsApp accounts",
+    "settings.whatsappAccountsDesc": "Add, connect or remove the numbers you send from.",
+    "settings.manageAccounts": "Manage accounts",
+    "settings.profileDesc": "Shown in the sidebar.",
+    "contacts.subtitle": "Build the audience for your next campaign.",
+    "activity.subtitle": "What you have done in this workspace.",
     "palette.settings": "Settings",
     "search.inSettings": "Settings › {tab}",
     "settings.resetDesc": "Puts the mode and colour back to how they were at the start.",
@@ -60,7 +71,7 @@
     "tour.integrations.1": "Link your Google account here.",
     "tour.integrations.2": "Press to sign in with Google in your browser.",
     "tour.integrations.3": "Then save numbers to Google Contacts, follow-ups to Calendar and lists to Sheets.",
-    "tour.integrations.4": "Your data stays on your PC. Disconnect any time.",
+    "tour.integrations.4": "Disconnect here any time.",
 
     "tour.tools.1": "Search all tools by name.",
     "tour.tools.2": "Or filter by kind.",
@@ -197,6 +208,17 @@
   });
 
   I.add("ar", {
+    "nav.expand": "توسيع القائمة الجانبية",
+    "settings.tabSending": "الإرسال",
+    "settings.tabConnections": "الاتصالات",
+    "settings.tabMaps": "الخرائط",
+    "settings.sending": "خيارات الرسائل",
+    "settings.whatsappAccounts": "حسابات واتساب",
+    "settings.whatsappAccountsDesc": "أضف الأرقام التي ترسل منها أو اربطها أو احذفها.",
+    "settings.manageAccounts": "إدارة الحسابات",
+    "settings.profileDesc": "يظهر في الشريط الجانبي.",
+    "contacts.subtitle": "جهّز جمهور حملتك القادمة.",
+    "activity.subtitle": "ما قمت به في مساحة العمل.",
     "palette.settings": "الإعدادات",
     "search.inSettings": "الإعدادات › {tab}",
     "settings.resetDesc": "يعيد الوضع واللون كما كانا في البداية.",
@@ -252,7 +274,7 @@
     "tour.integrations.1": "من هنا تربط حسابك في Google.",
     "tour.integrations.2": "اضغط لتسجيل الدخول إلى Google في المتصفح.",
     "tour.integrations.3": "بعدها تُحفظ الأرقام في جهات اتصال Google، والمتابعات في التقويم، والقوائم في الجداول.",
-    "tour.integrations.4": "بياناتك تبقى على جهازك، وتلغي الربط متى شئت.",
+    "tour.integrations.4": "يمكنك إلغاء الربط من هنا متى شئت.",
 
     "tour.tools.1": "ابحث في كل الأدوات بالاسم.",
     "tour.tools.2": "أو صفِّها حسب النوع.",

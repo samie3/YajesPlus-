@@ -27,6 +27,8 @@ internal static class Program
 	private static void Main(string[] args)
 	{
 		StartupTrace.Mark("Program.Main start");
+		// Before any WebView2 starts: the Web UI host name resolves instantly instead of waiting on a network lookup.
+		WebUiAssets.EnsureBrowserArguments();
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 		if (MapsCommandLine.Handles(args))
 		{
@@ -54,6 +56,8 @@ internal static class Program
 		PrepareSysFiles();
 		StartupRunKey.Ensure();
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
+		// The activation and workspace windows reuse this environment instead of creating their own later.
+		WebUiAssets.Prewarm();
 		System.Threading.Tasks.Task.Run(delegate
 		{
 			try

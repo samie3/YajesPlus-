@@ -150,7 +150,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     group: '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="4.8" cy="10" r="2.2"/><circle cx="19.2" cy="10" r="2.2"/><path d="M1.5 18.5a3.6 3.6 0 0 1 4-3.3M22.5 18.5a3.6 3.6 0 0 0-4-3.3"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
-    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    // 1.0.12: one icon per tool instead of one per category.
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    link: '<path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+    "link-check": '<path d="M9.5 12.5a4 4 0 0 0 5.7.4l2.7-2.7a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M12.5 9.5a4 4 0 0 0-5.7-.4l-2.7 2.7a4 4 0 0 0 5.7 5.7l.7-.7"/><path d="m14 18.5 2.2 2.2 4.8-4.8"/>',
+    shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2 2 4-4"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.01M15 13h.01"/><path d="M9.5 16.5h5"/>',
+    flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-2.5 2-5 4.5-5 8-1-.5-1.8-1.6-2-3-1.6 1.7-1.5 3.9-1.5 6A6.5 6.5 0 0 0 12 21Z"/>',
+    "user-plus": '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/>',
+    "group-plus": '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M15.5 4.8a3.2 3.2 0 0 1 0 6.2"/><path d="M19 15v6M16 18h6"/>',
+    poll: '<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="5" width="3" height="12" rx="1"/><rect x="16" y="8" width="3" height="9" rx="1"/>',
+    join: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
+    "phone-check": '<rect x="4.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M8.5 18.5h3"/><path d="m15.5 12.5 2.2 2.2 4.3-4.3"/>',
+    template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>'
   };
 
   const ACTIVITY_TEXT = {
@@ -534,7 +549,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
       favoritesGroup.hidden = items.length === 0;
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
@@ -1637,7 +1652,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       <div class="tool-categories">
         ${categories.map((category) => `<button class="category-chip ${!toolFavoritesOnly && toolCategory === category.id ? "active" : ""}" data-category="${category.id}">${esc(t(category.key))}</button>`).join("")}
       </div>
-      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
+      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
       ${toolFavoritesOnly && !favoritesList.length ? emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`) : `
         <div class="section-heading"><h2>${esc(toolFavoritesOnly ? t("tools.favorites") : toolCategory === "all" ? t("tools.all") : t("tools.category." + toolCategory))}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}</span></div>
         ${list.length ? `<div class="tool-grid">${cards}</div>` : emptyState("search", t("tools.emptyTitle"), t("tools.emptyBody"), "")}`}
@@ -1649,7 +1664,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const title = toolTitle(tool);
     return `<div class="tool-card">
       <div class="tool-card-top">
-        <span class="tool-tile">${icon(categoryIcon(tool.category))}</span>
+        <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
         <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
       </div>
       <h3>${esc(title)}</h3>
@@ -2179,7 +2194,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).finally(() => {
       reportsCampaignsLoading = false;
       reportsCampaignsLoaded = true;
-      if ((route === "settings" && settingsTab === "activity") || route === "home") render();
+      if ((route === "settings" && (settingsTab === "activity" || settingsTab === "advanced")) || route === "home") render();
     });
   }
 
@@ -2298,11 +2313,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         ${notice}
         <div class="g-features">
           ${feature("contacts", g.contacts, "contacts")}
-          ${feature("calendar", g.calendar, "clock")}
+          ${feature("calendar", g.calendar, "calendar")}
           ${feature("sheets", g.sheets, "layers")}
         </div>
         <div class="g-foot">
-          <span class="g-safe">${icon("info")}<span>${esc(t("google.safe"))}</span></span>
           <span class="spacer"></span>
           <button class="text-link" data-action="google-privacy">${esc(t("google.privacy"))}</button>
           ${g.connected || g.needsReconnect ? `<button class="button ghost small danger-text" data-action="google-disconnect">${esc(t("google.disconnect"))}</button>` : ""}
@@ -2490,18 +2504,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   }
 
+  // Settings tabs (1.0.12): General (profile, language, look) / Sending / Connections / Maps / Advanced (activity
+  // and reports) / About. Older tab ids still open the tab that now holds their content.
+  const SETTINGS_TAB_ALIASES = { appearance: "general", activity: "advanced", connections: "integrations" };
+
   function settings() {
     const tabs = [
-      { id: "general", label: t("settings.general") },
-      { id: "appearance", label: t("settings.appearance") },
-      { id: "sending", label: t("settings.sendingPace") },
-      { id: "integrations", label: t("settings.integrations"), beta: true },
-      { id: "activity", label: t("settings.activity") },
-      { id: "advanced", label: t("settings.advanced") },
-      { id: "about", label: t("settings.about") }
+      { id: "general", label: t("settings.general"), icon: "settings" },
+      { id: "sending", label: t("settings.tabSending"), icon: "campaigns" },
+      { id: "integrations", label: t("settings.tabConnections"), icon: "plug" },
+      { id: "maps", label: t("settings.tabMaps"), icon: "map" },
+      { id: "advanced", label: t("settings.advanced"), icon: "activity" },
+      { id: "about", label: t("settings.about"), icon: "info" }
     ];
+    settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
     if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
     let body = "";
+    let bodyClass = "";
+    const adv = state.advanced || {};
     if (settingsTab === "general") {
       const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
           <div class="avatar-preview">${avatarHtml()}</div>
@@ -2516,10 +2536,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <input id="profile-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
         </div>
         <label class="field mt-16"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" dir="auto" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>`;
-      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
-        + settingsCard("", "", settingRow(t("settings.language"), t("settings.languageDesc"),
-          `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`));
-    } else if (settingsTab === "appearance") {
       const dark = prefs.theme === "dark";
       const swatches = `<div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
         const selected = accentId(prefs.accent) === accent.id;
@@ -2527,27 +2543,34 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
       }).join("")}</div>`;
       const mode = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div>`;
-      body = settingsCard("", "",
-          settingRow(t("settings.theme"), "", mode)
-          + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches))
-        + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+      const language = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`;
+      bodyClass = "two-col";
+      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
+        + settingsCard(t("settings.appearance"), "",
+          settingRow(t("settings.language"), t("settings.languageDesc"), language)
+          + settingRow(t("settings.theme"), "", mode)
+          + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
+          + settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
     } else if (settingsTab === "sending") {
-      body = paceSettingsHtml();
-    } else if (settingsTab === "integrations") {
-      if (!googleLoaded) loadGoogleStatus();
-      body = googleCard();
-    } else if (settingsTab === "advanced") {
-      const adv = state.advanced || {};
-      body = settingsCard(t("settings.sending"), "",
+      body = paceSettingsHtml()
+        + `<div class="settings-pair">`
+        + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + settingsCard(t("settings.mapsSection"), "",
+        + `</div>`;
+    } else if (settingsTab === "integrations") {
+      if (!googleLoaded) loadGoogleStatus();
+      body = settingsCard("", "",
+          settingRow(t("settings.whatsappAccounts"), t("settings.whatsappAccountsDesc"), `<button class="button secondary small" data-action="open-accounts">${icon("device")}${esc(t("settings.manageAccounts"))}</button>`))
+        + googleCard();
+    } else if (settingsTab === "maps") {
+      body = settingsCard(t("settings.mapsSection"), "",
           settingRow(t("settings.mapsLayout"), t("settings.mapsLayoutDesc"), `<select class="select" id="adv-maps-layout" aria-label="${esc(t("settings.mapsLayout"))}"><option value="1" ${Number(adv.mapsLayout) !== 2 ? "selected" : ""}>${esc(t("settings.mapsNew"))}</option><option value="2" ${Number(adv.mapsLayout) === 2 ? "selected" : ""}>${esc(t("settings.mapsClassic"))}</option></select>`)
           + settingRow(t("settings.scrollDelay"), t("settings.scrollDelayDesc"), `<div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px" aria-label="${esc(t("settings.scrollDelay"))}"><span class="text-sm muted">${esc(t("settings.seconds"))}</span></div>`));
-    } else if (settingsTab === "activity") {
+    } else if (settingsTab === "advanced") {
       loadReportsCampaigns();
       const list = activity.length
         ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
@@ -2585,8 +2608,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<div class="page narrow">
       ${header("settings.title", "settings.subtitle", "")}
       <div class="settings-layout">
-        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
-        <div class="settings-body">${body}</div>
+        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
+        <div class="settings-body${bodyClass ? " " + bodyClass : ""}">${body}</div>
       </div>
     </div>`;
   }
@@ -2675,7 +2698,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return translated === key ? (tool.summary || "") : translated;
   }
 
-  function categoryIcon(category) {
+  const TOOL_ICONS = {
+    GrabGroupMembers: "group", GrabActiveGroupMembers: "activity", ContactListGrabber: "contacts", GrabChatList: "message",
+    PollReport: "poll", AutoGroupJoiner: "join", GetWhatsAppGroupLinksfromweb: "link", GroupFinder: "search",
+    BulkGroupGenerator: "group-plus", BulkAddGroupMembers: "user-plus", GroupLinkVerify: "link-check",
+    WhatsAppAutoreplyBot: "bot", WhatsAppNumberFilter: "phone-check", WhatsAppWarmer: "flame", WhatsAppWarmerGroup: "flame",
+    Scheduler: "calendar", GoogleMagDataExtractor: "map", WebsiteEmailMobileExtractor: "globe", SocialMediaExtractor: "share",
+    GoogleContactCSVGenerator: "file", AIReply: "spark", BroadcastStudio: "campaigns", SavedNumbers: "bookmark",
+    GoogleContactsSync: "refresh", MessageTemplates: "template", SafetyCenter: "shield"
+  };
+
+  function categoryIcon(category, toolId) {
+    if (toolId && TOOL_ICONS[toolId]) return TOOL_ICONS[toolId];
     const key = String(category || "").toLowerCase();
     if (key === "collect") return "download";
     if (key === "groups") return "group";
@@ -3867,7 +3901,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     ].map((page) => Object.assign({ type: "page", keywords: finder ? finder.keywords("page", page.id) : "" }, page));
     const seen = new Set(pages.map((page) => page.id));
     const tools = state.tools.filter((tool) => !seen.has(tool.id))
-      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), keywords: toolDescription(tool) + " " + (finder ? finder.keywords("tool", tool.id, tool) : "") }));
+      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category, tool.id), keywords: toolDescription(tool) + " " + (finder ? finder.keywords("tool", tool.id, tool) : "") }));
     const settingItems = finder ? finder.settings().map((item) => ({ id: item.tab, title: item.title, type: "setting", icon: item.icon || "settings", sub: item.sub, keywords: item.keywords })) : [];
     const people = state.contacts.slice(0, 400).map((contact) => ({ id: contact.phone, title: contact.name || formatPhone(contact.phone), type: "contact", icon: "contacts", sub: contact.name ? formatPhone(contact.phone) : "" }));
     const groups = [

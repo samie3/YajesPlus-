@@ -183,7 +183,7 @@ public class ActivateOnline : Form
 				return;
 			}
 			SetStage("creating the WebView2 environment (" + userData + ")");
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			CoreWebView2Environment environment = await YajesPlus.UI.WebUiAssets.GetEnvironmentAsync(userData, allowPrewarmed: true);
 			if (view != webView)
 			{
 				return;

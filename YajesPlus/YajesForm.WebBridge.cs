@@ -668,7 +668,9 @@ public partial class YajesForm
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
 		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		Strings.ReloadLanguage(language);
-		Strings.ApplyRTL(this);
+		// No Strings.ApplyRTL(this) here: changing RightToLeft/RightToLeftLayout on the main window recreates its
+		// handle, which hid the window and reloaded the workspace. The web page switches direction by itself; the
+		// main window's own layout direction follows the language at the next start.
 		Text = Strings.AppTitle;
 		if (toolHost != null)
 		{

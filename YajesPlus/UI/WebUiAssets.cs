@@ -34,6 +34,115 @@ internal static class WebUiAssets
 
 	public static string Folder => Path.Combine(AppContext.BaseDirectory, "WebUI");
 
+	/// <summary>The WebView2 profile shared by the workspace and the activation window.</summary>
+	public static string DefaultUserDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
+
+	private const string BrowserArgumentsVariable = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+
+	// A ".local" name is first looked up on the network (multicast DNS), which costs about 2 s before the virtual host
+	// mapping answers. Mapping the name to the loopback address up front makes that lookup instant.
+	private const string HostResolverRule = "--host-resolver-rules=\"MAP " + HostName + " 127.0.0.1\"";
+
+	private static bool browserArgumentsSet;
+
+	private static Task<CoreWebView2Environment> prewarmed;
+
+	private static string prewarmedFolder;
+
+	/// <summary>
+	/// Adds the host resolver rule to WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS for every WebView2 this process starts.
+	/// WebView2 appends this variable to each environment's own arguments, so proxy and other per-profile switches are
+	/// kept, and every environment on a shared profile gets the same arguments. Call before any WebView2 is created.
+	/// </summary>
+	public static void EnsureBrowserArguments()
+	{
+		if (browserArgumentsSet)
+		{
+			return;
+		}
+		browserArgumentsSet = true;
+		try
+		{
+			string current = Environment.GetEnvironmentVariable(BrowserArgumentsVariable) ?? "";
+			if (current.IndexOf("--host-resolver-rules", StringComparison.OrdinalIgnoreCase) >= 0)
+			{
+				return;
+			}
+			Environment.SetEnvironmentVariable(BrowserArgumentsVariable, (current.Trim() + " " + HostResolverRule).Trim());
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WebUiAssets.BrowserArguments", ex);
+		}
+	}
+
+	/// <summary>
+	/// Starts creating the WebView2 environment for the shared profile while the rest of the app is still starting.
+	/// Same folder and options (none) as the workspace and activation windows, which then reuse it. Never throws.
+	/// </summary>
+	public static void Prewarm()
+	{
+		if (prewarmed != null)
+		{
+			return;
+		}
+		EnsureBrowserArguments();
+		try
+		{
+			string folder = DefaultUserDataFolder;
+			Directory.CreateDirectory(folder);
+			prewarmedFolder = folder;
+			prewarmed = CoreWebView2Environment.CreateAsync(null, folder, null);
+			// Observe a failure here so it is never reported as unobserved; the window then creates its own environment.
+			prewarmed.ContinueWith(task => Utils.LogError("WebUiAssets.Prewarm", task.Exception), TaskContinuationOptions.OnlyOnFaulted);
+			StartupStatus.Mark("WebView2 environment prewarm started");
+		}
+		catch (Exception ex)
+		{
+			prewarmed = null;
+			Utils.LogError("WebUiAssets.Prewarm", ex);
+		}
+	}
+
+	/// <summary>
+	/// The environment for a Web UI window: the prewarmed one when it is for the same profile and started fine,
+	/// otherwise a new one. Pass allowPrewarmed false on a recovery retry.
+	/// </summary>
+	public static async Task<CoreWebView2Environment> GetEnvironmentAsync(string userDataFolder, bool allowPrewarmed)
+	{
+		EnsureBrowserArguments();
+		Task<CoreWebView2Environment> warm = prewarmed;
+		if (allowPrewarmed && warm != null && SameFolder(userDataFolder, prewarmedFolder))
+		{
+			try
+			{
+				CoreWebView2Environment environment = await warm;
+				if (environment != null)
+				{
+					return environment;
+				}
+			}
+			catch (Exception)
+			{
+				prewarmed = null;
+			}
+		}
+		return await CoreWebView2Environment.CreateAsync(null, userDataFolder, null);
+	}
+
+	private static bool SameFolder(string a, string b)
+	{
+		try
+		{
+			return !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b)
+				&& string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
 	public static string Stamp
 	{
 		get
