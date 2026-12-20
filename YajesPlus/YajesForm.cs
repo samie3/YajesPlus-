@@ -696,40 +696,16 @@ public partial class YajesForm : MaterialForm
 		StartupTrace.Mark("YajesForm_Load start");
 		try
 		{
-			List<string> list = new List<string>();
-			list.Add("Green");
-			list.Add(Strings.ScheduleChecker);
-			list.Add(Strings.Running);
-			list.Add(Strings.TryingtoruntheScheduleBut);
-			list.Add(Strings.alreadyrunning);
-			list.Add(Strings.IwillstayhereutillyourallSchedulesarecompleted);
-			list.Add(Strings.Exit);
-			list.Add(Strings.Days);
-			list.Add(Strings.Hours);
-			list.Add(Strings.Minutes);
-			list.Add(Strings.NextSchedulein);
-			list.Add(Application.StartupPath);
-			string sCParamsFile = Config.getSCParamsFile();
-			File.WriteAllText(sCParamsFile, JsonConvert.SerializeObject(list));
+			// Schedules are checked by the app itself (StartInAppScheduler). The old helper ScheduleChecker.exe is never
+			// started: it showed an old-style window at sign-in. A copy still running from an earlier version is
+			// stopped and its Windows startup entry removed.
 			StartupRunKey.Ensure();
-			Process[] processesByName = Process.GetProcessesByName("ScheduleChecker");
-			if (processesByName.Length == 0)
-			{
-				string text = Path.Combine(Application.StartupPath, "ScheduleChecker.exe");
-				if (File.Exists(text))
-				{
-					Process.Start(new ProcessStartInfo(text)
-					{
-						WindowStyle = ProcessWindowStyle.Hidden,
-						UseShellExecute = true,
-						WorkingDirectory = Application.StartupPath
-					});
-				}
-			}
-			HideScheduleCheckerWindow();
+			StopLegacyScheduleChecker();
+			StartInAppScheduler();
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
+			Utils.LogError("Schedules", ex);
 		}
 		StartupTrace.Mark("YajesForm_Load end");
 	}
@@ -1155,6 +1131,7 @@ public partial class YajesForm : MaterialForm
 	private void runSchedule(bool forceScheduleRun = false)
 	{
 		schedulesModel = PCUtils.getScheduleById(ScheduleId);
+		MarkScheduleStarted(ScheduleId);
 		QueueNextRepeat(schedulesModel);
 		if (schedulesModel.Type == "SINGLE")
 		{
@@ -3554,94 +3531,11 @@ public partial class YajesForm : MaterialForm
 		scheduleAdded(forceRetart: true);
 	}
 
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-	private static void HideScheduleCheckerWindow(Process started = null)
-	{
-		Task.Run(delegate
-		{
-			if (started != null)
-			{
-				try
-				{
-					started.WaitForInputIdle(5000);
-				}
-				catch (Exception)
-				{
-				}
-			}
-			else
-			{
-				Thread.Sleep(500);
-			}
-			try
-			{
-				foreach (Process process in Process.GetProcessesByName("ScheduleChecker"))
-				{
-					using (process)
-					{
-						IntPtr handle = process.MainWindowHandle;
-						if (handle != IntPtr.Zero)
-						{
-							ShowWindow(handle, 0);
-						}
-					}
-				}
-			}
-			catch (Exception)
-			{
-			}
-		});
-	}
-
-	private void runScheduleChecker()
-	{
-		string directoryName = Path.GetDirectoryName(Application.ExecutablePath);
-		string text = directoryName.Replace("\\", "~");
-		string text2 = Utils.currentColorscheme.ToString();
-		List<string> list = new List<string>();
-		list.Add("\"" + text2 + "\"");
-		list.Add("\"" + Strings.ScheduleChecker + "\"");
-		list.Add("\"" + Strings.Running + "\"");
-		list.Add("\"" + Strings.TryingtoruntheScheduleBut + "\"");
-		list.Add("\"" + Strings.alreadyrunning + "\"");
-		list.Add("\"" + Strings.IwillstayhereutillyourallSchedulesarecompleted + "\"");
-		list.Add("\"" + Strings.Exit + "\"");
-		list.Add("\"" + Strings.Days + "\"");
-		list.Add("\"" + Strings.Hours + "\"");
-		list.Add("\"" + Strings.Minutes + "\"");
-		list.Add("\"" + Strings.NextSchedulein + "\"");
-		list.Add("\"" + text + "\"");
-		string arguments = JsonConvert.SerializeObject(list);
-		StartupRunKey.Ensure();
-		Process process = new Process
-		{
-			StartInfo = new ProcessStartInfo(directoryName + "\\ScheduleChecker.exe", arguments)
-			{
-				WindowStyle = ProcessWindowStyle.Hidden,
-				WorkingDirectory = directoryName
-			}
-		};
-		process.Start();
-		HideScheduleCheckerWindow(process);
-	}
-
+	/// <summary>A schedule was added, changed or removed: check right away instead of waiting for the next tick.</summary>
 	public void scheduleAdded(bool forceRetart = false)
 	{
-		Process[] processesByName = Process.GetProcessesByName("ScheduleChecker");
-		if (forceRetart)
-		{
-			if (processesByName.Count() > 0)
-			{
-				processesByName[0].Kill();
-			}
-			runScheduleChecker();
-		}
-		else if (processesByName.Count() == 0)
-		{
-			runScheduleChecker();
-		}
+		StartInAppScheduler();
+		KickInAppScheduler();
 	}
 
 	public void EditSchedule(SchedulesModel _schedulesModel)

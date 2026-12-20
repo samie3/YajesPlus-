@@ -165,6 +165,7 @@
 
   function isConnected(snap) {
     const s = snap || snapshot();
+    if (ui.whatsappConnected) return ui.whatsappConnected(s.connected === true);
     if (s.connected === true || s.connected === false) return s.connected;
     return !!ui.state().connected;
   }
@@ -299,8 +300,8 @@
     const results = document.getElementById("nc-results");
     if (results) results.innerHTML = resultsHtml(snap);
     const connection = document.getElementById("nc-connection");
-    if (connection && snap.connected !== undefined) {
-      const connected = !!snap.connected;
+    if (connection) {
+      const connected = isConnected(snap);
       connection.className = "notice " + (connected ? "success" : "warning");
       connection.innerHTML = `${ui.icon(connected ? "check" : "plug")}<span>${ui.esc(connected ? t("numberChecker.connected") : t("numberChecker.notConnected"))}</span>`;
     }
@@ -310,7 +311,7 @@
       if (options && options.syncDelay) delayInput.value = String(snap.delay != null ? snap.delay : 5);
     }
     const start = document.getElementById("nc-start");
-    if (start) start.disabled = !!snap.running || !(Number(snap.total) > 0) || snap.connected === false;
+    if (start) start.disabled = !!snap.running || !(Number(snap.total) > 0) || !isConnected(snap);
     const stop = document.getElementById("nc-stop");
     if (stop) stop.disabled = !snap.running || !!snap.stopping;
     const clear = document.querySelector("[data-action='number-checker-clear']");

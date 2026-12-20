@@ -363,7 +363,7 @@ internal static class FormsRun
 		self.Refresh();
 		Timings.Add(Json.Str("workingSetMB") + ":" + (self.WorkingSet64 / 1048576));
 		CaptureAll("main-home");
-		foreach (string route in new[] { "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
+		foreach (string route in new[] { "quick-send", "contacts", "composer", "campaigns", "accounts", "settings", "tools", "leads", "warm-up", "schedules" })
 		{
 			Invoke(main.GetType(), main, "OpenWebPage", route);
 			await Task.Delay(1500);

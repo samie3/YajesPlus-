@@ -358,6 +358,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
   }
 
+  // The one live answer to "is WhatsApp connected?" for every page (ui.whatsapp()).
+  function whatsappInfo() {
+    const key = connectionKey();
+    return { key, connected: key === "connected", busy: key === "connecting" || key === "qr", title: connectionCopy().title, sub: connectionCopy().sub, value: connectionValue() };
+  }
+
+  // A page's own idea of the connection only counts while the app's check is still unsure (connecting); once the app
+  // knows WhatsApp is connected, or that it is not, every page says the same thing.
+  function whatsappConnected(pageValue) {
+    const key = connectionKey();
+    if (key === "connected") return true;
+    if (key === "disconnected" || key === "qr") return false;
+    return !!pageValue;
+  }
+
+  // One "WhatsApp is not connected" line with the button that fixes it; empty when connected.
+  function whatsappNotice(textKey) {
+    const info = whatsappInfo();
+    if (info.connected) return "";
+    const busy = info.busy;
+    return `<div class="notice warning wa-offline" role="status">${icon(busy ? "qr" : "wifi")}<span>${esc(textKey ? t(textKey) : info.title + " · " + info.sub)}</span><button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t(busy ? "sending2.openWhatsapp" : "home.quick.connect"))}</button></div>`;
+  }
+
   function connectionValue() {
     const key = connectionKey();
     if (key === "connected") return t("home.stats.connectionOnline");
@@ -381,8 +404,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     state.webviewVersion = next.webview || state.versions.webview || "";
     state.dataFolder = next.dataFolder || "";
     state.license = next.license || "";
+    const previousConnection = state.connection;
     state.connection = typeof next.connection === "string" ? next.connection : (next.connected ? "connected" : "disconnected");
     state.connected = state.connection === "connected";
+    // Pages that show WhatsApp's state listen for this instead of keeping their own copy.
+    if (previousConnection !== state.connection) {
+      try { window.dispatchEvent(new CustomEvent("yajes:connection", { detail: whatsappInfo() })); } catch (error) { /* old engines */ }
+    }
     state.counts = {
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
@@ -686,7 +714,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       : `<div class="hm-empty">${esc(reportsCampaignsLoaded ? t("home.campaigns.empty") : t("reports.loading"))}</div>`;
 
     const quick = [
-      ["compose", "home.quick.compose", 'data-route="composer"'],
+      ["compose", "home.quick.compose", 'data-route="quick-send"'],
       ["upload", "home.quick.import", 'data-action="import-contacts"'],
       ["map", "home.quick.leads", 'data-route="leads"'],
       ["tools", "home.quick.tools", 'data-route="tools"']
@@ -4260,6 +4288,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    whatsapp: whatsappInfo,
+    whatsappConnected,
+    whatsappNotice,
     google: () => google,
     googleBadge: betaBadge,
     openIntegrations

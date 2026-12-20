@@ -153,7 +153,13 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 			driver = Utils.Driver;
 			initWA();
 		}
-		if (Utils.waSenderBrowser != null)
+		if (generalSettingsModel.browserType == 2)
+		{
+			// Reuse the connected WhatsApp window when it can send from the chosen accounts; close it only when it
+			// cannot (that close is a handover, not a lost connection).
+			YajesForm.PrepareWhatsAppFor(wASenderSingleTransModel.selectedAccounts);
+		}
+		else if (Utils.waSenderBrowser != null)
 		{
 			Utils.waSenderBrowser.Close();
 			Utils.waSenderBrowser = null;
@@ -166,12 +172,15 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
-		if (Utils.waSenderBrowser != null)
+		YajesBrowser usable = WhatsAppSession.FindFor(wASenderSingleTransModel.selectedAccounts);
+		if (usable != null)
 		{
-			browser = Utils.waSenderBrowser;
+			browser = usable;
 		}
 		else
 		{
+			// The shared window cannot send from these accounts: hand it over quietly and open the right one.
+			YajesForm.PrepareWhatsAppFor(wASenderSingleTransModel.selectedAccounts);
 			browser = new YajesBrowser(wASenderSingleTransModel.selectedAccounts);
 			Utils.waSenderBrowser = browser;
 			if (runBrowserPresenter != null)
@@ -473,25 +482,32 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 		}
 		try
 		{
-			bool IsAllinitiated = false;
-			List<bool> initList = new List<bool>();
-			foreach (TabPage tabPage3 in browser.tabControl1.TabPages)
+			if (browser == null || browser.IsDisposed)
 			{
-				WebView2 webView = (WebView2)tabPage3.Controls.Find("webView21", searchAllChildren: true)[0];
-				initList.Add(await WPPHelper.isWaInited(webView));
+				return;
 			}
-			if (initList.Where((bool x) => x).Count() == browser.tabControl1.TabPages.Count)
+			// The accounts this campaign sends from: one window without tabs (single account) or one tab each.
+			List<MainUC> views = SendingViews();
+			if (views.Count == 0 || views.Any((MainUC view) => view.webView21 == null || view.webView21.IsDisposed || view.webView21.CoreWebView2 == null))
 			{
-				IsAllinitiated = true;
+				// Still loading: keep waiting, this is not a failure.
+				return;
+			}
+			bool IsAllinitiated = true;
+			foreach (MainUC view in views)
+			{
+				if (!(await WPPHelper.isWaInited(view.webView21)))
+				{
+					IsAllinitiated = false;
+					break;
+				}
 			}
 			if (IsAllinitiated)
 			{
 				timerInitChecker.Stop();
-				foreach (TabPage tabPage4 in browser.tabControl1.TabPages)
+				foreach (MainUC mainUC in views)
 				{
-					WebView2 webView2 = (WebView2)tabPage4.Controls.Find("webView21", searchAllChildren: true)[0];
-					MainUC mainUC = (MainUC)tabPage4.Controls.Find("MainUC", searchAllChildren: true)[0];
-					if (!(await WPPHelper.isWPPinjected(webView2)))
+					if (!(await WPPHelper.isWPPinjected(mainUC.webView21)))
 					{
 						mainUC._isWPPIJected = false;
 					}
@@ -505,10 +521,13 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 			{
 				return;
 			}
-			foreach (TabPage tabPage5 in browser.tabControl1.TabPages)
+			if (browser.singleMainUC == null)
 			{
-				browser.tabControl1.SelectedTab = tabPage5;
-				Thread.Sleep(500);
+				foreach (TabPage tabPage5 in browser.tabControl1.TabPages)
+				{
+					browser.tabControl1.SelectedTab = tabPage5;
+					Thread.Sleep(500);
+				}
 			}
 			isAllFocused = true;
 		}
@@ -525,6 +544,36 @@ public class RunSingle : MaterialForm, ICampaignRunEngine
 				Thread.Sleep(1000);
 			}
 		}
+	}
+
+	/// <summary>The WhatsApp views this campaign sends from: the single view of a one-account window, else the tab of
+	/// each chosen account (all tabs when none were chosen).</summary>
+	private List<MainUC> SendingViews()
+	{
+		List<MainUC> views = new List<MainUC>();
+		if (browser == null || browser.IsDisposed)
+		{
+			return views;
+		}
+		if (browser.singleMainUC != null && !browser.singleMainUC.IsDisposed)
+		{
+			views.Add(browser.singleMainUC);
+			return views;
+		}
+		HashSet<string> chosen = new HashSet<string>((wASenderSingleTransModel.selectedAccounts ?? new List<ConnectedAccountModel>()).Where((ConnectedAccountModel x) => x != null).Select((ConnectedAccountModel x) => x.ID ?? ""), StringComparer.Ordinal);
+		foreach (TabPage page in browser.tabControl1.TabPages)
+		{
+			if (chosen.Count > 0 && (!(page.Tag is System.Data.DataRow row) || !chosen.Contains(Convert.ToString(row["ID"]) ?? "")))
+			{
+				continue;
+			}
+			Control[] found = page.Controls.Find("MainUC", searchAllChildren: true);
+			if (found.Length > 0 && found[0] is MainUC main)
+			{
+				views.Add(main);
+			}
+		}
+		return views;
 	}
 
 	private void initBackgroundWorker()

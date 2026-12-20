@@ -442,6 +442,9 @@ Save-Screen 'app-started.png'
 Check 'First start from System32 reaches the activation screen' ($st.State -eq 'activation-ready' -or $st.State -eq 'workspace-ready') "$($st.State) in $($st.Seconds) s"
 Write-Host "startup-status.txt:`n$($st.Text)"
 Check 'First start: app still running' (-not $app.HasExited)
+# Schedules are checked inside the app; the old ScheduleChecker.exe (an old-style window) must never be started.
+$legacyChecker = @(Get-Process ScheduleChecker -ErrorAction SilentlyContinue)
+Check 'First start: the old ScheduleChecker window is not started' ($legacyChecker.Count -eq 0) "ScheduleChecker processes: $($legacyChecker.Count)"
 if ($runKeyRemoved) { Check 'First start: creates the HKCU Run key when Windows has none' (Test-Path $runKey) }
 if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
 if (Test-Path $bootstrap) { $folderName = (Get-Content $bootstrap -Raw).Trim() }

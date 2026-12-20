@@ -660,12 +660,22 @@
     document.head.appendChild(style);
   }
 
+  // WhatsApp's live state from the app (the snapshot's copy is only a fallback for older hosts).
+  function waConnected() {
+    if (ui.whatsapp) return ui.whatsapp().connected;
+    return !state.loaded || state.connected;
+  }
+
+  window.addEventListener("yajes:connection", function () {
+    if (activeRoute()) paint();
+  });
+
   function safetyHtml() {
     var settings = settingsValue();
     var daily = dailyValue();
     var paused = !!(state.safety && state.safety.paused);
     var centerPaused = !!(state.safety && state.safety.centerPaused);
-    var connected = !state.loaded || state.connected;
+    var connected = waConnected();
     var cap = Number(settings.dailyCap) || 80;
     var sent = Number(daily.sent) || 0;
     var remaining = Math.max(0, cap - sent);
@@ -680,7 +690,8 @@
       notices += '<div class="notice warning bc-notice">' + icon("pause") + "<span>" + esc(t("broadcast.safetyPaused")) + "</span></div>";
     }
     if (!connected) {
-      notices += '<div class="notice warning bc-notice">' + icon("wifi") + "<span>" + esc(t("broadcast.offline")) + ' <button class="text-link" data-action="connect">' + esc(t("broadcast.connect")) + "</button></span></div>";
+      // Said once, with the button that fixes it (the flags below do not repeat it).
+      notices += ui.whatsappNotice ? ui.whatsappNotice("broadcast.offline").replace('class="notice warning', 'class="notice warning bc-notice') : '<div class="notice warning bc-notice">' + icon("wifi") + "<span>" + esc(t("broadcast.offline")) + ' <button class="text-link" data-action="connect">' + esc(t("broadcast.connect")) + "</button></span></div>";
     }
     if (capReached) {
       notices += '<div class="notice warning bc-notice">' + icon("alert") + "<span>" + esc(t("broadcast.capReached")) + "</span></div>";
@@ -701,7 +712,7 @@
         '<div class="bc-metric"><span>' + esc(t("broadcast.remainingLabel")) + "</span><strong>" + esc(t("broadcast.remaining", { count: num(remaining) })) + "</strong></div>" +
       "</div>" +
       '<div class="bc-flags">' +
-        '<span class="bc-flag ' + (connected ? "on" : "off") + '">' + icon("wifi") + esc(connected ? t("broadcast.connected") : t("broadcast.offline")) + "</span>" +
+        (connected ? '<span class="bc-flag on">' + icon("wifi") + esc(t("broadcast.connected")) + "</span>" : "") +
         '<span class="bc-flag ' + (validateOn ? "on" : "off") + '">' + icon("check") + esc(validateOn ? t("broadcast.validateOn") : t("broadcast.validateOff")) + "</span>" +
         '<span class="bc-flag ' + (disconnectOn ? "on" : "off") + '">' + icon("pause") + esc(disconnectOn ? t("broadcast.pauseOnDisconnectOn") : t("broadcast.pauseOnDisconnectOff")) + "</span>" +
       "</div>" +
@@ -1546,7 +1557,7 @@
       ui.toast(t("broadcast.safetyPaused"), "warning");
       return;
     }
-    if (state.loaded && !state.connected) {
+    if (!waConnected()) {
       ui.toast(t("broadcast.offline"), "warning");
       return;
     }

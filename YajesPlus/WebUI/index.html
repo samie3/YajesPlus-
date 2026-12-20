@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="composer.css">
   <link rel="stylesheet" href="maps.css">
   <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="sending2.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -33,6 +34,7 @@
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
           <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span></button>
+          <button class="nav-item" data-route="quick-send"><span class="icon" data-icon="bolt"></span><span data-i18n="nav.send">Send</span></button>
           <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
           <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
           <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span></button>
@@ -103,6 +105,7 @@
   <div class="command-palette" id="command-palette" aria-hidden="true"></div>
 
   <script src="i18n.js"></script>
+  <script src="i18n-sending2.js"></script>
   <script src="i18n-runner.js"></script>
   <script src="i18n-composer.js"></script>
   <script src="i18n-maps.js"></script>
@@ -136,6 +139,7 @@
   <script src="pages/templates.js"></script>
   <script src="pages/safety.js"></script>
   <script src="pages/campaign-run.js"></script>
+  <script src="pages/quick-send.js"></script>
   <script src="tour.js"></script>
   <script src="shell.js"></script>
 </body>

@@ -1208,19 +1208,8 @@ public partial class YajesForm
 		{
 			return;
 		}
-		YajesBrowser browser = Utils.waSenderBrowser;
-		if (browser == null || browser.IsDisposed)
-		{
-			browser = toolHost != null ? toolHost.LiveBrowser : null;
-			if (browser == null)
-			{
-				browser = FindOpenBrowser();
-			}
-			if (browser != null)
-			{
-				Utils.waSenderBrowser = browser;
-			}
-		}
+		HookWhatsAppSession();
+		YajesBrowser browser = WhatsAppSession.Find();
 		if (browser == null || browser.IsDisposed)
 		{
 			SetWebConnection("disconnected");
@@ -1250,6 +1239,19 @@ public partial class YajesForm
 		{
 			webRunningState = running;
 			PushWebState();
+		}
+	}
+
+	/// <summary>Lets WhatsAppSession see the window inside the main window and the per-account windows.</summary>
+	private void HookWhatsAppSession()
+	{
+		if (WhatsAppSession.HostBrowser == null)
+		{
+			WhatsAppSession.HostBrowser = () => toolHost != null ? toolHost.LiveBrowser : null;
+		}
+		if (WhatsAppSession.KnownBrowsers == null)
+		{
+			WhatsAppSession.KnownBrowsers = WebAccountBrowsersSnapshot;
 		}
 	}
 
@@ -1311,7 +1313,14 @@ public partial class YajesForm
 		string previous = webConnection;
 		webConnection = next;
 		bool isConnected = next == "connected";
-		if (previous == "connected" && !isConnected)
+		if (isConnected)
+		{
+			WhatsAppSession.EndHandover();
+		}
+		// No toast when the app itself swapped the WhatsApp window for a campaign, or while a campaign is getting
+		// WhatsApp ready (its run page already shows that).
+		bool intentional = WhatsAppSession.InHandover || (ActiveRunningCampaign() is ICampaignRunEngine running && running.Connection == WASender.enums.InitStatusEnum.Initialising);
+		if (previous == "connected" && !isConnected && !intentional)
 		{
 			try
 			{
