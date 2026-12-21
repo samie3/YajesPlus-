@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using YajesPlus.Contacts;
+
+namespace YajesPlus
+{
+	// The app reads these from the user's settings; the tests use the defaults (Saudi Arabia, auto prefix on).
+	public static class PhoneRules
+	{
+		public static string CountryCode = "966";
+
+		public static bool AutoPrefix = true;
+
+		public static string NormalizeNumber(string value)
+		{
+			string digits = PhoneNormalizer.Normalize(value, CountryCode, AutoPrefix);
+			return digits.Length > 0 && PhoneNormalizer.StartsWithPlus(value) ? "+" + digits : digits;
+		}
+	}
+}
+
+namespace ContactImportTests
+{
+	internal static class Program
+	{
+		private static int passed;
+
+		private static readonly List<string> failures = new List<string>();
+
+		private static void Check(string name, bool ok, string detail = "")
+		{
+			if (ok)
+			{
+				passed++;
+				return;
+			}
+			failures.Add(name + (detail.Length > 0 ? ": " + detail : ""));
+		}
+
+		private static ContactFileTable Csv(string text)
+		{
+			return ContactFileReader.Read(Encoding.UTF8.GetBytes(text));
+		}
+
+		private static string Show(ContactFileImportResult r)
+		{
+			return "valid=" + r.Contacts.Count + " existing=" + r.Existing + " invalid=" + r.Invalid + " dup=" + r.Duplicates + " optout=" + r.OptedOut + " all=" + r.All.Count + " rows=" + r.Rows;
+		}
+
+		private static int Main()
+		{
+			ContactFileTable table = Csv("Name,Mobile,City,Tags,Order\nAli,0501234567,Riyadh,vip,1\nSara,+966 55 111 2222,Jeddah,,2\nOmar,abc,Riyadh,new,3\nAli again,0501234567,Riyadh,vip,4\nNo number,,Dammam,,5\nBlocked,0559998888,Riyadh,,6\nKnown,0533334444,Riyadh,,7\n");
+			ContactImportGuess guess = ContactFileImporter.Guess(table, "966", true);
+			Check("guess header", guess.Mapping.HasHeader);
+			Check("guess phone column", guess.Mapping.Phone == 1, guess.Mapping.Phone.ToString());
+			Check("guess name column", guess.Mapping.Name == 0, guess.Mapping.Name.ToString());
+			Check("guess city column", guess.Mapping.City == 2, guess.Mapping.City.ToString());
+			Check("guess tags column", guess.Mapping.Tags == 3, guess.Mapping.Tags.ToString());
+			Check("headers", guess.Headers.Length == 5 && guess.Headers[4] == "Order", string.Join("|", guess.Headers));
+			Check("sample rows", guess.Sample.Count == 5 && guess.Sample[0][0] == "Ali", guess.Sample.Count.ToString());
+
+			ContactFileImportResult r = ContactFileImporter.Import(table, new[] { "966533334444" }, 1000, "966", true, guess.Mapping, new[] { "0559998888" });
+			Check("valid", r.Contacts.Count == 2, Show(r));
+			Check("existing", r.Existing == 1, Show(r));
+			Check("invalid (bad + empty)", r.Invalid == 2, Show(r));
+			Check("duplicate", r.Duplicates == 1, Show(r));
+			Check("opted out", r.OptedOut == 1, Show(r));
+			Check("list has new + existing", r.All.Count == 3, Show(r));
+			Check("counts add up", r.Contacts.Count + r.Existing + r.Invalid + r.Duplicates + r.OptedOut == r.Rows, Show(r));
+			Check("city header renamed", r.ExtraHeaders.Contains(ContactFileImporter.CityHeader) && r.ExtraHeaders.Contains(ContactFileImporter.TagsHeader) && r.ExtraHeaders.Contains("Order"), string.Join("|", r.ExtraHeaders));
+			int cityIndex = Array.IndexOf(r.ExtraHeaders, ContactFileImporter.CityHeader);
+			Check("city value kept", r.Contacts[0].Extra[cityIndex] == "Riyadh");
+			Check("number normalised", r.Contacts[0].Number == "966501234567", r.Contacts[0].Number);
+
+			// User fixes the mapping: name column off, city mapped to "Order" column just to prove the override.
+			ContactImportMapping fixedMap = new ContactImportMapping { HasHeader = true, Phone = 1, Name = -1, City = 4, Tags = -1 };
+			ContactFileImportResult f = ContactFileImporter.Import(table, null, 1000, "966", true, fixedMap, null);
+			Check("override: no name", f.Contacts.All(c => c.Name.Length == 0 || c.Name == f.Contacts[0].Name) && f.Contacts[0].Name.Length == 0, f.Contacts[0].Name);
+			Check("override: Order becomes City", f.ExtraHeaders.Contains("City") && !f.ExtraHeaders.Contains("Order"), string.Join("|", f.ExtraHeaders));
+
+			// Automatic import (old path, no mapping) behaves as before: empty rows are not counted as invalid.
+			ContactFileImportResult auto = ContactFileImporter.Import(table, null, 1000, "966", true);
+			Check("auto: same valid count", auto.Contacts.Count == 4 && auto.Duplicates == 1, Show(auto));
+			Check("auto: rows without digits not invalid", auto.Invalid == 0, Show(auto));
+			Check("auto: extra headers kept as in file", auto.ExtraHeaders.Contains("City") && auto.ExtraHeaders.Contains("Tags"), string.Join("|", auto.ExtraHeaders));
+
+			// No header: columns are guessed from content; Arabic header words.
+			ContactFileTable plain = Csv("0501234567,Ali\n0551112222,Sara\n");
+			ContactImportGuess pg = ContactFileImporter.Guess(plain, "966", true);
+			Check("no header", !pg.Mapping.HasHeader && pg.Mapping.Phone == 0 && pg.Mapping.Name == 1, pg.Mapping.HasHeader + " " + pg.Mapping.Phone + " " + pg.Mapping.Name);
+			Check("no header sample includes first row", pg.Sample.Count == 2 && pg.Sample[0][0] == "0501234567");
+			ContactFileTable arabic = Csv("الاسم,الجوال,المدينة,التصنيف\nعلي,0501234567,الرياض,مطاعم\n");
+			ContactImportGuess ag = ContactFileImporter.Guess(arabic, "966", true);
+			Check("arabic headers", ag.Mapping.HasHeader && ag.Mapping.Phone == 1 && ag.Mapping.Name == 0 && ag.Mapping.City == 2 && ag.Mapping.Tags == 3, ag.Mapping.Phone + " " + ag.Mapping.Name + " " + ag.Mapping.City + " " + ag.Mapping.Tags);
+
+			// 50k rows: preview stays quick.
+			StringBuilder big = new StringBuilder("Name,Phone,City\n");
+			for (int i = 0; i < 50000; i++)
+			{
+				big.Append("Person ").Append(i).Append(",05").Append((10000000 + i).ToString()).Append(",Riyadh\n");
+			}
+			ContactFileTable bigTable = Csv(big.ToString());
+			System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+			ContactImportGuess bg = ContactFileImporter.Guess(bigTable, "966", true);
+			ContactFileImportResult br = ContactFileImporter.Import(bigTable, null, 100000, "966", true, bg.Mapping, null);
+			watch.Stop();
+			Check("50k rows imported", br.Contacts.Count == 50000, Show(br));
+			Check("50k rows under 5 s", watch.ElapsedMilliseconds < 5000, watch.ElapsedMilliseconds + " ms");
+
+			Console.WriteLine("contact import tests: " + passed + " passed, " + failures.Count + " failed (50k rows: " + watch.ElapsedMilliseconds + " ms)");
+			foreach (string failure in failures)
+			{
+				Console.WriteLine("FAIL " + failure);
+			}
+			return failures.Count == 0 ? 0 : 1;
+		}
+	}
+}

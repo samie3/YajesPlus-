@@ -831,11 +831,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <span class="spacer"></span>
         <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
       </div>`}
-      <div class="table-wrap">
+      <div class="${!isGroups && !isRecent && total > 0 && window.YAJES.contactsGrid ? "cp-page" : "table-wrap"}">
         ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "campaigns" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
           <button class="button primary" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
-          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : `
+          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : (!isGroups && !isRecent && window.YAJES.contactsGrid) ? window.YAJES.contactsGrid.html() : `
           <table>
             <thead><tr>
               <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
@@ -906,6 +906,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         }
       }).catch(() => { });
     }
+    if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
     input.addEventListener("input", () => {
@@ -3949,7 +3950,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "launch-reload": launch.audience = ""; loadLaunchInfo(); renderLaunchPanel(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "import-contacts": importRows("import-contacts", false); break;
+      case "import-contacts":
+        // Import wizard (contacts-plus.js): column choice and counts before anything is added. Direct import until it loads.
+        if (window.YAJES.importWizard) window.YAJES.importWizard.open(); else importRows("import-contacts", false);
+        break;
       case "whatsapp-sync": syncWhatsApp(); break;
       case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
       case "window-minimize": bridge.send("window-minimize", {}).catch((error) => toast(error.message, "error")); break;
@@ -4645,6 +4649,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     window.YAJES.toolPages[routeName] = def;
     if (def.actions) Object.assign(window.YAJES.toolActions, def.actions);
   };
+
+  // Contacts import wizard, saved views and long lists (contacts-plus.js + .css), loaded without delaying the first screen.
+  (function loadContactsPlus() {
+    const script = document.createElement("script");
+    script.src = "contacts-plus.js" + (location.search || "");
+    script.async = true;
+    document.head.appendChild(script);
+  })();
 
   const bootWatchdog = setTimeout(() => {
     if (!document.querySelector(".boot-screen")) return;

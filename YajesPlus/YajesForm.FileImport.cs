@@ -123,6 +123,15 @@ public partial class YajesForm
 			}
 		}
 		ContactFileImportResult result = ImportContactsFromFile(path, existing, 100000);
+		int added = AddImportedContacts(result);
+		RefreshMainScreens();
+		PushWebState();
+		return new WebCommandResult { Data = ImportSummary(result, added, path, ContactRowCount()) };
+	}
+
+	/// <summary>Adds an import's new contacts to the contacts list; extra columns (city, tags, order number...) become grid columns with their header, so they work as variables.</summary>
+	private int AddImportedContacts(ContactFileImportResult result)
+	{
 		int added = 0;
 		SuspendMainRefresh();
 		try
@@ -140,6 +149,13 @@ public partial class YajesForm
 				DataGridViewColumn match = gridTargets.Columns.Cast<DataGridViewColumn>()
 					.Skip(2)
 					.FirstOrDefault(column => string.Equals((column.HeaderText ?? "").Trim(), header, StringComparison.OrdinalIgnoreCase));
+				if (match == null && (header == ContactFileImporter.CityHeader || header == ContactFileImporter.TagsHeader))
+				{
+					// The wizard's City / Tags go into a city or tags column the list already has ("المدينة", "Town"...).
+					bool city = header == ContactFileImporter.CityHeader;
+					match = gridTargets.Columns.Cast<DataGridViewColumn>().Skip(2)
+						.FirstOrDefault(column => city ? ContactFileImporter.IsCityHeader(column.HeaderText) : ContactFileImporter.IsTagsHeader(column.HeaderText));
+				}
 				if (match == null)
 				{
 					int created = gridTargets.Columns.Add("NewColumn" + (gridTargets.Columns.Count + 1), header);
@@ -170,9 +186,21 @@ public partial class YajesForm
 		{
 			ResumeMainRefresh();
 		}
-		RefreshMainScreens();
-		PushWebState();
-		return new WebCommandResult { Data = ImportSummary(result, added, path, ContactRowCount()) };
+		return added;
+	}
+
+	/// <summary>Numbers already in the contacts list, as typed there.</summary>
+	private List<string> ContactNumbersInGrid()
+	{
+		List<string> existing = new List<string>();
+		foreach (DataGridViewRow row in gridTargets.Rows)
+		{
+			if (!row.IsNewRow)
+			{
+				existing.Add(Convert.ToString(row.Cells[0].Value) ?? "");
+			}
+		}
+		return existing;
 	}
 
 	private static readonly Regex GroupIdPattern = new Regex("^\\s*\\d{10,25}(-\\d{6,12})?@g\\.us\\s*$|^\\s*\\d{15,25}\\s*$", RegexOptions.CultureInvariant);
