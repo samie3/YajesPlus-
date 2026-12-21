@@ -71,7 +71,14 @@
     return count;
   }
 
-  function recipients() { return Number(app().counts && app().counts.contacts) || 0; }
+  function picker() { return YAJES.audiencePicker || null; }
+
+  // The chosen audience (all contacts, saved lists or picked contacts); before the lists load, all contacts.
+  function recipients() {
+    var p = picker();
+    if (p && p.ready()) return p.count();
+    return Number(app().counts && app().counts.contacts) || 0;
+  }
 
   function currentPace() {
     if (qs.pace) return qs.pace;
@@ -223,6 +230,7 @@
       '<div class="qs-card-head"><h2>' + icon("contacts") + esc(t("qs.to")) + "</h2>" +
         '<strong class="qs-count-badge">' + esc(total === 1 ? t("qs.toOne") : t("qs.toCount", { count: num(total) })) + "</strong></div>" +
       contactsPreview() +
+      (picker() ? picker().html() : "") +
       '<div class="qs-actions">' +
         '<button type="button" class="button secondary small" data-action="paste-contacts">' + icon("paste") + esc(t("qs.paste")) + "</button>" +
         '<button type="button" class="button secondary small" data-action="import-contacts">' + icon("upload") + esc(t("qs.import")) + "</button>" +
@@ -445,6 +453,7 @@
     }
     var page = document.querySelector("[data-page='" + ROUTE + "']");
     if (!page) return;
+    if (picker()) picker().bind(page, ROUTE, function () { if (isActive()) { paintTo(); paintFooter(); } });
     page.addEventListener("change", function (event) {
       var target = event.target;
       if (!target) return;
@@ -561,6 +570,7 @@
       at: later ? qs.at : "",
       repeat: later ? qs.repeat : "once"
     };
+    if (picker() && picker().ready()) payload.recipients = picker().payload();
     qs.busy = true;
     paintFooter();
     var pending = qs.saveTimer ? flushSave() : (qs.savePending || Promise.resolve());

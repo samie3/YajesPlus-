@@ -405,12 +405,14 @@ public partial class YajesForm
 		CampaignLaunchRequest request = CampaignLaunchRequest.Parse(payload, DateTime.Now, Strings.IsRTL());
 		// Quick send: only the first message is sent, even when the full editor holds more versions.
 		bool firstMessageOnly = payload != null && (payload.Value<bool?>("firstMessageOnly") ?? false);
-		return request.IsGroups ? StartGroupCampaign(request) : StartSingleCampaign(request, firstMessageOnly);
+		return request.IsGroups ? StartGroupCampaign(request, payload) : StartSingleCampaign(request, firstMessageOnly, payload);
 	}
 
-	private WebCommandResult StartSingleCampaign(CampaignLaunchRequest request, bool firstMessageOnly = false)
+	private WebCommandResult StartSingleCampaign(CampaignLaunchRequest request, bool firstMessageOnly = false, JObject payload = null)
 	{
 		WASenderSingleTransModel model = BuildSingleCampaignModel(null);
+		// Only the chosen audience (lists, picked contacts, or all contacts when chosen); see YajesForm.Audience.cs.
+		ApplyContactAudience(model, payload);
 		if (firstMessageOnly && model.messages != null)
 		{
 			for (int i = 1; i < model.messages.Count; i++)
@@ -479,9 +481,10 @@ public partial class YajesForm
 		};
 	}
 
-	private WebCommandResult StartGroupCampaign(CampaignLaunchRequest request)
+	private WebCommandResult StartGroupCampaign(CampaignLaunchRequest request, JObject payload = null)
 	{
 		WASenderGroupTransModel model = BuildGroupCampaignModel(null);
+		ApplyGroupAudience(model, payload);
 		string problem = GroupCampaignProblem(model);
 		if (problem != null)
 		{

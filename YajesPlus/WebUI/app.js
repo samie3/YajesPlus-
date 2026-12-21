@@ -1563,10 +1563,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function renderLaunchPanel() {
     const panel = document.getElementById("launch-panel");
     if (!panel || route !== "campaigns") return;
-    const recipients = audience === "groups" ? state.counts.groups : state.counts.contacts;
     const texts = state.messages[audience] || blank();
     const messages = texts.filter((text, index) => text.trim() || (state.campaign.attachments[audience + ":" + index] || []).length).length;
-    panel.innerHTML = launchPanelHtml(recipients, messages);
+    panel.innerHTML = launchPanelHtml(launchRecipients(), messages);
   }
 
   function launchDayOptions() {
@@ -1592,6 +1591,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       options.push({ value: pad2(hour) + ":" + pad2(minute), label: h12 + ":" + pad2(minute) + " " + suffix });
     }
     return options;
+  }
+
+  // Contacts: the audience picker's choice (saved lists, picked contacts or all); groups: every group.
+  function launchRecipients() {
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) return picker.count();
+    return audience === "groups" ? state.counts.groups : state.counts.contacts;
   }
 
   function launchPanelHtml(recipients, messageCount) {
@@ -1635,7 +1641,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
     const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
+    const picker = window.YAJES.audiencePicker;
+    if (!isGroups && picker) {
+      picker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
+      recipients = picker.ready() ? picker.count() : recipients;
+    }
+    const to = !isGroups && picker ? `<div class="launch-section"><span class="launch-label">${esc(t("qs.to"))}</span>${picker.html()}</div>` : "";
     return head + `<div class="card-body">
+      ${to}
       <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
       <div class="launch-section"><span class="launch-label">${esc(t("launch.when"))}</span>
         <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.when"))}">
@@ -1674,6 +1687,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       at: later ? launch.day + "T" + launch.time : "",
       repeat: later ? launch.repeat : "once"
     };
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
     launch.busy = true;
     renderLaunchPanel();
     bridge.send("campaign.start", payload).then((data) => {

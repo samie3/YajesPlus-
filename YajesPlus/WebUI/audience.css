@@ -1,0 +1,26 @@
+/* Audience picker (audience-picker.js): all contacts, saved lists, picked contacts. */
+.ap { display: grid; gap: 8px; margin: 10px 0 4px; min-width: 0; }
+.ap-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.ap-chip.active { border-color: var(--brand); background: var(--brand-soft); }
+.ap-chip-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; border-radius: 999px; }
+.ap-chip-pick bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ap-chip-pick .icon { width: 14px; height: 14px; color: var(--brand); }
+.ap-chip-pick .count { font-size: 12px; color: var(--muted); }
+.ap-chip-x { display: none; width: 22px; height: 22px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; place-items: center; }
+.ap-chip:hover .ap-chip-x, .ap-chip.active .ap-chip-x, .ap-chip-x:focus-visible { display: inline-grid; }
+.ap-chip-x .icon { width: 12px; height: 12px; }
+.ap-chip-x:hover { color: var(--danger, #c0392b); }
+.ap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.ap-summary { font-size: 13px; font-weight: 600; }
+.ap-summary.warn { color: var(--warning-ink, var(--muted)); font-weight: 500; }
+.ap-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ap-picker { display: grid; gap: 8px; min-width: min(520px, 80vw); }
+.ap-picker-bar { display: flex; gap: 6px; align-items: center; }
+.ap-picker-bar input { flex: 1; min-width: 0; }
+.ap-picker-count { font-size: 12px; color: var(--muted); }
+.ap-picker-list { display: grid; gap: 2px; max-height: 52vh; overflow: auto; }
+.ap-pick-row { padding: 6px 4px; border-radius: 8px; }
+.ap-pick-row:hover { background: var(--brand-soft); }
+.ap-pick-row span { display: flex; flex-direction: column; min-width: 0; }
+.ap-pick-row small { color: var(--muted); }
