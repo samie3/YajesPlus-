@@ -13,10 +13,11 @@
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
     campaigns: [".panel-tabs", ".card:has(.steps)", "#launch-panel", ".pace-card", ".card:has([data-action=stop-campaign])"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
-    settings: [".settings-nav", ".card:has(#profile-name)", ".segmented:has([data-language])", ".lang-switch"],
+    // UX 2.0: Settings opens on the Control center; its Workspace card stands in for the profile card of General.
+    settings: [".settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
     // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
     integrations: ['.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
-    tools: ["#tool-search", ".tool-categories", ".tool-grid .tool-card", ".tool-grid .favorite-button"],
+    tools: ["#tool-search", ".tool-categories", ".tools20-group .tool-row|.tools20-results .tool-row|.tool-grid .tool-card", ".tool-row .favorite-button|.tool-grid .favorite-button"],
     "contact-csv": ["", '[data-action="contact-csv-upload"]|[data-action="contact-csv-paste"]', '[data-action="contact-csv-generate"]', '[data-action="contact-csv-export"]'],
     "group-members": ["", '[data-action="group-members-load"]', '[data-action="group-members-extract"]', '[data-action="group-members-save"]'],
     "active-members": ["", '[data-action="active-members-groups"]|#am-group-list', '[data-action="active-members-extract"]', '[data-action="active-members-export"]'],

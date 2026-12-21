@@ -83,6 +83,13 @@
     "leads.openChat": "Open WhatsApp chat",
     "leads.copyNumber": "Copy number",
     "leads.noWhatsApp": "This number cannot have WhatsApp (toll-free, unified or incomplete).",
+    "leads.kind.landline": "Landline",
+    "leads.kind.service": "Toll-free",
+    "leads.kind.invalid": "Check number",
+    "leads.kindTip.landline": "Landline: it may not have WhatsApp.",
+    "leads.kindTip.service": "Toll-free or unified number: it usually has no WhatsApp.",
+    "leads.kindTip.invalid": "The length or prefix does not fit this country.",
+    "leads.toContactsLandlines": "{count} are landlines or toll-free numbers and may not have WhatsApp.",
     "leads.copied": "Copied.",
     "leads.openWebsite": "Open website",
     "leads.openMaps": "Open in Google Maps",
@@ -225,6 +232,13 @@
     "leads.openChat": "فتح محادثة واتساب",
     "leads.copyNumber": "نسخ الرقم",
     "leads.noWhatsApp": "لا يمكن أن يكون لهذا الرقم واتساب (رقم مجاني أو موحّد أو ناقص).",
+    "leads.kind.landline": "هاتف ثابت",
+    "leads.kind.service": "رقم مجاني",
+    "leads.kind.invalid": "تحقق من الرقم",
+    "leads.kindTip.landline": "هاتف ثابت: قد لا يكون عليه واتساب.",
+    "leads.kindTip.service": "رقم مجاني أو موحّد: غالبًا ليس عليه واتساب.",
+    "leads.kindTip.invalid": "طول الرقم أو بدايته لا يناسب هذه الدولة.",
+    "leads.toContactsLandlines": "منها {count} هاتف ثابت أو رقم مجاني وقد لا يكون عليها واتساب.",
     "leads.copied": "تم النسخ.",
     "leads.openWebsite": "فتح الموقع",
     "leads.openMaps": "فتح في خرائط Google",
@@ -295,6 +309,36 @@
     "leads.engineUnavailableBody": "البحث في خرائط Google غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته."
   });
 
+  // Saved views and filters for the results (contacts-plus.js draws the view chips; leads-view.* in YajesForm.SavedViews.cs).
+  YAJES.i18n.add("en", {
+    "leads.allCategories": "All categories",
+    "leads.cityFilter": "City",
+    "leads.anyStatus": "Any status",
+    "leads.notContacted": "Not contacted",
+    "leads.contacted": "Contacted",
+    "leads.sortNew": "Newest first",
+    "leads.sortName": "Name A–Z",
+    "leads.sortRating": "Top rated",
+    "leads.sortReviews": "Most reviews",
+    "leads.reset": "Reset",
+    "leads.count": "{total} leads",
+    "leads.noFilterMatch": "No leads match this view."
+  });
+  YAJES.i18n.add("ar", {
+    "leads.allCategories": "كل التصنيفات",
+    "leads.cityFilter": "المدينة",
+    "leads.anyStatus": "أي حالة",
+    "leads.notContacted": "لم تتم مراسلتهم",
+    "leads.contacted": "تمت مراسلتهم",
+    "leads.sortNew": "الأحدث أولًا",
+    "leads.sortName": "الاسم أ–ي",
+    "leads.sortRating": "الأعلى تقييمًا",
+    "leads.sortReviews": "الأكثر مراجعات",
+    "leads.reset": "إعادة ضبط",
+    "leads.count": "{total} نتيجة",
+    "leads.noFilterMatch": "لا توجد نتائج تطابق هذا العرض."
+  });
+
   var STYLE = `
 .lx-summary{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px}
 .lx-facts{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-width:0;font-size:12.5px;color:var(--muted)}
@@ -347,6 +391,10 @@
 .lx-phone-link:hover{background:#e7f8ee;color:#0a6b3b}
 .lx-phone-link .lx-wa{width:15px;height:15px;color:#1faa53;flex:0 0 15px}
 .lx-phone-link bdi{direction:ltr;unicode-bidi:isolate}
+.lx-kind{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-inline-start:4px;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap;background:var(--warning-soft);color:var(--warning);cursor:default}
+.lx-kind-invalid{background:var(--danger-soft,#fef3f2);color:var(--danger,#b42318)}
+.lmap-kind{display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:var(--warning-soft);color:var(--ink)}
+.lmap-kind .icon{width:16px;height:16px;color:var(--warning);flex:0 0 16px}
 .lx-icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;text-decoration:none}
 .lx-icon-btn:hover{background:var(--surface-strong);color:var(--ink)}
 .lx-icon-btn .icon{width:15px;height:15px}
@@ -453,6 +501,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     offset: 0,
     limit: 50,
     results: [],
+    rows: [],
+    blocks: {},
+    version: 0,
+    list: null,
+    scrollTop: 0,
+    filter: { category: "", city: "", contacted: "", sort: "" },
+    viewId: "",
+    facets: null,
     total: 0,
     resultsLoaded: false,
     resultsLoading: false,
@@ -478,7 +534,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     mapLoaded: false,
     mapLoading: false,
     freshKeys: {},
-    mapCollapsed: readMapCollapsed()
+    mapCollapsed: readMapCollapsed(),
+    // ux20: rows ticked in the list (by key, with the row kept so a campaign can use it without reading again).
+    selected: {},
+    selCount: 0,
+    // ux20: the search that just finished, for the "next step" banner.
+    finished: null,
+    quickWhat: "",
+    quickWhere: ""
   };
   function readMapCollapsed() {
     try { return localStorage.getItem("yajes.leads.mapHidden") === "1"; } catch (error) { return false; }
@@ -534,7 +597,17 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     }
   }
 
+  // UX 2.0 Audience: the Contacts page shows the number of map leads in its chips and tabs (app.js audienceTabs).
+  function publishStats() {
+    if (!S.data) return;
+    var places = Number(S.data.stats && S.data.stats.places) || 0;
+    if (YAJES.leadsStats && YAJES.leadsStats.places === places) return;
+    YAJES.leadsStats = { places: places };
+    try { window.dispatchEvent(new CustomEvent("yajes:leads-stats")); } catch (error) { /* old engines */ }
+  }
+
   function snapshot() {
+    publishStats();
     var data = S.data || {};
     return {
       schedule: data.schedule || { enabled: false, time: "09:00" },
@@ -677,44 +750,91 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function updateEngine() {
     var host = document.getElementById("leads-engine");
     if (host) host.innerHTML = engineCard();
-    var header = document.querySelector('.page-header [data-leads-action="new"]');
-    if (header) {
-      var secondary = engineNeedsAction();
-      header.classList.toggle("primary", !secondary);
-      header.classList.toggle("secondary", secondary);
-    }
+    var header = document.getElementById("leads-head-actions");
+    if (header) header.innerHTML = headerActions();
+    var quick = document.getElementById("leads-quick-host");
+    var typing = document.activeElement && (document.activeElement.id === "m20-what" || document.activeElement.id === "m20-where");
+    if (quick && !typing) { readQuick(); quick.innerHTML = quickCard(); }
   }
 
   // ---- Data ----
 
-  function loadState(force) {
+  function loadState(force, quiet) {
     if (S.loading || (S.loaded && !force)) return;
     S.loading = true;
     ui.bridge.send("maps-state").then(function (data) {
       S.loading = false;
       S.loaded = true;
       S.data = data.state || {};
+      publishStats();
       renderLive();
     }).catch(function (error) {
       S.loading = false;
+      if (!quiet) ui.toast((error && error.message) || t("toast.error"), "error");
+    });
+  }
+
+  // Results are read in blocks of 200 for the filter in use; the table draws only the rows on screen (YAJES.vlist).
+  var BLOCK = 200;
+
+  function filterPayload() {
+    return { q: S.query, category: S.filter.category, city: S.filter.city, contacted: S.filter.contacted, sort: S.filter.sort };
+  }
+
+  function activeViewName() {
+    var view = S.viewId && YAJES.savedViews ? YAJES.savedViews.find("leads", S.viewId) : null;
+    return view ? view.name : "";
+  }
+
+  function filterActive() {
+    return !!(S.query || S.filter.category || S.filter.city || S.filter.contacted);
+  }
+
+  function loadResults(fresh) {
+    S.resultsLoading = true;
+    S.version++;
+    var before = {};
+    if (fresh) for (var i = 0; i < BLOCK && i < S.rows.length; i++) if (S.rows[i]) before[S.rows[i].key] = true;
+    S.rows = [];
+    S.blocks = {};
+    S.freshKeys = {};
+    fetchBlock(0, function () {
+      S.resultsLoading = false;
+      S.resultsLoaded = true;
+      if (fresh) {
+        S.results.forEach(function (row) { if (!before[row.key]) S.freshKeys[row.key] = true; });
+      }
+      updateResults();
+    });
+    if (!S.facets) loadFacets();
+  }
+
+  function fetchBlock(block, done) {
+    if (S.blocks[block]) return;
+    S.blocks[block] = true;
+    var version = S.version;
+    ui.bridge.send("leads-view.rows", { filter: filterPayload(), offset: block * BLOCK, limit: BLOCK }, 120000).then(function (data) {
+      if (version !== S.version) return;
+      var rows = Array.isArray(data.rows) ? data.rows : [];
+      S.total = Number(data.total) || 0;
+      for (var i = 0; i < rows.length; i++) S.rows[block * BLOCK + i] = rows[i];
+      S.results = S.rows.slice(0, BLOCK).filter(Boolean);
+      if (done) done();
+      else if (S.list) S.list.refresh();
+    }).catch(function (error) {
+      if (version !== S.version) return;
+      S.blocks[block] = false;
+      S.resultsLoading = false;
       ui.toast((error && error.message) || t("toast.error"), "error");
     });
   }
 
-  function loadResults() {
-    S.resultsLoading = true;
-    var query = S.query;
-    ui.bridge.send("maps-results", { q: query, offset: S.offset, limit: S.limit }).then(function (data) {
-      if (query !== S.query) return;
-      S.resultsLoading = false;
-      S.resultsLoaded = true;
-      S.results = Array.isArray(data.rows) ? data.rows : [];
-      S.total = Number(data.total) || 0;
-      updateResults();
-    }).catch(function (error) {
-      S.resultsLoading = false;
-      ui.toast((error && error.message) || t("toast.error"), "error");
-    });
+  function loadFacets() {
+    ui.bridge.send("leads-view.facets", {}, 120000).then(function (data) {
+      S.facets = data || { categories: [], cities: [] };
+      var bar = document.getElementById("leads-filter-bar");
+      if (bar) bar.innerHTML = filterBarInner();
+    }).catch(function () { });
   }
 
   // ---- Live map (Leaflet + OpenStreetMap, bundled in vendor/, loaded only when this page shows a map) ----
@@ -984,18 +1104,23 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     S.liveRefresh = setTimeout(function () {
       S.liveRefresh = null;
       S.liveLast = Date.now();
-      if (!onPage() || S.offset !== 0 || S.query || S.resultsLoading) return;
+      if (!onPage() || filterActive() || S.scrollTop > 400 || S.resultsLoading) return;
       var before = {};
       S.results.forEach(function (row) { before[row.key] = true; });
       var hadRows = S.results.length > 0;
-      ui.bridge.send("maps-results", { q: "", offset: 0, limit: S.limit }).then(function (data) {
-        if (S.query || S.offset !== 0) return;
-        S.results = Array.isArray(data.rows) ? data.rows : [];
+      S.version++;
+      var version = S.version;
+      ui.bridge.send("leads-view.rows", { filter: filterPayload(), offset: 0, limit: BLOCK }, 120000).then(function (data) {
+        if (version !== S.version || filterActive()) return;
+        S.rows = Array.isArray(data.rows) ? data.rows.slice() : [];
+        S.blocks = { 0: true };
+        S.results = S.rows.slice();
         S.total = Number(data.total) || 0;
         S.resultsLoaded = true;
         S.freshKeys = {};
+        S.facets = null;
         if (hadRows) S.results.forEach(function (row) { if (!before[row.key]) S.freshKeys[row.key] = true; });
-        if (S.data && S.data.stats) {
+        if (S.data && S.data.stats && !filterActive()) {
           S.data.stats.places = S.total;
           var stats = document.getElementById("leads-stats");
           var active = document.activeElement;
@@ -1010,18 +1135,43 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   }
   // ---- Page ----
 
+  // ux20: the search run most recently (its last-run counts feed the tiles).
+  function latestJob(snap) {
+    var running = snap.jobs.filter(function (job) { return job.status === "running"; })[0];
+    if (running) return running;
+    var best = null;
+    snap.jobs.forEach(function (job) {
+      if (job.lastRunAt && (!best || String(job.lastRunAt) > String(best.lastRunAt))) best = job;
+    });
+    return best;
+  }
+
+  function statTile(iconHtml, value, label, tone, tipText) {
+    return '<div class="m20-stat' + (tone ? " " + tone : "") + '"' + (tipText ? ' data-tip="' + esc(tipText) + '"' : "") + '><span class="m20-stat-icon">' + iconHtml + "</span>" +
+      '<span class="m20-stat-copy"><strong>' + esc(value) + "</strong><small>" + esc(label) + "</small></span></div>";
+  }
+
+  function statTiles(snap) {
+    var last = latestJob(snap);
+    var merged = last ? (Number(last.updated) || 0) + (Number(last.unchanged) || 0) : 0;
+    return statTile(icon("map"), ui.num(Number(snap.stats.places) || 0), t("maps20.statPlaces"), "brand") +
+      (last ? statTile(icon("search"), ui.num(Number(last.found) || 0), t("maps20.statFound"), "", last.name || "") +
+        statTile(icon("plus"), ui.num(Number(last.inserted) || 0), t("maps20.statNew"), "success") +
+        statTile(svg("copy"), ui.num(merged), t("maps20.statMerged"), "", t("maps20.statMergedTip")) : "");
+  }
+
   function summary(snap) {
     var stats = snap.stats;
-    var facts = '<span class="lx-fact">' + icon("map") + "<strong>" + esc(plural(stats.places, "leads.placesOne", "leads.places")) + "</strong></span>" +
-      '<span class="lx-fact">' + icon("search") + esc(plural(snap.jobs.length, "leads.searchesOne", "leads.searches")) + "</span>" +
-      (stats.lastSeen ? '<span class="lx-fact">' + icon("clock") + esc(t("leads.updated", { date: formatDateTime(stats.lastSeen) })) + "</span>" : "");
+    var facts = '<div class="m20-stats" id="leads-tiles">' + statTiles(snap) + "</div>" +
+      '<div class="m20-facts"><span class="lx-fact">' + icon("search") + esc(plural(snap.jobs.length, "leads.searchesOne", "leads.searches")) + "</span>" +
+      (stats.lastSeen ? '<span class="lx-fact">' + icon("clock") + esc(t("leads.updated", { date: formatDateTime(stats.lastSeen) })) + "</span>" : "") + "</div>";
     var schedule = snap.schedule;
     var daily = snap.dailyRunning
       ? '<span class="lx-daily-running"><span class="spinner" style="width:14px;height:14px"></span>' + esc(t("leads.dailyRunning")) + "</span>"
       : '<label class="lx-daily-toggle"><span class="switch"><input id="leads-schedule-enabled" type="checkbox" ' + (schedule.enabled ? "checked" : "") + '><span></span></span>' + esc(t("leads.daily")) + "</label>" +
         '<span>' + esc(t("leads.dailyAt")) + '</span><input id="leads-schedule-time" class="lx-time" type="time" value="' + esc(schedule.time || "09:00") + '" aria-label="' + esc(t("leads.daily")) + '"' + (schedule.enabled ? "" : " disabled") + ">" +
         '<span class="lx-info" tabindex="0" data-tip="' + esc(t("leads.dailyTip")) + '" aria-label="' + esc(t("leads.dailyTip")) + '">' + icon("info") + "</span>";
-    return '<div class="lx-facts">' + facts + '</div><div class="lx-daily leads-schedule">' + daily + "</div>";
+    return '<div class="lx-facts m20-summary-main">' + facts + '</div><div class="lx-daily leads-schedule">' + daily + "</div>";
   }
 
   function statusLabel(status) {
@@ -1057,6 +1207,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       ? '<button class="button secondary small" data-leads-action="pause" data-job="' + esc(job.id) + '">' + icon("pause") + esc(t("leads.pause")) + "</button>" +
         '<button class="button secondary small" data-leads-action="cancel" data-job="' + esc(job.id) + '">' + svg("stop") + esc(t("leads.stop")) + "</button>"
       : '<button class="button secondary small" data-leads-action="start" data-job="' + esc(job.id) + '">' + icon(resume ? "play" : job.lastRunAt ? "refresh" : "play") + esc(startLabel) + "</button>" +
+        (Number(job.found) || job.lastRunAt ? '<button class="lx-icon-btn m20-job-campaign" data-leads-action="campaign-job" data-job="' + esc(job.id) + '" aria-label="' + esc(t("maps20.campaignJob")) + '" data-tip="' + esc(t("maps20.campaignJob")) + '">' + icon("campaigns") + "</button>" : "") +
         (Number(job.found) || job.lastRunAt ? '<button class="lx-icon-btn" data-leads-action="export-job" data-job="' + esc(job.id) + '" aria-haspopup="menu" aria-label="' + esc(t("lmap.exportJob")) + '" data-tip="' + esc(t("lmap.exportJob")) + '">' + icon("download") + "</button>" : "") +
         '<button class="lx-icon-btn" data-leads-action="edit" data-job="' + esc(job.id) + '" aria-label="' + esc(t("leads.edit")) + '" data-tip="' + esc(t("leads.edit")) + '">' + icon("compose") + "</button>" +
         '<button class="lx-icon-btn danger" data-leads-action="delete" data-job="' + esc(job.id) + '" aria-label="' + esc(t("leads.delete")) + '" data-tip="' + esc(t("leads.delete")) + '">' + icon("trash") + "</button>";
@@ -1110,8 +1261,20 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     }
   }
 
+  // Google Maps link of a place (only http/https links are opened).
+  function mapsUrl(value) {
+    var text = String(value || "").trim();
+    return /^https?:\/\//i.test(text) ? websiteUrl(text) : "";
+  }
+
   function phoneText(row) {
     return String(row.phone || "").trim();
+  }
+
+  // 1.0.19: landlines, toll-free / unified numbers and numbers that do not fit the country are flagged (label only).
+  function kindBadge(kind) {
+    if (kind !== "landline" && kind !== "service" && kind !== "invalid") return "";
+    return '<span class="lx-kind lx-kind-' + kind + '" data-tip="' + esc(t("leads.kindTip." + kind)) + '" title="' + esc(t("leads.kindTip." + kind)) + '">' + esc(t("leads.kind." + kind)) + "</span>";
   }
 
   function ratingHtml(row, withReviews) {
@@ -1122,47 +1285,138 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (withReviews && reviews ? " <small>(" + esc(ui.num(reviews)) + ")</small>" : "") + "</span>";
   }
 
+  function leadRow(index) {
+    var row = S.rows[index];
+    if (!row) {
+      fetchBlock(Math.floor(index / BLOCK));
+      return '<tr class="lx-pending"><td colspan="6"><span class="lx-none">…</span></td></tr>';
+    }
+    var phone = phoneText(row);
+    var site = websiteUrl(row.website);
+    var picked = !!S.selected[row.key];
+    var classes = (S.freshKeys[row.key] ? "lmap-fresh" : "") + (picked ? " m20-picked" : "");
+    var maps = mapsUrl(row.link);
+    return '<tr data-leads-row="' + index + '" tabindex="0"' + (classes.trim() ? ' class="' + classes.trim() + '"' : "") + ">" +
+      '<td class="m20-check"><input type="checkbox" data-leads-select="' + index + '"' + (picked ? " checked" : "") + ' aria-label="' + esc(t("maps20.selectRow", { name: row.title || phone })) + '"></td>' +
+      '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
+      (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
+      (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
+      "<td>" + (phone
+        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) +
+          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button>" +
+          (row.contacted ? '<span class="badge proxy lx-contacted">' + esc(t("leads.contacted")) + "</span>" : "") + "</span>"
+        : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
+      "<td>" + ratingHtml(row, true) + "</td>" +
+      '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
+      '<td class="m20-actions">' +
+      (maps ? '<a class="lx-icon-btn" href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openMaps")) + '" aria-label="' + esc(t("leads.openMaps")) + '">' + svg("pin") + "</a>" : "") +
+      (phone ? '<button class="lx-icon-btn m20-wa" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("lmap.message")) + '" aria-label="' + esc(t("lmap.message")) + '">' + SVG.whatsapp + "</button>" : "") +
+      "</td>" +
+      "</tr>";
+  }
+
   function resultsTable() {
-    if (S.resultsLoading && !S.results.length) {
+    if (S.resultsLoading && !S.total) {
       return '<div class="card"><div class="lx-empty"><span class="spinner"></span><p>' + esc(t("leads.loading")) + "</p></div></div>";
     }
-    if (!S.results.length) {
+    if (!S.total) {
       if (S.query) {
         return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("search") + "</span><h3>" + esc(t("leads.noMatch", { query: S.query })) + "</h3><p>" + esc(t("leads.noMatchBody")) + "</p></div></div>";
       }
+      if (filterActive()) {
+        return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("search") + "</span><h3>" + esc(t("leads.noFilterMatch")) + "</h3></div></div>";
+      }
       return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("map") + "</span><h3>" + esc(t("leads.resultsEmpty")) + "</h3><p>" + esc(t("leads.resultsEmptyBody")) + "</p></div></div>";
     }
-    var rows = S.results.map(function (row, index) {
-      var phone = phoneText(row);
-      var site = websiteUrl(row.website);
-      return '<tr data-leads-row="' + index + '" tabindex="0"' + (S.freshKeys[row.key] ? ' class="lmap-fresh"' : "") + ">" +
-        '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
-        (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
-        (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
-        "<td>" + (phone
-          ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" +
-            '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button></span>"
-          : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
-        "<td>" + ratingHtml(row, true) + "</td>" +
-        '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
-        "</tr>";
+    return '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="leads-scroll"><table class="lx-table cp-vt lx-vt">' +
+      '<colgroup><col style="width:40px"><col style="width:31%"><col style="width:24%"><col style="width:10%"><col><col style="width:96px"></colgroup>' +
+      '<thead><tr><th class="m20-check"><span class="sr-only">' + esc(t("maps20.colSelect")) + "</span></th><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + '</th><th class="m20-actions">' + esc(t("maps20.colActions")) + "</th></tr></thead>" +
+      '<tbody id="leads-tbody"></tbody></table></div>' +
+      '<div class="table-footer"><span>' + esc(t("leads.count", { total: ui.num(S.total) })) + "</span></div></div>";
+  }
+
+  function mountList() {
+    S.list = null;
+    var scroller = document.getElementById("leads-scroll");
+    if (!scroller || typeof YAJES.vlist !== "function") {
+      // The list helper loads with contacts-plus.js; until then draw the first block.
+      var body = document.getElementById("leads-tbody");
+      if (body) body.innerHTML = S.rows.slice(0, BLOCK).map(function (row, index) { return leadRow(index); }).join("");
+      return;
+    }
+    S.list = YAJES.vlist(scroller, {
+      rowHeight: 58,
+      columns: 6,
+      count: function () { return S.total; },
+      row: leadRow,
+      onScroll: function (top) { S.scrollTop = top; }
+    });
+    scroller.scrollTop = S.scrollTop;
+    S.list.refresh();
+  }
+
+  function facetOptions(list, current) {
+    return (list || []).map(function (item) {
+      return '<option value="' + esc(item.name) + '"' + (String(current || "").toLowerCase() === String(item.name).toLowerCase() ? " selected" : "") + ">" + esc(item.name) + " (" + esc(ui.num(item.count)) + ")</option>";
     }).join("");
-    var from = S.offset + 1;
-    var to = Math.min(S.offset + S.limit, S.total);
-    return '<div class="table-wrap"><table class="lx-table">' +
-      '<colgroup><col style="width:34%"><col style="width:20%"><col style="width:11%"><col></colgroup>' +
-      "<thead><tr><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + "</th></tr></thead>" +
-      "<tbody>" + rows + "</tbody></table>" +
-      '<div class="table-footer"><span>' + esc(t("leads.resultsCount", { from: ui.num(from), to: ui.num(to), total: ui.num(S.total) })) + "</span>" +
-      '<div class="pager"><button class="button secondary small" data-leads-action="prev" ' + (S.offset === 0 ? "disabled" : "") + ">" + esc(t("leads.prev")) + "</button>" +
-      '<button class="button secondary small" data-leads-action="next" ' + (to >= S.total ? "disabled" : "") + ">" + esc(t("leads.next")) + "</button></div></div></div>";
+  }
+
+  function filterBarInner() {
+    var f = S.filter;
+    var facets = S.facets || { categories: [], cities: [] };
+    var opt = function (value, label, current) { return '<option value="' + esc(value) + '"' + (current === value ? " selected" : "") + ">" + esc(label) + "</option>"; };
+    var views = YAJES.savedViews ? YAJES.savedViews.bar("leads", S.viewId) : "";
+    var categoryKnown = !f.category || (facets.categories || []).some(function (item) { return String(item.name).toLowerCase() === f.category.toLowerCase(); });
+    return views + '<span class="cp-filters">' +
+      '<select class="cp-select" data-leads-filter="category" aria-label="' + esc(t("leads.allCategories")) + '"><option value="">' + esc(t("leads.allCategories")) + "</option>" +
+      (categoryKnown ? "" : opt(f.category, f.category, f.category)) + facetOptions(facets.categories, f.category) + "</select>" +
+      '<input class="cp-input" type="search" list="leads-city-list" data-leads-filter="city" value="' + esc(f.city) + '" placeholder="' + esc(t("leads.cityFilter")) + '" aria-label="' + esc(t("leads.cityFilter")) + '" autocomplete="off">' +
+      '<datalist id="leads-city-list">' + (facets.cities || []).map(function (item) { return '<option value="' + esc(item.name) + '"></option>'; }).join("") + "</datalist>" +
+      '<select class="cp-select" data-leads-filter="contacted" aria-label="' + esc(t("leads.anyStatus")) + '">' + opt("", t("leads.anyStatus"), f.contacted) + opt("no", t("leads.notContacted"), f.contacted) + opt("yes", t("leads.contacted"), f.contacted) + "</select>" +
+      '<select class="cp-select" data-leads-filter="sort" aria-label="' + esc(t("leads.sortNew")) + '">' + opt("", t("leads.sortNew"), f.sort) + opt("name", t("leads.sortName"), f.sort) + opt("rating", t("leads.sortRating"), f.sort) + opt("reviews", t("leads.sortReviews"), f.sort) + "</select>" +
+      "</span>" +
+      '<span class="cp-bar-end"><button type="button" class="button ghost small" data-leads-action="filter-reset"' + (filterActive() || S.viewId || f.sort ? "" : " hidden") + ">" + esc(t("leads.reset")) + "</button></span>";
+  }
+
+  function applyLeadsView(filter, id) {
+    var f = filter || {};
+    S.viewId = id || "";
+    S.query = String(f.q || "");
+    S.filter = { category: String(f.category || ""), city: String(f.city || ""), contacted: String(f.contacted || ""), sort: String(f.sort || "") };
+    var search = document.getElementById("leads-results-search");
+    if (search) search.value = S.query;
+    var bar = document.getElementById("leads-filter-bar");
+    if (bar) bar.innerHTML = filterBarInner();
+    S.scrollTop = 0;
+    loadResults();
+    if (!S.liveJob) loadMapPoints();
+  }
+
+  function bindViews() {
+    if (!YAJES.savedViews) return;
+    YAJES.savedViews.register("leads", {
+      get: function () { return { q: S.query, category: S.filter.category, city: S.filter.city, contacted: S.filter.contacted, sort: S.filter.sort }; },
+      activeId: function () { return S.viewId; },
+      apply: applyLeadsView,
+      saved: function (id) { S.viewId = id || S.viewId; var bar = document.getElementById("leads-filter-bar"); if (bar) bar.innerHTML = filterBarInner(); },
+      deleted: function (id) { if (S.viewId === id) S.viewId = ""; var bar = document.getElementById("leads-filter-bar"); if (bar) bar.innerHTML = filterBarInner(); }
+    });
+    YAJES.savedViews.load("leads").then(function () {
+      var bar = document.getElementById("leads-filter-bar");
+      if (bar) bar.innerHTML = filterBarInner();
+    }).catch(function () { });
   }
 
   function updateResults() {
     var host = document.getElementById("leads-results");
-    if (host) host.innerHTML = resultsTable();
+    if (host) {
+      host.innerHTML = resultsTable();
+      mountList();
+    }
     var tools = document.getElementById("leads-results-tools");
-    if (tools) tools.hidden = !S.results.length && !S.query;
+    if (tools) tools.hidden = !S.total && !filterActive();
+    var bar = document.getElementById("leads-filter-bar");
+    if (bar) bar.hidden = !S.total && !filterActive() && !S.viewId;
   }
 
   // One primary action per screen: the engine download when it is needed, otherwise New search.
@@ -1178,17 +1432,152 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (canSearch ? '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" : "") + "</div></div>";
   }
 
+  // ---- ux20: header actions, quick search, next step, selection and campaign ----
+
+  // One primary action: the engine download when needed, else Start a campaign once there are leads, else New search.
+  function headerActions() {
+    var places = Number(snapshot().stats.places) || 0;
+    var engineFirst = engineNeedsAction();
+    var campaign = places > 0
+      ? '<button class="button ' + (engineFirst ? "secondary" : "primary") + '" data-leads-action="campaign" data-tip="' + esc(t("maps20.campaignTip")) + '">' + icon("campaigns") + esc(t("maps20.campaign")) + "</button>"
+      : "";
+    // New search stays secondary: the quick search bar right below is the way in.
+    return '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" + campaign;
+  }
+
+  var PRESETS = ["dental", "restaurants", "realEstate", "carRepair", "coffee", "salons"];
+  var CITY_HINTS = {
+    en: ["Riyadh", "Jeddah", "Mecca", "Medina", "Dammam", "Khobar", "Taif", "Abha", "Buraidah", "Tabuk", "Dubai", "Abu Dhabi", "Kuwait City", "Doha", "Manama", "Muscat", "Cairo", "Amman"],
+    ar: ["الرياض", "جدة", "مكة المكرمة", "المدينة المنورة", "الدمام", "الخبر", "الطائف", "أبها", "بريدة", "تبوك", "دبي", "أبوظبي", "مدينة الكويت", "الدوحة", "المنامة", "مسقط", "القاهرة", "عمّان"]
+  };
+
+  function quickCard() {
+    var engine = engineInfo();
+    if (!engine.available) return "";
+    var cities = (CITY_HINTS[lang()] || CITY_HINTS.en).slice();
+    ((S.facets && S.facets.cities) || []).forEach(function (item) { if (cities.indexOf(item.name) < 0) cities.push(item.name); });
+    return '<section class="card m20-quick" aria-labelledby="m20-quick-title"><h2 class="sr-only" id="m20-quick-title">' + esc(t("maps20.quickTitle")) + "</h2>" +
+      '<div class="m20-quick-row">' +
+      '<label class="m20-field"><span class="m20-field-icon">' + icon("search") + '</span><span class="sr-only">' + esc(t("maps20.what")) + "</span>" +
+      '<input id="m20-what" type="text" dir="auto" maxlength="120" autocomplete="off" value="' + esc(S.quickWhat) + '" placeholder="' + esc(t("maps20.whatPlaceholder")) + '" aria-label="' + esc(t("maps20.what")) + '"></label>' +
+      '<label class="m20-field"><span class="m20-field-icon">' + svg("pin") + '</span><span class="sr-only">' + esc(t("maps20.where")) + "</span>" +
+      '<input id="m20-where" type="text" dir="auto" maxlength="80" autocomplete="off" list="m20-cities" value="' + esc(S.quickWhere) + '" placeholder="' + esc(t("maps20.wherePlaceholder")) + '" aria-label="' + esc(t("maps20.where")) + '"></label>' +
+      '<datalist id="m20-cities">' + cities.map(function (name) { return '<option value="' + esc(name) + '"></option>'; }).join("") + "</datalist>" +
+      '<button class="button ' + (engineNeedsAction() || Number(snapshot().stats.places) > 0 ? "secondary" : "primary") + ' m20-go" data-leads-action="quick-search">' + icon("search") + esc(t("maps20.search")) + "</button>" +
+      "</div>" +
+      '<div class="m20-quick-foot"><div class="m20-presets" role="group" aria-label="' + esc(t("maps20.presets")) + '">' + icon("spark") +
+      PRESETS.map(function (id) { return '<button type="button" class="m20-chip" data-leads-action="preset" data-preset="' + id + '">' + esc(t("maps20.preset." + id)) + "</button>"; }).join("") +
+      '<button type="button" class="m20-link" data-leads-action="quick-more">' + esc(t("maps20.moreOptions")) + "</button></div>" +
+      '<div class="m20-notes"><span class="m20-note">' + icon("check") + esc(t("maps20.noCopies")) + '</span><span class="m20-note">' + icon("info") + esc(t("maps20.kindsFlagged")) + "</span></div></div>" +
+      "</section>";
+  }
+
+  function quickQuery() {
+    var what = String(S.quickWhat || "").trim();
+    var where = String(S.quickWhere || "").trim();
+    if (!what) return "";
+    return where ? t("maps20.queryIn", { what: what, where: where }) : what;
+  }
+
+  function readQuick() {
+    var what = document.getElementById("m20-what");
+    var where = document.getElementById("m20-where");
+    if (what) S.quickWhat = what.value;
+    if (where) S.quickWhere = where.value;
+  }
+
+  // Saves the typed search with the usual defaults (depth 10, results in the app language) and starts it.
+  function quickSearch() {
+    readQuick();
+    var query = quickQuery();
+    if (!query) {
+      ui.toast(t("maps20.whatRequired"), "warning");
+      var field = document.getElementById("m20-what");
+      if (field) field.focus();
+      return;
+    }
+    if (!engineInfo().available) {
+      ui.toast(t("leads.engineUnavailableBody"), "error");
+      return;
+    }
+    var payload = { id: "", name: query.slice(0, 80), queries: query, depth: 10, lang: lang(), email: false, daily: false };
+    ui.bridge.send("maps-save-job", payload).then(function (data) {
+      S.data = data.state || S.data;
+      S.quickWhat = "";
+      S.quickWhere = "";
+      var host = document.getElementById("leads-quick-host");
+      if (host) host.innerHTML = quickCard();
+      renderLive();
+      if (data.id) runJob(data.id);
+    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+  }
+
+  function stepsCard() {
+    return '<div class="card m20-steps"><h3>' + esc(t("maps20.stepsTitle")) + "</h3><ol>" +
+      ["step1", "step2", "step3"].map(function (key, index) { return '<li><span class="m20-step-n">' + ui.num(index + 1) + "</span><span>" + esc(t("maps20." + key)) + "</span></li>"; }).join("") +
+      "</ol></div>";
+  }
+
+  function finishedBanner() {
+    var done = S.finished;
+    if (!done) return "";
+    var title = done.inserted > 0 ? t("maps20.finishedTitle", { name: done.name, count: ui.num(done.inserted) }) : t("maps20.finishedTitleNone", { name: done.name, count: ui.num(done.found) });
+    return '<div class="card m20-next" role="status"><span class="m20-next-icon">' + icon("check") + "</span>" +
+      '<div class="m20-next-copy"><strong><bdi>' + esc(title) + "</bdi></strong><p>" + esc(t("maps20.finishedBody")) + "</p></div>" +
+      '<div class="m20-next-actions"><button class="button ghost small" data-leads-action="finished-dismiss">' + esc(t("maps20.dismiss")) + "</button>" +
+      '<button class="button primary small" data-keep-primary data-leads-action="campaign-job" data-job="' + esc(done.jobId) + '">' + icon("campaigns") + esc(t("maps20.campaignJob")) + "</button></div></div>";
+  }
+
+  function selectionBar() {
+    var count = S.selCount;
+    return '<div class="m20-selbar" id="leads-selbar"' + (count ? "" : " hidden") + ' role="region" aria-live="polite">' +
+      '<span class="m20-selbar-count">' + icon("check") + "<strong>" + esc(count === 1 ? t("maps20.selectedOne") : t("maps20.selected", { count: ui.num(count) })) + "</strong></span>" +
+      '<button type="button" class="button ghost small" data-leads-action="sel-clear">' + esc(t("maps20.clearSelection")) + "</button>" +
+      '<span class="m20-selbar-end">' +
+      '<button type="button" class="button secondary small" data-leads-action="sel-list">' + icon("bookmark") + esc(t("maps20.saveList")) + "</button>" +
+      '<button type="button" class="button primary small" data-keep-primary data-leads-action="sel-campaign">' + icon("campaigns") + esc(t("maps20.campaignSelected")) + "</button>" +
+      "</span></div>";
+  }
+
+  function updateSelection() {
+    var bar = document.getElementById("leads-selbar");
+    if (bar) bar.outerHTML = selectionBar();
+  }
+
+  function toggleSelect(index, on) {
+    var row = rowAt(index);
+    if (!row || !row.key) return;
+    if (on && !S.selected[row.key]) { S.selected[row.key] = row; S.selCount++; }
+    if (!on && S.selected[row.key]) { delete S.selected[row.key]; S.selCount--; }
+    var tr = document.querySelector('[data-leads-row="' + index + '"]');
+    if (tr) tr.classList.toggle("m20-picked", !!on);
+    updateSelection();
+  }
+
+  function clearSelection() {
+    S.selected = {};
+    S.selCount = 0;
+    document.querySelectorAll("[data-leads-select]").forEach(function (box) { box.checked = false; });
+    document.querySelectorAll("tr.m20-picked").forEach(function (tr) { tr.classList.remove("m20-picked"); });
+    updateSelection();
+  }
+
   function render() {
     ensureStyle();
     S.renderedLang = lang();
     var snap = snapshot();
     var empty = S.loaded && !snap.jobs.length && !Number(snap.stats.places) && !S.query;
-    var hasResults = S.results.length > 0 || !!S.query || Number(snap.stats.places) > 0;
-    return '<div class="page">' +
-      ui.header("leads.title", "leads.subtitle", '<button class="button ' + (engineNeedsAction() ? "secondary" : "primary") + '" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>") +
+    var hasResults = S.total > 0 || filterActive() || Number(snap.stats.places) > 0;
+    var headActions = '<span class="m20-head-actions" id="leads-head-actions">' + headerActions() + "</span>";
+    return '<div class="page m20-page">' +
+      (typeof ui.audienceHeader === "function"
+        ? ui.audienceHeader("leads", "leads.title", "leads.subtitle", headActions) + '<div class="toolbar aud-toolbar"><div class="toolbar-left">' + ui.audienceTabs("leads") + "</div></div>"
+        : ui.header("leads.title", "leads.subtitle", headActions)) +
       '<div id="leads-engine">' + engineCard() + "</div>" +
-      (empty ? '<div id="leads-body">' + emptyHero() + "</div>" :
-        '<div id="leads-body"><div class="card lx-summary" id="leads-stats">' + summary(snap) + "</div>" +
+      '<div id="leads-quick-host">' + quickCard() + "</div>" +
+      (empty ? '<div id="leads-body">' + (engineInfo().available ? stepsCard() : emptyHero()) + "</div>" :
+        '<div id="leads-body"><div class="card lx-summary m20-summary" id="leads-stats">' + summary(snap) + "</div>" +
+        '<div id="leads-next-host">' + finishedBanner() + "</div>" +
         '<div id="leads-jobs-host">' + jobsSection(snap) + "</div>" +
         '<div id="leads-map-host">' + mapCard() + "</div>" +
         '<div class="lx-section"><h2>' + esc(t("leads.resultsTitle")) + "</h2>" +
@@ -1197,6 +1586,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         '<button class="button secondary" data-leads-action="to-contacts" data-tip="' + esc(t("leads.toContactsTip")) + '">' + icon("contacts") + esc(t("leads.toContacts")) + "</button>" +
         '<button class="button secondary" data-leads-action="export" aria-haspopup="menu" aria-expanded="false">' + icon("download") + esc(t("leads.export")) + svg("chevronDown") + "</button>" +
         "</div></div>" +
+        '<div class="cp-bar" id="leads-filter-bar"' + (hasResults ? "" : " hidden") + ">" + filterBarInner() + "</div>" +
+        selectionBar() +
         '<div id="leads-results">' + resultsTable() + "</div></div>") +
       "</div>";
   }
@@ -1219,6 +1610,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       stats.innerHTML = summary(snap);
       bindSchedule();
     }
+    var next = document.getElementById("leads-next-host");
+    if (next) next.innerHTML = finishedBanner();
     var jobs = document.getElementById("leads-jobs-host");
     if (jobs) jobs.innerHTML = jobsSection(snap);
     var mapHost = document.getElementById("leads-map-host");
@@ -1230,7 +1623,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       }
     }
     var tools = document.getElementById("leads-results-tools");
-    if (tools) tools.hidden = !(S.results.length > 0 || !!S.query || Number(snap.stats.places) > 0);
+    if (tools) tools.hidden = !(S.total > 0 || filterActive() || Number(snap.stats.places) > 0);
   }
 
   function onPage() {
@@ -1240,6 +1633,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function bind() {
     loadState(false);
     if (!S.resultsLoaded && !S.resultsLoading) loadResults();
+    else mountList();
+    bindViews();
     mountMap();
     var search = document.getElementById("leads-results-search");
     if (search) {
@@ -1248,6 +1643,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         clearTimeout(S.searchTimer);
         S.searchTimer = setTimeout(function () {
           S.offset = 0;
+          S.scrollTop = 0;
           loadResults();
           if (!S.liveJob) loadMapPoints();
         }, 300);
@@ -1370,7 +1766,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   // ---- Lead actions ----
 
   function rowAt(index) {
-    return S.results[Number(index)] || null;
+    return S.rows[Number(index)] || null;
   }
 
   function openChat(row) {
@@ -1382,7 +1778,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         ui.toast(t("leads.noWhatsApp"), "warning");
         return;
       }
-      openChatComposer(first.number, row.title || "");
+      openChatComposer(first.number, row.title || "", first.kind || row.phoneKind || "");
     }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
   }
   // WhatsApp from a lead stays in the app: a message box that sends through the connected account, or the chat
@@ -1399,7 +1795,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     proxy.click();
     proxy.remove();
   }
-  function openChatComposer(number, name) {
+  function openChatComposer(number, name, kind) {
     var title = name ? t("lmap.chatTitle", { name: name }) : t("lmap.chatTitleNoName");
     var to = '<div class="lmap-chat-to">' + SVG.whatsapp.replace('class="lx-wa"', "") + "<div><strong><bdi>" + esc(name || ("+" + number)) + "</bdi></strong><bdi>+" + esc(number) + "</bdi></div></div>";
     if (!whatsAppConnected()) {
@@ -1433,7 +1829,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return true;
       } }
     ], { wide: true });
-    body.innerHTML = '<div class="lmap-chat">' + to + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
+    var flag = kind === "landline" || kind === "service" || kind === "invalid" ? '<div class="lmap-kind" role="note">' + icon("alert") + "<span>" + esc(t("leads.kindTip." + kind)) + "</span></div>" : "";
+    body.innerHTML = '<div class="lmap-chat">' + to + flag + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
     var area = body.querySelector("#lmap-chat-text");
     if (area) {
       area.focus();
@@ -1560,7 +1957,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         : '<button class="lx-action" disabled>' + svg("pin") + "<span>" + esc(t("leads.openMaps")) + "</span></button>") +
       "</div>" +
       '<div class="lx-drawer-body"><dl class="lx-dl">' +
-      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" : "") +
+      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" + kindBadge(row.phoneKind) : "") +
       detail(t("leads.dWebsite"), site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(websiteLabel(row.website)) + "</a>" : "") +
       detail(t("leads.dEmails"), emails.map(function (mail) { return '<bdi dir="ltr">' + esc(mail) + "</bdi>"; }).join("<br>")) +
       detail(t("leads.dAddress"), row.address ? "<bdi>" + esc(row.address) + "</bdi>" : "") +
@@ -1644,7 +2041,10 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   function exportLeads(kind) {
     if (kind === "csv") {
-      ui.bridge.send("maps-export", { q: S.exportJob ? "" : S.query, jobId: S.exportJob }, 300000).then(function (data) {
+      var activeView = S.viewId && YAJES.savedViews ? YAJES.savedViews.find("leads", S.viewId) : null;
+      var request = S.exportJob ? ui.bridge.send("maps-export", { q: "", jobId: S.exportJob }, 300000)
+        : ui.bridge.send("leads-view.export", { filter: filterPayload(), name: activeView ? activeView.name : "" }, 300000);
+      request.then(function (data) {
         if (data && data.cancelled) return;
         ui.toast(t("leads.exported", { count: ui.num((data && data.count) || 0) }), "success");
       }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
@@ -1659,6 +2059,184 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     proxy.remove();
   }
 
+  // ---- ux20: campaign (or list) from leads ----
+  // The leads are read in pages (leads-view.rows for the list as filtered, maps-results for one search), sorted by
+  // the 1.0.19 phone kind, saved with audience.list-from-text (new numbers also join the contacts) and selected in
+  // the Campaigns launch panel. Landlines / toll-free are left out unless the user ticks them in.
+
+  function digitsKey(phone) {
+    return String(phone || "").replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); }).replace(/\D/g, "").replace(/^00/, "");
+  }
+
+  function collectLeads(source, progress) {
+    if (source.kind === "selection") {
+      return Promise.resolve(Object.keys(S.selected).map(function (key) { return S.selected[key]; }));
+    }
+    var out = [];
+    var size = source.kind === "job" ? 200 : 500;
+    function page(offset) {
+      var request = source.kind === "job"
+        ? ui.bridge.send("maps-results", { q: "", jobId: source.jobId, offset: offset, limit: size }, 120000)
+        : ui.bridge.send("leads-view.rows", { filter: filterPayload(), offset: offset, limit: size }, 120000);
+      return request.then(function (data) {
+        var rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+        out = out.concat(rows);
+        var total = Number(data && data.total) || 0;
+        if (progress) progress(out.length, total);
+        if (rows.length && out.length < total && out.length < 100000) return page(offset + rows.length);
+        return out;
+      });
+    }
+    return page(0);
+  }
+
+  function analyzeLeads(rows) {
+    var a = { total: rows.length, ok: [], fixed: [], invalid: 0, noPhone: 0, repeats: 0, contacted: 0 };
+    var seen = {};
+    rows.forEach(function (row) {
+      var phone = phoneText(row);
+      if (!phone) { a.noPhone++; return; }
+      var key = digitsKey(phone);
+      if (key.length < 6) { a.invalid++; return; }
+      if (seen[key]) { a.repeats++; return; }
+      seen[key] = true;
+      var kind = String(row.phoneKind || "");
+      if (kind === "invalid") { a.invalid++; return; }
+      var item = { phone: phone, name: String(row.title || ""), contacted: !!row.contacted };
+      if (kind === "landline" || kind === "service") a.fixed.push(item); else a.ok.push(item);
+    });
+    a.contacted = a.ok.concat(a.fixed).filter(function (item) { return item.contacted; }).length;
+    return a;
+  }
+
+  function chosenLeads(a, body) {
+    var fixed = body.querySelector("#m20-include-fixed");
+    var skip = body.querySelector("#m20-skip-contacted");
+    var list = a.ok.concat(fixed && fixed.checked ? a.fixed : []);
+    if (skip && skip.checked) list = list.filter(function (item) { return !item.contacted; });
+    return list;
+  }
+
+  // Names go next to the number; long digit runs are taken out so a name is never read as a second number.
+  function listText(items) {
+    return items.map(function (item) {
+      var name = item.name.replace(/[\t\r\n]+/g, " ").replace(/[0-9٠-٩][0-9٠-٩\s\-]{4,}[0-9٠-٩]/g, "").trim();
+      return item.phone + (name ? "\t" + name : "");
+    }).join("\n");
+  }
+
+  function defaultListName(source) {
+    var base = source.name || S.query || t("maps20.listDefault");
+    var stamp = "";
+    try { stamp = ui.formatDate ? ui.formatDate(new Date(), "dateTime") : new Date().toLocaleString(); } catch (error) { stamp = ""; }
+    stamp = String(stamp || "").replace(/[\u200e\u200f\u2066-\u2069]/g, "");
+    return (base + (stamp ? " · " + stamp : "")).slice(0, 80);
+  }
+
+  function openCampaignDialog(source, listOnly) {
+    var state = { analysis: null, busy: false };
+    var actions = [{ label: t("modal.cancel") }];
+    if (!listOnly) actions.push({ label: t("maps20.saveOnly"), onClick: function (body) { return submit(body, false); } });
+    actions.push({ label: listOnly ? t("maps20.saveList") : t("maps20.campaign"), kind: "primary", onClick: function (body) { return submit(body, !listOnly); } });
+    var body = ui.showModal(t(listOnly ? "maps20.dlgTitleList" : "maps20.dlgTitle"), t("maps20.dlgSub"), actions);
+    body.classList.add("m20-dlg");
+    var primary = function () { var modal = body.closest(".modal"); return modal ? modal.querySelector(".modal-actions .button.primary") : null; };
+    var setButtons = function (enabled) {
+      var modal = body.closest(".modal");
+      if (!modal) return;
+      modal.querySelectorAll(".modal-actions .button").forEach(function (button, index) { if (index > 0) button.disabled = !enabled; });
+    };
+    body.innerHTML = '<div class="m20-dlg-wait"><span class="spinner"></span><span id="m20-dlg-progress">' + esc(t("maps20.checking", { count: "" })) + "</span></div>";
+    setButtons(false);
+
+    function refresh() {
+      var a = state.analysis;
+      var count = chosenLeads(a, body).length;
+      var big = body.querySelector("#m20-dlg-count");
+      if (big) big.textContent = ui.num(count);
+      var caption = body.querySelector("#m20-dlg-caption");
+      if (caption) caption.textContent = count === 1 ? t("maps20.readyOne") : t("maps20.ready");
+      var empty = body.querySelector("#m20-dlg-empty");
+      if (empty) {
+        empty.hidden = count > 0;
+        empty.textContent = a.fixed.length && !count ? t("maps20.nothingFixed") : t("maps20.nothing");
+      }
+      var button = primary();
+      if (button && !listOnly) button.textContent = t("maps20.openCampaign", { count: ui.num(count) });
+      setButtons(count > 0 && !state.busy);
+    }
+
+    function paint(a) {
+      var from = source.kind === "selection" ? t("maps20.fromSelection", { count: ui.num(a.total) })
+        : source.kind === "job" ? t("maps20.fromJob", { count: ui.num(a.total), name: source.name || "" })
+        : t("maps20.fromFilter", { count: ui.num(a.total) });
+      var chips = [];
+      if (a.fixed.length) chips.push('<span class="m20-pill warn">' + esc(t("maps20.fixed", { count: ui.num(a.fixed.length) })) + "</span>");
+      if (a.invalid) chips.push('<span class="m20-pill bad">' + esc(t("maps20.invalid", { count: ui.num(a.invalid) })) + "</span>");
+      if (a.noPhone) chips.push('<span class="m20-pill">' + esc(t("maps20.noPhone", { count: ui.num(a.noPhone) })) + "</span>");
+      if (a.repeats) chips.push('<span class="m20-pill">' + esc(t("maps20.repeats", { count: ui.num(a.repeats) })) + "</span>");
+      body.innerHTML =
+        '<div class="m20-dlg-hero"><span class="m20-dlg-icon">' + SVG.whatsapp + '</span><div><strong id="m20-dlg-count">0</strong><span id="m20-dlg-caption"></span><small><bdi>' + esc(from) + "</bdi></small></div></div>" +
+        (chips.length ? '<div class="m20-pills">' + chips.join("") + "</div>" : "") +
+        (a.fixed.length ? '<label class="check-row"><input type="checkbox" id="m20-include-fixed"><span>' + esc(t("maps20.includeFixed", { count: ui.num(a.fixed.length) })) + "</span></label>" : "") +
+        (a.contacted ? '<label class="check-row"><input type="checkbox" id="m20-skip-contacted"><span>' + esc(t("maps20.skipContacted", { count: ui.num(a.contacted) })) + "</span></label>" : "") +
+        '<p class="m20-dlg-empty notice warning" id="m20-dlg-empty" hidden></p>' +
+        '<label class="field mt-12"><span>' + esc(t("maps20.listName")) + '</span><input id="m20-list-name" type="text" maxlength="80" dir="auto" value="' + esc(defaultListName(source)) + '"></label>';
+      body.querySelectorAll("input[type=checkbox]").forEach(function (box) { box.addEventListener("change", refresh); });
+      refresh();
+    }
+
+    function submit(element, toCampaign) {
+      var a = state.analysis;
+      if (!a || state.busy) return false;
+      var items = chosenLeads(a, element);
+      if (!items.length) return false;
+      var nameInput = element.querySelector("#m20-list-name");
+      var name = String(nameInput ? nameInput.value : "").trim();
+      if (!name) {
+        ui.toast(t("maps20.nameRequired"), "warning");
+        if (nameInput) nameInput.focus();
+        return false;
+      }
+      state.busy = true;
+      setButtons(false);
+      ui.bridge.send("audience.list-from-text", { name: name, text: listText(items) }, 120000).then(function (data) {
+        state.busy = false;
+        var count = Number(data && data.count) || items.length;
+        var added = Number(data && data.addedToContacts) || 0;
+        ui.closeModal();
+        var savedText = added ? t("maps20.listSavedNew", { name: name, count: ui.num(count), added: ui.num(added) }) : t("maps20.listSaved", { name: name, count: ui.num(count) });
+        if (!toCampaign) ui.toast(savedText, "success");
+        if (source.kind === "selection") clearSelection();
+        var selection = { mode: "pick", lists: [data.id], add: [], remove: [] };
+        var picker = YAJES.audiencePicker;
+        if (!toCampaign) { if (picker && picker.reload) picker.reload(); return; }
+        ui.bridge.send("audience.last-save", { kind: "contacts", selection: selection }).catch(function () { /* the picker still holds it */ });
+        if (picker && typeof picker.select === "function") picker.select(selection);
+        else if (picker && picker.reload) picker.reload();
+        if (typeof ui.openLaunch === "function") ui.openLaunch("contacts"); else ui.navigate("campaigns");
+        ui.toast(t("maps20.campaignReady", { name: name }) + " " + savedText, "success");
+      }).catch(function (error) {
+        state.busy = false;
+        refresh();
+        ui.toast((error && error.message) || t("toast.error"), "error");
+      });
+      return false;
+    }
+
+    collectLeads(source, function (done, total) {
+      var line = document.getElementById("m20-dlg-progress");
+      if (line) line.textContent = t("maps20.checking", { count: total ? ui.num(done) + " / " + ui.num(total) : ui.num(done) });
+    }).then(function (rows) {
+      if (!body.isConnected) return;
+      state.analysis = analyzeLeads(rows);
+      paint(state.analysis);
+    }).catch(function () {
+      if (!body.isConnected) return;
+      body.innerHTML = '<p class="notice warning">' + icon("alert") + "<span>" + esc(t("maps20.loadFailed")) + "</span></p>";
+    });
+  }
+
   // ---- Clicks ----
 
   document.addEventListener("click", function (event) {
@@ -1669,8 +2247,51 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       return;
     }
     var row = event.target.closest && event.target.closest("[data-leads-row]");
+    // ux20: a click anywhere in the tick cell ticks the row instead of opening its details.
+    var cell = row && event.target.closest(".m20-check");
+    if (cell && !event.target.closest("input")) {
+      var box = cell.querySelector("input[data-leads-select]");
+      if (box) { box.checked = !box.checked; toggleSelect(box.getAttribute("data-leads-select"), box.checked); }
+      return;
+    }
     if (row && !event.target.closest("a, button, input")) openDrawer(row.getAttribute("data-leads-row"));
   });
+
+  // Filters: selects apply at once, the city box after a short pause.
+  var filterTimer = null;
+  function onFilter(event) {
+    var target = event.target;
+    if (!target || !target.getAttribute || !target.hasAttribute("data-leads-filter")) return;
+    var key = target.getAttribute("data-leads-filter");
+    var value = String(target.value || "").trim();
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(function () {
+      if (S.filter[key] === value) return;
+      S.filter[key] = value;
+      S.scrollTop = 0;
+      loadResults();
+      if (!S.liveJob) loadMapPoints();
+      var reset = document.querySelector('[data-leads-action="filter-reset"]');
+      if (reset) reset.hidden = !(filterActive() || S.viewId || S.filter.sort);
+    }, key === "city" && event.type === "input" ? 350 : 0);
+  }
+  document.addEventListener("change", onFilter);
+  document.addEventListener("change", function (event) {
+    var box = event.target;
+    if (box && box.hasAttribute && box.hasAttribute("data-leads-select")) toggleSelect(box.getAttribute("data-leads-select"), box.checked);
+  });
+  // Enter in the quick search runs it; typing keeps the text when the page redraws.
+  document.addEventListener("keydown", function (event) {
+    var target = event.target;
+    if (!target || (target.id !== "m20-what" && target.id !== "m20-where")) return;
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); quickSearch(); }
+  });
+  document.addEventListener("input", function (event) {
+    var target = event.target;
+    if (target && target.id === "m20-what") S.quickWhat = target.value;
+    if (target && target.id === "m20-where") S.quickWhere = target.value;
+  });
+  document.addEventListener("input", onFilter);
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1715,6 +2336,9 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       case "engine-prepare":
         prepareEngine();
         return;
+      case "filter-reset":
+        applyLeadsView(null, "");
+        return;
       case "prev":
         S.offset = Math.max(0, S.offset - S.limit);
         loadResults();
@@ -1730,9 +2354,10 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         if (rowAt(index)) copyText(phoneText(rowAt(index)));
         return;
       case "to-contacts":
-        ui.bridge.send("maps-to-contacts", { q: S.query }, 120000).then(function (data) {
+        ui.bridge.send("leads-view.to-contacts", { filter: filterPayload() }, 120000).then(function (data) {
           var added = Number(data.added) || 0;
-          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) : t("leads.toContactsNone"), added ? "success" : "info");
+          var fixed = Number(data.landlines) || 0;
+          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) + (fixed ? " " + t("leads.toContactsLandlines", { count: ui.num(fixed) }) : "") : t("leads.toContactsNone"), added ? (fixed ? "warning" : "success") : "info");
         }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
         return;
       case "export":
@@ -1745,6 +2370,46 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return;
       case "map-toggle":
         toggleMap();
+        return;
+      case "quick-search":
+        quickSearch();
+        return;
+      case "quick-more": {
+        readQuick();
+        var draft = quickQuery();
+        openJobModal(null);
+        var area = document.getElementById("leads-job-queries");
+        if (area && draft) area.value = draft;
+        return;
+      }
+      case "preset": {
+        var what = document.getElementById("m20-what");
+        S.quickWhat = t("maps20.preset." + (element.getAttribute("data-preset") || ""));
+        if (what) what.value = S.quickWhat;
+        var where = document.getElementById("m20-where");
+        if (where) where.focus();
+        return;
+      }
+      case "campaign":
+        openCampaignDialog(S.selCount ? { kind: "selection" } : { kind: "filter", name: activeViewName() });
+        return;
+      case "campaign-job": {
+        var source = findJob(jobId);
+        openCampaignDialog({ kind: "job", jobId: jobId, name: source ? source.name : "" });
+        return;
+      }
+      case "sel-campaign":
+        if (S.selCount) openCampaignDialog({ kind: "selection" });
+        return;
+      case "sel-list":
+        if (S.selCount) openCampaignDialog({ kind: "selection" }, true);
+        return;
+      case "sel-clear":
+        clearSelection();
+        return;
+      case "finished-dismiss":
+        S.finished = null;
+        renderLive();
         return;
       case "map-fit":
         fitMap(true);
@@ -1782,7 +2447,11 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (message.error) job.lastError = message.error;
       var progress = document.getElementById("leads-progress-" + job.id);
       if (statusChanged || !progress) renderLive();
-      else progress.innerHTML = jobProgress(job);
+      else {
+        progress.innerHTML = jobProgress(job);
+        var tiles = document.getElementById("leads-tiles");
+        if (tiles) tiles.innerHTML = statTiles(snapshot());
+      }
     }
     if (message.kind === "progress" && message.status === "running" && message.phase !== "engine") {
       if (S.liveJob !== message.jobId) startLiveMap(message.jobId);
@@ -1799,9 +2468,13 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         loadMapPoints(finishedJob);
       }
       loadState(true);
+      S.facets = null;
       loadResults();
       if (message.status === "done") {
         var inserted = Number(message.inserted) || 0;
+        var doneJob = findJob(finishedJob);
+        var foundCount = Number(message.found) || 0;
+        S.finished = foundCount > 0 ? { jobId: finishedJob, name: doneJob ? doneJob.name : "", inserted: inserted, found: foundCount } : null;
         ui.toast(inserted ? t("leads.finishedToast", { count: ui.num(inserted) }) : t("leads.finishedNone"), "success");
       } else if (message.status === "failed") {
         ui.toast(message.error || t("toast.error"), "error");
@@ -1818,6 +2491,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   YAJES.events = YAJES.events || {};
   YAJES.events.maps = handleMapsEvent;
   YAJES.leads = {
+    // UX 2.0: read the number of places once for the Audience chips on Contacts, without toasts.
+    loadStats: function () { if (!S.loaded) loadState(false, true); else publishStats(); },
     query: function () { return S.exportJob ? "" : S.query; },
     jobId: function () { return S.exportJob || ""; }
   };

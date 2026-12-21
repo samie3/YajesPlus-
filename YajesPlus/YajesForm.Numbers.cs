@@ -77,8 +77,9 @@ public partial class YajesForm
 					existing = parsed.Existing,
 					invalid = parsed.Invalid,
 					named = parsed.Contacts.Count(contact => contact.Name.Length > 0),
-					numbers = parsed.Contacts.Take(NumbersPreviewRows).Select(contact => new { number = contact.Number, name = contact.Name })
-						.Concat(idSeen.Take(Math.Max(0, NumbersPreviewRows - parsed.Contacts.Count)).Select(id => new { number = id, name = "" }))
+					// 1.0.19: kind = mobile / landline / service / invalid / "" (unknown), a label only (PhoneNormalizer.Classify).
+					numbers = parsed.Contacts.Take(NumbersPreviewRows).Select(contact => new { number = contact.Number, name = contact.Name, kind = PhoneNormalizer.KindName(PhoneNormalizer.Classify(contact.Number)) })
+						.Concat(idSeen.Take(Math.Max(0, NumbersPreviewRows - parsed.Contacts.Count)).Select(id => new { number = id, name = "", kind = "" }))
 						.ToList()
 				};
 			})

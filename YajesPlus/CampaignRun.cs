@@ -267,6 +267,17 @@ internal sealed class CampaignRunReport
 	[JsonProperty("notSent")]
 	public int NotSent { get; set; }
 
+	// 1.0.19: delivered / read ticks, filled from the send queue database each time the report is read (never saved in
+	// the report file, so they keep growing after the campaign). Null: no tick information for this campaign.
+	[JsonProperty("tracked", NullValueHandling = NullValueHandling.Ignore)]
+	public int? Tracked { get; set; }
+
+	[JsonProperty("delivered", NullValueHandling = NullValueHandling.Ignore)]
+	public int? Delivered { get; set; }
+
+	[JsonProperty("read", NullValueHandling = NullValueHandling.Ignore)]
+	public int? Read { get; set; }
+
 	[JsonProperty("templates")]
 	public List<CampaignRunTemplate> Templates { get; set; } = new List<CampaignRunTemplate>();
 
@@ -311,6 +322,10 @@ internal sealed class CampaignRunRow
 
 	[JsonProperty("texts")]
 	public List<string> Texts { get; set; } = new List<string>();
+
+	/// <summary>1.0.19: highest tick for this recipient (1 sent, 2 delivered, 3 read); filled when read, never saved.</summary>
+	[JsonProperty("ack", NullValueHandling = NullValueHandling.Ignore)]
+	public int? Ack { get; set; }
 }
 
 internal static class CampaignRunReportStore
@@ -331,6 +346,13 @@ internal static class CampaignRunReportStore
 
 	public static void Save(string dataFolder, CampaignRunReport report)
 	{
+		report.Tracked = null;
+		report.Delivered = null;
+		report.Read = null;
+		foreach (CampaignRunRow row in report.Rows ?? new List<CampaignRunRow>())
+		{
+			row.Ack = null;
+		}
 		string path = Path.Combine(Folder(dataFolder), report.Id + ".json");
 		string temp = path + ".tmp";
 		File.WriteAllText(temp, JsonConvert.SerializeObject(report, Formatting.None), new System.Text.UTF8Encoding(false));
@@ -368,6 +390,40 @@ internal static class CampaignRunReportStore
 		}
 		File.Delete(path);
 		return true;
+	}
+
+	/// <summary>Adds the delivered / read ticks the send queue has for these reports (never throws).</summary>
+	public static void AddTicks(IEnumerable<CampaignRunReport> reports, bool withRows)
+	{
+		try
+		{
+			Dictionary<string, AckCounts> all = SendQueue.Shared.CountAcksFor(null);
+			foreach (CampaignRunReport report in reports)
+			{
+				if (report == null || report.Id == null || !all.TryGetValue(report.Id, out AckCounts counts) || counts.Tracked == 0)
+				{
+					continue;
+				}
+				report.Tracked = counts.Tracked;
+				report.Delivered = counts.Delivered;
+				report.Read = counts.Read;
+				if (withRows && report.Rows != null)
+				{
+					Dictionary<string, int> byTarget = SendQueue.Shared.AcksByTarget(report.Id);
+					foreach (CampaignRunRow row in report.Rows)
+					{
+						if (row != null && byTarget.TryGetValue(SendQueue.AckTarget(row.Target), out int ack))
+						{
+							row.Ack = ack;
+						}
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("CampaignRun.Ticks", ex);
+		}
 	}
 
 	/// <summary>Newest first, without the per-number rows.</summary>

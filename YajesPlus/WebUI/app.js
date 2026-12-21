@@ -34,7 +34,7 @@
     recentChats: [],
     messages: { contacts: blank(), groups: blank() },
     running: false,
-    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
+    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2, typingIndicator: false },
     tools: [],
     campaign: { attachments: {}, pace: { preset: "safe", waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 } }
   };
@@ -42,6 +42,8 @@
   let route = "home";
   let audience = "contacts";
   let variant = 0;
+  // Extra variation slots the user opened with "Add variation" this session, per audience.
+  const extraVariants = { contacts: 0, groups: 0 };
   let contactsAudience = "contacts";
   let contactsQuery = "";
   let recentSyncInFlight = false;
@@ -50,7 +52,7 @@
   let toolQuery = "";
   let toolCategory = "all";
   let toolFavoritesOnly = false;
-  let settingsTab = "general";
+  let settingsTab = "overview";
   let accountsCache = null;
   let loadingAccounts = false;
   const CONTACT_CSV_PAGE_SIZE = 50;
@@ -617,7 +619,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     document.querySelectorAll(".nav-item").forEach((item) => {
       item.classList.toggle("active", item.getAttribute("data-route") === route || (route === "activity" && item.getAttribute("data-route") === "settings"));
       const label = item.querySelector("span:not(.icon):not(.nav-badge)");
-      if (label) item.setAttribute("data-tip", label.textContent.trim());
+      // ux20: Campaigns shows a live dot while a campaign is sending; its tooltip says so.
+      const live = item.getAttribute("data-route") === "campaigns" && !!state.running;
+      item.classList.toggle("is-live", live);
+      if (label) item.setAttribute("data-tip", label.textContent.trim() + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -658,9 +663,71 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const CORE_ROUTES = ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"];
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
+  // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
+  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  const LAZY_PAGES = {
+    "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
+    broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
+    "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
+    "group-warm-up": "group-warm-up", "number-checker": "number-checker", "poll-results": "poll-results", "quick-send": "quick-send",
+    safety: "safety", "save-contacts": "save-contacts", "saved-numbers": "saved-numbers", schedules: "schedules",
+    "social-finder": "social-finder", templates: "templates", "warm-up": "warm-up", "web-contacts": "web-contacts"
+  };
+  const lazyLoads = {};
+  // The page was opened as index.html?v=STAMP (UI/WebUiAssets.cs); scripts added later carry the same stamp, so the
+  // browser cache can never hand back a page script from an older build.
+  const ASSET_STAMP = (function () { try { return new URLSearchParams(location.search).get("v") || ""; } catch (error) { return ""; } })();
+
+  function lazyPending(name) {
+    return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      lazyLoads[file] = new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.async = false;
+        script.onload = () => resolve(!lazyPending(name));
+        script.onerror = () => {
+          delete lazyLoads[file];
+          script.remove();
+          resolve(false);
+        };
+        document.body.appendChild(script);
+      });
+    }
+    return lazyLoads[file];
+  }
+
+  // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
+  function renderLazy(name) {
+    const crumb = document.getElementById("page-crumb");
+    if (crumb && routeTitle(name) !== t("nav.home")) crumb.textContent = routeTitle(name);
+    const spinner = setTimeout(() => {
+      if (route === name && lazyPending(name)) content.innerHTML = `<div class="boot-screen page-loading"><div class="spinner"></div></div>`;
+    }, 150);
+    loadPage(name).then((ok) => {
+      clearTimeout(spinner);
+      if (route !== name) return;
+      if (ok) {
+        render();
+        return;
+      }
+      toast(t("lazy.failed"), "error");
+      route = "home";
+      history.replaceState(null, "", "#home");
+      render();
+    });
+  }
+
   function knownRoute(name) {
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name];
+    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name] || !!LAZY_PAGES[name];
   }
 
   function render() {
@@ -672,6 +739,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     applyStaticText();
     renderChrome();
+    if (lazyPending(route)) {
+      renderLazy(route);
+      return;
+    }
     const external = (window.YAJES && window.YAJES.toolPages) || {};
     const pages = { home, composer, contacts, campaigns, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
     if (external[route]) {
@@ -704,48 +775,153 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<button type="button" class="${className}" data-action="paste-contacts" data-keep-label aria-label="${esc(label)}" data-tip="${esc(label)}" title="${esc(label)}">${icon("paste")}</button>`;
   }
 
+  // 2.0 Overview: account health reads the Safety Center and the account list the app already keeps. Each is asked
+  // for at most every 15 s while Home is open, and Home redraws only when an answer changes.
+  let homeSafety = null;
+  let homeSafetyAt = 0;
+  let homeAccountsAt = 0;
+  function loadHomeHealth() {
+    if (!bridge.available) return;
+    if (Date.now() - homeSafetyAt > 15000) {
+      homeSafetyAt = Date.now();
+      bridge.send("safety.state", {}, 15000).then((data) => {
+        const next = data ? { paused: !!data.paused, sentToday: Number(data.sentToday) || 0, dailyCap: Number(data.dailyCap) || 0 } : null;
+        const changed = JSON.stringify(next) !== JSON.stringify(homeSafety);
+        homeSafety = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeSafetyAt = 0; });
+    }
+    if (!loadingAccounts && Date.now() - homeAccountsAt > 15000) {
+      homeAccountsAt = Date.now();
+      bridge.send("list-accounts", {}, 15000).then((data) => {
+        const next = Array.isArray(data && data.accounts) ? data.accounts : [];
+        const changed = JSON.stringify(next) !== JSON.stringify(accountsCache);
+        accountsCache = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeAccountsAt = 0; });
+    }
+  }
+
+  // Campaign status words for Home; the Campaigns page's own words load with that page.
+  function homeStatusLabel(status, lastRun) {
+    if (status === "idle") return t(lastRun ? "home.campaigns.stopped" : "home.campaigns.idle");
+    const key = "ov20.status." + status;
+    const label = t(key);
+    return label === key ? reportStatusLabel(status) : label;
+  }
+
+  // One row of the account health card: a tone (ok, warn, bad, live, idle), what it is, what it says, a short chip.
+  function healthRow(row) {
+    return `<button type="button" class="ov-health-row ${row.tone}" ${row.attrs}>
+      <span class="ov-health-icon">${icon(row.icon)}</span>
+      <span class="ov-health-copy"><strong>${esc(row.label)}</strong><small dir="auto">${row.detailHtml || esc(row.detail)}</small></span>
+      <span class="ov-chip ${row.tone}"><span class="ov-chip-dot"></span>${esc(row.chip)}</span>
+    </button>`;
+  }
+
+  function homeHealthRows(key, unfinished) {
+    const conn = connectionCopy();
+    const rows = [];
+    rows.push({
+      tone: key === "connected" ? "ok" : key === "disconnected" ? "bad" : "warn",
+      icon: "wifi", label: t("ov20.health.whatsapp"), detail: conn.sub, chip: connectionValue(),
+      attrs: key === "connected" ? 'data-route="accounts"' : key === "qr" ? 'data-action="open-browser"' : 'data-action="connect"'
+    });
+    if (accountsCache === null) {
+      rows.push({ tone: "idle", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="accounts"' });
+    } else if (!accountsCache.length) {
+      rows.push({ tone: "warn", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.noAccounts"), chip: t("ov20.health.add"), attrs: 'data-route="accounts"' });
+    } else {
+      const def = accountsCache.find((account) => account.isDefault) || accountsCache[0];
+      const name = def.name || def.sessionName || "—";
+      rows.push({
+        tone: "ok", icon: "device", label: t("ov20.health.accounts"),
+        detailHtml: esc(t("ov20.health.defaultIs")).replace("{name}", `<bdi>${esc(name)}</bdi>`),
+        chip: accountsCache.length === 1 ? t("ov20.health.accountOne") : t("ov20.health.accountCount", { count: num(accountsCache.length) }), attrs: 'data-route="accounts"'
+      });
+    }
+    if (state.running) {
+      rows.push({ tone: "live", icon: "gauge", label: t("ov20.health.queue"), detail: t("home.next.running"), chip: t("ov20.health.sending"), attrs: 'data-route="campaigns"' });
+    } else if (unfinished.length) {
+      rows.push({ tone: "warn", icon: "gauge", label: t("ov20.health.queue"), detail: unfinished.length === 1 ? t("ov20.health.unfinishedOne") : t("ov20.health.unfinished", { count: num(unfinished.length) }), chip: t("ov20.health.waiting"), attrs: 'data-route="campaigns"' });
+    } else {
+      rows.push({ tone: "ok", icon: "gauge", label: t("ov20.health.queue"), detail: t("ov20.health.queueEmpty"), chip: t("ov20.health.clear"), attrs: 'data-route="campaigns"' });
+    }
+    const safety = homeSafety;
+    if (!safety) {
+      rows.push({ tone: "idle", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="safety"' });
+    } else {
+      const today = t("ov20.health.today", { sent: num(safety.sentToday), cap: num(safety.dailyCap) });
+      if (safety.paused) rows.push({ tone: "bad", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.paused"), chip: t("ov20.health.pausedChip"), attrs: 'data-route="safety"' });
+      else if (safety.dailyCap > 0 && safety.sentToday >= safety.dailyCap) rows.push({ tone: "warn", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.capReached") + " · " + today, chip: t("ov20.health.capChip"), attrs: 'data-route="safety"' });
+      else rows.push({ tone: "ok", icon: "shield", label: t("ov20.health.safety"), detail: today, chip: t("ov20.health.okChip"), attrs: 'data-route="safety"' });
+    }
+    return rows;
+  }
+
   function home() {
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
-    const hasMessage = state.messages.contacts.some((m) => m.trim()) || state.messages.groups.some((m) => m.trim());
     const key = connectionKey();
     const connected = key === "connected";
+    // 1.0.19: getting-started checklist; each step ticks itself from the app's real state.
+    loadGetStarted(false);
+    loadHomeHealth();
+    const gs = getStarted || {};
+    const templateCount = Number(gs.templates || 0) + templates.length;
+    const sentCampaign = reportsCampaigns.some((campaign) => Number(campaign.sent) > 0);
     const steps = [
-      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
-      { done: hasMessage, icon: "compose", title: t("home.step.message"), sub: hasMessage ? t("home.step.messageDone") : t("home.step.messageSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`, attrs: 'data-route="composer"' },
-      { done: connected, icon: "qr", title: t("home.step.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' }
+      { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), state: connected ? t("ov20.step.connected") : "", button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), state: contacts > 0 ? t("ov20.step.contacts", { count: num(contacts) }) : groups > 0 ? t("ov20.step.groups", { count: num(groups) }) : "", button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
+      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), state: templateCount > 0 ? t("ov20.step.templates", { count: num(templateCount) }) : "", button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
+      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), state: gs.testSent ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
+      { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), state: sentCampaign ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
     ];
     const done = steps.filter((step) => step.done).length;
     const next = steps.find((step) => !step.done);
-    let nextCard;
     const unfinished = Array.isArray(state.interrupted) ? state.interrupted : [];
+    // The next best action: an unfinished campaign first, then a running one, then the first open step, then launch.
+    let nextCard;
+    let nextTone = "";
+    let nextIcon = "campaigns";
     if (!state.running && unfinished.length) {
       // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
       const c = unfinished[0];
-      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${icon("alert")}${esc(t("rel14.resumeEyebrow"))}</span>
+      nextTone = "warn";
+      nextIcon = "alert";
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("rel14.resumeEyebrow"))}</span>
           <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? esc(t("rel14.resumeSep")) + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
     } else if (state.running) {
+      nextTone = "live";
+      nextIcon = "gauge";
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
           <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
     } else if (next) {
+      nextIcon = next.icon;
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}</span>
           <h2>${esc(next.title)}</h2><p>${esc(next.sub)}</p></div>
         <div class="hm-next-actions">${next.button}</div>`;
     } else {
+      nextTone = "ok";
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow ok">${icon("check")}${esc(t("home.next.readyEyebrow"))}</span>
           <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
     }
-    const stepList = state.running || !next ? "" : `<ol class="hm-steps">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs}>
-        <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}</ol>`;
+    const progress = Math.round(done / steps.length * 100);
+    // Shown until every step is done; then it can be hidden (Hide checklist).
+    const showSteps = !state.running && !(gs.hidden && !next) && getStarted !== null;
+    const stepList = !showSteps ? "" : `<div class="ov-steps-wrap"><div class="ov-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}"><span style="width:${progress}%"></span></div>
+      <ol class="hm-steps gs5 ov-steps" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
+        <span class="hm-step-mark">${step.done ? icon("check") : icon(step.icon)}</span><span class="ov-step-copy"><span class="hm-step-title">${esc(step.title)}</span><small>${esc(step.done ? step.state || t("ov20.step.done") : step === next ? t("ov20.step.next") : t("ov20.step.number", { n: num(index + 1) }))}</small></span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol></div>`;
 
-    const conn = connectionCopy();
-    // The next-step card already offers "Connect"; this card only adds what it does not.
-    const waAction = key === "qr"
-      ? `<button class="button secondary small" data-action="open-browser">${icon("qr")}${esc(t("home.wa.scan"))}</button>`
-      : `<button class="text-link" data-route="accounts">${esc(t(connected ? "home.wa.manage" : "home.wa.accounts"))}</button>`;
+    // Account health: WhatsApp, accounts, the send queue and the Safety Center, each a tap away from its page.
+    const healthRows = homeHealthRows(key, unfinished);
+    const attention = healthRows.filter((row) => row.tone === "warn" || row.tone === "bad").length;
+    const healthChip = attention
+      ? `<span class="ov-chip warn"><span class="ov-chip-dot"></span>${esc(t("ov20.health.attention", { count: num(attention) }))}</span>`
+      : healthRows.some((row) => row.tone === "idle") ? "" : `<span class="ov-chip ok"><span class="ov-chip-dot"></span>${esc(t("ov20.health.allGood"))}</span>`;
 
     if (Date.now() - reportsCampaignsAt > 30000) loadReportsCampaigns(true);
     const recent = reportsCampaigns.slice().sort((x, y) => String(y.lastRun || "").localeCompare(String(x.lastRun || ""))).slice(0, 4);
@@ -753,15 +929,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       ? recent.map((campaign) => {
         const status = String(campaign.status || "idle").toLowerCase();
         const tone = status === "error" ? "danger" : status === "running" ? "live" : status === "done" ? "ok" : "";
-        const label = status === "idle" ? t(campaign.lastRun ? "home.campaigns.stopped" : "home.campaigns.idle") : reportStatusLabel(status);
+        const label = homeStatusLabel(status, campaign.lastRun);
         const when = campaign.lastRun ? formatDate(campaign.lastRun, "auto") : t("home.campaigns.notRun");
         return `<button type="button" class="hm-campaign" data-route="broadcast">
-          <span class="hm-campaign-copy"><strong>${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+          <span class="ov-campaign-icon ${tone}">${icon(status === "error" ? "alert" : status === "done" ? "check" : "campaigns")}</span>
+          <span class="hm-campaign-copy"><strong dir="auto">${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
           <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small></span>
           <span class="hm-campaign-side"><span class="hm-status ${tone}">${esc(label)}</span><small>${esc(when)}</small></span>
         </button>`;
       }).join("")
-      : `<div class="hm-empty">${esc(reportsCampaignsLoaded ? t("home.campaigns.empty") : t("reports.loading"))}</div>`;
+      : !reportsCampaignsLoaded
+        ? `<div class="hm-empty">${esc(t("reports.loading"))}</div>`
+        : `<div class="ov-empty"><span class="ov-empty-icon">${icon("campaigns")}</span>
+          <div class="ov-empty-copy"><strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ov20.campaigns.emptyReady", { count: num(contacts || groups) }) : t("home.campaigns.empty"))}</p></div>
+          ${contacts || groups ? `<button type="button" class="button secondary small" data-route="campaigns">${icon("play")}${esc(t("ov20.campaigns.start"))}</button>` : ""}</div>`;
 
     const quick = [
       ["compose", "home.quick.compose", 'data-route="quick-send"'],
@@ -770,25 +951,31 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       ["tools", "home.quick.tools", 'data-route="tools"']
     ];
 
-    return `<div class="page home-page">
-      ${header(greetingKey(), "", "", `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+    return `<div class="page home-page ov20">
+      ${header(greetingKey(), "", `<button type="button" class="button secondary" data-route="quick-send" data-keep-label>${icon("bolt")}${esc(t("ov20.quickSend"))}</button>`, `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
       <div class="hm-grid">
         <div class="hm-main">
-          <section class="card hm-next">${nextCard}${stepList}</section>
+          <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
+            <span class="ov-next-icon">${icon(nextIcon)}</span>${nextCard}${stepList}</section>
           <section class="card">
-            <div class="card-header"><div><h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
             <div class="hm-campaigns">${campaignRows}</div>
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa hm-side-card ${key}">
-            <div class="hm-wa-head"><span class="hm-wa-icon">${icon("wifi")}<span class="hm-dot"></span></span>
-              <div class="hm-wa-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div></div>
-            <div class="hm-wa-foot">
-              <button type="button" class="hm-metric" data-route="contacts"><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
-              <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
-              ${waAction}
+          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
+            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
+          </section>
+          <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
+            <div class="hm-wa-foot ov-metrics">
+              <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
+              <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
             </div>
+          </section>
+          <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("tools")}<h2>${esc(t("home.quick.title"))}</h2></div></div>
             <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
               const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
               // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
@@ -800,30 +987,124 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // UX 2.0 Audience (i18n-ux20-audience.js, audience.css): one header for Contacts / Recent chats / Groups / Map leads
+  // with counts, a clear next action (Create campaign once there is an audience), source tabs with icons, a Can send
+  // filter for groups and "ways to add" cards when the list is empty. Map leads is the Leads page (same tabs on top).
+  let groupsSendFilter = "";
+
+  function audienceLeadsCount() {
+    const stats = window.YAJES.leadsStats;
+    return stats && typeof stats.places === "number" ? stats.places : null;
+  }
+
+  function audienceTabs(active) {
+    const leads = audienceLeadsCount();
+    const tab = (kind, iconName, label, count) => {
+      const on = kind === active;
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="panel-tab aud-tab ${on ? "active" : ""}" role="tab" aria-selected="${on}" ${attrs}>${icon(iconName)}<span>${esc(label)}</span>${count == null ? `<span class="count" data-aud-count="${kind}" hidden></span>` : `<span class="count" data-aud-count="${kind}">${num(count)}</span>`}</button>`;
+    };
+    return `<div class="panel-tabs aud-tabs" role="tablist" aria-label="${esc(t("aud.sources"))}">
+      ${tab("contacts", "contacts", t("contacts.title"), state.counts.contacts)}
+      ${tab("recent", "clock", t("contacts.recent"), state.recentChats.length)}
+      ${tab("groups", "group", t("campaigns.groups"), state.counts.groups)}
+      ${tab("leads", "map", t("aud.tab.leads"), leads)}
+    </div>`;
+  }
+
+  // Count chips under the page title; each one opens its source.
+  function audienceStats(active) {
+    const leads = audienceLeadsCount();
+    const chip = (kind, iconName, key, count) => {
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="aud-stat ${kind === active ? "active" : ""}" ${attrs} data-aud-stat="${kind}"${count == null ? " hidden" : ""}>${icon(iconName)}<span>${esc(t(key, { count: num(count || 0) }))}</span></button>`;
+    };
+    return `<div class="aud-stats">
+      ${chip("contacts", "contacts", "aud.stat.contacts", state.counts.contacts)}
+      ${chip("groups", "group", "aud.stat.groups", state.counts.groups)}
+      ${chip("leads", "map", "aud.stat.leads", leads)}
+    </div>`;
+  }
+
+  function audienceHeader(active, titleKey, subtitleKey, actionsHtml) {
+    return `<div class="page-header aud-head">
+      <div class="aud-title"><span class="aud-mark" aria-hidden="true">${icon(active === "leads" ? "map" : active === "groups" ? "group" : active === "recent" ? "clock" : "contacts")}</span>
+        <div class="aud-title-copy"><h1>${esc(t(titleKey))}${subtitleKey ? tip(t(subtitleKey)) : ""}</h1>${audienceStats(active)}</div></div>
+      <div class="header-actions">${actionsHtml || ""}</div>
+    </div>`;
+  }
+
+  // The leads chip and tab learn the number of places once pages/leads.js has read it.
+  window.addEventListener("yajes:leads-stats", () => {
+    const leads = audienceLeadsCount();
+    if (leads == null) return;
+    document.querySelectorAll('[data-aud-count="leads"]').forEach((el) => { el.textContent = num(leads); el.hidden = false; });
+    document.querySelectorAll('[data-aud-stat="leads"]').forEach((el) => {
+      const label = el.querySelector("span");
+      if (label) label.textContent = t("aud.stat.leads", { count: num(leads) });
+      el.hidden = false;
+    });
+  });
+
+  function audienceWays() {
+    const way = (attrs, iconHtml, titleKey, bodyKey) => `<button type="button" class="aud-way" ${attrs}><span class="aud-way-icon">${iconHtml}</span><span class="aud-way-copy"><strong>${esc(t(titleKey))}</strong><small>${esc(t(bodyKey))}</small></span></button>`;
+    return `<div class="aud-ways"><h3>${esc(t("aud.ways.title"))}</h3><div class="aud-ways-grid">
+      ${way('data-action="import-contacts"', icon("upload"), "aud.ways.import", "aud.ways.importBody")}
+      ${way('data-action="paste-contacts"', icon("paste"), "aud.ways.paste", "aud.ways.pasteBody")}
+      ${way('data-action="google-menu" data-source="contacts"', GOOGLE_LOGO, "aud.ways.google", "aud.ways.googleBody")}
+      ${way('data-route="leads"', icon("map"), "aud.ways.leads", "aud.ways.leadsBody")}
+    </div></div>`;
+  }
+
+  function groupsShown() {
+    const f = groupsSendFilter;
+    if (!f) return state.groups;
+    return state.groups.filter((g) => f === "on" ? g.canSend === true : f === "off" ? g.canSend === false : g.canSend !== true && g.canSend !== false);
+  }
+
+  function groupsFooterText() {
+    return groupsSendFilter
+      ? t("aud.groupsShown", { shown: num(groupsShown().length), total: num(state.counts.groups) })
+      : t("contacts.groupCount", { count: num(state.counts.groups) });
+  }
+
+  // Opens Contacts on one of its tabs (used by the Map leads page tabs).
+  function showAudience(kind) {
+    const next = kind === "groups" || kind === "recent" ? kind : "contacts";
+    if (route === "contacts" && contactsAudience === next) return;
+    contactsAudience = next;
+    contactsQuery = "";
+    contactsSort = { key: "name", direction: 1 };
+    if (route === "contacts") { render(); autoSyncAudience(next); } else navigate("contacts");
+  }
+
   function contacts() {
     const isGroups = contactsAudience === "groups";
     const isRecent = contactsAudience === "recent";
     const total = isRecent ? state.recentChats.length : (isGroups ? state.counts.groups : state.counts.contacts);
-    const list = isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts);
+    const list = isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts);
     const syncKey = isRecent ? "contacts.syncRecent" : (isGroups ? "contacts.syncGroups" : "contacts.syncContacts");
-    return `<div class="page">
-      ${header("contacts.title", "contacts.subtitle", `
+    const hasAudience = state.counts.contacts > 0 || state.counts.groups > 0;
+    const importButton = isRecent ? "" : `<button class="button ${hasAudience ? "secondary" : "primary"}" data-keep-label data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t(hasAudience ? "aud.import" : "contacts.import"))}</button>`;
+    const campaignButton = hasAudience && !isRecent ? `<button class="button primary" data-keep-label data-action="aud-campaign" data-kind="${isGroups ? "groups" : "contacts"}">${icon("campaigns")}${esc(t("aud.createCampaign"))}</button>` : "";
+    return `<div class="page aud-page">
+      ${audienceHeader(contactsAudience, "contacts.title", "contacts.subtitle", `
         <button class="button secondary" data-action="open-browser">${icon("message")}${esc(t("contacts.openWhatsApp"))}</button>
-        ${isRecent ? "" : `<button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`)}
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <div class="panel-tabs">
-            <button class="panel-tab ${!isGroups && !isRecent ? "active" : ""}" data-audience="contacts">${esc(t("contacts.title"))}<span class="count">${num(state.counts.contacts)}</span></button>
-            <button class="panel-tab ${isRecent ? "active" : ""}" data-audience="recent">${esc(t("contacts.recent"))}<span class="count">${num(state.recentChats.length)}</span></button>
-            <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("campaigns.groups"))}<span class="count">${num(state.counts.groups)}</span></button>
-          </div>
-        </div>
+        ${importButton}${campaignButton}`)}
+      <div class="toolbar aud-toolbar">
+        <div class="toolbar-left">${audienceTabs(contactsAudience)}</div>
         <div class="toolbar-right">
-          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <label class="search-field">${icon("search")}<input id="contacts-search" type="search" value="${esc(contactsQuery)}" placeholder="${esc(t(isRecent ? "contacts.searchRecent" : isGroups ? "contacts.searchGroups" : "contacts.search"))}" autocomplete="off"></label>
+          ${isGroups && total > 0 ? `<select class="cp-select aud-send-filter" id="groups-send-filter" aria-label="${esc(t("aud.sendFilter"))}">
+            <option value=""${groupsSendFilter === "" ? " selected" : ""}>${esc(t("aud.send.all"))}</option>
+            <option value="on"${groupsSendFilter === "on" ? " selected" : ""}>${esc(t("aud.send.on"))}</option>
+            <option value="off"${groupsSendFilter === "off" ? " selected" : ""}>${esc(t("aud.send.off"))}</option>
+            <option value="unknown"${groupsSendFilter === "unknown" ? " selected" : ""}>${esc(t("aud.send.unknown"))}</option>
+          </select>` : ""}
+          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
         </div>
       </div>
-      ${isRecent ? "" : `<div class="list-actions">
+      ${isRecent || total === 0 ? "" : `<div class="list-actions">
         <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("file")}${esc(t("contacts.template"))}</button>
         <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
@@ -831,21 +1112,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <span class="spacer"></span>
         <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
       </div>`}
-      <div class="table-wrap">
-        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "campaigns" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
+      <div class="${!isGroups && !isRecent && total > 0 && window.YAJES.contactsGrid ? "cp-page" : "table-wrap"}${total === 0 ? " aud-empty-wrap" : ""}">
+        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "group" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
           <button class="button primary" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
-          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : `
+          ${isGroups ? `<button class="button secondary" data-action="import-groups">${icon("upload")}${esc(t("contacts.import"))}</button>` : ""}`) + (!isGroups && !isRecent ? audienceWays() : "") : (!isGroups && !isRecent && window.YAJES.contactsGrid) ? window.YAJES.contactsGrid.html() : `
           <table>
             <thead><tr>
-              <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
+              <th style="width:${isGroups ? "60%" : "34%"}"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
               ${isGroups ? "" : `<th style="width:36%"><button class="th-sort ${contactsSort.key === "phone" ? "active" : ""}" data-sort="phone">${esc(t("contacts.table.number"))}${contactsSort.key === "phone" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>`}
               <th>${esc(t(isGroups ? "contacts.table.sendable" : isRecent ? "contacts.table.type" : "contacts.table.status"))}</th>
               ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "120px"}">${esc(t("contacts.table.action"))}</th>`}
             </tr></thead>
             <tbody id="contacts-rows">${contactsRows(list, isGroups, isRecent)}</tbody>
           </table>
-          <div class="table-footer"><span id="contacts-footer">${esc(t(isRecent ? "contacts.recentCount" : isGroups ? "contacts.groupCount" : "contacts.count", { count: num(total) }))}</span></div>`}
+          <div class="table-footer"><span id="contacts-footer">${esc(isGroups ? groupsFooterText() : t(isRecent ? "contacts.recentCount" : "contacts.count", { count: num(total) }))}</span></div>`}
       </div>
     </div>`;
   }
@@ -862,7 +1143,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!query) return true;
       return [item.name, item.phone, item.id, item.groupId].some((value) => String(value || "").toLowerCase().includes(query));
     });
-    if (!list.length) return "";
+    if (!list.length) return isGroups && groupsSendFilter && state.groups.length ? `<tr><td colspan="2"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>` : "";
     if (!filtered.length) {
       return `<tr><td colspan="${isGroups ? 2 : 4}"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>`;
     }
@@ -871,7 +1152,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const name = item.name || t("contacts.groupUnnamed");
         return `<tr>
           <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "G").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-          <td>${item.canSend === false ? `<span class="badge proxy">${esc(t("common.off"))}</span>` : `<span class="badge default">${icon("check")}${esc(t("common.on"))}</span>`}</td>
+          <td>${item.canSend === false ? `<span class="aud-can off" data-tip="${esc(t("aud.canOffTip"))}">${icon("x")}${esc(t("aud.canOff"))}</span>` : item.canSend === true ? `<span class="aud-can on">${icon("check")}${esc(t("aud.canOn"))}</span>` : `<span class="aud-can unknown" data-tip="${esc(t("aud.canUnknownTip"))}">${icon("clock")}${esc(t("aud.canUnknown"))}</span>`}</td>
         </tr>`;
       }
       if (isRecent) {
@@ -898,6 +1179,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function bindContactsSearch() {
+    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
@@ -906,6 +1188,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         }
       }).catch(() => { });
     }
+    if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
     input.addEventListener("input", () => {
@@ -913,7 +1196,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
-      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts), isGroups, isRecent);
+      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
+    });
+    const sendFilter = document.getElementById("groups-send-filter");
+    if (sendFilter) sendFilter.addEventListener("change", () => {
+      groupsSendFilter = sendFilter.value;
+      const rows = document.getElementById("contacts-rows");
+      if (rows) rows.innerHTML = contactsRows(groupsShown(), true, false);
+      const footer = document.getElementById("contacts-footer");
+      if (footer) footer.textContent = groupsFooterText();
     });
   }
 
@@ -961,6 +1252,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // Variations: the engine keeps five message slots per audience (save-message variant 0-4). The page shows one
+  // editor; the other slots appear as small chips only when one holds text or files, or after "Add variation".
+  function usedVariants(audienceName) {
+    const texts = state.messages[audienceName] || blank();
+    let last = 0;
+    for (let i = 1; i < 5; i++) {
+      const files = (state.campaign.attachments[audienceName + ":" + i] || []).length;
+      if (String(texts[i] || "").trim() || files || (composerButtons[audienceName + ":" + i] || []).length) last = i;
+    }
+    return last + 1;
+  }
+
+  function shownVariants() {
+    const opened = extraVariants[audience] || 0;
+    return Math.min(5, Math.max(usedVariants(audience), opened, variant + 1));
+  }
+
+  function variationBarHtml() {
+    const shown = shownVariants();
+    if (shown <= 1) return "";
+    const chips = [];
+    for (let i = 0; i < shown; i++) {
+      const label = i === 0 ? t("compose3.main") : t("compose3.variation", { n: num(i + 1) });
+      const active = i === variant;
+      chips.push(`<span class="cmp-var${active ? " active" : ""}"><button type="button" class="cmp-var-pick" data-variant="${i}" aria-pressed="${active}">${esc(label)}</button>${i > 0 && active ? `<button type="button" class="cmp-var-x" data-action="compose3-remove-variation" data-index="${i}" title="${esc(t("compose3.removeVariation"))}" aria-label="${esc(t("compose3.removeVariation"))}">${icon("x")}</button>` : ""}</span>`);
+    }
+    return `<div class="cmp-vars" role="group" aria-label="${esc(t("compose3.variations"))}">${chips.join("")}<span class="cmp-vars-hint">${esc(t("compose3.variationsHint"))}</span></div>`;
+  }
+
   function composer() {
     const isGroups = audience === "groups";
     const texts = state.messages[audience] || blank();
@@ -970,66 +1290,62 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const options = templateOptionsHtml();
-    return `<div class="page">
-      ${header("composer.title", "composer.subtitle", `
-        <button class="button secondary" data-action="open-buttons">${icon("buttons")}${esc(t("composer.buttons"))}</button>
-        <button class="button secondary" data-action="save-template">${icon("star")}${esc(t("composer.saveTemplate"))}</button>
+    const canAdd = shownVariants() < 5;
+    return `<div class="page page-compose3">
+      ${header("composer.title", "compose3.subtitle", `
+        <button class="button secondary" data-action="ux19-test-composer" title="${esc(t("ux19.test"))}" aria-label="${esc(t("ux19.test"))}">${icon("message")}${esc(t("ux19.test"))}</button>
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
-      <div class="toolbar">
-        <div class="panel-tabs">
-          <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
-          <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
-        </div>
-        ${connected ? "" : `<div class="toolbar-right"><span class="notice compact">${icon("plug")}<span>${esc(t("composer.connectionNotReady"))}</span></span></div>`}
-      </div>
-      <div class="composer-grid">
-        <div class="card composer-card">
-          <div class="composer-head">
-            <div class="toolbar">
-              <div class="variant-bar">
-                ${[0, 1, 2, 3, 4].map((i) => `<button class="variant-tab ${i === variant ? "active" : ""}" data-variant="${i}">${esc(t("composer.variant", { n: i + 1 }))}</button>`).join("")}
+      <div class="cmp-grid">
+        <section class="card cmp-editor">
+          <div class="cmp-top">
+            <div class="cmp-audience-slot" id="composer-audience-slot" data-slot="audience-picker">
+              <div class="panel-tabs">
+                <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
+                <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
               </div>
-              <div class="toolbar-right">
-                <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
-                  <option value="">${esc(t("composer.templateNone"))}</option>${options}
-                </select>
-                <button class="button secondary small" data-action="delete-template" title="${esc(t("common.delete"))}" aria-label="${esc(t("common.delete"))}">${icon("trash")}</button>
-              </div>
+            </div>
+            <div class="cmp-template">
+              <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
+                <option value="">${esc(t("compose3.templatePick"))}</option>${options}
+              </select>
+              <button type="button" class="icon-button" data-action="delete-template" title="${esc(t("compose3.deleteTemplate"))}" aria-label="${esc(t("compose3.deleteTemplate"))}">${icon("trash")}</button>
+              <button type="button" class="button secondary small" data-action="save-template">${icon("star")}${esc(t("compose3.saveTemplate"))}</button>
             </div>
           </div>
-          <div class="composer-body">
-            <div class="format-bar">
-              <button type="button" class="format-button" data-format="bold" title="${esc(t("ux16.bold"))}" aria-label="${esc(t("ux16.bold"))}"><strong>B</strong></button>
-              <button type="button" class="format-button" data-format="italic" title="${esc(t("ux16.italic"))}" aria-label="${esc(t("ux16.italic"))}"><em>I</em></button>
-              <button type="button" class="format-button" data-format="strike" title="${esc(t("ux16.strike"))}" aria-label="${esc(t("ux16.strike"))}"><s>S</s></button>
-              <button type="button" class="format-button" data-format="mono" title="${esc(t("ux16.mono"))}" aria-label="${esc(t("ux16.mono"))}"><code>{ }</code></button>
-              <div class="attach-wrap">
-                <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
-                <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
-                  ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
-                </div>
-              </div>
-              <div class="emoji-wrap">
-                <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
-                <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
-                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
-                </div>
+          ${variationBarHtml()}
+          <div class="format-bar cmp-format">
+            <button type="button" class="format-button" data-format="bold" title="${esc(t("compose3.bold"))}" aria-label="${esc(t("compose3.bold"))}"><strong>B</strong></button>
+            <button type="button" class="format-button" data-format="italic" title="${esc(t("compose3.italic"))}" aria-label="${esc(t("compose3.italic"))}"><em>I</em></button>
+            <button type="button" class="format-button" data-format="strike" title="${esc(t("compose3.strike"))}" aria-label="${esc(t("compose3.strike"))}"><s>S</s></button>
+            <button type="button" class="format-button" data-format="mono" title="${esc(t("compose3.mono"))}" aria-label="${esc(t("compose3.mono"))}"><code>{ }</code></button>
+            <span class="cmp-sep" aria-hidden="true"></span>
+            <div class="attach-wrap">
+              <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
+              <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
+                ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
               </div>
             </div>
-            <textarea id="composer-text" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
-            <div class="composer-meta"><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span><span id="composer-save-state" class="subtle"></span></div>
-            <div class="attach-list" id="attach-list">${attachmentListHtml()}</div>
-            <div class="token-row">
+            <div class="emoji-wrap">
+              <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
+              <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
+                ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
+              </div>
+            </div>
+            <button type="button" class="format-button attach-button" data-action="open-buttons">${icon("plus")}<span>${esc(t("composer.buttons"))}</span></button>
+            <button type="button" class="format-button cmp-clear" data-action="clear-message" title="${esc(t("composer.clear"))}" aria-label="${esc(t("composer.clear"))}">${icon("trash")}</button>
+          </div>
+          <div class="cmp-body">
+            <textarea id="composer-text" dir="auto" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
+            <div class="composer-meta"><span><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span> <span id="composer-save-state" class="subtle"></span></span>${canAdd ? `<button type="button" class="cmp-link" data-action="compose3-add-variation">${icon("plus")}${esc(t("compose3.addVariation"))}</button>` : ""}</div>
+            <div class="attach-list cmp-files" id="attach-list">${attachmentListHtml()}</div>
+            <div class="token-row cmp-tokens">
               <span class="token-label">${esc(t("composer.variables"))}</span>
               ${variableChipsHtml()}
             </div>
             <div id="composer-kit"></div>
           </div>
-          <div class="composer-actions">
-            <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
-          </div>
-        </div>
-        <div class="preview-column">
+        </section>
+        <aside class="cmp-side">
           <div class="phone-shell">
             <div class="phone-top">
               <div class="phone-avatar"><img src="logo.png" alt="Yajes" width="34" height="34"></div>
@@ -1042,10 +1358,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             </div>
             <div class="phone-note" id="preview-note">${esc(previewNote())}</div>
           </div>
-          <div class="card pad preview-side-card">
-            <div class="audience-row"><span>${esc(t("composer.audience"))}${tip(t("composer.deliveryNote"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
+          <div class="cmp-facts">
+            <span>${icon("contacts")}<strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></span>
+            <span class="cmp-conn ${connected ? "ok" : ""}">${connected ? `<span class="status-dot connected"></span>${esc(t("composer.connectionReady"))}` : `${icon("plug")}<button type="button" class="cmp-link" data-action="connect">${esc(t("composer.connectionNotReady"))}</button>`}</span>
           </div>
-        </div>
+        </aside>
       </div>
     </div>`;
   }
@@ -1120,34 +1437,59 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return t("composer.sizeKb", { size: format(Math.max(1, value / 1024)) });
   }
 
+  // One look for an attachment everywhere (composer list, Quick send): a real thumbnail for images, a poster tile
+  // for video, a file card with name, size and type for documents and audio, and a remove button.
+  function fileTypeLabel(item) {
+    const fromName = String(item.name || "").split(".").pop();
+    const type = String(item.type || (fromName && fromName !== item.name ? fromName : "") || "").toUpperCase();
+    return type.slice(0, 5);
+  }
+
+  function attachmentCardHtml(item, options) {
+    const opts = options || {};
+    const missing = item.exists === false;
+    const kind = item.kind || "document";
+    const type = fileTypeLabel(item);
+    const detail = missing ? t("composer.attachMissing") : [t("composer.attachKind." + kind), type, item.size ? fileSize(item.size) : ""].filter(Boolean).join(" · ");
+    const thumb = kind === "image" && item.thumb && !missing
+      ? `<img class="att-thumb-img" src="${esc(item.thumb)}" alt="" loading="lazy" decoding="async">`
+      : `<span class="att-glyph">${icon(attachmentIcon(kind))}</span>${kind === "video" ? `<span class="att-play">${icon("play")}</span>` : ""}${(kind === "document" || kind === "audio") && type ? `<span class="att-ext">${esc(type)}</span>` : ""}`;
+    const removeAction = opts.removeAction || "attach-remove";
+    const removeLabel = opts.removeLabel || t("composer.attachRemove");
+    const caption = opts.caption === false ? "" : (item.captionAllowed
+      ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
+      : (kind === "audio" ? `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>` : ""));
+    return `<div class="att-card kind-${esc(kind)}${missing ? " missing" : ""}">
+      <div class="att-thumb kind-${esc(kind)}">${thumb}</div>
+      <div class="att-copy">
+        <strong title="${esc(item.name)}"><bdi dir="auto">${esc(item.name)}</bdi></strong>
+        <small>${esc(detail)}</small>
+        ${caption}
+      </div>
+      <button type="button" class="icon-button att-remove" data-action="${esc(removeAction)}" data-id="${esc(item.id)}" title="${esc(removeLabel)}" aria-label="${esc(removeLabel)}">${icon("x")}</button>
+    </div>`;
+  }
+
   function attachmentListHtml() {
-    return currentAttachments().map((item) => {
-      const missing = item.exists === false;
-      const detail = missing ? t("composer.attachMissing") : t("composer.attachKind." + item.kind) + " · " + fileSize(item.size);
-      const caption = item.captionAllowed
-        ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
-        : `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>`;
-      return `<div class="attach-item${missing ? " missing" : ""}">
-        <span class="attach-icon kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}</span>
-        <div class="attach-copy">
-          <div class="attach-name"><strong title="${esc(item.name)}"><bdi>${esc(item.name)}</bdi></strong><small>${esc(detail)}</small></div>
-          ${caption}
-        </div>
-        <button type="button" class="icon-button attach-remove" data-action="attach-remove" data-id="${esc(item.id)}" title="${esc(t("composer.attachRemove"))}" aria-label="${esc(t("composer.attachRemove"))}">${icon("x")}</button>
-      </div>`;
-    }).join("");
+    return currentAttachments().map((item) => attachmentCardHtml(item)).join("");
   }
 
   function previewFilesHtml() {
     return currentAttachments().map((item) => {
       const caption = item.captionAllowed && String(item.caption || "").trim() ? `<div class="wa-caption">${formatWhatsApp(previewVariables(item.caption))}</div>` : "";
+      const stamp = `<time>${formatClock()} <span class="tick">✓✓</span></time>`;
       if (item.kind === "audio") {
-        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span><time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span>${stamp}</div>`;
+      }
+      if (item.kind === "image" && item.thumb && item.exists !== false) {
+        return `<div class="wa-bubble wa-file wa-media"><img class="wa-media-img" src="${esc(item.thumb)}" alt="${esc(item.name)}" decoding="async">${caption}${stamp}</div>`;
       }
       if (item.kind === "image" || item.kind === "video") {
-        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+        const extra = item.kind === "video" ? `<span class="wa-play">${icon("play")}</span>` : "";
+        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${extra || icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span>${item.size ? `<small>${esc(fileSize(item.size))}</small>` : ""}</div>${caption}${stamp}</div>`;
       }
-      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon">${icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc(fileSize(item.size))}</small></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+      const type = fileTypeLabel(item);
+      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon wa-doc-ext">${type ? esc(type) : icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc([type, fileSize(item.size)].filter(Boolean).join(" · "))}</small></span></div>${caption}${stamp}</div>`;
     }).join("");
   }
 
@@ -1382,7 +1724,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const select = document.getElementById("template-select");
       if (!select) return;
       const value = select.value;
-      select.innerHTML = `<option value="">${esc(t("composer.templateNone"))}</option>${templateOptionsHtml()}`;
+      select.innerHTML = `<option value="">${esc(t(route === "composer" ? "compose3.templatePick" : "composer.templateNone"))}</option>${templateOptionsHtml()}`;
       select.value = value;
     }).catch(() => { libraryLoadedAt = 0; });
   }
@@ -1406,7 +1748,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       clearTimeout(composerSaveTimer);
       const saveState = document.getElementById("composer-save-state");
       if (saveState) saveState.textContent = "…";
-      composerSaveTimer = setTimeout(() => saveComposer(), 500);
+      composerSaveTimer = setTimeout(() => { composerSaveTimer = null; saveComposer(); }, 500);
     });
     textarea.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -1563,10 +1905,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function renderLaunchPanel() {
     const panel = document.getElementById("launch-panel");
     if (!panel || route !== "campaigns") return;
-    const recipients = audience === "groups" ? state.counts.groups : state.counts.contacts;
     const texts = state.messages[audience] || blank();
     const messages = texts.filter((text, index) => text.trim() || (state.campaign.attachments[audience + ":" + index] || []).length).length;
-    panel.innerHTML = launchPanelHtml(recipients, messages);
+    panel.innerHTML = launchPanelHtml(launchRecipients(), messages);
   }
 
   function launchDayOptions() {
@@ -1592,6 +1933,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       options.push({ value: pad2(hour) + ":" + pad2(minute), label: h12 + ":" + pad2(minute) + " " + suffix });
     }
     return options;
+  }
+
+  // Contacts: the audience picker's choice (saved lists, picked contacts or all); groups: every group.
+  function launchRecipients() {
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) return picker.count();
+    return audience === "groups" ? state.counts.groups : state.counts.contacts;
   }
 
   function launchPanelHtml(recipients, messageCount) {
@@ -1635,7 +1983,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
     const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
+    const picker = window.YAJES.audiencePicker;
+    if (!isGroups && picker) {
+      picker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
+      recipients = picker.ready() ? picker.count() : recipients;
+    }
+    const to = !isGroups && picker ? `<div class="launch-section"><span class="launch-label">${esc(t("qs.to"))}</span>${picker.html()}</div>` : "";
     return head + `<div class="card-body">
+      ${to}
       <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
       <div class="launch-section"><span class="launch-label">${esc(t("launch.when"))}</span>
         <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.when"))}">
@@ -1655,7 +2010,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
       </details>
       ${blocked && (accounts.length || blocked !== t("launch.noAccounts")) ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
-      <button type="button" class="button primary w-full mt-12" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+      <div class="launch-go">
+        <button type="button" class="button primary" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+        <button type="button" class="button secondary" data-action="ux19-test-launch" ${messageCount ? "" : "disabled"}>${icon("message")}${esc(t("ux19.testShort"))}</button>
+      </div>
       ${state.running ? `<p class="launch-hint">${esc(t("launch.running"))}</p>` : ""}
     </div>`;
   }
@@ -1674,6 +2032,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       at: later ? launch.day + "T" + launch.time : "",
       repeat: later ? launch.repeat : "once"
     };
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
+    // 1.0.19: who gets it, who is skipped and why, and how long it takes; Start is on that screen.
+    if (window.YAJES.ux19) window.YAJES.ux19.review(payload, { later, at: payload.at, onStart: () => sendLaunch(payload) });
+    else sendLaunch(payload);
+  }
+
+  function sendLaunch(payload) {
+    if (launch.busy) return;
     launch.busy = true;
     renderLaunchPanel();
     bridge.send("campaign.start", payload).then((data) => {
@@ -1725,6 +2092,45 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
   }
 
+  // ----- 1.0.19: Send a test to me / getting-started checklist -----
+  function pickerPayload() {
+    const picker = window.YAJES.audiencePicker;
+    return audience !== "groups" && picker && picker.ready() ? picker.payload() : undefined;
+  }
+
+  function testComposer(element) {
+    if (!window.YAJES.ux19) return;
+    if (composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; }
+    // The text is saved first; the app reads the saved message, files and buttons for the test.
+    saveComposer();
+    window.YAJES.ux19.test({ audience, variant, recipients: pickerPayload() }, element);
+  }
+
+  function testLaunch(element) {
+    if (!window.YAJES.ux19) return;
+    window.YAJES.ux19.test({ audience, variant: 0, recipients: pickerPayload() }, element);
+  }
+
+  let getStarted = null;
+  let getStartedAt = 0;
+  function loadGetStarted(force) {
+    if (!bridge.available || (!force && Date.now() - getStartedAt < 15000)) return;
+    getStartedAt = Date.now();
+    bridge.send("getstarted.state", {}, 15000).then((data) => {
+      const before = JSON.stringify(getStarted);
+      getStarted = data || {};
+      if (route === "home" && before !== JSON.stringify(getStarted)) render();
+    }).catch(() => { getStartedAt = 0; });
+  }
+
+  function hideGetStarted() {
+    bridge.send("getstarted.hide", { hidden: true }).then(() => {
+      getStarted = Object.assign({}, getStarted, { hidden: true });
+      toast(t("ux19.gs.hidden"), "success");
+      if (route === "home") render();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
   function stepRow(number, done, title, description, action, iconName) {
     return `<div class="step ${done ? "done" : ""}">
       <span class="step-marker">${done ? icon("check") : number}</span>
@@ -1733,52 +2139,136 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
-  function tools() {
-    const query = toolQuery.trim().toLowerCase();
-    const categories = [
-      { id: "all", key: "tools.category.all" },
-      { id: "collect", key: "tools.category.collect" },
-      { id: "groups", key: "tools.category.groups" },
-      { id: "automate", key: "tools.category.automate" },
-      { id: "leads", key: "tools.category.leads" }
-    ];
+  // ----- ux20: Tools hub grouped by job (search ranks with the palette's bilingual finder) -----
+  // The catalog (id, title, summary, category) comes from ToolsHub.CatalogForWeb(); this only decides which
+  // job group each tool shows under. A tool missing here falls back to its own category, so new tools still show.
+  const TOOL_JOBS = [
+    { id: "collect", icon: "download", tools: ["GrabGroupMembers", "GrabActiveGroupMembers", "ContactListGrabber", "GrabChatList", "PollReport", "SavedNumbers"] },
+    { id: "groups", icon: "group", tools: ["AutoGroupJoiner", "GroupFinder", "GetWhatsAppGroupLinksfromweb", "GroupLinkVerify", "BulkGroupGenerator", "BulkAddGroupMembers"] },
+    { id: "leads", icon: "map", tools: ["GoogleMagDataExtractor", "WebsiteEmailMobileExtractor", "SocialMediaExtractor", "GoogleContactCSVGenerator", "GoogleContactsSync"] },
+    { id: "automate", icon: "bot", tools: ["WhatsAppAutoreplyBot", "AIReply", "BroadcastStudio", "Scheduler", "MessageTemplates"] },
+    { id: "safety", icon: "shield", tools: ["WhatsAppNumberFilter", "WhatsAppWarmer", "WhatsAppWarmerGroup", "SafetyCenter"] }
+  ];
+  // Tool id -> the web page it opens (mirrors YajesForm.OpenToolSwitch); used only to load a page's script when
+  // the pointer rests on its tile, so the click opens it at once. Pages still load only when they are about to open.
+  const TOOL_PAGE_ROUTES = {
+    GrabActiveGroupMembers: "active-members", ContactListGrabber: "save-contacts", GrabChatList: "chat-export", PollReport: "poll-results",
+    AutoGroupJoiner: "group-joiner", GetWhatsAppGroupLinksfromweb: "group-links", GroupFinder: "group-finder", BulkGroupGenerator: "create-groups",
+    BulkAddGroupMembers: "add-members", GroupLinkVerify: "check-links", WhatsAppAutoreplyBot: "auto-reply", WhatsAppNumberFilter: "number-checker",
+    WhatsAppWarmer: "warm-up", Scheduler: "schedules", WebsiteEmailMobileExtractor: "web-contacts", SocialMediaExtractor: "social-finder",
+    WhatsAppWarmerGroup: "group-warm-up", AIReply: "ai-reply", BroadcastStudio: "broadcast", SavedNumbers: "saved-numbers",
+    GoogleContactsSync: "google-sync", MessageTemplates: "templates", SafetyCenter: "safety"
+  };
+
+  function toolJob(tool) {
+    for (let i = 0; i < TOOL_JOBS.length; i++) if (TOOL_JOBS[i].tools.indexOf(tool.id) >= 0) return TOOL_JOBS[i].id;
+    const category = String(tool.category || "").toLowerCase();
+    return TOOL_JOBS.some((job) => job.id === category) ? category : "automate";
+  }
+
+  function toolJobOrder(tool) {
+    const job = TOOL_JOBS.find((item) => item.id === toolJob(tool));
+    const index = job ? job.tools.indexOf(tool.id) : -1;
+    return index < 0 ? 99 : index;
+  }
+
+  function jobLabel(id, long) {
+    const key = "ux20.tools.job." + id + (long ? ".title" : "");
+    const value = t(key);
+    if (value !== key) return value;
+    const old = t("tools.category." + id);
+    return old === "tools.category." + id ? id : old;
+  }
+
+  // Tools that match the search, best first. Uses the palette's finder (Arabic and English words, synonyms,
+  // Arabic letter forms); a plain text match when it is not there.
+  function searchTools(list, query) {
+    const finder = window.YAJES.search;
+    if (finder && typeof finder.score === "function") {
+      return list.map((tool) => ({ tool, score: finder.score(query, { id: tool.id, title: toolTitle(tool), sub: toolDescription(tool), keywords: (finder.keywords ? finder.keywords("tool", tool.id, tool) : "") + " " + jobLabel(toolJob(tool), true) + " " + jobLabel(toolJob(tool)) }) }))
+        .filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).map((entry) => entry.tool);
+    }
+    const lower = query.toLowerCase();
+    return list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool), jobLabel(toolJob(tool), true)].some((value) => String(value || "").toLowerCase().includes(lower)));
+  }
+
+  function toolsVisible() {
+    const query = toolQuery.trim();
     let list = state.tools.slice();
     if (toolFavoritesOnly) list = list.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    if (toolCategory !== "all") list = list.filter((tool) => String(tool.category || "").toLowerCase() === toolCategory);
-    if (query) {
-      list = list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool)].some((value) => String(value || "").toLowerCase().includes(query)));
-    }
+    if (toolCategory !== "all") list = list.filter((tool) => toolJob(tool) === toolCategory);
+    if (query) list = searchTools(list, query);
+    else list.sort((a, b) => toolJobOrder(a) - toolJobOrder(b));
+    return list;
+  }
+
+  function tools() {
+    const query = toolQuery.trim();
+    const all = state.tools;
+    if (!TOOL_JOBS.some((job) => job.id === toolCategory) && toolCategory !== "all") toolCategory = "all";
+    const list = toolsVisible();
+    const jobs = TOOL_JOBS.map((job) => Object.assign({}, job, { items: all.filter((tool) => toolJob(tool) === job.id).sort((a, b) => toolJobOrder(a) - toolJobOrder(b)) })).filter((job) => job.items.length);
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const favoritesList = state.tools.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    const showSections = !toolFavoritesOnly && toolCategory === "all" && !query;
-    const cards = list.map(toolCard).join("");
-    return `<div class="page">
-      ${header("tools.title", "tools.subtitle", "")}
-      <div class="toolbar">
-        <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("tools.search"))}" autocomplete="off"></label></div>
-        <div class="toolbar-right"><button class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites">${icon("star")}${esc(t("tools.favorites"))}</button></div>
+    const favoritesList = all.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    const grouped = !toolFavoritesOnly && toolCategory === "all" && !query;
+    const chip = (id, label, count) => `<button type="button" class="category-chip ${!toolFavoritesOnly && toolCategory === id ? "active" : ""}" data-category="${id}" aria-pressed="${!toolFavoritesOnly && toolCategory === id}">${esc(label)}<span class="tools20-chip-count">${esc(num(count))}</span></button>`;
+    const strip = (label, iconName, items, kind) => items.length ? `<div class="tools20-strip ${kind}"><span class="tools20-strip-label">${icon(iconName)}${esc(label)}</span><div class="recent-tools">${items.map((tool) => `<button type="button" class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div></div>` : "";
+
+    let body;
+    if (!all.length) {
+      body = emptyState("tools", t("ux20.tools.noneTitle"), t("ux20.tools.noneBody"), "");
+    } else if (toolFavoritesOnly && !favoritesList.length) {
+      body = emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`);
+    } else if (grouped) {
+      body = `<div class="tools20-groups">${jobs.map((job) => `<section class="tools20-group" data-job="${job.id}" aria-labelledby="tools20-h-${job.id}">
+          <header class="tools20-group-head">
+            <span class="tools20-group-icon">${icon(job.icon)}</span>
+            <span class="tools20-group-copy"><h2 id="tools20-h-${job.id}">${esc(jobLabel(job.id, true))}</h2><small>${esc(t("ux20.tools.job." + job.id + ".body"))}</small></span>
+            <button type="button" class="tools20-count" data-category="${job.id}" title="${esc(t("ux20.tools.showOnly", { name: jobLabel(job.id, true) }))}">${esc(t("tools.count", { count: num(job.items.length) }))}</button>
+          </header>
+          <div class="tools20-rows">${job.items.map((tool) => toolRow(tool, false)).join("")}</div>
+        </section>`).join("")}</div>`;
+    } else if (!list.length) {
+      body = emptyState("search", t("tools.emptyTitle"), query ? t("ux20.tools.noMatch", { query: query }) : t("tools.emptyBody"),
+        `${query ? `<button class="button secondary" data-action="tools-clear-search">${icon("x")}${esc(t("ux20.tools.clearSearch"))}</button>` : ""}${toolCategory !== "all" || toolFavoritesOnly ? `<button class="button primary" data-action="tools-show-all">${esc(t("tools.all"))}</button>` : ""}`);
+    } else {
+      const heading = query ? t("ux20.tools.results") : toolFavoritesOnly ? t("tools.favorites") : jobLabel(toolCategory, true);
+      body = `<div class="section-heading"><h2>${esc(heading)}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}${query ? ` · ${esc(t("ux20.tools.enterHint"))}` : ""}</span></div>
+        <div class="tools20-results">${list.map((tool, index) => toolRow(tool, !!query, query && index === 0)).join("")}</div>`;
+    }
+
+    return `<div class="page tools20">
+      ${header("tools.title", "tools.subtitle", "", "")}
+      <div class="tools20-meta">
+        <span class="tools20-pill">${icon("tools")}${esc(t("tools.count", { count: num(all.length) }))}</span>
+        <span class="tools20-pill">${icon("layers")}${esc(t("ux20.tools.groupsCount", { count: num(jobs.length) }))}</span>
+        <span class="tools20-pill">${icon("bolt")}${esc(t("ux20.tools.oneClick"))}</span>
       </div>
-      <div class="tool-categories">
-        ${categories.map((category) => `<button class="category-chip ${!toolFavoritesOnly && toolCategory === category.id ? "active" : ""}" data-category="${category.id}">${esc(t(category.key))}</button>`).join("")}
+      <div class="toolbar tools20-toolbar">
+        <div class="toolbar-left"><label class="search-field tools20-search">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("ux20.tools.searchPlaceholder"))}" aria-label="${esc(t("tools.search"))}" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label></div>
+        <div class="toolbar-right"><button type="button" class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites" aria-pressed="${toolFavoritesOnly}">${icon("star")}${esc(t("tools.favorites"))}${favoritesList.length ? `<span class="tools20-chip-count">${esc(num(favoritesList.length))}</span>` : ""}</button></div>
       </div>
-      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
-      ${toolFavoritesOnly && !favoritesList.length ? emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`) : `
-        <div class="section-heading"><h2>${esc(toolFavoritesOnly ? t("tools.favorites") : toolCategory === "all" ? t("tools.all") : t("tools.category." + toolCategory))}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}</span></div>
-        ${list.length ? `<div class="tool-grid">${cards}</div>` : emptyState("search", t("tools.emptyTitle"), t("tools.emptyBody"), "")}`}
+      <div class="tool-categories" role="group" aria-label="${esc(t("ux20.tools.filterLabel"))}">
+        ${chip("all", t("tools.category.all"), all.length)}
+        ${jobs.map((job) => chip(job.id, jobLabel(job.id), job.items.length)).join("")}
+      </div>
+      ${grouped ? strip(t("tools.favorites"), "star", favoritesList.slice(0, 6), "favorites") + strip(t("tools.recent"), "clock", recent, "recent") : ""}
+      ${body}
     </div>`;
   }
 
-  function toolCard(tool) {
+  function toolRow(tool, showJob, first) {
     const favorite = favorites.indexOf(tool.id) >= 0;
     const title = toolTitle(tool);
-    return `<div class="tool-card">
-      <div class="tool-card-top">
-        <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
-        <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
-      </div>
-      <h3>${esc(title)}</h3>
-      <p>${esc(toolDescription(tool))}</p>
-      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
+    const description = toolDescription(tool);
+    const job = toolJob(tool);
+    return `<div class="tool-row ${first ? "first-match" : ""}" data-job="${job}">
+      <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
+      <span class="tool-row-copy"><strong>${esc(title)}</strong><small title="${esc(description)}">${esc(description)}</small>${showJob ? `<em class="tools20-job-tag">${esc(jobLabel(job))}</em>` : ""}</span>
+      ${first ? `<kbd class="tools20-enter" aria-hidden="true">Enter ↵</kbd>` : ""}
+      <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(favorite ? t("ux20.tools.unstar") : t("ux20.tools.star"))}" aria-label="${esc((favorite ? t("ux20.tools.unstar") : t("ux20.tools.star")) + ": " + title)}" aria-pressed="${favorite}">${icon("star")}</button>
+      <span class="tool-row-go" aria-hidden="true">${icon("chevron")}</span>
+      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" data-tool-route="${esc(TOOL_PAGE_ROUTES[tool.id] || "")}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
 
@@ -1792,12 +2282,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function accounts() {
+    ccLoad(false);
     const list = accountsCache || [];
     const conn = connectionCopy();
     const key = connectionKey();
     const connected = key === "connected";
-    const chipKind = connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "neutral";
-    const chip = `<span class="status-chip ${chipKind}"><span class="status-dot ${key}"></span>${esc(connectionValue())}</span>`;
     const rows = list.map((account) => {
       const name = account.name || account.sessionName || "—";
       // Skip the Arabic article so "المبيعات" shows م, not ا.
@@ -1805,7 +2294,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="account-card">
         <div class="account-avatar">${esc(letter.toUpperCase())}</div>
         <div class="account-copy"><strong><span class="truncate">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>${account.proxy ? `<small>${esc(t("accounts.proxy"))}: <bdi dir="ltr">${esc(account.proxy)}</bdi></small>` : ""}</div>
-        ${account.isDefault ? chip : ""}
+        <span class="cc-chips">${ccAccountChips(account, true)}</span>
         <div class="account-actions">
           ${account.isDefault ? "" : `<button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" aria-label="${esc(t("accounts.setDefault"))}">${icon("star")}</button>`}
           <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxyTitle"))}" aria-label="${esc(t("accounts.proxyTitle"))}">${icon("server")}</button>
@@ -1828,8 +2317,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
           : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2></div>
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}</div>
       ${body}
+      <div class="cc-tiles">
+        <button type="button" class="cc-tile" data-route="warm-up"><span class="cc-link-icon">${icon("flame")}</span><span class="cc-link-copy"><strong>${esc(t("cc.warm.accounts"))}</strong><small>${esc(t("cc.tile.warm"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-route="safety"><span class="cc-link-icon">${icon("shield")}</span><span class="cc-link-copy"><strong>${esc(t("cc.safety.open"))}</strong><small>${esc(t("cc.tile.safety"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-action="open-control-center"><span class="cc-link-icon">${icon("gauge")}</span><span class="cc-link-copy"><strong>${esc(t("cc.tab"))}</strong><small>${esc(t("cc.tile.control"))}</small></span>${icon("chevron")}</button>
+      </div>
     </div>`;
   }
 
@@ -2398,7 +2892,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!auto) toast(error.message || t("settings.updateFailed"), "error");
     }).finally(() => {
       updateCheckInFlight = false;
-      if (route === "settings" && settingsTab === "about") render();
+      if (route === "settings" && (settingsTab === "about" || settingsTab === "overview")) render();
     });
   }
 
@@ -2441,7 +2935,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     google = Object.assign({}, google, next);
     googleLoaded = true;
     if (google.connected) googleReview = false;
-    if (route === "settings" && settingsTab === "integrations") render();
+    if (route === "settings" && (settingsTab === "integrations" || settingsTab === "overview")) render();
   }
 
   function loadGoogleStatus() {
@@ -2708,12 +3202,281 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   }
 
+  // ----- UX 2.0: Control center (Settings › Control center, and the health chips on Accounts) -----
+  // One screen for accounts, safety and setup. Everything shown comes from the app: the connection the app already
+  // tracks (WaReadiness, through state.connection), list-accounts, warm-up.accounts (which account windows are open),
+  // warm-up.state, safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
+  // saved key) as on its own tab, so nothing is saved twice or in a new place.
+  const cc = { loading: false, loaded: false, at: 0, safety: null, warm: null, open: null, busy: false };
+
+  function ccShown() {
+    return route === "accounts" || (route === "settings" && settingsTab === "overview");
+  }
+
+  function ccRender() {
+    if (ccShown()) render();
+  }
+
+  function ccLoad(force) {
+    if (cc.loading || (!force && cc.loaded && Date.now() - cc.at < 15000)) return;
+    cc.loading = true;
+    // Deferred: this runs while a page is being drawn, and loadAccounts draws on its own.
+    setTimeout(() => {
+      if (accountsCache === null && !loadingAccounts) loadAccounts();
+      if (route === "settings" && !googleLoaded) loadGoogleStatus();
+    }, 0);
+    const quiet = (promise) => promise.then((data) => data || null, () => null);
+    const wantSafety = route === "settings";
+    Promise.all([
+      wantSafety ? quiet(bridge.send("safety.state", {}, 15000)) : Promise.resolve(cc.safety),
+      wantSafety ? quiet(bridge.send("warm-up.state", { isGroup: false }, 15000)) : Promise.resolve(cc.warm),
+      quiet(bridge.send("warm-up.accounts", {}, 15000))
+    ]).then((results) => {
+      if (results[0]) cc.safety = results[0];
+      if (results[1]) cc.warm = results[1];
+      if (results[2] && Array.isArray(results[2].accounts)) {
+        cc.open = {};
+        results[2].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
+      }
+      cc.loaded = true;
+      cc.at = Date.now();
+    }).finally(() => {
+      cc.loading = false;
+      ccRender();
+    });
+  }
+
+  function ccChip(kind, iconName, text) {
+    return `<span class="cc-chip ${kind || ""}">${iconName ? icon(iconName) : ""}<span>${esc(text)}</span></span>`;
+  }
+
+  // Health of one account: the default account is the one the app watches (connected / QR / connecting / offline);
+  // for every account, whether its WhatsApp window is open now (the same "open" the warm-up page shows).
+  function ccAccountChips(account, noProxy) {
+    const chips = [];
+    if (account.isDefault) {
+      const key = connectionKey();
+      chips.push(`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionValue())}</span></span>`);
+    }
+    if (cc.open && Object.prototype.hasOwnProperty.call(cc.open, account.sessionId || "")) {
+      chips.push(cc.open[account.sessionId] ? ccChip("", "", t("cc.accounts.open")) : ccChip("muted", "", t("cc.accounts.closed")));
+    }
+    if (account.proxy && !noProxy) chips.push(ccChip("muted", "server", t("accounts.proxy")));
+    return chips.join("");
+  }
+
+  function ccAccountLetter(name) {
+    // Skip the Arabic article so "المبيعات" shows م, not ا.
+    return (Array.from(String(name || "").trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?").toUpperCase();
+  }
+
+  function ccAccountsCard() {
+    const list = accountsCache || [];
+    const key = connectionKey();
+    const connected = key === "connected";
+    const shown = list.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)).slice(0, 4);
+    const rows = shown.map((account) => {
+      const name = account.name || account.sessionName || "—";
+      return `<div class="cc-account">
+        <span class="account-avatar">${esc(ccAccountLetter(name))}</span>
+        <span class="cc-account-copy"><strong><span class="truncate" dir="auto">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>
+          <span class="cc-chips">${ccAccountChips(account)}</span></span>
+        <button type="button" class="button ghost small" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}${esc(t("cc.accounts.openBtn"))}</button>
+      </div>`;
+    }).join("");
+    const more = list.length > shown.length ? `<div class="cc-more">${esc(t("cc.accounts.more", { count: num(list.length - shown.length) }))}</div>` : "";
+    const body = accountsCache === null
+      ? `<div class="empty-inline">${esc(t("common.loading"))}</div>`
+      : list.length
+        ? `<div class="cc-accounts">${rows}</div>${more}`
+        : `<div class="cc-empty">${icon("device")}<div><strong>${esc(t("cc.accounts.empty"))}</strong><small>${esc(t("cc.accounts.emptyBody"))}</small></div></div>`;
+    const count = list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) });
+    const headChip = !list.length ? "" : ccChip(connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "muted", "", count);
+    const connect = connected ? "" : `<button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-accounts-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("device")}</span><h2 id="cc-accounts-title">${esc(t("cc.accounts.title"))}</h2>${headChip}</header>
+      ${body}
+      <footer class="cc-card-foot">${connect}<button type="button" class="button ghost small" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="accounts">${esc(t("cc.accounts.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccSafetyCard() {
+    const adv = state.advanced || {};
+    const s = cc.safety;
+    const pace = state.campaign.pace;
+    let status = `<div class="empty-inline">${esc(t(cc.loaded ? "cc.safety.unavailable" : "common.loading"))}</div>`;
+    if (s) {
+      const paused = s.paused === true;
+      const cap = Math.max(1, Number(s.dailyCap) || 80);
+      const sent = Math.max(0, Number(s.sentToday) || 0);
+      const pct = Math.min(100, Math.round(sent / cap * 100));
+      const left = Math.max(0, cap - sent);
+      status = `<div class="cc-safety ${paused ? "paused" : "active"}">
+          <span class="cc-safety-icon">${icon(paused ? "pause" : "shield")}</span>
+          <span class="cc-safety-copy"><strong>${esc(t(paused ? "cc.safety.pausedTitle" : "cc.safety.active"))}</strong><small>${esc(t(paused ? "cc.safety.pausedBody" : "cc.safety.activeBody"))}</small></span>
+          <button type="button" class="button ${paused ? "primary" : "secondary"} small" data-action="${paused ? "cc-safety-resume" : "cc-safety-pause"}" ${cc.busy ? "disabled" : ""}>${icon(paused ? "play" : "pause")}${esc(t(paused ? "cc.safety.resume" : "cc.safety.pause"))}</button>
+        </div>
+        <div class="cc-meter" role="group" aria-label="${esc(t("cc.safety.today"))}">
+          <div class="cc-meter-top"><span>${esc(t("cc.safety.today"))}</span><strong><bdi dir="ltr">${esc(num(sent))} / ${esc(num(cap))}</bdi></strong></div>
+          <div class="cc-meter-bar${pct >= 100 ? " full" : pct >= 80 ? " high" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${sent}"><span style="width:${pct}%"></span></div>
+          <small>${esc(left ? t("cc.safety.capLeft", { count: num(left) }) : t("cc.safety.capReached"))}</small>
+        </div>`;
+    }
+    const presets = ["safe", "normal", "fast"].map((preset) => {
+      const active = pace.preset === preset;
+      const values = PACE_PRESETS[preset];
+      return `<button type="button" role="radio" aria-checked="${active}" class="cc-pace${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
+        <span class="cc-pace-icon">${icon(preset === "safe" ? "shield" : preset === "normal" ? "gauge" : "bolt")}</span>
+        <strong>${esc(paceName(preset))}</strong>
+        <small><bdi dir="ltr">${esc(num(values.waitFrom))}–${esc(num(values.waitTo))}</bdi> ${esc(t("pace.seconds"))}</small>
+      </button>`;
+    }).join("");
+    const customNote = pace.preset === "custom" ? `<div class="notice mt-8">${icon("gauge")}<span>${esc(t("pace.customActive", { detail: paceDetail(pace) }))}</span></div>` : "";
+    const rule = (id, checked, label, desc, iconName) => `<label class="cc-rule" title="${esc(desc)}"><span class="cc-rule-icon">${icon(iconName)}</span><span class="cc-rule-copy"><strong>${esc(label)}</strong><small>${esc(desc)}</small></span>${switchControl(id, checked, label)}</label>`;
+    const days = num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays);
+    return `<section class="card cc-card" aria-labelledby="cc-safety-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("shield")}</span><h2 id="cc-safety-title">${esc(t("cc.safety.title"))}</h2></header>
+      ${status}
+      <div class="cc-sub">${esc(t("cc.pace"))}</div>
+      <div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div>
+      ${customNote}
+      <div class="cc-sub">${esc(t("cc.rules"))}</div>
+      <div class="cc-rules">
+        ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
+        ${rule("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
+        ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
+      </div>
+      <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
+    </section>`;
+  }
+
+  function ccGoogleCard() {
+    const g = google;
+    let chip = ccChip("muted", "", t("cc.google.off"));
+    let sub = t("google.statusOff");
+    let action = `<button type="button" class="button secondary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.connect"))}</button>`;
+    if (!googleLoaded) { chip = ""; sub = t("common.loading"); action = ""; }
+    else if (g.available === false) { chip = ""; sub = t("google.statusUnavailable"); action = ""; }
+    else if (g.connecting) { chip = ccChip("warning", "", t("google.waiting")); sub = t("google.statusWaiting"); action = `<button type="button" class="button ghost small" data-action="google-cancel">${esc(t("modal.cancel"))}</button>`; }
+    else if (g.needsReconnect) { chip = ccChip("danger", "alert", t("google.chipExpired")); sub = t("google.statusExpired"); action = `<button type="button" class="button primary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.reconnect"))}</button>`; }
+    else if (g.connected) { chip = ccChip("success", "check", t("google.chipOn")); sub = g.email || t("google.statusOnNoEmail"); action = ""; }
+    const later = g.incremental !== false;
+    const feature = (key, ok) => {
+      const on = g.connected && ok;
+      const note = !g.connected ? "" : ok ? "" : later ? t("cc.google.later") : t("cc.google.missing");
+      return `<span class="cc-feature${on ? " on" : ""}" title="${esc(note || t("google.f." + key))}">${icon(on ? "check" : key === "contacts" ? "contacts" : key === "calendar" ? "calendar" : "layers")}<span>${esc(t("google.f." + key))}</span>${note ? `<small>${esc(note)}</small>` : ""}</span>`;
+    };
+    return `<section class="card cc-card" aria-labelledby="cc-google-title">
+      <header class="cc-card-head"><span class="cc-card-icon g">${GOOGLE_LOGO}</span><div class="cc-card-titles"><h2 id="cc-google-title">${esc(t("google.menu.title"))} ${betaBadge()}</h2><small dir="auto">${esc(sub)}</small></div>${chip}</header>
+      ${g.available === false ? "" : `<div class="cc-features">${feature("contacts", g.contacts || g.contactsRead)}${feature("calendar", g.calendar)}${feature("sheets", g.sheets)}</div>`}
+      <footer class="cc-card-foot">${action}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="integrations">${esc(t("cc.google.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWarmCard() {
+    const w = cc.warm;
+    const list = accountsCache || [];
+    const openCount = cc.open ? Object.keys(cc.open).filter((id) => cc.open[id]).length : 0;
+    let chip = "";
+    let line = t(cc.loaded ? "cc.warm.idle" : "common.loading");
+    if (w) {
+      const active = !!(w.running || w.starting);
+      const sent = num(Number(w.sent) || 0);
+      if (active && w.paused) { chip = ccChip("warning", "pause", t("cc.warm.pausedChip")); line = t("cc.warm.paused", { sent }); }
+      else if (active) { chip = ccChip("success", "flame", t("cc.warm.runningChip")); line = t("cc.warm.running", { sent }); }
+      else { chip = ccChip("muted", "", t("cc.warm.idleChip")); line = t("cc.warm.idle"); }
+    }
+    const opened = cc.open && list.length ? `<small class="cc-line">${esc(t("cc.warm.openCount", { open: num(openCount), total: num(list.length) }))}</small>` : "";
+    const needTwo = accountsCache !== null && list.length < 2 ? `<div class="notice mt-8">${icon("info")}<span>${esc(t("cc.warm.needTwo"))}</span></div>` : "";
+    return `<section class="card cc-card" aria-labelledby="cc-warm-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("flame")}</span><h2 id="cc-warm-title">${esc(t("cc.warm.title"))}</h2>${chip}</header>
+      <p class="cc-text">${esc(t("cc.warm.body"))}</p>
+      <div class="cc-line-row"><strong>${esc(line)}</strong>${opened}</div>
+      ${needTwo}
+      <footer class="cc-card-foot"><button type="button" class="button secondary small" data-route="warm-up">${icon("flame")}${esc(t("cc.warm.accounts"))}</button><button type="button" class="button ghost small" data-route="group-warm-up">${icon("group")}${esc(t("cc.warm.groups"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWorkspaceCard() {
+    const dark = prefs.theme === "dark";
+    const info = updateInfo;
+    let update = "";
+    if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
+    else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
+    else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
+    const updateButton = info && info.available
+      ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
+      : `<button type="button" class="button ghost small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-ws-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
+      <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
+      <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
+      <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
+      <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
+    </section>`;
+  }
+
+  function ccAllSettingsCard() {
+    const items = [
+      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
+      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
+      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
+      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
+      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
+    ];
+    return `<section class="card cc-card" aria-labelledby="cc-all-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
+      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
+    </section>`;
+  }
+
+  // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
+  function ccNextAction() {
+    if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    if (cc.safety && cc.safety.paused === true) return `<button type="button" class="button primary" data-action="cc-safety-resume">${icon("play")}${esc(t("cc.safety.resumeAll"))}</button>`;
+    if (updateInfo && updateInfo.available) return `<button type="button" class="button primary" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`;
+    return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
+  }
+
+  function ccStatusChips() {
+    const key = connectionKey();
+    const chips = [`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionCopy().title)}</span></span>`];
+    if (cc.safety) chips.push(cc.safety.paused ? ccChip("warning", "pause", t("cc.chip.paused")) : ccChip("success", "shield", t("cc.chip.protect")));
+    if (googleLoaded && google.available !== false) {
+      chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
+    }
+    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
+    return `<div class="cc-status" role="status">${chips.join("")}</div>`;
+  }
+
+  function controlCenterHtml() {
+    ccLoad(false);
+    return `${ccStatusChips()}
+      <div class="cc-grid">
+        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
+        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+      </div>`;
+  }
+
+  function ccSafetyToggle(pause) {
+    if (cc.busy) return;
+    cc.busy = true;
+    bridge.send(pause ? "safety.pause-all" : "safety.resume-all", {}).then((data) => {
+      if (data) cc.safety = data;
+      toast(t(pause ? "cc.safety.pausedTitle" : "cc.safety.active"), pause ? "info" : "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+      cc.busy = false;
+      ccRender();
+    });
+  }
+
   // Settings tabs (1.0.12): General (profile, language, look) / Sending / Connections / Maps / Advanced (activity
   // and reports) / About. Older tab ids still open the tab that now holds their content.
   const SETTINGS_TAB_ALIASES = { appearance: "general", activity: "advanced", connections: "integrations" };
 
   function settings() {
     const tabs = [
+      { id: "overview", label: t("cc.tab"), icon: "gauge" },
       { id: "general", label: t("settings.general"), icon: "settings" },
       { id: "sending", label: t("settings.tabSending"), icon: "campaigns" },
       { id: "integrations", label: t("settings.tabConnections"), icon: "plug" },
@@ -2722,11 +3485,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "about", label: t("settings.about"), icon: "info" }
     ];
     settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
-    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
+    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "overview";
     let body = "";
     let bodyClass = "";
     const adv = state.advanced || {};
-    if (settingsTab === "general") {
+    if (settingsTab === "overview") {
+      body = controlCenterHtml();
+      bodyClass = "cc-body";
+    } else if (settingsTab === "general") {
       const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
           <div class="avatar-preview">${avatarHtml()}</div>
           <div class="avatar-copy">
@@ -2761,7 +3527,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
-          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"))))
+          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent")))
+          + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
@@ -2812,7 +3579,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div></section>`;
     }
     return `<div class="page narrow">
-      ${header("settings.title", "settings.subtitle", "")}
+      ${header("settings.title", "settings.subtitle", settingsTab === "overview" ? ccNextAction() : "")}
       <div class="settings-layout">
         <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
         <div class="settings-body${bodyClass ? " " + bodyClass : ""}">${body}</div>
@@ -2853,6 +3620,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     const skipSent = document.getElementById("adv-skip-sent");
     if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
+    const typing = document.getElementById("adv-typing");
+    if (typing) typing.addEventListener("change", () => saveTyping(typing.checked));
   }
 
   // 1.0.18: "Skip numbers already sent" (the Safety Center cooldown). Saved on its own so it never touches the other
@@ -2860,8 +3629,28 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function saveSkipSent(enabled) {
     bridge.send("save-skip-sent", { enabled: !!enabled }).then((data) => {
       state.advanced = Object.assign({}, state.advanced, { skipSent: !!(data && data.skipSent !== undefined ? data.skipSent : enabled) });
+      cc.at = 0; // the Safety Center cooldown is this same switch; read it again on the control center
+      if (route === "settings" && settingsTab === "overview") ccLoad(true);
       toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
       if (route === "campaigns") renderLaunchPanel();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  // 1.0.19: "typing…" before each message (off by default). Saved with the other sending settings; only this key changes.
+  function saveTyping(enabled) {
+    const adv = state.advanced || {};
+    const payload = {
+      disableLinkPreview: adv.disableLinkPreview !== false,
+      filterNumbers: adv.filterNumbers !== false,
+      mapsLayout: Number(adv.mapsLayout) || 1,
+      scrollDelay: Number(adv.scrollDelay) || 2,
+      countryCode: String(adv.countryCode || "966"),
+      autoPrefixLocalNumbers: adv.autoPrefixLocalNumbers !== false,
+      typingIndicator: !!enabled
+    };
+    bridge.send("save-advanced", payload).then(() => {
+      state.advanced = Object.assign({}, state.advanced, { typingIndicator: !!enabled });
+      toast(t(enabled ? "settings.typingOn" : "settings.typingOff"), "success");
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
@@ -2977,8 +3766,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   let modalCloseLayer = null;
   // ---- First-run welcome -----------------------------------------------------------------------------
-  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): three short steps,
-  // each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
+  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): the five steps of
+  // the getting-started checklist on Home (1.0.19), each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
   const ONBOARDING_KEY = "yajes.onboarding.v1";
   function maybeShowOnboarding() {
     if (route !== "home" || state.running) return;
@@ -2991,7 +3780,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const steps = [
       { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
       { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
-      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "onboarding.campaign.button", run: () => navigate("quick-send") }
+      { icon: "template", title: "onboarding.template.title", body: "onboarding.template.body", button: "ux19.gs.templateGo", run: () => navigate("templates") },
+      { icon: "message", title: "onboarding.test.title", body: "onboarding.test.body", button: "ux19.gs.testGo", run: () => navigate("composer") },
+      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "ux19.gs.campaignGo", run: () => navigate("campaigns") }
     ];
     // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
     let chosen = false;
@@ -3635,11 +4426,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     bridge.send("list-accounts", {}).then((data) => {
       accountsCache = Array.isArray(data.accounts) ? data.accounts : [];
       loadingAccounts = false;
-      if (route === "accounts") render();
+      ccRender();
     }).catch(() => {
       loadingAccounts = false;
       accountsCache = [];
-      if (route === "accounts") render();
+      ccRender();
     });
   }
 
@@ -3886,6 +4677,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "search": openPalette(); break;
       case "connect": connect(); break;
       case "open-browser": openBrowser(); break;
+      case "aud-campaign": openLaunchPanel(element && element.getAttribute("data-kind") === "groups" ? "groups" : "contacts"); break;
+      case "aud-go": showAudience(element && element.getAttribute("data-kind")); break;
       case "open-settings": navigate("settings"); break;
       case "open-profile": settingsTab = "general"; navigate("settings"); break;
       case "open-accounts": navigate("accounts"); break;
@@ -3894,6 +4687,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
+      case "tools-clear-search": toolQuery = ""; render(); { const box = document.getElementById("tool-search"); if (box) box.focus(); } break;
+      case "tools-show-all": toolQuery = ""; toolCategory = "all"; toolFavoritesOnly = false; render(); break;
       case "set-theme": setPreference("theme", element.getAttribute("data-theme") === "dark" ? "dark" : "light"); break;
       case "avatar-choose": { const input = document.getElementById("profile-avatar"); if (input) { input.value = ""; input.click(); } break; }
       case "avatar-remove": delete prefs.avatar; saveJson(PREFS_KEY, prefs); render(); break;
@@ -3904,6 +4699,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "queue-resume": resumeQueued(element.getAttribute("data-id")); break;
       case "queue-discard": discardQueued(element.getAttribute("data-id")); break;
       case "save-template": saveTemplate(); break;
+      case "ux19-test-composer": testComposer(element); break;
+      case "ux19-test-launch": testLaunch(element); break;
+      case "ux19-gs-hide": hideGetStarted(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
       case "preview-expand": previewExpanded = !previewExpanded; updatePreviewBubble(); break;
@@ -3918,6 +4716,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         break;
       }
       case "clear-message": clearMessage(); break;
+      case "compose3-add-variation": addVariation(); break;
+      case "compose3-remove-variation": removeVariation(Number(element.getAttribute("data-index")) || 0); break;
       case "attach-toggle": toggleAttachMenu(element); break;
       case "attach-file": attachFile(element.getAttribute("data-kind") || "image"); break;
       case "attach-remove": removeAttachment(element.getAttribute("data-id") || ""); break;
@@ -3927,6 +4727,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         navigate("settings");
         break;
       case "set-pace": savePace(element.getAttribute("data-pace") || "normal"); break;
+      case "cc-safety-pause": ccSafetyToggle(true); break;
+      case "open-control-center": settingsTab = "overview"; navigate("settings"); break;
+      case "cc-safety-resume": ccSafetyToggle(false); break;
       case "save-custom-pace": saveCustomPace(); break;
       case "launch-when": launch.when = element.getAttribute("data-value") === "later" ? "later" : "now"; renderLaunchPanel(); break;
       case "launch-rotate": launch.rotate = element.getAttribute("data-value") !== "all"; launch.advancedOpen = true; renderLaunchPanel(); break;
@@ -3934,7 +4737,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "launch-reload": launch.audience = ""; loadLaunchInfo(); renderLaunchPanel(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "import-contacts": importRows("import-contacts", false); break;
+      case "import-contacts":
+        // Import wizard (contacts-plus.js): column choice and counts before anything is added. Direct import until it loads.
+        if (window.YAJES.importWizard) window.YAJES.importWizard.open(); else importRows("import-contacts", false);
+        break;
       case "whatsapp-sync": syncWhatsApp(); break;
       case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
       case "window-minimize": bridge.send("window-minimize", {}).catch((error) => toast(error.message, "error")); break;
@@ -4099,6 +4905,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     updateComposerPreview();
     clearTimeout(composerSaveTimer);
     composerSaveTimer = setTimeout(saveComposer, 400);
+  }
+
+  function addVariation() {
+    const next = shownVariants();
+    if (next >= 5) return;
+    saveComposer();
+    extraVariants[audience] = next + 1;
+    variant = next;
+    previewExpanded = false;
+    render();
+    const textarea = composerTextarea();
+    if (textarea) textarea.focus();
+  }
+
+  // Empties one variation slot (text, files and buttons) so the engine skips it, then shows the main message.
+  function removeVariation(index) {
+    if (index < 1 || index > 4) return;
+    const target = { audience, index };
+    const key = target.audience + ":" + index;
+    const finish = () => {
+      if (state.messages[target.audience]) state.messages[target.audience][index] = "";
+      extraVariants[target.audience] = 0;
+      if (audience === target.audience) variant = 0;
+      if (route === "composer") render();
+    };
+    const files = (state.campaign.attachments[key] || []).slice();
+    const hasContent = String(((state.messages[target.audience] || [])[index]) || "").trim() || files.length || (composerButtons[key] || []).length;
+    const run = () => {
+      const jobs = [bridge.send("save-message", { audience: target.audience, variant: index, text: "" })];
+      files.forEach((item) => jobs.push(bridge.send("campaign.attachment-remove", { audience: target.audience, variant: index, id: item.id }).catch(() => null)));
+      if ((composerButtons[key] || []).length) {
+        jobs.push(bridge.send("save-buttons", { audience: target.audience, variant: index, title: "", footer: "", buttons: [] }).then(() => {
+          delete composerButtons[key];
+          delete composerButtonMeta[key];
+        }));
+      }
+      Promise.all(jobs).then(() => {
+        delete state.campaign.attachments[key];
+        finish();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    };
+    if (!hasContent) { finish(); return; }
+    confirmAction(t("compose3.removeVariationTitle"), t("compose3.removeVariationBody", { n: num(index + 1) }), t("modal.remove"), run);
   }
 
   function clearMessage() {
@@ -4281,6 +5130,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         contactsQuery = "";
         contactsSort = { key: "name", direction: 1 };
       } else {
+        if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
         audience = nextAudience;
         previewExpanded = false;
         if (route === "composer" || route === "campaigns") variant = 0;
@@ -4291,6 +5141,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const variantButton = event.target.closest("[data-variant]");
     if (variantButton) {
+      // Save what was typed in the open variation before the editor switches to another one.
+      if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
       variant = Number(variantButton.getAttribute("data-variant")) || 0;
       previewExpanded = false;
       render();
@@ -4337,6 +5189,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return;
     }
   });
+
+  // ux20 Tools hub: "/" jumps to the search, Enter opens the best match, Esc clears, Down moves into the list.
+  document.addEventListener("keydown", (event) => {
+    if (route !== "tools" || event.defaultPrevented || paletteOpen) return;
+    const box = document.getElementById("tool-search");
+    if (!box) return;
+    if (event.target === box) {
+      if (event.key === "Enter" && toolQuery.trim()) {
+        const best = toolsVisible()[0];
+        if (best) { event.preventDefault(); openTool(best.id); }
+      } else if (event.key === "Escape" && toolQuery) {
+        event.preventDefault();
+        event.stopPropagation();
+        toolQuery = "";
+        render();
+        const next = document.getElementById("tool-search");
+        if (next) next.focus();
+      } else if (event.key === "ArrowDown") {
+        const firstTool = content.querySelector(".tool-row .tool-card-open");
+        if (firstTool) { event.preventDefault(); firstTool.focus(); }
+      }
+      return;
+    }
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(document.activeElement) && !layerStack.length) {
+      event.preventDefault();
+      box.focus();
+      box.select();
+    }
+  }, true);
+
+  // ux20: a tool page's script loads when the pointer or focus rests on its tile, so the click opens it at once.
+  let toolPrefetchTimer = null;
+  function prefetchToolPage(event) {
+    if (route !== "tools" || !event.target || !event.target.closest) return;
+    const opener = event.target.closest("[data-tool-route]");
+    clearTimeout(toolPrefetchTimer);
+    if (!opener) return;
+    const name = opener.getAttribute("data-tool-route");
+    if (!name || !lazyPending(name)) return;
+    toolPrefetchTimer = setTimeout(() => { loadPage(name); }, 180);
+  }
+  document.addEventListener("pointerover", prefetchToolPage);
+  document.addEventListener("focusin", prefetchToolPage);
 
   // Composer captions and the launch panel are re-created on render; their inputs are handled by delegation.
   document.addEventListener("input", (event) => {
@@ -4609,27 +5504,48 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.ui = {
     t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
+    // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).
+    attachmentCard: (item, options) => attachmentCardHtml(item, options), fileSize: (bytes) => fileSize(bytes),
     // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
+    // 1.0.19: loadPage(route) loads a tool page's script ahead of time (pages load the first time they open).
+    loadPage,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    // 1.0.19: the composer's own saved templates, for the "/" saved replies list (ux19.js).
+    templates: () => templates,
+    refreshGetStarted: () => { getStartedAt = 0; },
     resumeCards: resumeCardsHtml,
     whatsapp: whatsappInfo,
     whatsappConnected,
     whatsappNotice,
     google: () => google,
+    // ux20 (maps): opens Campaigns at the launch panel for contacts or groups (a campaign started from Maps leads).
+    openLaunch: (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts"),
     googleBadge: betaBadge,
     googleLogo: GOOGLE_LOGO,
     openIntegrations
   };
+  // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
+  window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.audienceTabs = audienceTabs;
+  window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
     if (typeof def.render !== "function") throw new Error("registerToolPage needs a render function: " + routeName);
     window.YAJES.toolPages[routeName] = def;
     if (def.actions) Object.assign(window.YAJES.toolActions, def.actions);
   };
+
+  // Contacts import wizard, saved views and long lists (contacts-plus.js + .css), loaded without delaying the first screen.
+  (function loadContactsPlus() {
+    const script = document.createElement("script");
+    script.src = "contacts-plus.js" + (location.search || "");
+    script.async = true;
+    document.head.appendChild(script);
+  })();
 
   const bootWatchdog = setTimeout(() => {
     if (!document.querySelector(".boot-screen")) return;

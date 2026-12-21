@@ -52,6 +52,153 @@
       (reasonText ? '<small class="cr-reason">' + esc(reasonText) + "</small>" : "");
   }
 
+  // 1.0.19: WhatsApp's ticks for a sent message (2 delivered, 3+ read), shown next to "Sent".
+  function ackTick(ack) {
+    var level = Number(ack) || 0;
+    if (level < 2) return "";
+    var key = level >= 3 ? "3" : "2";
+    var label = t("run.tick." + key);
+    return '<span class="cr-tick cr-tick-' + key + '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.2 3.2L10.5 2.5M7.5 9.7l1 1L17 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+  }
+
+  // ----- ux20: ticks per recipient on the live table, and the review before Start kept with the run -----
+
+  // Same key as SendQueue.AckTarget: digits only for a number, the id as it is for "...@c.us" / "...@g.us".
+  function ackKey(target) {
+    var text = String(target || "");
+    if (text.indexOf("@") >= 0) return text.trim();
+    return text.replace(/[^0-9]/g, "");
+  }
+
+  var ticks = { runId: "", map: {}, at: 0, loading: false, unsupported: false };
+
+  function liveAck(row) {
+    if (!row || row.outcome !== "sent") return 0;
+    return Number(ticks.map[ackKey(row.target)]) || 0;
+  }
+
+  // Reads the highest tick per recipient of the running campaign (send-queue.db) at most every 8 seconds, and only
+  // once WhatsApp has followed at least one of its messages. The table is drawn again only when a tick changed.
+  function loadTicks(force) {
+    var info = run.info || {};
+    if (ticks.unsupported || ticks.loading || !info.active || !info.id || !(Number(info.tracked) > 0)) return;
+    if (ticks.runId !== info.id) { ticks.runId = info.id; ticks.map = {}; ticks.at = 0; }
+    if (!force && Date.now() - ticks.at < 8000) return;
+    ticks.loading = true;
+    ticks.at = Date.now();
+    var id = info.id;
+    ui.bridge.send("campaign-run.ticks", {}, 15000).then(function (data) {
+      if (ticks.runId !== id) return;
+      var next = (data && data.ticks && typeof data.ticks === "object") ? data.ticks : {};
+      var changed = Object.keys(next).length !== Object.keys(ticks.map).length || Object.keys(next).some(function (k) { return ticks.map[k] !== next[k]; });
+      ticks.map = next;
+      if (changed && isRoute("campaign-run")) updateRunPage(true);
+    }, function (error) {
+      if (error && /unknown command/i.test(error.message || "")) ticks.unsupported = true;
+    }).then(function () { ticks.loading = false; });
+  }
+
+  // The review shown before Start (ux19.js, bridge "review.campaign") is kept with the campaign it started, so the run
+  // page and its results can say who was left out before sending and how long it was planned to take. Only the
+  // counts are kept (no names, numbers or message text), in this window's local storage, for the last 40 runs.
+  var REVIEW_KEY = "yajes.ux20.runReviews";
+  var lastReview = null;
+  var pendingReview = null;
+
+  function reviewSummary(data) {
+    var d = data || {};
+    var s = d.skipped || {};
+    return {
+      at: Date.now(),
+      audience: d.audience === "groups" ? "groups" : "contacts",
+      total: Number(d.total) || 0,
+      sendable: Number(d.sendable) || 0,
+      skipped: { optedOut: Number(s.optedOut) || 0, duplicate: Number(s.duplicate) || 0, invalid: Number(s.invalid) || 0, recent: Number(s.recent) || 0 },
+      messages: Number(d.messages) || 0,
+      perRecipient: Number(d.perRecipient) || 1,
+      estimateSeconds: Number(d.estimateSeconds) || 0,
+      preset: d.pace && d.pace.preset ? String(d.pace.preset) : "",
+      paused: !!d.paused
+    };
+  }
+
+  function readReviews() {
+    try { var value = JSON.parse(localStorage.getItem(REVIEW_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch (error) { return {}; }
+  }
+
+  function writeReviews(store) {
+    var keys = Object.keys(store).sort(function (a, b) { return (Number(store[b].at) || 0) - (Number(store[a].at) || 0); });
+    var kept = {};
+    keys.slice(0, 40).forEach(function (k) { kept[k] = store[k]; });
+    try { localStorage.setItem(REVIEW_KEY, JSON.stringify(kept)); } catch (error) { /* storage full: the page works without it */ }
+  }
+
+  function reviewFor(id) {
+    if (!id) return null;
+    var store = readReviews();
+    return store[id] || null;
+  }
+
+  // Binds the review to the run it started: the first run seen after a "campaign.start" that was not scheduled, of the
+  // same audience, within 10 minutes, that has not finished and has sent to at most one recipient yet. When the run finishes, its report id gets the same review.
+  function bindReview(info) {
+    if (!info || !info.active || !info.id) return;
+    var store = null;
+    if (pendingReview && Date.now() - pendingReview.at < 600000) {
+      store = readReviews();
+      var fresh = !/^(finished|stopped|cancelled)$/.test(info.state || "") && (Number(info.done) || 0) <= 1;
+      if (fresh && !store[info.id] && pendingReview.audience === (info.kind === "groups" ? "groups" : "contacts") && !info.scheduled) {
+        store[info.id] = pendingReview;
+        pendingReview = null;
+        writeReviews(store);
+      }
+    } else {
+      pendingReview = null;
+    }
+    if (info.reportId) {
+      store = store || readReviews();
+      if (store[info.id] && !store[info.reportId]) {
+        store[info.reportId] = store[info.id];
+        writeReviews(store);
+      }
+    }
+  }
+
+  (function watchLaunch() {
+    var bridge = ui.bridge;
+    if (!bridge || typeof bridge.send !== "function" || bridge.send.__ux20) return;
+    var original = bridge.send;
+    var wrapped = function (type, payload) {
+      var promise = original.apply(bridge, arguments);
+      if (type === "review.campaign") {
+        promise.then(function (data) { lastReview = reviewSummary(data); }, function () { lastReview = null; });
+      } else if (type === "campaign.start") {
+        var reviewed = lastReview;
+        lastReview = null;
+        promise.then(function (data) {
+          if (!reviewed || (data && data.scheduled) || (payload && payload.at) || Date.now() - reviewed.at > 1800000) return;
+          reviewed.at = Date.now();
+          pendingReview = reviewed;
+        }, function () { });
+      }
+      return promise;
+    };
+    wrapped.__ux20 = true;
+    bridge.send = wrapped;
+  })();
+
+  function percentOf(part, whole) {
+    var w = Number(whole) || 0;
+    if (w <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((Number(part) || 0) * 100 / w)));
+  }
+
+  function paceRange(from, to) {
+    var a = Number(from) || 0, b = Number(to) || 0;
+    if (b < a) { var c = a; a = b; b = c; }
+    return a === b ? num(a) : t("ux20.run.range", { from: num(a), to: num(b) });
+  }
+
   function messageCell(text, expanded, rowId) {
     var value = String(text || "");
     if (!value.trim()) return '<span class="muted">' + esc(t("run.noText")) + "</span>";
@@ -89,6 +236,7 @@
     ui.bridge.send("campaign-run.state", {}).then(function (data) {
       run.info = (data && data.run) || { active: false };
       run.rows = Array.isArray(data && data.rows) ? data.rows : [];
+      bindReview(run.info);
       lastState = run.info.state || "";
     }).catch(function () {
       run.info = { active: false };
@@ -116,6 +264,7 @@
     }
     var previous = lastState;
     run.info = info;
+    bindReview(info);
     run.loaded = true;
     lastState = info.state || "";
     if (info.active && previous && previous !== lastState && (lastState === "finished" || lastState === "stopped")) {
@@ -150,55 +299,119 @@
       "</div>";
   }
 
+  // ux20: the state chip beside the campaign name ("Sending · Careful pace").
+  function stateTone(s) {
+    return s === "running" || s === "finished" ? "success" : s === "paused" || s === "waiting" || s === "stopping" || s === "checking" ? "warning" : s === "stopped" || s === "cancelled" ? "danger" : "";
+  }
+
+  function stateChip(info) {
+    var s = info.state || "waiting";
+    var review = reviewFor(info.id);
+    var pace = review && review.preset && (s === "running" || s === "paused") ? t("ux20.run.paceChip", { pace: t("pace." + (review.preset === "safe" ? "careful" : review.preset)) }) : "";
+    return '<span class="status-chip cr20-chip ' + stateTone(s) + '">' + (s === "running" ? '<span class="cr-pulse"></span>' : icon(s === "paused" ? "pause" : s === "finished" ? "check" : s === "stopped" || s === "cancelled" ? "x" : "clock")) +
+      esc(t("run.state." + s)) + (pace ? '<span class="cr20-chip-sep">·</span>' + esc(pace) : "") + "</span>" +
+      (info.scheduled ? ' <span class="badge proxy">' + esc(t("run.scheduled")) + "</span>" : "");
+  }
+
+  function subLine(info, kind) {
+    var review = reviewFor(info.id);
+    var parts = [t("run.kind." + kind), t("run.recipients", { count: num(info.total || 0) })];
+    if (review && review.messages > 1) parts.push(t("ux20.run.variations", { count: num(review.messages) }));
+    if (info.elapsed > 0) parts.push(t("run.elapsed", { time: duration(info.elapsed) }));
+    return parts.map(esc).join(" · ");
+  }
+
+  // What needs a word right now (side card): the pause note, the number check, a problem. Who is being sent to is on
+  // the progress strip.
   function stateBlock(info) {
     var s = info.state || "waiting";
-    var tone = s === "running" ? "success" : s === "paused" || s === "waiting" || s === "stopping" || s === "checking" ? "warning" : s === "finished" ? "success" : "";
-    var current = info.current
-      ? '<div class="cr-now"><span class="cr-label">' + esc(t("run.now")) + "</span>" + targetHtml(info.current.target, info.kind) + (info.current.name ? ' <span class="muted cr-now-name" dir="auto">' + esc(info.current.name) + "</span>" : "") + "</div>"
+    var body = s === "paused" ? '<p class="cr-hint">' + esc(t("run.pausedNote")) + "</p>"
+      : s === "checking" && info.check ? '<p class="cr-hint">' + esc(t("rel14.checkProgress", { done: num(info.check.done || 0), total: num(info.check.total || 0) })) + "</p>"
       : "";
-    return '<div class="cr-block">' +
+    if (!body && !info.problem) return "";
+    return '<div class="cr-block cr20-card' + (info.problem ? " cr20-attn" : "") + '">' +
       '<span class="cr-label">' + esc(t("run.status")) + "</span>" +
-      '<div class="cr-line"><span class="status-chip ' + tone + '">' + (s === "running" ? '<span class="cr-pulse"></span>' : "") + esc(t("run.state." + s)) + "</span></div>" +
-      (s === "paused" ? '<p class="cr-hint">' + esc(t("run.pausedNote")) + "</p>"
-        : s === "checking" && info.check ? '<p class="cr-hint">' + esc(t("rel14.checkProgress", { done: num(info.check.done || 0), total: num(info.check.total || 0) })) + "</p>"
-        : current) +
+      body +
       (info.problem ? '<p class="cr-hint cr-problem" role="status">' + icon("alert") + "<span>" + esc(info.problem) + "</span></p>" : "") +
       "</div>";
   }
 
-  function timeBlock(info) {
+  // ux20 "Safety guard": the pace this run follows (from the engine) and who was left out before Start (the review).
+  function safetyBlock(info) {
+    var pace = info.pace;
+    var review = reviewFor(info.id);
+    var rows = [];
+    if (pace) {
+      rows.push([t("ux20.run.wait"), t("ux20.run.seconds", { range: paceRange(pace.waitFrom, pace.waitTo) })]);
+      if (Number(pace.pauseEvery) > 0) rows.push([t("ux20.run.break"), t("ux20.run.breakValue", { every: num(pace.pauseEvery), range: paceRange(pace.pauseFrom, pace.pauseTo) })]);
+    }
+    if (review && review.preset) rows.push([t("ux19.review.pace"), t("pace." + (review.preset === "safe" ? "careful" : review.preset))]);
+    var reasons = "";
+    if (review) {
+      var left = ["optedOut", "duplicate", "invalid", "recent"].filter(function (k) { return review.skipped[k] > 0; });
+      rows.push([t("ux20.run.checked"), t("ux20.run.checkedValue", { send: num(review.sendable), total: num(review.total) })]);
+      reasons = left.length ? '<ul class="cr20-reasons">' + left.map(function (k) {
+        return "<li><span>" + esc(t("ux19.review." + k)) + "</span><strong>" + num(review.skipped[k]) + "</strong></li>";
+      }).join("") + "</ul>" : "";
+    }
+    if (!rows.length) return "";
+    return '<div class="cr-block cr20-card cr20-safety">' +
+      '<div class="cr20-card-head"><span class="cr20-card-icon">' + icon("shield") + '</span><span class="cr-label">' + esc(t("ux20.run.safety")) + "</span></div>" +
+      '<dl class="cr20-facts">' + rows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl>" +
+      reasons +
+      (review && review.paused ? '<p class="cr-hint cr-problem">' + icon("pause") + "<span>" + esc(t("ux19.review.paused")) + "</span></p>" : "") +
+      '<div class="cr-block-actions"><button type="button" class="text-link cr20-link" data-route="safety">' + esc(t("ux20.run.openSafety")) + icon("arrow") + "</button></div>" +
+      "</div>";
+  }
+
+  function sideHtml(info) {
+    return waBlock(info).replace('class="cr-block"', 'class="cr-block cr20-card"') + stateBlock(info) + safetyBlock(info);
+  }
+
+  // ux20: glanceable cards (sent, delivered, read, not sent, time).
+  function metricCard(key, iconName, value, sub, tone) {
+    return '<div class="cr20-metric cr20-m-' + key + (tone ? " " + tone : "") + '"><span class="cr20-m-icon">' + iconName + "</span>" +
+      '<div class="cr20-m-text"><strong>' + value + "</strong><span>" + esc(sub) + "</span></div></div>";
+  }
+
+  function metricsHtml(info) {
     var s = info.state || "waiting";
     var finished = s === "finished" || s === "stopped" || s === "cancelled";
-    var main = finished ? t("run.doneIn", { time: duration(info.elapsed) }) : (info.eta >= 0 ? t("run.eta", { time: duration(info.eta) }) : t("run.etaUnknown"));
-    return '<div class="cr-block">' +
-      '<span class="cr-label">' + esc(t("run.time")) + "</span>" +
-      '<div class="cr-line"><strong>' + esc(main) + "</strong></div>" +
-      (!finished && info.elapsed > 0 ? '<p class="cr-hint">' + esc(t("run.elapsed", { time: duration(info.elapsed) })) + "</p>" : "") +
-      "</div>";
+    var sent = Number(info.sent) || 0;
+    var tracked = Number(info.tracked) > 0;
+    var tickSvg = function (cls) { return '<svg class="icon ' + cls + '" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.2 3.2L10.5 2.5M7.5 9.7l1 1L17 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
+    var notSent = (Number(info.failed) || 0) + (Number(info.skipped) || 0);
+    var time = finished ? duration(info.elapsed) : (info.eta >= 0 ? duration(info.eta) : "…");
+    var timeSub = finished ? t("ux20.run.timeTaken") : info.eta >= 0 ? t("ux20.run.timeLeft") : t("run.etaUnknown");
+    return [
+      metricCard("sent", icon("check"), '<bdi>' + num(sent) + '</bdi><small> / ' + num(info.total || 0) + "</small>", t("ux20.run.sentPct", { pct: num(percentOf(sent, info.total)) }), "ok"),
+      metricCard("delivered", tickSvg("cr20-tick2"), tracked ? num(info.delivered || 0) : "—", tracked ? t("ux20.run.ofSent", { pct: num(percentOf(info.delivered, sent)), label: t("run.delivered") }) : t("ux20.run.noTicks"), ""),
+      metricCard("read", tickSvg("cr20-tick3"), tracked ? num(info.read || 0) : "—", tracked ? t("ux20.run.ofSent", { pct: num(percentOf(info.read, sent)), label: t("run.read") }) : t("run.read"), "read"),
+      metricCard("notsent", icon("alert"), num(notSent), t("ux20.run.notSentSub", { failed: num(info.failed || 0), skipped: num(info.skipped || 0) }), notSent ? "bad" : ""),
+      metricCard("time", icon("clock"), esc(time), timeSub, "")
+    ].join("");
   }
 
   function progressBlock(info) {
     var pct = Math.max(0, Math.min(100, info.percent || 0));
-    var stats = [
-      ["sent", "run.sent", info.sent],
-      ["failed", "run.failed", info.failed],
-      ["skipped", "run.skipped", info.skipped],
-      ["remaining", "run.remaining", info.remaining]
-    ].map(function (x) {
-      return '<span class="cr-stat cr-stat-' + x[0] + '"><i></i>' + esc(t(x[1])) + "<strong>" + num(x[2] || 0) + "</strong></span>";
-    }).join("");
-    return '<div class="cr-progress-head"><strong>' + esc(t("run.progress")) + "</strong><span class=\"muted\">" + esc(t("run.progressOf", { done: num(info.done || 0), total: num(info.total || 0) })) + '</span><span class="cr-stats">' + stats + '</span><span class="cr-pct">' + num(pct) + "%</span></div>" +
-      '<div class="cr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span class="cr-bar-sent" style="width:' + ((info.total ? (info.sent / info.total) * 100 : 0).toFixed(2)) + '%"></span><span class="cr-bar-other" style="width:' + ((info.total ? ((info.failed + info.skipped) / info.total) * 100 : 0).toFixed(2)) + '%"></span></div>' +
-      "";
+    var s = info.state || "waiting";
+    var finished = s === "finished" || s === "stopped" || s === "cancelled";
+    var right = finished ? t("run.doneIn", { time: duration(info.elapsed) }) : t("ux20.run.remaining", { count: num(info.remaining || 0) });
+    var current = info.current && s !== "paused"
+      ? '<span class="cr-now cr20-now"><span class="cr-label">' + esc(t("run.now")) + "</span>" + targetHtml(info.current.target, info.kind) + (info.current.name ? ' <span class="muted cr-now-name" dir="auto">' + esc(info.current.name) + "</span>" : "") + "</span>"
+      : "";
+    return '<div class="cr-progress-head"><strong>' + esc(t("run.progress")) + '</strong><span class="muted">' + esc(t("run.progressOf", { done: num(info.done || 0), total: num(info.total || 0) })) + '</span>' + current +
+      '<span class="muted cr20-strip-right">' + esc(right) + '</span><span class="cr-pct">' + num(pct) + "%</span></div>" +
+      '<div class="cr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span class="cr-bar-sent" style="width:' + ((info.total ? (info.sent / info.total) * 100 : 0).toFixed(2)) + '%"></span><span class="cr-bar-other" style="width:' + ((info.total ? ((info.failed + info.skipped) / info.total) * 100 : 0).toFixed(2)) + '%"></span></div>';
   }
 
   function runActions(info) {
     var s = info.state || "waiting";
     var html = "";
-    if (s === "running") html += '<button type="button" class="button secondary" data-action="run-pause">' + icon("pause") + esc(t("run.pause")) + "</button>";
+    if (s === "running") html += '<button type="button" class="button secondary" data-action="run-pause" data-keep-label>' + icon("pause") + esc(t("run.pause")) + "</button>";
     if (s === "paused") html += '<button type="button" class="button primary" data-action="run-resume">' + icon("play") + esc(t("run.resume")) + "</button>";
     if (s === "waiting" && info.connection === "connected") html += '<button type="button" class="button primary" data-action="run-start">' + icon("play") + esc(t("run.start")) + "</button>";
-    if (s === "checking") html += '<button type="button" class="button secondary" data-action="run-skip-check" title="' + esc(t("rel14.skipCheckHint")) + '">' + icon("play") + esc(t("rel14.skipCheck")) + "</button>";
+    if (s === "checking") html += '<button type="button" class="button secondary" data-action="run-skip-check" data-keep-label title="' + esc(t("rel14.skipCheckHint")) + '">' + icon("play") + esc(t("rel14.skipCheck")) + "</button>";
     if (s === "running" || s === "paused" || s === "waiting" || s === "checking") html += '<button type="button" class="button danger" data-action="run-stop">' + icon("x") + esc(t("run.stop")) + "</button>";
     if (s === "finished" || s === "stopped") {
       if (info.reportId) html += '<button type="button" class="button primary" data-action="run-open-results" data-id="' + esc(info.reportId) + '">' + icon("doc") + esc(t("run.openResults")) + "</button>";
@@ -228,7 +441,7 @@
         '<td class="cr-c-n muted">' + num(i + 1) + "</td>" +
         '<td class="cr-c-target">' + targetHtml(row.target, kind) + "</td>" +
         (kind === "groups" ? "" : '<td class="cr-c-name"><span class="cr-ellipsis" dir="auto">' + esc(row.name || "") + "</span></td>") +
-        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + "</td>" +
+        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + ackTick(liveAck(row)) + "</td>" +
         '<td class="cr-c-msg">' + (row.outcome !== "sent" && !row.text ? '<span class="muted">—</span>' : messageCell(row.text, false, null)) + "</td>" +
         '<td class="cr-c-time muted">' + (row.at ? ui.formatDate(row.at, "time") : "") + "</td>" +
         "</tr>");
@@ -264,19 +477,25 @@
       return '<div class="page" data-page="campaign-run">' + (ui.resumeCards ? ui.resumeCards() : "") + '<div class="card">' + ui.emptyState("campaigns", t("run.noneTitle"), info.lastReportId ? t("run.lastDone") : t("run.noneBody"), actions) + "</div></div>";
     }
     var kind = info.kind === "groups" ? "groups" : "contacts";
-    return '<div class="page cr-page" data-page="campaign-run">' +
-      '<div class="page-header cr-header"><div>' +
-        '<div class="eyebrow">' + icon("campaigns") + esc(t("run.title")) + (info.scheduled ? ' <span class="badge proxy">' + esc(t("run.scheduled")) + "</span>" : "") + "</div>" +
-        '<h1 dir="auto">' + esc(info.name || t("reports.unnamedCampaign")) + "</h1>" +
-        "<p>" + esc(t("run.kind." + kind)) + " · " + esc(t("run.recipients", { count: num(info.total || 0) })) + "</p>" +
+    bindReview(info);
+    loadTicks(false);
+    return '<div class="page cr-page cr20" data-page="campaign-run">' +
+      '<div class="page-header cr-header cr20-head"><div class="cr20-title">' +
+        '<span class="cr20-mark" aria-hidden="true">' + icon("campaigns") + "</span>" +
+        '<div class="cr-min"><div class="eyebrow">' + esc(t("run.title")) + "</div>" +
+        '<div class="cr20-titleline"><h1 dir="auto">' + esc(info.name || t("reports.unnamedCampaign")) + '</h1><span id="cr-chip">' + stateChip(info) + "</span></div>" +
+        '<p id="cr-sub">' + subLine(info, kind) + "</p></div>" +
       '</div><div class="header-actions" id="cr-actions">' + runActions(info) + "</div></div>" +
-      '<div class="card cr-overview"><div class="cr-status" id="cr-status">' + waBlock(info) + stateBlock(info) + timeBlock(info) + "</div>" +
-      '<div class="cr-progress" id="cr-progress">' + progressBlock(info) + "</div></div>" +
-      '<div class="card cr-table-card">' +
-        '<div class="cr-table-tools"><h2>' + esc(t("run.table")) + '</h2><div id="cr-tabs">' + filterTabs("run-filter", run.filter, countRows(run.rows)) + "</div>" +
-        '<label class="search-field cr-search">' + icon("search") + '<input type="search" id="cr-search" value="' + esc(run.query) + '" placeholder="' + esc(t("run.search")) + '" aria-label="' + esc(t("run.search")) + '"></label></div>' +
-        '<div class="cr-table-scroll" id="cr-table">' + liveTableBody(kind) + "</div>" +
-        '<div id="cr-footer">' + liveFooter() + "</div>" +
+      '<div class="cr20-metrics" id="cr-metrics">' + metricsHtml(info) + "</div>" +
+      '<div class="card cr20-strip"><div class="cr-progress" id="cr-progress">' + progressBlock(info) + "</div></div>" +
+      '<div class="cr20-grid">' +
+        '<div class="card cr-table-card">' +
+          '<div class="cr-table-tools"><h2>' + esc(t("run.table")) + '</h2><div id="cr-tabs">' + filterTabs("run-filter", run.filter, countRows(run.rows)) + "</div>" +
+          '<label class="search-field cr-search">' + icon("search") + '<input type="search" id="cr-search" value="' + esc(run.query) + '" placeholder="' + esc(t("run.search")) + '" aria-label="' + esc(t("run.search")) + '"></label></div>' +
+          '<div class="cr-table-scroll" id="cr-table">' + liveTableBody(kind) + "</div>" +
+          '<div id="cr-footer">' + liveFooter() + "</div>" +
+        "</div>" +
+        '<aside class="cr20-side" id="cr-status" aria-label="' + esc(t("run.status")) + '">' + sideHtml(info) + "</aside>" +
       "</div>" +
       "</div>";
   }
@@ -292,8 +511,13 @@
     }
     var kind = info.kind === "groups" ? "groups" : "contacts";
     var set = function (id, html) { var el = document.getElementById(id); if (el && el.innerHTML !== html) el.innerHTML = html; };
+    bindReview(info);
+    loadTicks(false);
     set("cr-actions", runActions(info));
-    set("cr-status", waBlock(info) + stateBlock(info) + timeBlock(info));
+    set("cr-chip", stateChip(info));
+    set("cr-sub", subLine(info, kind));
+    set("cr-metrics", metricsHtml(info));
+    set("cr-status", sideHtml(info));
     set("cr-progress", progressBlock(info));
     set("cr-tabs", filterTabs("run-filter", run.filter, countRows(run.rows)));
     if (rowsChanged) {
@@ -380,9 +604,11 @@
         '<div class="cell-sub">' + esc(t("run.kind." + (r.kind === "groups" ? "groups" : "contacts"))) + (r.stopped ? " · " + esc(t("results.stoppedBadge")) : "") + (r.scheduled ? " · " + esc(t("results.scheduledBadge")) : "") + "</div></div></div></td>" +
         '<td class="muted">' + ui.formatDate(r.finishedAt || r.startedAt, "auto") + "</td>" +
         "<td>" + num(total) + "</td>" +
-        '<td><span class="cr-num-sent">' + num(r.sent || 0) + "</span></td>" +
+        '<td><span class="cr-num-sent">' + num(r.sent || 0) + '</span><span class="cr20-mini" title="' + esc(t("ux20.results.ofAll", { pct: num(percentOf(r.sent, total)) })) + '"><i style="width:' + percentOf(r.sent, total) + '%"></i></span></td>' +
         '<td><span class="' + (r.failed ? "cr-num-failed" : "muted") + '">' + num(r.failed || 0) + "</span></td>" +
         '<td class="muted">' + num((r.skipped || 0) + (r.notSent || 0)) + "</td>" +
+        '<td class="' + (r.tracked ? "" : "muted") + '">' + (r.tracked ? num(r.delivered || 0) : "—") + "</td>" +
+        '<td class="' + (r.tracked ? "cr-num-read" : "muted") + '">' + (r.tracked ? num(r.read || 0) : "—") + "</td>" +
         '<td class="align-end"><button type="button" class="button secondary small" data-action="results-open" data-id="' + esc(r.id) + '">' + esc(t("results.open")) + icon("arrow") + "</button></td>" +
         "</tr>";
     }).join("");
@@ -393,6 +619,8 @@
       '<th class="cr-l-n">' + esc(t("run.sent")) + "</th>" +
       '<th class="cr-l-n">' + esc(t("run.failed")) + "</th>" +
       '<th class="cr-l-n">' + esc(t("run.skipped")) + "</th>" +
+      '<th class="cr-l-n">' + esc(t("run.delivered")) + "</th>" +
+      '<th class="cr-l-n">' + esc(t("run.read")) + "</th>" +
       '<th class="cr-l-act"></th>' +
       "</tr></thead><tbody>" + rows + "</tbody></table></div>";
   }
@@ -409,7 +637,7 @@
         '<td class="cr-c-n muted">' + num(i + 1) + "</td>" +
         '<td class="cr-c-target">' + targetHtml(row.target, kind) + (row.sender ? '<div class="cell-sub" dir="auto">' + esc(t("run.col.from")) + ": " + esc(row.sender) + "</div>" : "") + "</td>" +
         (kind === "groups" ? "" : '<td class="cr-c-name"><span class="cr-ellipsis" dir="auto">' + esc(row.name || "") + "</span></td>") +
-        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + "</td>" +
+        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + (row.outcome === "sent" ? ackTick(row.ack) : "") + "</td>" +
         '<td class="cr-c-msg">' + (row.outcome !== "sent" && !text ? '<span class="muted">—</span>' : messageCell(text, !!results.expanded[i], i)) + "</td>" +
         '<td class="cr-c-time muted">' + (row.at ? ui.formatDate(row.at, "time") : "") + "</td>" +
         "</tr>");
@@ -435,11 +663,25 @@
       ["total", "results.total", report.total],
       ["sent", "run.sent", report.sent],
       ["failed", "run.failed", report.failed],
-      ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)],
+      ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)]
+    ].concat(report.tracked ? [["delivered", "run.delivered", report.delivered], ["read", "run.read", report.read]] : []).concat([
       ["time", "results.duration", null]
-    ].map(function (x) {
-      return '<div class="cr-tile cr-tile-' + x[0] + '"><span>' + esc(t(x[1])) + "</span><strong>" + (x[0] === "time" ? esc(duration(report.activeSeconds)) : num(x[2] || 0)) + "</strong></div>";
+    ]).map(function (x) {
+      // ux20: the share under each count (of the recipients, or of the sent messages for the ticks).
+      var share = x[0] === "sent" || x[0] === "failed" || x[0] === "skipped" ? percentOf(x[2], report.total) : x[0] === "delivered" || x[0] === "read" ? percentOf(x[2], report.sent) : -1;
+      return '<div class="cr-tile cr-tile-' + x[0] + '"><span>' + esc(t(x[1])) + "</span><strong>" + (x[0] === "time" ? esc(duration(report.activeSeconds)) : num(x[2] || 0)) + "</strong>" +
+        (share >= 0 && (report.total || 0) > 0 ? '<small class="cr20-share">' + esc(t(x[0] === "delivered" || x[0] === "read" ? "ux20.results.ofSent" : "ux20.results.ofAll", { pct: num(share) })) + "</small>" : "") + "</div>";
     }).join("");
+    var before = reviewFor(report.id);
+    var beforeHtml = "";
+    if (before) {
+      var left = ["optedOut", "duplicate", "invalid", "recent"].filter(function (k) { return before.skipped && before.skipped[k] > 0; });
+      beforeHtml = '<div class="card cr20-before"><span class="cr20-card-icon">' + icon("shield") + "</span>" +
+        "<div><strong>" + esc(t("ux20.results.before", { send: num(before.sendable), total: num(before.total) })) + "</strong>" +
+        (left.length ? '<span class="muted"> · ' + left.map(function (k) { return esc(t("ux19.review." + k)) + " " + num(before.skipped[k]); }).join(" · ") + "</span>" : "") +
+        (before.estimateSeconds ? '<span class="muted"> · ' + esc(t("ux20.results.planned", { time: duration(before.estimateSeconds) })) + "</span>" : "") +
+        "</div></div>";
+    }
     return '<div class="page cr-page" data-page="campaign-results">' +
       '<div class="page-header cr-header"><div>' +
         '<div class="eyebrow"><button type="button" class="text-link cr-back" data-action="results-back">' + icon("arrow") + esc(t("results.back")) + "</button></div>" +
@@ -449,7 +691,8 @@
         '<button type="button" class="button ghost danger-text" data-action="results-delete">' + icon("trash") + esc(t("results.delete")) + "</button>" +
         '<button type="button" class="button primary" data-action="results-export">' + icon("download") + esc(t("results.export")) + "</button>" +
       "</div></div>" +
-      '<div class="card cr-progress"><div class="cr-tiles cr-tiles-5">' + tiles + "</div></div>" +
+      '<div class="card cr-progress"><div class="cr-tiles ' + (report.tracked ? "cr-tiles-7" : "cr-tiles-5") + '">' + tiles + "</div></div>" +
+      beforeHtml +
       '<details class="card cr-templates-inline"' + (results.templatesOpen ? " open" : "") + '><summary data-action="results-templates">' + icon("chevron") + "<strong>" + esc(t("results.messages")) + '</strong><span class="count">' + num((report.templates || []).length) + '</span><span class="muted cr-summary-hint">' + esc(t("results.messagesHint")) + '</span></summary><div class="cr-templates-row">' + (templates || '<div class="empty-inline">—</div>') + "</div></details>" +
       '<div class="cr-report-grid">' +
         '<div class="card cr-table-card">' +

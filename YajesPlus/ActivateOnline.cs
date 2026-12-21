@@ -39,6 +39,9 @@ public class ActivateOnline : Form
 
 	private readonly Panel fallback;
 
+	// Native start screen over the WebView2 until the activation page has loaded: never an empty window.
+	private readonly YajesPlus.UI.StartupSplash splash = new YajesPlus.UI.StartupSplash(showClose: true);
+
 	private readonly Label fallbackTitle;
 
 	private readonly Label fallbackDetail;
@@ -109,6 +112,11 @@ public class ActivateOnline : Form
 			}
 			fallback.Visible = false;
 			webView.Visible = true;
+			if (!pageReady)
+			{
+				splash.Visible = true;
+				splash.BringToFront();
+			}
 			await InitializeAsync();
 		};
 		startupWatchdog.Tick += delegate
@@ -123,6 +131,15 @@ public class ActivateOnline : Form
 			ShowFallback("The activation screen is taking too long\nتأخر فتح شاشة التفعيل", "Click Try again. If it still does not open, restart Windows and make sure Microsoft Edge WebView2 Runtime is installed. Details: " + StartupStatus.FilePath + "\n\u202Bاضغط \"حاول مرة أخرى\". إذا لم تُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime.\u202C", canRetry: true);
 		};
 		fallbackClose.Click += delegate { Close(); };
+		splash.CloseRequested += delegate { Close(); };
+		splash.MouseDown += delegate
+		{
+			if (ModifierKeys == Keys.None && Created)
+			{
+				ReleaseCapture();
+				SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+			}
+		};
 		fallback.Controls.Add(fallbackTitle);
 		fallback.Controls.Add(fallbackDetail);
 		fallback.Controls.Add(fallbackRetry);
@@ -130,6 +147,17 @@ public class ActivateOnline : Form
 		fallback.Resize += delegate { LayoutFallback(); };
 		Controls.Add(webView);
 		Controls.Add(fallback);
+		Controls.Add(splash);
+		splash.BringToFront();
+	}
+
+	private void HideSplash()
+	{
+		if (splash.Visible)
+		{
+			splash.Visible = false;
+			StartupStatus.Mark("activation: start screen replaced by the page");
+		}
 	}
 
 	private static Button MakeFallbackButton(string text, bool primary)
@@ -298,6 +326,7 @@ public class ActivateOnline : Form
 	private void ShowFallback(string title, string detail, bool canRetry)
 	{
 		startupWatchdog.Stop();
+		splash.Visible = false;
 		webView.Visible = false;
 		fallback.Visible = true;
 		fallback.BringToFront();
@@ -327,10 +356,17 @@ public class ActivateOnline : Form
 		{
 			return;
 		}
-		if (!e.IsSuccess)
+		if (e.IsSuccess)
 		{
-			ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
+			HideSplash();
+			return;
 		}
+		// A navigation replaced by the next one (for example the storage copy page cut short) is not a failure.
+		if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+		{
+			return;
+		}
+		ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
 	}
 
 	private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
@@ -384,6 +420,7 @@ public class ActivateOnline : Form
 				{
 					pageReady = true;
 					startupWatchdog.Stop();
+					HideSplash();
 					StartupStatus.Mark("activation-ready");
 				}
 				Reply(id, new { language, version = Application.ProductVersion, links = AppLinks.ForWeb() });

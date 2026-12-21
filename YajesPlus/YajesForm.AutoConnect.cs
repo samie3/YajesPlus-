@@ -17,8 +17,9 @@ namespace YajesPlus;
 ///   at once. Never for an account that was never signed in.
 /// - After the PC wakes up or the network comes back, and when the page is stuck loading for more than 90 s, the page is
 ///   reloaded once (WhatsApp Web keeps the session).
-/// - Once connected, the recent chats list is refreshed once per app start (a cache only: the contact and group
-///   lists used by campaigns are never changed without the user).
+/// - Once connected, the recent chats list is refreshed once per app start (a cache only).
+/// - Round 3: the group list is synced from WhatsApp in the background (new groups added, nothing removed), once after
+///   connecting and every 6 hours. Contacts are never changed without the user.
 /// Light: one check every 30 s (one small page script), no extra process.
 /// </summary>
 public partial class YajesForm
@@ -34,6 +35,10 @@ public partial class YajesForm
 	private DateTime autoLastReload = DateTime.MinValue;
 
 	private bool autoBusy;
+
+	private DateTime autoGroupsAt = DateTime.MinValue;
+
+	private bool autoGroupsBusy;
 
 	private void StartAutoConnect()
 	{
@@ -153,6 +158,13 @@ public partial class YajesForm
 					autoSyncDone = true;
 					_ = AutoSyncRecentAsync();
 				}
+				// Round 3: groups come from the connected WhatsApp by themselves (no import). New groups are added; none is
+				// removed or renamed. Once after connecting, then every 6 hours while connected.
+				if (!autoGroupsBusy && (DateTime.UtcNow - autoGroupsAt).TotalHours >= 6 && ActiveRunningCampaign() == null)
+				{
+					autoGroupsAt = DateTime.UtcNow;
+					_ = AutoSyncGroupsAsync();
+				}
 				return;
 			}
 			if (WaReadiness.NeedsUser(stage) || ActiveRunningCampaign() != null && !woke)
@@ -210,6 +222,45 @@ public partial class YajesForm
 		catch (Exception ex)
 		{
 			SendDiagnostics.Write("auto", "recent chats refresh skipped: " + ex.Message);
+		}
+	}
+
+	private async Task AutoSyncGroupsAsync()
+	{
+		autoGroupsBusy = true;
+		try
+		{
+			int before = GroupRowCount();
+			WebCommandResult result = WhatsAppSyncGroups();
+			if (result?.Async != null)
+			{
+				// Two tries: right after sign-in WhatsApp may not have its group list yet.
+				for (int attempt = 1; attempt <= 2; attempt++)
+				{
+					try
+					{
+						await result.Async();
+						break;
+					}
+					catch (Exception ex) when (attempt < 2)
+					{
+						SendDiagnostics.Write("auto", "groups sync try " + attempt + " failed: " + ex.Message);
+						await Task.Delay(30000);
+						result = WhatsAppSyncGroups();
+					}
+				}
+				SendDiagnostics.Write("auto", "groups synced: " + before + " -> " + GroupRowCount());
+			}
+		}
+		catch (Exception ex)
+		{
+			// Tried again at the next 6-hour mark; the groups already saved stay as they are.
+			autoGroupsAt = DateTime.UtcNow.AddHours(-5);
+			SendDiagnostics.Write("auto", "groups sync skipped: " + ex.Message);
+		}
+		finally
+		{
+			autoGroupsBusy = false;
 		}
 	}
 }

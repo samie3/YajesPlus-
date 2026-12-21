@@ -125,7 +125,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-1.0.18-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.19-0b7265)
 
 Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -167,8 +167,8 @@ The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.18 -EngineId 1.30.1-1248
-wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.18.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.19 -EngineId 1.30.1-1248
+wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.19.msi -arch x86
 ```
 
 The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, Google Maps engine zip, checksums and update manifest as artifacts.
@@ -194,4 +194,4 @@ App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documen
 
 ### License
 
-© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices come with the engine download.
+© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices come with the engine download. WhatsApp Web sending uses [WPPConnect wa-js](https://github.com/wppconnect-team/wa-js) (Apache-2.0, notice in `wa/LICENSE-wa-js.txt`), and the phone number ranges in `YajesPlus/Contacts/PhoneMetadata.cs` come from [Google libphonenumber](https://github.com/google/libphonenumber) (Apache-2.0, notice in the file).

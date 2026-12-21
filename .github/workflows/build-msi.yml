@@ -85,6 +85,11 @@ jobs:
           dotnet run --project tools\tests\phone-parser\phone-parser-tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw "Phone parser tests failed ($LASTEXITCODE)" }
 
+      - name: Contacts import wizard tests (column guess, mapping, counts, opt-out)
+        run: |
+          dotnet run --project tools\tests\contact-import\contact-import-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Contact import tests failed ($LASTEXITCODE)" }
+
       - name: WhatsApp number check, readiness and sending tests (page states, old and current WhatsApp Web)
         run: |
           $report = Join-Path $env:RUNNER_TEMP 'wa-bridge-tests.txt'

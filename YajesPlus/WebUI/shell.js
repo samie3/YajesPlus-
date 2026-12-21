@@ -134,6 +134,7 @@
     { tab: "advanced", key: "settings.activity", icon: "activity", syn: "سجل النشاط النشاط التقارير تقرير سجل history log reports report activity" },
     { tab: "sending", key: "settings.countryCode", icon: "settings", syn: "رمز الدولة مفتاح الدولة كود الدولة 966 country code prefix dial code" },
     { tab: "sending", key: "settings.hideLinkPreviews", icon: "settings", syn: "معاينة الروابط روابط link preview previews" },
+    { tab: "sending", key: "settings.typing", icon: "message", syn: "يكتب الكتابة مؤشر الكتابة جاري الكتابة كتابة typing indicator is typing composing human" },
     { tab: "maps", key: "settings.mapsSection", icon: "map", syn: "خرائط جوجل اعدادات الخرائط maps layout scroll delay" },
     { tab: "advanced", key: "settings.advanced", icon: "settings", syn: "متقدم متقدمة اعدادات متقدمة advanced" },
     { tab: "about", key: "settings.updateCheck", icon: "refresh", syn: "تحديث التحديثات الاصدار النسخة نسخة جديدة update updates version upgrade" },
@@ -292,4 +293,56 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+})();
+
+/* ux20 (UX 2.0): HTML helpers for the shared components in ux20.css, so every page builds chips, dots, stats,
+   progress bars and empty states the same way. All text is escaped; pass already-translated strings (t(...)).
+     YAJES.ux20.chip(text, tone?, { dot: true, icon: "check", outline: true, title: "..." })
+     YAJES.ux20.dot(tone?, { pulse: true, label: "Online" })      tone: brand|success|warning|danger|info|neutral
+     YAJES.ux20.stat(label, value, { meta: "...", tone: "success" })
+     YAJES.ux20.progress(value, max, { tone: "success", thin: true, label: "..." })
+     YAJES.ux20.empty(iconName, title, body, actionsHtml?)
+     YAJES.ux20.tone(connectionKey)  -> the chip/dot tone for a WhatsApp connection state */
+(function () {
+  "use strict";
+  var Y = window.YAJES = window.YAJES || {};
+  var TONES = ["brand", "success", "warning", "danger", "info", "neutral"];
+  function esc(value) {
+    if (Y.ui && Y.ui.esc) return Y.ui.esc(value);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; });
+  }
+  function icon(name) { return name && Y.ui && Y.ui.icon ? '<span class="icon">' + Y.ui.icon(name) + "</span>" : ""; }
+  function tone(value) { return TONES.indexOf(value) >= 0 ? value : ""; }
+  function cls(base, parts) { return [base].concat(parts.filter(Boolean)).join(" "); }
+  function dot(t, opts) {
+    opts = opts || {};
+    var label = opts.label ? ' role="img" aria-label="' + esc(opts.label) + '" title="' + esc(opts.label) + '"' : ' aria-hidden="true"';
+    return '<span class="' + cls("ux20-dot", [tone(t), opts.pulse ? "pulse" : ""]) + '"' + label + "></span>";
+  }
+  function chip(text, t, opts) {
+    opts = opts || {};
+    var inner = (opts.icon ? icon(opts.icon) : opts.dot ? dot(t) : "") + "<span>" + esc(text) + "</span>";
+    return '<span class="' + cls("ux20-chip", [tone(t), opts.outline ? "outline" : ""]) + '"' + (opts.title ? ' title="' + esc(opts.title) + '"' : "") + ">" + inner + "</span>";
+  }
+  function stat(label, value, opts) {
+    opts = opts || {};
+    return '<div class="' + cls("ux20-stat", [tone(opts.tone)]) + '"><span class="ux20-stat-label">' + esc(label) + '</span><strong class="ux20-stat-value">' + esc(value) + "</strong>" +
+      (opts.meta ? '<span class="ux20-stat-meta">' + esc(opts.meta) + "</span>" : "") + "</div>";
+  }
+  function progress(value, max, opts) {
+    opts = opts || {};
+    var v = Number(value) || 0, m = Number(max) || 0;
+    var pct = m > 0 ? Math.max(0, Math.min(100, (v / m) * 100)) : 0;
+    return '<div class="' + cls("ux20-progress", [tone(opts.tone), opts.thin ? "thin" : ""]) + '" role="progressbar" aria-valuemin="0" aria-valuemax="' + esc(m) + '" aria-valuenow="' + esc(v) + '"' +
+      (opts.label ? ' aria-label="' + esc(opts.label) + '"' : "") + '><span style="width:' + pct.toFixed(1) + '%"></span></div>';
+  }
+  function empty(iconName, title, body, actionsHtml) {
+    return '<div class="ux20-empty"><div class="ux20-empty-icon">' + icon(iconName || "info") + "</div>" +
+      (title ? "<h3>" + esc(title) + "</h3>" : "") + (body ? "<p>" + esc(body) + "</p>" : "") +
+      (actionsHtml ? '<div class="ux20-empty-actions">' + actionsHtml + "</div>" : "") + "</div>";
+  }
+  function connectionTone(key) {
+    return key === "connected" ? "success" : key === "qr" ? "warning" : key === "connecting" ? "info" : "danger";
+  }
+  Y.ux20 = { chip: chip, dot: dot, stat: stat, progress: progress, empty: empty, tone: connectionTone, tones: TONES.slice() };
 })();

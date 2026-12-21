@@ -370,6 +370,14 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			contactNameForNameVariable = item.Name;
 		}
 		string text = ProjectCommon.ReplaceKeyMarker(mesageModel.longMessage, null, contactNameForNameVariable);
+		if (flag && generalSettingsModel.browserType == 2)
+		{
+			// Round 3: WhatsApp Web buttons do not arrive reliably (and this path used the Chrome driver, which the
+			// WhatsApp window does not have); they go as text that always arrives (ButtonFallback).
+			text = ButtonFallback.Compose(text, mesageModel.buttons[0]);
+			flag = false;
+			logger.WriteLog("Buttons sent as text (WhatsApp Web) to group " + item.Name);
+		}
 		runMonitor.RecordText(item, text ?? "");
 		foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 		{

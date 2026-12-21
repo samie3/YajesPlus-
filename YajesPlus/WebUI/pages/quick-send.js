@@ -71,7 +71,14 @@
     return count;
   }
 
-  function recipients() { return Number(app().counts && app().counts.contacts) || 0; }
+  function picker() { return YAJES.audiencePicker || null; }
+
+  // The chosen audience (all contacts, saved lists or picked contacts); before the lists load, all contacts.
+  function recipients() {
+    var p = picker();
+    if (p && p.ready()) return p.count();
+    return Number(app().counts && app().counts.contacts) || 0;
+  }
 
   function currentPace() {
     if (qs.pace) return qs.pace;
@@ -223,6 +230,7 @@
       '<div class="qs-card-head"><h2>' + icon("contacts") + esc(t("qs.to")) + "</h2>" +
         '<strong class="qs-count-badge">' + esc(total === 1 ? t("qs.toOne") : t("qs.toCount", { count: num(total) })) + "</strong></div>" +
       contactsPreview() +
+      (picker() ? picker().html() : "") +
       '<div class="qs-actions">' +
         '<button type="button" class="button secondary small" data-action="paste-contacts">' + icon("paste") + esc(t("qs.paste")) + "</button>" +
         '<button type="button" class="button secondary small" data-action="import-contacts">' + icon("upload") + esc(t("qs.import")) + "</button>" +
@@ -235,6 +243,12 @@
   function filesHtml() {
     var files = attachments();
     if (!files.length) return "";
+    if (typeof ui.attachmentCard === "function") {
+      // Same card as the composer: image thumbnail, video tile, file card with name, size and type.
+      return '<div class="qs-files att-grid">' + files.map(function (item) {
+        return ui.attachmentCard(item, { removeAction: "qs-remove-file", removeLabel: t("qs.removeFile"), caption: false });
+      }).join("") + "</div>";
+    }
     return '<div class="qs-files">' + files.map(function (item) {
       return '<span class="qs-file">' + icon(item.kind === "image" ? "image" : item.kind === "video" ? "video" : item.kind === "audio" ? "audio" : "file") +
         '<bdi dir="auto">' + esc(item.name || "") + "</bdi>" +
@@ -360,7 +374,8 @@
     var blocked = qs.info ? blockedReason() : t("launch.loading");
     var label = later ? t("qs.schedule", { count: num(total) }) : (total === 1 ? t("qs.sendOne") : t("qs.send", { count: num(total) }));
     return (blocked && qs.info ? '<p class="qs-blocked">' + icon("alert") + "<span>" + esc(blocked) + "</span></p>" : "") +
-      '<button type="button" class="button primary qs-go" data-action="qs-go"' + (blocked || qs.busy ? " disabled" : "") + ">" + icon(later ? "clock" : "campaigns") + esc(label) + "</button>";
+      '<div class="qs-go-row"><button type="button" class="button primary qs-go" data-action="qs-go"' + (blocked || qs.busy ? " disabled" : "") + ">" + icon(later ? "clock" : "campaigns") + esc(label) + "</button>" +
+      (YAJES.ux19 ? '<button type="button" class="button secondary qs-test" data-action="qs-test" title="' + esc(t("ux19.test")) + '"' + (!messageText().trim() && !attachments().length ? " disabled" : "") + ">" + icon("message") + esc(t("ux19.testShort")) + "</button>" : "") + "</div>";
   }
 
   function sideHtml() {
@@ -445,6 +460,7 @@
     }
     var page = document.querySelector("[data-page='" + ROUTE + "']");
     if (!page) return;
+    if (picker()) picker().bind(page, ROUTE, function () { if (isActive()) { paintTo(); paintFooter(); } });
     page.addEventListener("change", function (event) {
       var target = event.target;
       if (!target) return;
@@ -561,12 +577,20 @@
       at: later ? qs.at : "",
       repeat: later ? qs.repeat : "once"
     };
+    if (picker() && picker().ready()) payload.recipients = picker().payload();
+    // 1.0.19: the text and pace are saved first, then the review (who gets it, who is skipped, how long); Start is there.
+    var pending = qs.saveTimer ? flushSave() : (qs.savePending || Promise.resolve());
+    Promise.resolve(pending).catch(function () {}).then(savePaceIfChanged).catch(function () {}).then(function () {
+      if (YAJES.ux19) YAJES.ux19.review(payload, { later: later, at: payload.at, onStart: function () { launch(payload); } });
+      else launch(payload);
+    });
+  }
+
+  function launch(payload) {
+    if (qs.busy || app().running) return;
     qs.busy = true;
     paintFooter();
-    var pending = qs.saveTimer ? flushSave() : (qs.savePending || Promise.resolve());
-    Promise.resolve(pending).catch(function () {}).then(savePaceIfChanged).then(function () {
-      return ui.bridge.send("campaign.start", payload, 30000);
-    }).then(function (data) {
+    ui.bridge.send("campaign.start", payload, 30000).then(function (data) {
       qs.busy = false;
       if (data && data.scheduled) {
         var when = new Date(String(data.at || payload.at));
@@ -619,7 +643,13 @@
           if (input) input.focus();
         }
       },
-      "qs-go": function () { go(); }
+      "qs-go": function () { go(); },
+      "qs-test": function (element) {
+        if (!YAJES.ux19) return;
+        var request = { audience: AUDIENCE, variant: 0 };
+        if (picker() && picker().ready()) request.recipients = picker().payload();
+        YAJES.ux19.test(request, element, function () { return qs.saveTimer ? flushSave() : (qs.savePending || null); });
+      }
     }
   });
 })();

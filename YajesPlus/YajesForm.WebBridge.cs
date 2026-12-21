@@ -797,7 +797,9 @@ public partial class YajesForm
 			countryCode = settings.Value<string>("countryCode") ?? "966",
 			autoPrefixLocalNumbers = settings.Value<bool?>("autoPrefixLocalNumbers") ?? true,
 			skipSent = SkipSentEnabled(),
-			skipSentDays = SkipSentDays()
+			skipSentDays = SkipSentDays(),
+			// 1.0.19: "typing…" before each message (off unless the user turns it on).
+			typingIndicator = settings.Value<bool?>("typingIndicator") ?? false
 		};
 	}
 
@@ -817,7 +819,13 @@ public partial class YajesForm
 		string countryCode = new string((payload.Value<string>("countryCode") ?? "966").Where(char.IsDigit).ToArray());
 		settings["countryCode"] = countryCode.Length >= 1 && countryCode.Length <= 4 ? countryCode : "966";
 		settings["autoPrefixLocalNumbers"] = payload.Value<bool?>("autoPrefixLocalNumbers") ?? true;
+		if (payload["typingIndicator"] != null && payload["typingIndicator"].Type == JTokenType.Boolean)
+		{
+			// Only when the page sends it, so an older page never turns it off or on by accident.
+			settings["typingIndicator"] = payload.Value<bool>("typingIndicator");
+		}
 		PhoneRules.Invalidate();
+		SendTyping.Invalidate();
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
 		Utils.WriteAllTextAtomic(path, settings.ToString(Formatting.Indented));
 		try

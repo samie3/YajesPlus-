@@ -335,6 +335,7 @@ public partial class YajesForm
 			eta = perItem > 0 ? Math.Round(perItem * remaining) : -1;
 		}
 		bool showCurrent = state == "running" || state == "paused" || state == "stopping";
+		AckCounts ticks = RunTicks(monitor.Id);
 		return new
 		{
 			active = true,
@@ -350,6 +351,10 @@ public partial class YajesForm
 			failed,
 			skipped,
 			remaining,
+			// 1.0.19: delivered / read ticks so far (null until a message of this campaign is followed).
+			tracked = ticks == null ? (int?)null : ticks.Tracked,
+			delivered = ticks == null ? (int?)null : ticks.Delivered,
+			read = ticks == null ? (int?)null : ticks.Read,
 			percent = total > 0 ? (int)Math.Floor(done * 100.0 / total) : 0,
 			current = showCurrent && !string.IsNullOrEmpty(monitor.CurrentTarget) ? new { target = monitor.CurrentTarget, name = monitor.CurrentName } : null,
 			startedAt = monitor.StartedAt.HasValue ? monitor.StartedAt.Value.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "",
@@ -367,6 +372,58 @@ public partial class YajesForm
 			check = state == "checking" ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null,
 			problem = engine.Problem ?? ""
 		};
+	}
+
+	private string runTicksId;
+
+	private DateTime runTicksAt = DateTime.MinValue;
+
+	private AckCounts runTicks;
+
+	/// <summary>Delivered / read counts of the running campaign, read from the database at most every 5 seconds.</summary>
+	private AckCounts RunTicks(string campaignId)
+	{
+		if (string.IsNullOrEmpty(campaignId))
+		{
+			return null;
+		}
+		if (campaignId == runTicksId && DateTime.UtcNow - runTicksAt < TimeSpan.FromSeconds(5))
+		{
+			return runTicks;
+		}
+		runTicksId = campaignId;
+		runTicksAt = DateTime.UtcNow;
+		try
+		{
+			AckCounts counts = SendQueue.Shared.CountAcks(campaignId);
+			runTicks = counts.Tracked > 0 ? counts : null;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("CampaignRun.Ticks", ex);
+			runTicks = null;
+		}
+		return runTicks;
+	}
+
+	/// <summary>Highest tick per recipient (key as <see cref="SendQueue.AckTarget"/>) of the running campaign; empty when
+	/// nothing is running or the queue cannot be read.</summary>
+	private Dictionary<string, int> RunTargetTicks(ICampaignRunEngine engine)
+	{
+		string campaignId = engine?.Monitor?.Id;
+		if (string.IsNullOrEmpty(campaignId))
+		{
+			return new Dictionary<string, int>();
+		}
+		try
+		{
+			return SendQueue.Shared.AcksByTarget(campaignId);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("CampaignRun.TargetTicks", ex);
+			return new Dictionary<string, int>();
+		}
 	}
 
 	private string RunStateName(ICampaignRunEngine engine)
@@ -537,6 +594,9 @@ public partial class YajesForm
 		{
 		case "campaign-run.state":
 			return new WebCommandResult { Data = new { run = engine == null ? (object)new { active = false, lastReportId = runLastReportId } : RunSummary(engine), rows = runRows.Select(RowView).ToList() } };
+		case "campaign-run.ticks":
+			// ux20: the highest WhatsApp tick per recipient of the running campaign, for the ticks on the live table.
+			return new WebCommandResult { Data = new { ticks = RunTargetTicks(engine) } };
 		case "campaign-run.connect":
 			return new WebCommandResult
 			{
@@ -619,7 +679,11 @@ public partial class YajesForm
 			runLogged.Clear();
 			return new WebCommandResult { Data = new { ok = true }, After = PushWebState };
 		case "campaign-report.list":
-			return new WebCommandResult { Data = new { reports = CampaignRunReportStore.List(CampaignRunDataFolder(), 300) } };
+		{
+			List<CampaignRunReport> reports = CampaignRunReportStore.List(CampaignRunDataFolder(), 300);
+			CampaignRunReportStore.AddTicks(reports, withRows: false);
+			return new WebCommandResult { Data = new { reports } };
+		}
 		case "campaign-report.get":
 		{
 			CampaignRunReport report = CampaignRunReportStore.Load(CampaignRunDataFolder(), payload.Value<string>("id") ?? "");
@@ -627,6 +691,7 @@ public partial class YajesForm
 			{
 				throw new InvalidOperationException(CampaignText("This report is no longer available.", "هذا التقرير لم يعد متاحًا."));
 			}
+			CampaignRunReportStore.AddTicks(new[] { report }, withRows: true);
 			return new WebCommandResult { Data = new { report } };
 		}
 		case "campaign-report.delete":
@@ -680,9 +745,10 @@ public partial class YajesForm
 			return new WebCommandResult { Data = new { cancelled = true, path = "" } };
 		}
 		bool rtl = Strings.IsRTL();
+		CampaignRunReportStore.AddTicks(new[] { report }, withRows: true);
 		string[] headers = rtl
-			? new[] { "#", report.Kind == "groups" ? "المجموعة" : "الرقم", "الاسم", "النتيجة", "السبب", "أُرسل من", "الوقت", "الرسالة كما أُرسلت" }
-			: new[] { "#", report.Kind == "groups" ? "Group" : "Number", "Name", "Result", "Reason", "Sent from", "Time", "Message as sent" };
+			? new[] { "#", report.Kind == "groups" ? "المجموعة" : "الرقم", "الاسم", "النتيجة", "السبب", "أُرسل من", "الوقت", "الرسالة كما أُرسلت", "التسليم" }
+			: new[] { "#", report.Kind == "groups" ? "Group" : "Number", "Name", "Result", "Reason", "Sent from", "Time", "Message as sent", "Delivery" };
 		List<string[]> rows = new List<string[]>();
 		int n = 0;
 		foreach (CampaignRunRow row in report.Rows ?? new List<CampaignRunRow>())
@@ -697,7 +763,8 @@ public partial class YajesForm
 				ReasonText(row.Reason, rtl),
 				row.Sender ?? "",
 				row.At.HasValue ? row.At.Value.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "",
-				row.Texts != null ? string.Join("\n\n", row.Texts) : ""
+				row.Texts != null ? string.Join("\n\n", row.Texts) : "",
+				TickText(row.Ack, rtl)
 			});
 		}
 		if (excel)
@@ -726,6 +793,7 @@ public partial class YajesForm
 			{
 				sheet.Column(c).AutoFit(8, 40);
 			}
+			sheet.Column(9).AutoFit(8, 20);
 			package.SaveAs(new FileInfo(dialog.FileName));
 		}
 		else
@@ -748,6 +816,15 @@ public partial class YajesForm
 			text = "'" + text;
 		}
 		return CsvEscape(text);
+	}
+
+	private static string TickText(int? ack, bool rtl)
+	{
+		if (!ack.HasValue || ack.Value < 2)
+		{
+			return "";
+		}
+		return ack.Value >= 3 ? (rtl ? "مقروءة" : "Read") : (rtl ? "تم التسليم" : "Delivered");
 	}
 
 	private static string OutcomeText(string outcome, bool rtl)
