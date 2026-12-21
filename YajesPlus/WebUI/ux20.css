@@ -1,0 +1,415 @@
+/* ===========================================================================================================
+   UX 2.0 (ux20) shared design system + app shell. Loaded after every other stylesheet in index.html.
+   Source: the seven Google Stitch mockups (Overview, Audience, Campaign monitor, Maps, AI Reply, Control center,
+   Tools hub), translated to plain offline CSS (no Tailwind, no web fonts, no remote assets).
+
+   HOW TO USE: page stylesheets read these tokens instead of hard-coding colours or sizes, e.g.
+     .my-card { background: var(--ux20-surface-container); border: 1px solid var(--ux20-outline-variant);
+                border-radius: var(--ux20-radius-md); padding: var(--ux20-space-lg); }
+   Every colour token follows the user's accent (Settings > Appearance) and light/dark theme automatically,
+   because it is built from the app's existing variables (--brand, --surface, --line, ...).
+   Tokens are declared on `:root, body` so they also resolve inside body.dark (which redefines --brand).
+
+   COLOUR (Stitch name -> token)
+     primary                   --ux20-primary              brand colour (buttons, active nav icon, links)
+     on-primary                --ux20-on-primary           text/icon on primary
+     primary hover             --ux20-primary-hover
+     secondary-container       --ux20-primary-container    soft brand fill (active nav, brand chips, avatars)
+     on-secondary-container    --ux20-on-primary-container text on that fill
+     primary outline           --ux20-primary-outline      brand-tinted border
+     background                --ux20-bg                   app canvas behind pages
+     surface-container-lowest  --ux20-surface              plain card/field surface
+     surface-container-low     --ux20-surface-low          sidebar, quiet panels, segmented controls
+     surface-container         --ux20-surface-container    cards (Stitch "card-elevated" / "card-default")
+     surface-container-high    --ux20-surface-high         hover fill, secondary button, kbd
+     surface-container-highest --ux20-surface-highest      pressed / selected-in-group, progress track
+     on-surface                --ux20-on-surface           main text
+     on-surface-variant        --ux20-on-surface-variant   secondary text, idle icons
+     (subtle)                  --ux20-on-surface-subtle    captions, placeholders
+     outline                   --ux20-outline              strong border (inputs, secondary button hover)
+     outline-variant           --ux20-outline-variant      hairline borders, dividers
+     success / -container / on --ux20-success  --ux20-success-container  --ux20-on-success-container
+     warning / -container / on --ux20-warning  --ux20-warning-container  --ux20-on-warning-container
+     error   / -container / on --ux20-danger   --ux20-danger-container   --ux20-on-danger-container
+     info    / -container      --ux20-info     --ux20-info-container
+     focus ring                --ux20-focus
+
+   TYPE (Stitch scale; families stay the app's offline fonts: Segoe UI for English, Cairo for Arabic)
+     --ux20-font  --ux20-font-mono
+     font shorthands, use as `font: var(--ux20-type-title-md);`
+       --ux20-type-display-lg   700 36/42   page hero numbers
+       --ux20-type-headline-lg  600 24/30   page title (h1)
+       --ux20-type-headline-md  600 18/24   section title, brand name
+       --ux20-type-title-md     600 15/20   card title
+       --ux20-type-body-md      400 14/21   body
+       --ux20-type-body-sm      400 12/18   secondary body, helper text
+       --ux20-type-label-lg     500 14/20   nav items, buttons
+       --ux20-type-label-sm     500 12/16   chips, badges, captions
+       --ux20-type-mono-sm      500 12/16   kbd, numbers, codes
+     --ux20-tracking-tight (-0.25px for headlines)
+
+   SHAPE   --ux20-radius-sm 6px | --ux20-radius 8px | --ux20-radius-md 12px | --ux20-radius-lg 16px
+           --ux20-radius-xl 20px | --ux20-radius-full 9999px
+   SPACE   --ux20-space-xs 4px | -sm 8px | -md 16px | -lg 24px | -xl 32px | --ux20-space-section 40px
+           --ux20-page-margin 24px
+   SHELL   --ux20-sidebar-width 240px | --ux20-sidebar-collapsed 76px | --ux20-topbar-height 56px
+   ELEVATION --ux20-shadow-card | --ux20-shadow-pop (menus, popovers)
+   MOTION  --ux20-dur-state 100ms (hover/press) | --ux20-dur-enter 200ms | --ux20-dur-exit 150ms
+           --ux20-ease-state ease-out | --ux20-ease-enter cubic-bezier(.2,0,0,1) | --ux20-ease-exit cubic-bezier(.3,0,1,1)
+
+   SHARED COMPONENTS (class names; HTML helpers in shell.js as YAJES.ux20.*)
+     .ux20-chip [.brand|.success|.warning|.danger|.info|.neutral] [.outline]  status chip, optional .ux20-dot inside
+     .ux20-dot  [.brand|.success|.warning|.danger|.neutral] [.pulse]           8px status dot
+     .ux20-card [.elevated|.action|.flush]  + .ux20-card-head / .ux20-card-title / .ux20-card-sub
+     .ux20-stat  (> .ux20-stat-label + .ux20-stat-value + .ux20-stat-meta)   KPI tile
+     .ux20-progress [.success|.warning|.danger] > span[style="width:NN%"]   progress bar
+     .ux20-empty (> .ux20-empty-icon, h3, p, .ux20-empty-actions)          empty state
+     .ux20-health-list > li (> .ux20-dot + label + value)                    health / checklist rows
+     .ux20-segmented > button[.active]                                     segmented control (Stitch tabs)
+     .ux20-section-title                                                   small heading above a group
+     .ux20-kbd                                                             keyboard hint
+     .button.tonal / .button.warning                                       two extra button variants
+   =========================================================================================================== */
+
+:root, body {
+  /* colour, built on the app's own variables so accents and dark mode keep working */
+  --ux20-primary: var(--brand);
+  --ux20-on-primary: var(--on-brand);
+  --ux20-primary-hover: var(--brand-hover);
+  --ux20-primary-container: var(--brand-soft);
+  --ux20-on-primary-container: var(--brand-ink);
+  --ux20-primary-outline: var(--brand-line);
+  --ux20-bg: var(--canvas);
+  --ux20-surface: var(--surface);
+  --ux20-surface-low: var(--surface-soft);
+  --ux20-surface-container: var(--surface);
+  --ux20-surface-high: var(--surface-strong);
+  --ux20-surface-highest: color-mix(in srgb, var(--surface-strong) 82%, var(--ink) 18%);
+  --ux20-on-surface: var(--ink);
+  --ux20-on-surface-variant: var(--muted);
+  --ux20-on-surface-subtle: var(--subtle);
+  --ux20-outline: var(--line-strong);
+  --ux20-outline-variant: var(--line);
+  --ux20-success: var(--success);
+  --ux20-success-container: var(--success-soft);
+  --ux20-on-success-container: #05603a;
+  --ux20-warning: #f59e0b;
+  --ux20-warning-container: #fef3c7;
+  --ux20-on-warning-container: #92400e;
+  --ux20-danger: var(--danger);
+  --ux20-danger-container: var(--danger-soft);
+  --ux20-on-danger-container: #93000a;
+  --ux20-info: #1d6fd6;
+  --ux20-info-container: #e8f1fd;
+  --ux20-focus: rgba(var(--brand-rgb), 0.45);
+
+  /* type */
+  --ux20-font: var(--font);
+  --ux20-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --ux20-type-display-lg: 700 36px/42px var(--ux20-font);
+  --ux20-type-headline-lg: 600 24px/30px var(--ux20-font);
+  --ux20-type-headline-md: 600 18px/24px var(--ux20-font);
+  --ux20-type-title-md: 600 15px/20px var(--ux20-font);
+  --ux20-type-body-md: 400 14px/21px var(--ux20-font);
+  --ux20-type-body-sm: 400 12px/18px var(--ux20-font);
+  --ux20-type-label-lg: 500 14px/20px var(--ux20-font);
+  --ux20-type-label-sm: 500 12px/16px var(--ux20-font);
+  --ux20-type-mono-sm: 500 12px/16px var(--ux20-font-mono);
+  --ux20-tracking-tight: -0.25px;
+
+  /* shape, space, shell */
+  --ux20-radius-sm: 6px;
+  --ux20-radius: 8px;
+  --ux20-radius-md: 12px;
+  --ux20-radius-lg: 16px;
+  --ux20-radius-xl: 20px;
+  --ux20-radius-full: 9999px;
+  --ux20-space-xs: 4px;
+  --ux20-space-sm: 8px;
+  --ux20-space-md: 16px;
+  --ux20-space-lg: 24px;
+  --ux20-space-xl: 32px;
+  --ux20-space-section: 40px;
+  --ux20-page-margin: 24px;
+  --ux20-sidebar-width: 240px;
+  --ux20-sidebar-collapsed: 76px;
+  --ux20-topbar-height: 56px;
+
+  /* elevation, motion */
+  --ux20-shadow-card: var(--shadow-xs);
+  --ux20-shadow-pop: var(--shadow-md);
+  --ux20-dur-state: 100ms;
+  --ux20-dur-enter: 200ms;
+  --ux20-dur-exit: 150ms;
+  --ux20-ease-state: ease-out;
+  --ux20-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ux20-ease-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+html[lang="ar"] body { --ux20-font: var(--font-ar); }
+
+body.dark {
+  --ux20-surface-highest: color-mix(in srgb, var(--surface-strong) 78%, var(--ink) 22%);
+  --ux20-on-success-container: #a6f4c5;
+  --ux20-warning: #f59e0b;
+  --ux20-warning-container: #3b2806;
+  --ux20-on-warning-container: #fcd34d;
+  --ux20-on-danger-container: #ffdad6;
+  --ux20-info: #84caff;
+  --ux20-info-container: #102a43;
+  --ux20-focus: rgba(var(--brand-rgb), 0.55);
+}
+
+/* Stitch dark palette (green-tinted neutrals) for the Yajes and Green accents, whose dark brand is mint/green.
+   Blue, purple, orange and rose keep the app's neutral dark greys so the tint never fights their accent. */
+html[data-accent="yajes"] body.dark, html[data-accent="green"] body.dark, html:not([data-accent]) body.dark {
+  --canvas: #0e1511;
+  --surface: #1a211d;
+  --surface-soft: #161d19;
+  --surface-strong: #242c27;
+  --line: #2f3a34;
+  --line-strong: #3c4a42;
+  --ink: #dde4dd;
+  --ink-soft: #c9d3cc;
+  --muted: #a7b5ab;
+  --subtle: #86948a;
+  --success: #4edea3;
+  --success-soft: #10301f;
+  --warning: #f59e0b;
+  --warning-soft: #3b2806;
+  --danger: #ffb4ab;
+  --danger-soft: #3d1410;
+  --ux20-surface-low: #161d19;
+  --ux20-surface-container: #1a211d;
+  --ux20-surface-highest: #2f3632;
+}
+
+/* ---- App shell ------------------------------------------------------------------------------------------ */
+
+/* Sidebar: 240px rail on the low surface, hairline edge, groups split by a thin line (no captions). */
+@media (min-width: 1001px) { .app:not(.sidebar-collapsed) { --sidebar-width: var(--ux20-sidebar-width); } }
+.sidebar { background: var(--ux20-surface-low); border-inline-end-color: var(--ux20-outline-variant); }
+body:not(.dark) .sidebar { background: var(--ux20-surface); }
+.brand { gap: var(--ux20-space-sm); padding-inline: 20px; }
+.brand-copy strong { font: var(--ux20-type-headline-md); font-size: 16px; letter-spacing: var(--ux20-tracking-tight); }
+.nav { padding: var(--ux20-space-xs) var(--ux20-space-md) var(--ux20-space-md); }
+.nav-group { margin-top: var(--ux20-space-xs); }
+.nav-group + .nav-group { margin-top: var(--ux20-space-sm); padding-top: var(--ux20-space-sm); border-top-color: var(--ux20-outline-variant); }
+.nav-item {
+  min-height: 38px; gap: 10px; margin: 2px 0; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: var(--ux20-radius);
+  color: var(--ux20-on-surface-variant); font: var(--ux20-type-label-lg);
+  transition: background var(--ux20-dur-state) var(--ux20-ease-state), color var(--ux20-dur-state) var(--ux20-ease-state), border-color var(--ux20-dur-state) var(--ux20-ease-state);
+}
+.nav-item .icon { width: 19px; height: 19px; flex: 0 0 19px; color: currentColor; }
+.nav-item:hover { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+.nav-item.active {
+  background: var(--ux20-primary-container); color: var(--ux20-on-primary-container);
+  border-color: var(--ux20-outline-variant); font-weight: 600;
+}
+body:not(.dark) .nav-item.active { border-color: var(--brand-line-soft); }
+.nav-item.active .icon { color: var(--ux20-primary); }
+/* "Filled" active icon (Stitch FILL 1), done with a soft fill under the stroke icon. */
+.nav-item.active .icon svg { fill: rgba(var(--brand-rgb), 0.16); }
+.nav-badge {
+  min-width: 0; height: auto; padding: 0; background: transparent;
+  color: var(--ux20-on-surface-variant); font: var(--ux20-type-label-sm); font-variant-numeric: tabular-nums;
+}
+.nav-badge.subtle { color: var(--ux20-on-surface-subtle); }
+.nav-item.active .nav-badge { background: transparent; color: var(--ux20-on-primary-container); }
+body.dark .nav-item.active .nav-badge { background: transparent; }
+
+/* A campaign is sending: a live dot on Campaigns (real state.running, set in app.js renderChrome). */
+.nav-item .nav-live { display: none; }
+.nav-item.is-live .nav-badge.nav-live {
+  display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--ux20-success); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ux20-success) 55%, transparent);
+  animation: ux20-pulse 1.8s var(--ux20-ease-state) infinite;
+}
+.app.sidebar-collapsed .nav-item.is-live .nav-badge.nav-live { position: absolute; top: 7px; inset-inline-end: 14px; border: 2px solid var(--ux20-surface-low); width: 10px; height: 10px; }
+body:not(.dark) .app.sidebar-collapsed .nav-item.is-live .nav-badge.nav-live { border-color: var(--ux20-surface); }
+@media (max-width: 1000px) and (min-width: 721px) {
+  .nav-item.is-live .nav-badge.nav-live { display: inline-block; position: absolute; top: 7px; inset-inline-end: 14px; border: 2px solid var(--ux20-surface-low); width: 10px; height: 10px; }
+  body:not(.dark) .nav-item.is-live .nav-badge.nav-live { border-color: var(--ux20-surface); }
+}
+@keyframes ux20-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ux20-success) 55%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .nav-item.is-live .nav-live, .ux20-dot.pulse { animation: none; } }
+
+/* Sidebar footer: one global WhatsApp status card (dot = state) and the profile row. */
+.sidebar-footer { padding: 12px var(--ux20-space-md) 14px; border-top-color: var(--ux20-outline-variant); }
+.connection-card {
+  gap: var(--ux20-space-sm); padding: 8px 10px; border-radius: var(--ux20-radius);
+  border-color: var(--ux20-outline-variant); background: var(--ux20-surface-container);
+  transition: border-color var(--ux20-dur-state) var(--ux20-ease-state), background var(--ux20-dur-state) var(--ux20-ease-state);
+}
+body:not(.dark) .connection-card { background: var(--ux20-surface-low); }
+.connection-card:hover { border-color: var(--ux20-outline); background: var(--ux20-surface-high); }
+.connection-icon { width: 28px; height: 28px; flex-basis: 28px; border-radius: var(--ux20-radius); }
+.connection-dot { width: 9px; height: 9px; border-color: var(--ux20-surface-container); }
+body:not(.dark) .connection-dot { border-color: var(--ux20-surface-low); }
+.connection-card:hover .connection-dot { border-color: var(--ux20-surface-high); }
+.connection-copy strong { font: var(--ux20-type-label-sm); font-weight: 600; color: var(--ux20-on-surface); }
+.connection-copy small { font: var(--ux20-type-body-sm); font-size: 11.5px; color: var(--ux20-on-surface-variant); }
+.connection-card.connecting .connection-icon { background: var(--ux20-info-container); color: var(--ux20-info); }
+.connection-card.connecting .connection-dot { background: var(--ux20-info); }
+.connection-card.disconnected .connection-icon { background: var(--ux20-danger-container); color: var(--ux20-danger); }
+.connection-card.disconnected .connection-dot { background: var(--ux20-danger); }
+.connection-card.qr .connection-icon { background: var(--ux20-warning-container); color: var(--ux20-warning); }
+.connection-card.qr .connection-dot { background: var(--ux20-warning); }
+.profile-trigger { border-radius: var(--ux20-radius); padding: 4px 6px; }
+.profile-trigger:hover { background: var(--ux20-surface-high); }
+.sidebar-account-row .avatar { width: 28px; height: 28px; flex-basis: 28px; border: 1px solid var(--ux20-outline-variant); }
+.profile-copy strong { font: var(--ux20-type-label-sm); font-weight: 600; }
+.sidebar-collapse { border-radius: var(--ux20-radius); color: var(--ux20-on-surface-variant); }
+.sidebar-collapse:hover, .sidebar-collapse:focus-visible { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+
+/* Top bar: flat surface, hairline bottom border, search + language as quiet outlined controls. */
+.topbar {
+  height: var(--ux20-topbar-height); flex-basis: var(--ux20-topbar-height);
+  padding-inline: var(--ux20-page-margin); background: color-mix(in srgb, var(--ux20-bg) 92%, transparent);
+  border-bottom-color: var(--ux20-outline-variant);
+}
+body.dark .topbar { background: color-mix(in srgb, var(--ux20-bg) 92%, transparent); }
+.app.sidebar-collapsed .topbar { padding-inline: var(--ux20-page-margin); }
+.topbar-actions { gap: var(--ux20-space-sm); }
+.search-trigger {
+  height: 32px; padding: 0 var(--ux20-space-sm) 0 10px; border-radius: var(--ux20-radius);
+  border-color: var(--ux20-outline-variant); background: var(--ux20-surface-low); color: var(--ux20-on-surface-variant);
+  transition: color var(--ux20-dur-state) var(--ux20-ease-state), border-color var(--ux20-dur-state) var(--ux20-ease-state), background var(--ux20-dur-state) var(--ux20-ease-state);
+}
+html[dir="rtl"] .search-trigger { padding: 0 10px 0 var(--ux20-space-sm); }
+.search-trigger:hover { color: var(--ux20-on-surface); border-color: var(--ux20-outline); background: var(--ux20-surface-high); }
+.search-trigger .icon { width: 17px; height: 17px; }
+.search-trigger kbd, .ux20-kbd {
+  font: var(--ux20-type-mono-sm); font-size: 10.5px; padding: 1px 5px; color: var(--ux20-on-surface-variant);
+  background: var(--ux20-surface-high); border: 1px solid var(--ux20-outline-variant); border-radius: var(--ux20-radius-sm);
+}
+.lang-switch { padding: 3px; border-radius: var(--ux20-radius); border-color: var(--ux20-outline-variant); background: var(--ux20-surface-low); }
+.lang-button { height: 24px; min-width: 30px; border-radius: var(--ux20-radius-sm); color: var(--ux20-on-surface-variant); font: var(--ux20-type-label-sm); font-weight: 600; }
+.lang-button:hover { color: var(--ux20-on-surface); }
+.lang-button.active { background: var(--ux20-surface-high); color: var(--ux20-on-surface); box-shadow: none; }
+body:not(.dark) .lang-button.active { background: var(--ux20-surface); box-shadow: var(--shadow-xs); }
+.window-controls { border-inline-start-color: var(--ux20-outline-variant); }
+.window-button { border-radius: var(--ux20-radius-sm); color: var(--ux20-on-surface-variant); }
+.window-button:hover { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+.icon-button { border-radius: var(--ux20-radius); }
+.icon-button:hover { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+
+/* Focus ring, one style for the whole shell and every page. */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .nav-item:focus-visible {
+  outline: 2px solid var(--ux20-focus); outline-offset: 2px;
+}
+
+/* ---- Shared components (existing classes, aligned to the Stitch shapes) ---------------------------------- */
+.button { border-radius: var(--ux20-radius); transition: background var(--ux20-dur-state) var(--ux20-ease-state), border-color var(--ux20-dur-state) var(--ux20-ease-state), color var(--ux20-dur-state) var(--ux20-ease-state), box-shadow var(--ux20-dur-state) var(--ux20-ease-state), transform 80ms ease; }
+.button.secondary { border-color: var(--ux20-outline-variant); }
+.button.secondary:hover { background: var(--ux20-surface-high); border-color: var(--ux20-outline); }
+body.dark .button.secondary { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+body.dark .button.secondary:hover { background: var(--ux20-surface-highest); }
+.button.tonal { background: var(--ux20-primary-container); color: var(--ux20-on-primary-container); border-color: transparent; }
+.button.tonal:hover { background: color-mix(in srgb, var(--ux20-primary-container) 80%, var(--ux20-primary) 20%); }
+.button.warning { background: var(--ux20-warning-container); color: var(--ux20-on-warning-container); border-color: var(--ux20-warning); }
+.button.warning:hover { background: color-mix(in srgb, var(--ux20-warning-container) 82%, var(--ux20-warning) 18%); }
+.card { border-radius: var(--ux20-radius-md); border-color: var(--ux20-outline-variant); }
+.modal { border-radius: var(--ux20-radius-lg); }
+.tooltip { border-radius: var(--ux20-radius-sm); font: var(--ux20-type-label-sm); }
+
+/* ---- New ux20 components ---------------------------------------------------------------------------------- */
+
+/* Status chip (Stitch: rounded-full, label-sm, container fill, optional dot or icon). */
+.ux20-chip {
+  display: inline-flex; align-items: center; gap: var(--ux20-space-xs); max-width: 100%;
+  padding: 3px 10px; border-radius: var(--ux20-radius-full); border: 1px solid transparent;
+  background: var(--ux20-surface-high); color: var(--ux20-on-surface);
+  font: var(--ux20-type-label-sm); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ux20-chip > span:not(.ux20-dot):not(.icon) { overflow: hidden; text-overflow: ellipsis; }
+.ux20-chip .icon { width: 14px; height: 14px; flex: 0 0 14px; }
+.ux20-chip .ux20-dot { width: 6px; height: 6px; flex-basis: 6px; }
+.ux20-chip.brand { background: var(--ux20-primary-container); color: var(--ux20-on-primary-container); }
+.ux20-chip.success { background: var(--ux20-success-container); color: var(--ux20-on-success-container); }
+.ux20-chip.warning { background: var(--ux20-warning-container); color: var(--ux20-on-warning-container); }
+.ux20-chip.danger { background: var(--ux20-danger-container); color: var(--ux20-on-danger-container); }
+.ux20-chip.info { background: var(--ux20-info-container); color: var(--ux20-info); }
+.ux20-chip.neutral { background: var(--ux20-surface-high); color: var(--ux20-on-surface-variant); }
+.ux20-chip.outline { background: transparent; border-color: var(--ux20-outline-variant); }
+.ux20-chip.brand.outline { border-color: var(--ux20-primary-outline); color: var(--ux20-on-primary-container); }
+.ux20-chip.warning.outline { border-color: var(--ux20-warning); }
+.ux20-chip.danger.outline { border-color: var(--ux20-danger); color: var(--ux20-danger); }
+button.ux20-chip { cursor: pointer; transition: background var(--ux20-dur-state) var(--ux20-ease-state), border-color var(--ux20-dur-state) var(--ux20-ease-state); }
+button.ux20-chip:hover { border-color: var(--ux20-outline); }
+button.ux20-chip.active { background: var(--ux20-primary-container); color: var(--ux20-on-primary-container); border-color: var(--ux20-primary-outline); }
+
+/* Status dot */
+.ux20-dot { display: inline-block; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--ux20-on-surface-subtle); }
+.ux20-dot.brand { background: var(--ux20-primary); }
+.ux20-dot.success { background: var(--ux20-success); }
+.ux20-dot.warning { background: var(--ux20-warning); }
+.ux20-dot.danger { background: var(--ux20-danger); }
+.ux20-dot.info { background: var(--ux20-info); }
+.ux20-dot.pulse { animation: ux20-pulse 1.8s var(--ux20-ease-state) infinite; }
+
+/* Cards */
+.ux20-card {
+  min-width: 0; display: flex; flex-direction: column; gap: var(--ux20-space-md);
+  padding: var(--ux20-space-md); border: 1px solid var(--ux20-outline-variant); border-radius: var(--ux20-radius-md);
+  background: var(--ux20-surface-container); color: var(--ux20-on-surface);
+}
+.ux20-card.elevated { padding: var(--ux20-space-lg); box-shadow: var(--ux20-shadow-card); }
+.ux20-card.flush { padding: 0; gap: 0; }
+.ux20-card.action { cursor: pointer; text-align: start; transition: border-color var(--ux20-dur-state) var(--ux20-ease-state), background var(--ux20-dur-state) var(--ux20-ease-state); }
+.ux20-card.action:hover, .ux20-card.action:focus-visible { border-color: var(--ux20-primary-outline); background: color-mix(in srgb, var(--ux20-surface-container) 94%, var(--ux20-primary) 6%); }
+.ux20-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ux20-space-sm); min-width: 0; }
+.ux20-card-title { margin: 0; font: var(--ux20-type-title-md); color: var(--ux20-on-surface); }
+.ux20-card-sub { margin: 0; font: var(--ux20-type-body-sm); color: var(--ux20-on-surface-variant); }
+.ux20-section-title { margin: 0 0 var(--ux20-space-sm); font: var(--ux20-type-label-sm); font-weight: 600; color: var(--ux20-on-surface-variant); letter-spacing: 0.2px; }
+
+/* KPI tile */
+.ux20-stat { display: grid; gap: 2px; min-width: 0; }
+.ux20-stat-label { font: var(--ux20-type-label-sm); color: var(--ux20-on-surface-variant); }
+.ux20-stat-value { font: var(--ux20-type-headline-lg); letter-spacing: var(--ux20-tracking-tight); color: var(--ux20-on-surface); font-variant-numeric: tabular-nums; }
+.ux20-stat-meta { font: var(--ux20-type-body-sm); color: var(--ux20-on-surface-subtle); }
+.ux20-stat.success .ux20-stat-value { color: var(--ux20-success); }
+.ux20-stat.warning .ux20-stat-value { color: var(--ux20-warning); }
+.ux20-stat.danger .ux20-stat-value { color: var(--ux20-danger); }
+
+/* Progress bar */
+.ux20-progress { position: relative; width: 100%; height: 10px; border-radius: var(--ux20-radius-full); background: var(--ux20-surface-highest); overflow: hidden; }
+.ux20-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--ux20-primary); transition: width var(--ux20-dur-enter) var(--ux20-ease-enter); }
+.ux20-progress.success > span { background: var(--ux20-success); }
+.ux20-progress.warning > span { background: var(--ux20-warning); }
+.ux20-progress.danger > span { background: var(--ux20-danger); }
+.ux20-progress.thin { height: 6px; }
+
+/* Empty state */
+.ux20-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ux20-space-sm); padding: var(--ux20-space-section) var(--ux20-space-lg); text-align: center; }
+.ux20-empty-icon {
+  width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: var(--ux20-space-xs);
+  border-radius: 50%; border: 1px solid var(--ux20-outline-variant); background: var(--ux20-surface-high); color: var(--ux20-on-surface-variant);
+}
+.ux20-empty-icon .icon { width: 22px; height: 22px; }
+.ux20-empty h3 { margin: 0; font: var(--ux20-type-title-md); color: var(--ux20-on-surface); }
+.ux20-empty p { margin: 0; max-width: 400px; font: var(--ux20-type-body-sm); color: var(--ux20-on-surface-variant); }
+.ux20-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ux20-space-sm); margin-top: var(--ux20-space-sm); }
+
+/* Health / checklist rows */
+.ux20-health-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ux20-health-list > li { display: flex; align-items: center; gap: var(--ux20-space-sm); min-width: 0; padding: 9px 0; border-bottom: 1px solid var(--ux20-outline-variant); font: var(--ux20-type-body-sm); color: var(--ux20-on-surface); }
+.ux20-health-list > li:last-child { border-bottom: 0; }
+.ux20-health-list > li > .ux20-health-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux20-health-list > li > .ux20-health-value { flex: 0 0 auto; color: var(--ux20-on-surface-variant); font-variant-numeric: tabular-nums; }
+
+/* Segmented control (Stitch tabs) */
+.ux20-segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--ux20-radius); border: 1px solid var(--ux20-outline-variant); background: var(--ux20-surface-low); }
+.ux20-segmented > button {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--ux20-radius-sm);
+  background: transparent; color: var(--ux20-on-surface-variant); font: var(--ux20-type-label-sm); font-weight: 600; cursor: pointer;
+  transition: background var(--ux20-dur-state) var(--ux20-ease-state), color var(--ux20-dur-state) var(--ux20-ease-state);
+}
+.ux20-segmented > button .icon { width: 15px; height: 15px; }
+.ux20-segmented > button:hover { color: var(--ux20-on-surface); }
+.ux20-segmented > button.active, .ux20-segmented > button[aria-selected="true"] { background: var(--ux20-surface-high); color: var(--ux20-on-surface); }
+body:not(.dark) .ux20-segmented > button.active, body:not(.dark) .ux20-segmented > button[aria-selected="true"] { background: var(--ux20-surface); box-shadow: var(--shadow-xs); }
