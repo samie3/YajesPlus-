@@ -1,0 +1,148 @@
+/* UX 2.0 – Control center (Settings › Control center), account health chips on Accounts, Safety Center layout.
+   Plain CSS on the app's own tokens (styles.css), light and dark, RTL through logical properties. No remote assets. */
+
+/* Status chips: one shape for every health line (connection, automation, Google, version, account window). */
+.cc-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink); font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; max-width: 100%; }
+.cc-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.cc-chip .icon { width: 12px; height: 12px; flex: 0 0 12px; }
+.cc-chip.success { background: var(--success-soft); color: var(--success); }
+.cc-chip.warning { background: var(--warning-soft); color: var(--warning); }
+.cc-chip.danger { background: var(--danger-soft); color: var(--danger); }
+.cc-chip.muted { background: var(--surface-strong); color: var(--muted); }
+.cc-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+
+.cc-status { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; }
+.cc-status .cc-chip { min-height: 26px; padding: 3px 11px; font-size: 11.5px; }
+
+/* Bento grid: 7 / 5 columns on a wide window, one column below. */
+.settings-body.cc-body { display: block; }
+.cc-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+.cc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (max-width: 1180px) { .cc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.cc-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.cc-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cc-card-head h2 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+.cc-card-head > .cc-chip { margin-inline-start: auto; }
+.cc-card-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cc-card-titles small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-card-icon { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 9px; background: var(--brand-soft); color: var(--brand-ink); }
+.cc-card-icon .icon { width: 17px; height: 17px; }
+.cc-card-icon.g { background: var(--surface-soft); border: 1px solid var(--line); }
+.cc-card-icon .g-logo { width: 16px; height: 16px; }
+.cc-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cc-card-foot .text-link { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.cc-card-foot .text-link .icon { width: 14px; height: 14px; }
+.cc-card-foot .g-logo { width: 14px; height: 14px; }
+.cc-sub { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+html[dir="rtl"] .cc-sub { letter-spacing: 0; text-transform: none; font-size: 12px; }
+.cc-text { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+.cc-more { color: var(--muted); font-size: 11.5px; }
+
+/* Accounts */
+.cc-accounts { display: flex; flex-direction: column; gap: 8px; }
+.cc-account { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); min-width: 0; }
+.cc-account-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.cc-account-copy strong { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink); }
+.cc-account .button { flex: 0 0 auto; }
+.cc-empty { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--line-strong, var(--line)); border-radius: 12px; color: var(--muted); }
+.cc-empty > .icon { width: 22px; height: 22px; flex: 0 0 22px; color: var(--brand); }
+.cc-empty strong { display: block; color: var(--ink); font-size: 13px; }
+.cc-empty small { font-size: 12px; }
+
+/* Safety status + today's meter */
+.cc-safety { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--success-soft); }
+.cc-safety.paused { background: var(--warning-soft); border-color: var(--warning); }
+.cc-safety-icon { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--success); }
+.cc-safety.paused .cc-safety-icon { color: var(--warning); }
+.cc-safety-icon .icon { width: 17px; height: 17px; }
+.cc-safety-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cc-safety-copy strong { font-size: 13px; color: var(--ink); }
+.cc-safety-copy small { font-size: 12px; color: var(--ink-soft, var(--muted)); line-height: 1.45; }
+.cc-meter { display: flex; flex-direction: column; gap: 6px; }
+.cc-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.cc-meter-top strong { color: var(--ink); font-size: 14px; }
+.cc-meter-bar { height: 6px; border-radius: 999px; background: var(--surface-strong); overflow: hidden; }
+.cc-meter-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--success); }
+.cc-meter-bar.high > span { background: var(--warning); }
+.cc-meter-bar.full > span { background: var(--danger); }
+.cc-meter small { color: var(--muted); font-size: 11.5px; }
+
+/* Pace presets (same data-action="set-pace" as Settings › Sending) */
+.cc-paces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cc-pace { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-align: start; cursor: pointer; min-width: 0; transition: border-color 130ms ease, box-shadow 130ms ease; }
+.cc-pace:hover { border-color: var(--brand-line); }
+.cc-pace.active { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.cc-pace-icon { color: var(--muted); }
+.cc-pace.active .cc-pace-icon { color: var(--brand); }
+.cc-pace-icon .icon { width: 17px; height: 17px; }
+.cc-pace strong { font-size: 13px; }
+.cc-pace small { color: var(--muted); font-size: 11.5px; }
+
+/* Smart rules: one row each, the switch is the same input as on the Sending tab */
+.cc-rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.cc-rule { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); cursor: pointer; min-width: 0; }
+.cc-rule-icon { color: var(--brand); display: grid; place-items: center; }
+.cc-rule-icon .icon { width: 16px; height: 16px; }
+.cc-rule-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.cc-rule-copy strong { font-size: 12.5px; color: var(--ink); line-height: 1.35; }
+.cc-rule-copy small { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+/* Google features */
+.cc-features { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-feature { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-weight: 600; }
+.cc-feature .icon { width: 14px; height: 14px; }
+.cc-feature small { font-weight: 500; font-size: 11px; color: var(--subtle, var(--muted)); }
+.cc-feature.on { background: var(--success-soft); border-color: transparent; color: var(--success); }
+
+/* Warm-up line */
+.cc-line-row { display: flex; flex-direction: column; gap: 2px; }
+.cc-line-row strong { font-size: 13px; color: var(--ink); }
+.cc-line { color: var(--muted); font-size: 11.5px; }
+
+/* Workspace */
+.cc-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cc-field > span { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.cc-field .segmented button { display: inline-flex; align-items: center; gap: 5px; }
+.cc-field .segmented .icon { width: 14px; height: 14px; }
+.cc-version { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 12px; }
+
+/* Links to every tab (progressive disclosure) and the tiles on Accounts */
+.cc-links { display: flex; flex-direction: column; gap: 2px; margin: -4px -8px; }
+.cc-link, .cc-tile { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: start; cursor: pointer; min-width: 0; }
+.cc-link:hover, .cc-tile:hover { background: var(--surface-soft); }
+.cc-link-icon { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-strong); color: var(--ink-soft, var(--muted)); }
+.cc-link-icon .icon { width: 15px; height: 15px; }
+.cc-link-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.cc-link-copy strong { font-size: 12.5px; }
+.cc-link-copy small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-link > .icon:last-child, .cc-tile > .icon:last-child { width: 14px; height: 14px; color: var(--subtle, var(--muted)); }
+html[dir="rtl"] .cc-link > .icon:last-child, html[dir="rtl"] .cc-tile > .icon:last-child { transform: scaleX(-1); }
+
+.cc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.cc-tile { padding: 12px; border: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 1100px) { .cc-tiles { grid-template-columns: minmax(0, 1fr); } }
+
+/* Accounts page: the health chips sit between the name and the actions */
+.account-card > .cc-chips { flex: 0 1 auto; justify-content: flex-end; }
+.section-heading .cc-chip { margin-inline-start: 8px; vertical-align: middle; }
+
+/* Safety Center (pages/safety.js) */
+.sf-hero { display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 16px; }
+.sf-hero.paused { border-color: var(--warning); background: var(--warning-soft); }
+.sf-hero-icon { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 50%; background: var(--success-soft); color: var(--success); }
+.sf-hero.paused .sf-hero-icon { background: var(--surface); color: var(--warning); }
+.sf-hero-icon .icon { width: 22px; height: 22px; }
+.sf-hero-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.sf-hero-copy strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; color: var(--ink); }
+.sf-hero-copy small { color: var(--ink-soft, var(--muted)); font-size: 12.5px; line-height: 1.5; }
+.sf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+@media (max-width: 1100px) { .sf-grid { grid-template-columns: minmax(0, 1fr); } }
+.sf-grid .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sf-grid .field input { width: 100%; box-sizing: border-box; min-width: 0; }
+.sf-note { margin-top: 10px; }
+.sf-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 760px) { .sf-hero { flex-wrap: wrap; } }
+
+/* Seven Settings tabs since the Control center tab: a little tighter on a narrow window so they stay on one row. */
+@media (max-width: 1100px) { .settings-nav button { padding-inline: 9px; gap: 5px; } }

@@ -491,10 +491,10 @@ internal static class FormsRun
 			await Task.Delay(1500);
 			CaptureAll("page-" + route);
 		}
-		// Settings tabs (General / Sending / Connections / Maps / Advanced / About).
+		// Settings tabs (Control center / General / Sending / Connections / Maps / Advanced / About).
 		Invoke(main.GetType(), main, "OpenWebPage", "settings");
 		await Task.Delay(800);
-		foreach (string tab in new[] { "general", "sending", "integrations", "maps", "advanced", "about" })
+		foreach (string tab in new[] { "overview", "general", "sending", "integrations", "maps", "advanced", "about" })
 		{
 			await Js("var b=document.querySelector('[data-settings-tab=\"" + tab + "\"]');if(b)b.click();");
 			await Task.Delay(700);
