@@ -10,8 +10,8 @@
 .cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .cmp-audience-slot { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cmp-audience-slot .panel-tabs { box-shadow: none; }
-.cmp-template { display: flex; align-items: center; gap: 6px; flex: 1 1 320px; justify-content: flex-end; min-width: 0; }
-.cmp-template .select { flex: 1 1 auto; min-width: 170px; max-width: 320px; height: 32px; }
+.cmp-template { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 260px; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.cmp-template .select { flex: 1 1 140px; min-width: 0; max-width: 320px; height: 32px; }
 .cmp-template .icon-button { width: 32px; height: 32px; flex: 0 0 32px; }
 .cmp-template .button { flex: 0 0 auto; white-space: nowrap; }
 
