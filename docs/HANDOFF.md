@@ -11,8 +11,8 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | # | Item | State |
 |---|---|---|
 | 0 | Branch `fix-1.0.18`, version 1.0.18 (csproj, AssemblyInfo, README), this checklist | done |
-| 1a | Google: fewer scopes at connect, extra scopes only when the feature is used (incremental auth) | todo |
-| 1b | Google: in-app note (AR/EN) that the "unverified app" warning is expected until Google verifies the app | todo |
+| 1a | Google: fewer scopes at connect, extra scopes only when the feature is used (incremental auth) | done: `GoogleConfig.BaseScopes` = openid, email, drive.file (all non-sensitive; "profile" dropped). Contacts (`contacts` for save, `contacts.readonly` for import) and Calendar (`calendar.events`) asked on first use: `YajesForm.Google.cs` `GoogleEnsureScopeAsync` (from `GoogleRun(work, scope)` and the campaign calendar sync), `GoogleClient.SignInAsync(..., extraScopes)` with include_granted_scopes. Card shows "asked the first time you use it" |
+| 1b | Google: in-app note (AR/EN) that the "unverified app" warning is expected until Google verifies the app | done: `google.unverifiedNote` (AR/EN) on the Google card and in the busy dialog while Google asks for Contacts/Calendar (with Cancel) |
 | 1c | `docs/google-verification.md` (owner steps) + privacy policy text; PR on `samie3/yajes-plus-site` for /privacy if missing | todo |
 | 2 | Overview > Import contacts: paste icon (clipboard numbers, any separators, Arabic digits, +966/00966/05, duplicates removed, count) | todo |
 | 3 | Setting "Skip numbers already sent" (ON by default) in Settings; never twice within one run | todo |

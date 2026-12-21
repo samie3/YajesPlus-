@@ -2436,6 +2436,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function handleGoogleEvent(message) {
     if (message.status) setGoogleStatus(message.status);
+    if (message.consent) googleConsentStep(message.consent.feature === "calendar" ? "calendar" : "contacts");
     if (message.progress && googleBusyModal) {
       const line = document.getElementById("google-progress");
       if (line) line.textContent = t("google.progress", { done: num(message.progress.done), total: num(message.progress.total) });
@@ -2462,15 +2463,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       chip = `<span class="badge default">${icon("check")}${esc(t("google.chipOn"))}</span>`;
       action = "";
     }
+    // 1.0.18: a feature not allowed yet is asked for the first time it is used (not an error any more).
+    const later = g.incremental !== false;
     const feature = (key, ok, iconName) => `<div class="g-feature${g.connected && ok ? " on" : ""}">
-        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : "alert") : iconName)}</span>
-        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? "google.f.missing" : "google.f." + key + "Desc"))}</small></span>
+        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : (later ? iconName : "alert")) : iconName)}</span>
+        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? (later ? "google.f.later" : "google.f.missing") : "google.f." + key + "Desc"))}</small></span>
       </div>`;
-    const notice = g.needsReconnect
+    const notice = (g.needsReconnect
       ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(t("google.expiredNote"))}</span></div>`
       : googleReview && !g.connected
         ? `<div class="notice mt-12">${icon("info")}<span>${esc(t("google.review"))}</span></div>`
-        : "";
+        : "")
+      // 1.0.18: Google shows "Google hasn't verified this app" until it finishes its review; say so before the user meets it.
+      + (g.available !== false ? `<div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>` : "");
     return `<section class="card settings-card google-card">
       <div class="card-body">
         <div class="g-head">
@@ -2480,7 +2485,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
         ${notice}
         <div class="g-features">
-          ${feature("contacts", g.contacts, "contacts")}
+          ${feature("contacts", g.contacts || g.contactsRead, "contacts")}
           ${feature("calendar", g.calendar, "calendar")}
           ${feature("sheets", g.sheets, "layers")}
         </div>
@@ -2547,6 +2552,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     body.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(t("google.working"))}</span></div>`;
     googleBusyModal = body;
     modalLayer.onclick = null;
+  }
+
+  // 1.0.18: Contacts and Calendar are asked from Google the first time they are used. While Google's page is open in
+  // the browser, the busy dialog (or a toast when there is none) says what to allow, and that Google's "not verified"
+  // screen is expected for now.
+  function googleConsentStep(feature) {
+    const text = t("google.consentStep", { feature: t("google.f." + feature) });
+    if (!googleBusyModal) {
+      toast(text, "info");
+      return;
+    }
+    googleBusyModal.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(text)}</span></div>
+      <div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>
+      <div class="modal-actions"><button type="button" class="button ghost" id="google-consent-cancel">${esc(t("modal.cancel"))}</button></div>`;
+    const cancel = document.getElementById("google-consent-cancel");
+    if (cancel) cancel.addEventListener("click", () => { bridge.send("google.cancel", {}).catch(() => { }); });
   }
 
   function googleBusyDone() {

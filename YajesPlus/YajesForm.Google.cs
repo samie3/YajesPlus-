@@ -100,8 +100,11 @@ public partial class YajesForm
 			name = tokens?.Name ?? "",
 			connectedAt = tokens == null ? "" : tokens.ConnectedAtUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
 			contacts = tokens != null && tokens.HasScope(GoogleConfig.ScopeContacts),
+			contactsRead = tokens != null && tokens.Covers(GoogleConfig.ScopeContactsRead),
 			calendar = tokens != null && tokens.HasScope(GoogleConfig.ScopeCalendar),
 			sheets = tokens != null && tokens.HasScope(GoogleConfig.ScopeSheets),
+			// 1.0.18: Contacts and Calendar are asked the first time they are used, not at connect.
+			incremental = true,
 			privacyUrl = AppLinks.Terms(Strings.IsRTL())
 		};
 	}
@@ -115,8 +118,10 @@ public partial class YajesForm
 		webShell.PostObject(new { type = "google", status = GoogleStatus() });
 	}
 
-	/// <summary>Runs one Google job at a time and turns an expired grant into a "Reconnect Google" state.</summary>
-	private async Task<object> GoogleRun(Func<Task<object>> work)
+	/// <summary>Runs one Google job at a time and turns an expired grant into a "Reconnect Google" state.
+	/// <paramref name="scope"/>: the permission the job needs; when the grant does not have it yet, Google is asked for
+	/// it first (1.0.18 incremental authorization), then the job runs.</summary>
+	private async Task<object> GoogleRun(Func<Task<object>> work, string scope = null)
 	{
 		if (googleWorking)
 		{
@@ -129,6 +134,7 @@ public partial class YajesForm
 		googleWorking = true;
 		try
 		{
+			await GoogleEnsureScopeAsync(scope);
 			return await work();
 		}
 		catch (GoogleException ex)
@@ -186,6 +192,50 @@ public partial class YajesForm
 			googleSignIn = null;
 			PushGoogleStatus();
 		}
+	}
+
+	/// <summary>1.0.18: asks Google for one more permission (Contacts or Calendar) the first time a feature needs it.
+	/// The browser opens Google's page for just that permission; the grant keeps what was allowed before.</summary>
+	private async Task GoogleEnsureScopeAsync(string scope)
+	{
+		GoogleTokens current = Google.Current;
+		if (string.IsNullOrEmpty(scope) || current == null || current.Covers(scope))
+		{
+			return;
+		}
+		if (googleSignIn != null)
+		{
+			throw new InvalidOperationException(GoogleText("Google sign-in is already open in your browser.", "صفحة تسجيل الدخول إلى Google مفتوحة في المتصفح."));
+		}
+		googleSignIn = new CancellationTokenSource();
+		PushGoogleStatus();
+		GooglePostConsent(scope);
+		try
+		{
+			await Google.SignInAsync(url => BeginInvoke(new Action(() => GoogleLaunch(url))), googleSignIn.Token, current.Email ?? "", scope);
+			BeginInvoke(new Action(BringAppToFront));
+		}
+		finally
+		{
+			googleSignIn.Dispose();
+			googleSignIn = null;
+			PushGoogleStatus();
+		}
+		if (!(Google.Current?.Covers(scope) ?? false))
+		{
+			// The box for this permission was left unticked on Google's page.
+			throw new GoogleException(GoogleErrorKind.MissingPermission, GoogleArabic(), scope);
+		}
+	}
+
+	private void GooglePostConsent(string scope)
+	{
+		if (webShell == null || !webShell.IsReady || IsDisposed)
+		{
+			return;
+		}
+		string feature = scope == GoogleConfig.ScopeCalendar ? "calendar" : "contacts";
+		webShell.PostObject(new { type = "google", consent = new { feature } });
 	}
 
 	private async Task<object> GoogleDisconnectAsync()
@@ -280,7 +330,7 @@ public partial class YajesForm
 					label = summary.Label,
 					url = "https://contacts.google.com/"
 				};
-			})
+			}, GoogleConfig.ScopeContacts)
 		};
 	}
 
@@ -356,7 +406,7 @@ public partial class YajesForm
 			RefreshMainScreens();
 			PushWebState();
 			return new { found = fromGoogle.Count, added = toAdd.Count, already, full, count = ContactRowCount() };
-		});
+		}, GoogleConfig.ScopeContactsRead);
 	}
 
 	// ----- Calendar --------------------------------------------------------------------------
@@ -400,7 +450,7 @@ public partial class YajesForm
 			{
 				var created = await GoogleApi.UpsertEventAsync(input);
 				return new { id = created.Id, link = created.Link };
-			})
+			}, GoogleConfig.ScopeCalendar)
 		};
 	}
 
@@ -468,6 +518,8 @@ public partial class YajesForm
 			{
 				return;
 			}
+			// 1.0.18: the user ticked "Add to Google Calendar"; ask Google for Calendar now if it was never allowed.
+			await GoogleEnsureScopeAsync(GoogleConfig.ScopeCalendar);
 			var saved = await GoogleApi.UpsertEventAsync(input, campaign.CalendarEventId);
 			campaign.CalendarEventId = saved.Id;
 			BroadcastPersist();
@@ -485,6 +537,7 @@ public partial class YajesForm
 		catch (Exception ex)
 		{
 			Utils.LogError("Google calendar", ex);
+			GoogleToast(GoogleText("The campaign is saved, but Google Calendar wasn't updated. ", "حُفظت الحملة، لكن تعذّر تحديث تقويم Google. ") + ex.Message, "error");
 		}
 	}
 
@@ -570,7 +623,7 @@ public partial class YajesForm
 				GoogleSheetResult sheet = await GoogleApi.CreateSheetAsync(title, tab, header, rows, rtl);
 				GoogleOpenUrl(sheet.Url);
 				return new { url = sheet.Url, rows = sheet.Rows };
-			})
+			}, GoogleConfig.ScopeSheets)
 		};
 	}
 }

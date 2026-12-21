@@ -69,8 +69,10 @@ public sealed class GoogleClient
 
 	// ----- Sign-in -------------------------------------------------------------------------
 
-	/// <summary>Opens Google's consent page in the browser and waits for the loopback redirect.</summary>
-	public async Task<GoogleTokens> SignInAsync(Action<string> openBrowser, CancellationToken cancel, string loginHint = "")
+	/// <summary>Opens Google's consent page in the browser and waits for the loopback redirect. <paramref name="extraScopes"/>
+	/// are asked on top of <see cref="GoogleConfig.BaseScopes"/> (incremental authorization: include_granted_scopes keeps
+	/// what was allowed before, so the new grant covers both).</summary>
+	public async Task<GoogleTokens> SignInAsync(Action<string> openBrowser, CancellationToken cancel, string loginHint = "", params string[] extraScopes)
 	{
 		string verifier = GooglePkce.NewVerifier();
 		string state = GooglePkce.RandomUrlSafe(24);
@@ -84,7 +86,7 @@ public sealed class GoogleClient
 				+ "?client_id=" + Uri.EscapeDataString(GoogleConfig.ClientId)
 				+ "&redirect_uri=" + Uri.EscapeDataString(redirect)
 				+ "&response_type=code"
-				+ "&scope=" + Uri.EscapeDataString(string.Join(" ", GoogleConfig.Scopes))
+				+ "&scope=" + Uri.EscapeDataString(string.Join(" ", GoogleConfig.ScopesFor(extraScopes)))
 				+ "&code_challenge=" + GooglePkce.Challenge(verifier)
 				+ "&code_challenge_method=S256"
 				+ "&state=" + state
