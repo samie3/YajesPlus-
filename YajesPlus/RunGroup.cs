@@ -705,6 +705,8 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		// "continue"s) and after the last one.
 		int queueIndex = -1;
 		GroupModel queuePrevious = null;
+		// 1.0.18: one message per group in this run, even with "Skip numbers already sent" off.
+		RunOnce runOnce = new RunOnce();
 		foreach (GroupModel item in wASenderGroupTransModel.groupList)
 		{
 			QueueAfter(queueIndex, queuePrevious);
@@ -713,6 +715,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			if (QueueSettled(queueIndex))
 			{
 				// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+				runOnce.Add(item.GroupId);
 				continue;
 			}
 			if (IsPaused)
@@ -786,7 +789,19 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				worker.ReportProgress(totalCounter * 100 / numGuard);
 				continue;
 			}
+			if (runOnce.Seen(item.GroupId))
+			{
+				// The same group earlier in this campaign: never twice in one run.
+				item.sendStatusModel.isDone = true;
+				item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
+				logger.WriteLog("Same group again in this campaign, skipped: " + item.Name);
+				counter++;
+				totalCounter++;
+				worker.ReportProgress(totalCounter * 100 / Math.Max(1, wASenderGroupTransModel.groupList.Count()));
+				continue;
+			}
 			QueueBeforeSend(queueIndex);
+			runOnce.Add(item.GroupId);
 			if (wASenderGroupTransModel.IsRotateMessages)
 			{
 				Random random = new Random();

@@ -49,7 +49,7 @@ public static class GoogleErrors
 		case GoogleErrorKind.Reconnect:
 			return arabic ? "انتهى ربط Google. اضغط «إعادة ربط Google» من الإعدادات ‹ الربط." : "Your Google connection has expired. Press Reconnect Google in Settings › Integrations.";
 		case GoogleErrorKind.MissingPermission:
-			return arabic ? "لم تمنح Google الإذن لهذه الميزة. أعد ربط Google وفعّل كل الخيارات في صفحة الموافقة." : "Google didn't give permission for this. Reconnect Google and tick every box on the consent page.";
+			return arabic ? "لم تمنح Google الإذن لهذه الميزة. حاول مرة أخرى وفعّل خيارها في صفحة Google." : "Google didn't give permission for this. Try again and tick its box on Google's page.";
 		case GoogleErrorKind.ServiceOff:
 			return arabic ? "هذه الخدمة من Google غير مفعّلة لياجس بلس حاليًا. حاول لاحقًا." : "This Google service isn't switched on for Yajes Plus right now. Please try later.";
 		case GoogleErrorKind.Busy:

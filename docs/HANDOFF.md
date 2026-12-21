@@ -2,9 +2,25 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
-## Current state (updated 20 Dec 2026)
+## Current state (updated 21 Dec 2026)
 
-- **1.0.17 (sender works after QR, auto-resume, fewer steps)** on branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
+- **1.0.18 (paste numbers, resend setting, fewer Google permissions, auto-close)** on branch `fix-1.0.18` (from `release/1.0.0` at `4b0c26f`, = v1.0.17), PR into `release/1.0.0`. Not merged, not tagged. All rows done; CI green. Checklist right below, updated on every push.
+
+### 1.0.18 checklist (keep current on every push)
+
+| # | Item | State |
+|---|---|---|
+| 0 | Branch `fix-1.0.18`, version 1.0.18 (csproj, AssemblyInfo, README), this checklist | done |
+| 1a | Google: fewer scopes at connect, extra scopes only when the feature is used (incremental auth) | done: `GoogleConfig.BaseScopes` = openid, email, drive.file (all non-sensitive; "profile" dropped). Contacts (`contacts` for save, `contacts.readonly` for import) and Calendar (`calendar.events`) asked on first use: `YajesForm.Google.cs` `GoogleEnsureScopeAsync` (from `GoogleRun(work, scope)` and the campaign calendar sync), `GoogleClient.SignInAsync(..., extraScopes)` with include_granted_scopes. Card shows "asked the first time you use it" |
+| 1b | Google: in-app note (AR/EN) that the "unverified app" warning is expected until Google verifies the app | done: `google.unverifiedNote` (AR/EN) on the Google card and in the busy dialog while Google asks for Contacts/Calendar (with Cancel) |
+| 1c | `docs/google-verification.md` (owner steps) + privacy policy text; PR on `samie3/yajes-plus-site` for /privacy if missing | done: `docs/google-verification.md` (owner steps AR/EN, scope justifications, demo video script), `docs/privacy.md` updated, logo `docs/brand/google-oauth-logo-120.png`; site PR https://github.com/samie3/yajes-plus-site/pull/1 adds /privacy/ and /en/privacy/ (not merged) |
+| 2 | Overview > Import contacts: paste icon (clipboard numbers, any separators, Arabic digits, +966/00966/05, duplicates removed, count) | done: paste icon (clipboard) next to Import contacts in the Overview next-step card and in the Overview shortcut tile (`pasteIconButton`, tooltip `home.pasteNumbers` AR/EN). Opens the existing paste dialog (`pages/paste-numbers.js`): filled from the clipboard, any separators, Arabic digits, +966/00966/05 normalised by `ContactTextParser`, repeats removed, count shown before and after adding |
+| 3 | Setting "Skip numbers already sent" (ON by default) in Settings; never twice within one run | done: Settings > Sending and the campaign More options: switch "Skip numbers already sent" (on by default) = the Safety Center cooldown (`cooldownEnabled`, 14 days; one setting, so the Safety page stays in step), bridge `save-skip-sent`, `advanced.skipSent/skipSentDays`. New `YajesPlus/RunOnce.cs`: one message per number (or group) per run in `RunSingle`/`RunGroup`, also after a resume; tests in `tools/tests/phone-parser` (now run in CI) |
+| 4 | Google return page: minimal, auto-close attempt, app to front | done: `GoogleClient.ResultPage` = one line AR/EN ("Done — return to Yajes Plus"), tries `window.close()` at 0/0.3/1.2 s; `GoogleClient.BrowserReturned` brings the app to the front the moment the browser comes back (before the token exchange), also on failure. Why no popup flow: see "1.0.18: Google return tab" |
+| 5 | Cheap leftovers: Compose last tab cut at narrow width; Overview step chips truncate Arabic | done (CSS only, `ux16.css` "1.0.18"): Compose message tabs wrap instead of scrolling the 5th tab out of sight (seen at 1010 px); Overview step titles wrap instead of "…" |
+| 6 | Release notes `docs/release-notes/1.0.18.md` (EN+AR), PR, CI green | done: notes `docs/release-notes/1.0.18.md` (EN+AR); PR #15; CI green on `bee7a31` (run 50748934817; also e71b162, 5d62350, 5046c48). Waiting for the owner real-PC test (list below); do not merge or tag before |
+
+- **1.0.17 (sender works after QR, auto-resume, fewer steps)**: released from `release/1.0.0` (merge `4b0c26f`). Was branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
 
 ### 1.0.17 checklist (keep current on every push)
 
@@ -27,6 +43,18 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
 - In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.18: what only a real PC can confirm
+
+1. Settings › Integrations › Connect Google: Google's page lists only the email and "files this app creates" and shows no "unverified" screen; the app comes to the front by itself; the tab says "Done — return to Yajes Plus".
+2. Contacts › Google › Import, then Save, then a follow-up reminder: each asks Google once for that permission (the busy dialog says what to allow, Cancel works), then finishes; the second time nothing is asked. An account connected with 1.0.17 (all 6 permissions) is not asked again.
+3. Untick the Contacts box on Google's page: the app says "Google didn't give permission for this. Try again and tick its box".
+4. Overview › paste icon with numbers copied from Excel/WhatsApp: the dialog opens filled, the count is right, "N numbers added".
+5. Settings › Sending › "Skip numbers already sent" off, then send the same campaign twice to the two test numbers: both runs deliver; with a number twice in one list it is sent once ("Same number again" in the log). Switch on again: numbers sent in the last 14 days are skipped as before.
+
+### 1.0.18: Google return tab (why it can stay open)
+
+Google sign-in must run in the user's real browser (Google refuses embedded WebView2 sign-in, `disallowed_useragent`). The app opens it with Windows (`Process.Start`), so no script opened that tab, and by the time Google sends it back to `http://127.0.0.1:<port>/` its history holds Google's pages. Chrome, Edge and Firefox only let `window.close()` close a tab a script opened or a tab with a single history entry, so the close attempt usually does nothing. A popup flow (a local page that `window.open`s Google) was rejected: a popup opened without a click is blocked, it needs an extra click, and Google's pages cut the link back to the opener (Cross-Origin-Opener-Policy), so the popup could not close itself either. Most reliable: the app comes to the front by itself as soon as the browser returns, and the tab says one honest line ("Done — return to Yajes Plus") with its title starting with a check mark.
 
 ### 1.0.17: what only the owner's PC can confirm (no WhatsApp account in CI)
 

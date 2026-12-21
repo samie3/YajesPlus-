@@ -698,6 +698,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // 1.0.18: icon button that opens the paste dialog (filled from the clipboard when it holds numbers).
+  function pasteIconButton(className) {
+    const label = t("home.pasteNumbers");
+    return `<button type="button" class="${className}" data-action="paste-contacts" data-keep-label aria-label="${esc(label)}" data-tip="${esc(label)}" title="${esc(label)}">${icon("paste")}</button>`;
+  }
+
   function home() {
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
@@ -705,7 +711,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const key = connectionKey();
     const connected = key === "connected";
     const steps = [
-      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`, attrs: 'data-route="contacts"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
       { done: hasMessage, icon: "compose", title: t("home.step.message"), sub: hasMessage ? t("home.step.messageDone") : t("home.step.messageSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`, attrs: 'data-route="composer"' },
       { done: connected, icon: "qr", title: t("home.step.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' }
     ];
@@ -783,7 +789,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
               ${waAction}
             </div>
-            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`).join("")}</div>
+            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
+              const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
+              // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
+              return label === "home.quick.import" ? `<div class="hm-tile-wrap">${tile}${pasteIconButton("hm-paste")}</div>` : tile;
+            }).join("")}</div>
           </section>
         </div>
       </div>
@@ -1621,6 +1631,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <p class="launch-hint">${esc(t(launch.rotate ? "launch.rotateHint" : "launch.sendAllHint", { count: num(messageCount) }))}</p>` : "";
     const switchRow = !isGroups && info.multiAccount && selectedCount >= 2 ? `<label class="launch-row"><span class="launch-label">${esc(t("launch.switchEvery"))}</span>
         <span class="launch-inline"><input class="select launch-number" id="launch-switch" type="number" min="1" max="1000" step="1" value="${launch.switchEvery}" inputmode="numeric" dir="ltr"><span class="muted">${esc(t("launch.messagesUnit"))}</span></span></label>` : "";
+    const advSent = state.advanced || {};
+    const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
     const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
     return head + `<div class="card-body">
@@ -1639,6 +1651,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ${rotateRow}
           ${switchRow}
           ${safeRow}
+          ${skipSentRow}
         </div>
       </details>
       ${blocked && (accounts.length || blocked !== t("launch.noAccounts")) ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
@@ -1702,6 +1715,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "launch-repeat": launch.repeat = target.value; return true;
       case "launch-name": launch.name = target.value; return true;
       case "launch-safe": launch.safeMode = target.checked; return true;
+      case "launch-skip-sent": saveSkipSent(target.checked); return true;
       case "launch-switch": {
         const value = Math.trunc(Number(String(target.value).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))));
         launch.switchEvery = Number.isFinite(value) ? Math.max(1, Math.min(1000, value)) : 10;
@@ -2436,6 +2450,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function handleGoogleEvent(message) {
     if (message.status) setGoogleStatus(message.status);
+    if (message.consent) googleConsentStep(message.consent.feature === "calendar" ? "calendar" : "contacts");
     if (message.progress && googleBusyModal) {
       const line = document.getElementById("google-progress");
       if (line) line.textContent = t("google.progress", { done: num(message.progress.done), total: num(message.progress.total) });
@@ -2462,15 +2477,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       chip = `<span class="badge default">${icon("check")}${esc(t("google.chipOn"))}</span>`;
       action = "";
     }
+    // 1.0.18: a feature not allowed yet is asked for the first time it is used (not an error any more).
+    const later = g.incremental !== false;
     const feature = (key, ok, iconName) => `<div class="g-feature${g.connected && ok ? " on" : ""}">
-        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : "alert") : iconName)}</span>
-        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? "google.f.missing" : "google.f." + key + "Desc"))}</small></span>
+        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : (later ? iconName : "alert")) : iconName)}</span>
+        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? (later ? "google.f.later" : "google.f.missing") : "google.f." + key + "Desc"))}</small></span>
       </div>`;
-    const notice = g.needsReconnect
+    const notice = (g.needsReconnect
       ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(t("google.expiredNote"))}</span></div>`
       : googleReview && !g.connected
         ? `<div class="notice mt-12">${icon("info")}<span>${esc(t("google.review"))}</span></div>`
-        : "";
+        : "")
+      // 1.0.18: Google shows "Google hasn't verified this app" until it finishes its review; say so before the user meets it.
+      + (g.available !== false ? `<div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>` : "");
     return `<section class="card settings-card google-card">
       <div class="card-body">
         <div class="g-head">
@@ -2480,7 +2499,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
         ${notice}
         <div class="g-features">
-          ${feature("contacts", g.contacts, "contacts")}
+          ${feature("contacts", g.contacts || g.contactsRead, "contacts")}
           ${feature("calendar", g.calendar, "calendar")}
           ${feature("sheets", g.sheets, "layers")}
         </div>
@@ -2547,6 +2566,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     body.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(t("google.working"))}</span></div>`;
     googleBusyModal = body;
     modalLayer.onclick = null;
+  }
+
+  // 1.0.18: Contacts and Calendar are asked from Google the first time they are used. While Google's page is open in
+  // the browser, the busy dialog (or a toast when there is none) says what to allow, and that Google's "not verified"
+  // screen is expected for now.
+  function googleConsentStep(feature) {
+    const text = t("google.consentStep", { feature: t("google.f." + feature) });
+    if (!googleBusyModal) {
+      toast(text, "info");
+      return;
+    }
+    googleBusyModal.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(text)}</span></div>
+      <div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>
+      <div class="modal-actions"><button type="button" class="button ghost" id="google-consent-cancel">${esc(t("modal.cancel"))}</button></div>`;
+    const cancel = document.getElementById("google-consent-cancel");
+    if (cancel) cancel.addEventListener("click", () => { bridge.send("google.cancel", {}).catch(() => { }); });
   }
 
   function googleBusyDone() {
@@ -2646,7 +2681,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           toast(t("google.followMissing"), "error");
           return false;
         }
-        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 120000).then(() => {
+        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 330000).then(() => {
           logActivity("googleFollowUp");
           toast(t("google.followDone"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -2725,7 +2760,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         + `<div class="settings-pair">`
         + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
-          + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"))))
+          + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
+          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
@@ -2815,6 +2851,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
     });
+    const skipSent = document.getElementById("adv-skip-sent");
+    if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
+  }
+
+  // 1.0.18: "Skip numbers already sent" (the Safety Center cooldown). Saved on its own so it never touches the other
+  // sending settings; the same switch is in Settings > Sending and in the campaign's More options.
+  function saveSkipSent(enabled) {
+    bridge.send("save-skip-sent", { enabled: !!enabled }).then((data) => {
+      state.advanced = Object.assign({}, state.advanced, { skipSent: !!(data && data.skipSent !== undefined ? data.skipSent : enabled) });
+      toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
+      if (route === "campaigns") renderLaunchPanel();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
   function useAvatarFile(file) {

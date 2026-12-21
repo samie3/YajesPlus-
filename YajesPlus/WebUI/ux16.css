@@ -52,3 +52,20 @@
 .page p.ux-tipped { display: none; }
 .page h2 .info-tip.ux-auto, .page h3 .info-tip.ux-auto { width: 16px; height: 16px; margin-inline-start: 5px; position: relative; top: -1px; }
 .page h2 .info-tip.ux-auto .icon, .page h3 .info-tip.ux-auto .icon { width: 14px; height: 14px; }
+
+/* 1.0.18 */
+/* Compose: the five message tabs wrap to a second line instead of scrolling the last one out of sight. */
+.composer-head .toolbar { flex-wrap: wrap; row-gap: 6px; }
+.variant-bar { flex-wrap: wrap; overflow: visible; min-width: 0; }
+.variant-tab { padding-inline: 9px; }
+/* Overview: setup step titles wrap (long Arabic labels were cut with "…"). */
+.hm-step { align-items: flex-start; }
+.hm-step-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.4; padding-top: 2px; }
+/* Overview: paste-numbers icon next to "Import contacts". */
+.hm-next-actions .hm-paste, .hm-tile-wrap .hm-paste { flex: 0 0 auto; }
+.hm-tile-wrap { position: relative; display: flex; min-width: 0; }
+.hm-tile-wrap .hm-tile { flex: 1 1 auto; min-width: 0; padding-inline-end: 44px; }
+.hm-tile-wrap .hm-paste { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; }
+.hm-tile-wrap .hm-paste:hover, .hm-tile-wrap .hm-paste:focus-visible { border-color: var(--brand-line); color: var(--brand); background: var(--brand-wash); }
+.hm-tile-wrap .hm-paste .icon { width: 15px; height: 15px; }
+.google-card .g-unverified { font-size: 12px; }

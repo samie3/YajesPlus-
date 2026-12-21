@@ -606,6 +606,55 @@ public partial class YajesForm
 		}
 	}
 
+	/// <summary>1.0.18: Settings > Sending "Skip numbers already sent" is the Safety Center cooldown (one setting, two
+	/// places): on = numbers messaged in the last <see cref="SkipSentDays"/> days are skipped; off = they can be sent to
+	/// again. On by default.</summary>
+	internal bool SkipSentEnabled()
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return SafetyBool((safetySettings ?? SafetyDefaultSettings())["cooldownEnabled"], true);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Safety", ex);
+			return true;
+		}
+	}
+
+	internal int SkipSentDays()
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return Math.Max(0, Math.Min(365, SafetyInt((safetySettings ?? SafetyDefaultSettings())["cooldownDays"], 14)));
+			}
+		}
+		catch (Exception)
+		{
+			return 14;
+		}
+	}
+
+	internal void SetSkipSent(bool enabled)
+	{
+		SafetyEnsureLoaded();
+		lock (safetyLock)
+		{
+			JObject settings = safetySettings ?? SafetyNormalizeSettings(null);
+			settings["cooldownEnabled"] = enabled;
+			settings["updatedAt"] = SafetyStamp(DateTime.UtcNow);
+			safetySettings = settings;
+			SafetyPersistSettings();
+		}
+	}
+
 	internal bool SendGuardIsPaused()
 	{
 		try
