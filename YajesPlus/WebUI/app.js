@@ -619,7 +619,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     document.querySelectorAll(".nav-item").forEach((item) => {
       item.classList.toggle("active", item.getAttribute("data-route") === route || (route === "activity" && item.getAttribute("data-route") === "settings"));
       const label = item.querySelector("span:not(.icon):not(.nav-badge)");
-      if (label) item.setAttribute("data-tip", label.textContent.trim());
+      // ux20: Campaigns shows a live dot while a campaign is sending; its tooltip says so.
+      const live = item.getAttribute("data-route") === "campaigns" && !!state.running;
+      item.classList.toggle("is-live", live);
+      if (label) item.setAttribute("data-tip", label.textContent.trim() + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
