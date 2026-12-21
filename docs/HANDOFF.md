@@ -2,9 +2,25 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
-## Current state (updated 20 Dec 2026)
+## Current state (updated 21 Dec 2026)
 
-- **1.0.17 (sender works after QR, auto-resume, fewer steps)** on branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
+- **1.0.18 (paste numbers, resend setting, fewer Google permissions, auto-close)** on branch `fix-1.0.18` (from `release/1.0.0` at `4b0c26f`, = v1.0.17), PR into `release/1.0.0`. Not merged, not tagged. Checklist right below, updated on every push.
+
+### 1.0.18 checklist (keep current on every push)
+
+| # | Item | State |
+|---|---|---|
+| 0 | Branch `fix-1.0.18`, version 1.0.18 (csproj, AssemblyInfo, README), this checklist | done |
+| 1a | Google: fewer scopes at connect, extra scopes only when the feature is used (incremental auth) | todo |
+| 1b | Google: in-app note (AR/EN) that the "unverified app" warning is expected until Google verifies the app | todo |
+| 1c | `docs/google-verification.md` (owner steps) + privacy policy text; PR on `samie3/yajes-plus-site` for /privacy if missing | todo |
+| 2 | Overview > Import contacts: paste icon (clipboard numbers, any separators, Arabic digits, +966/00966/05, duplicates removed, count) | todo |
+| 3 | Setting "Skip numbers already sent" (ON by default) in Settings; never twice within one run | todo |
+| 4 | Google return page: minimal, auto-close attempt, app to front | todo |
+| 5 | Cheap leftovers: Compose last tab cut at narrow width; Overview step chips truncate Arabic | todo |
+| 6 | Release notes `docs/release-notes/1.0.18.md` (EN+AR), PR, CI green | todo |
+
+- **1.0.17 (sender works after QR, auto-resume, fewer steps)**: released from `release/1.0.0` (merge `4b0c26f`). Was branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
 
 ### 1.0.17 checklist (keep current on every push)
 
