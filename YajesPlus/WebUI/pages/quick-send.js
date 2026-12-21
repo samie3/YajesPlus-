@@ -235,6 +235,12 @@
   function filesHtml() {
     var files = attachments();
     if (!files.length) return "";
+    if (typeof ui.attachmentCard === "function") {
+      // Same card as the composer: image thumbnail, video tile, file card with name, size and type.
+      return '<div class="qs-files att-grid">' + files.map(function (item) {
+        return ui.attachmentCard(item, { removeAction: "qs-remove-file", removeLabel: t("qs.removeFile"), caption: false });
+      }).join("") + "</div>";
+    }
     return '<div class="qs-files">' + files.map(function (item) {
       return '<span class="qs-file">' + icon(item.kind === "image" ? "image" : item.kind === "video" ? "video" : item.kind === "audio" ? "audio" : "file") +
         '<bdi dir="auto">' + esc(item.name || "") + "</bdi>" +

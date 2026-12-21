@@ -130,7 +130,9 @@ public partial class YajesForm
 				caption = file.Caption ?? "",
 				captionAllowed = CampaignAttachments.SupportsCaption(file),
 				size,
-				exists
+				exists,
+				type = (Path.GetExtension(file.filePath) ?? "").TrimStart('.').ToUpperInvariant(),
+				thumb = exists ? AttachmentThumbnails.For(file.filePath, CampaignAttachments.DisplayKind(file.filePath, file.type)) : ""
 			});
 		}
 		return list;

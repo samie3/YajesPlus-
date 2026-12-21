@@ -42,6 +42,8 @@
   let route = "home";
   let audience = "contacts";
   let variant = 0;
+  // Extra variation slots the user opened with "Add variation" this session, per audience.
+  const extraVariants = { contacts: 0, groups: 0 };
   let contactsAudience = "contacts";
   let contactsQuery = "";
   let recentSyncInFlight = false;
@@ -961,6 +963,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // Variations: the engine keeps five message slots per audience (save-message variant 0-4). The page shows one
+  // editor; the other slots appear as small chips only when one holds text or files, or after "Add variation".
+  function usedVariants(audienceName) {
+    const texts = state.messages[audienceName] || blank();
+    let last = 0;
+    for (let i = 1; i < 5; i++) {
+      const files = (state.campaign.attachments[audienceName + ":" + i] || []).length;
+      if (String(texts[i] || "").trim() || files || (composerButtons[audienceName + ":" + i] || []).length) last = i;
+    }
+    return last + 1;
+  }
+
+  function shownVariants() {
+    const opened = extraVariants[audience] || 0;
+    return Math.min(5, Math.max(usedVariants(audience), opened, variant + 1));
+  }
+
+  function variationBarHtml() {
+    const shown = shownVariants();
+    if (shown <= 1) return "";
+    const chips = [];
+    for (let i = 0; i < shown; i++) {
+      const label = i === 0 ? t("compose3.main") : t("compose3.variation", { n: num(i + 1) });
+      const active = i === variant;
+      chips.push(`<span class="cmp-var${active ? " active" : ""}"><button type="button" class="cmp-var-pick" data-variant="${i}" aria-pressed="${active}">${esc(label)}</button>${i > 0 && active ? `<button type="button" class="cmp-var-x" data-action="compose3-remove-variation" data-index="${i}" title="${esc(t("compose3.removeVariation"))}" aria-label="${esc(t("compose3.removeVariation"))}">${icon("x")}</button>` : ""}</span>`);
+    }
+    return `<div class="cmp-vars" role="group" aria-label="${esc(t("compose3.variations"))}">${chips.join("")}<span class="cmp-vars-hint">${esc(t("compose3.variationsHint"))}</span></div>`;
+  }
+
   function composer() {
     const isGroups = audience === "groups";
     const texts = state.messages[audience] || blank();
@@ -970,66 +1001,61 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const options = templateOptionsHtml();
-    return `<div class="page">
-      ${header("composer.title", "composer.subtitle", `
-        <button class="button secondary" data-action="open-buttons">${icon("buttons")}${esc(t("composer.buttons"))}</button>
-        <button class="button secondary" data-action="save-template">${icon("star")}${esc(t("composer.saveTemplate"))}</button>
+    const canAdd = shownVariants() < 5;
+    return `<div class="page page-compose3">
+      ${header("composer.title", "compose3.subtitle", `
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
-      <div class="toolbar">
-        <div class="panel-tabs">
-          <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
-          <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
-        </div>
-        ${connected ? "" : `<div class="toolbar-right"><span class="notice compact">${icon("plug")}<span>${esc(t("composer.connectionNotReady"))}</span></span></div>`}
-      </div>
-      <div class="composer-grid">
-        <div class="card composer-card">
-          <div class="composer-head">
-            <div class="toolbar">
-              <div class="variant-bar">
-                ${[0, 1, 2, 3, 4].map((i) => `<button class="variant-tab ${i === variant ? "active" : ""}" data-variant="${i}">${esc(t("composer.variant", { n: i + 1 }))}</button>`).join("")}
+      <div class="cmp-grid">
+        <section class="card cmp-editor">
+          <div class="cmp-top">
+            <div class="cmp-audience-slot" id="composer-audience-slot" data-slot="audience-picker">
+              <div class="panel-tabs">
+                <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
+                <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
               </div>
-              <div class="toolbar-right">
-                <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
-                  <option value="">${esc(t("composer.templateNone"))}</option>${options}
-                </select>
-                <button class="button secondary small" data-action="delete-template" title="${esc(t("common.delete"))}" aria-label="${esc(t("common.delete"))}">${icon("trash")}</button>
-              </div>
+            </div>
+            <div class="cmp-template">
+              <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
+                <option value="">${esc(t("compose3.templatePick"))}</option>${options}
+              </select>
+              <button type="button" class="icon-button" data-action="delete-template" title="${esc(t("compose3.deleteTemplate"))}" aria-label="${esc(t("compose3.deleteTemplate"))}">${icon("trash")}</button>
+              <button type="button" class="button secondary small" data-action="save-template">${icon("star")}${esc(t("compose3.saveTemplate"))}</button>
             </div>
           </div>
-          <div class="composer-body">
-            <div class="format-bar">
-              <button type="button" class="format-button" data-format="bold" title="${esc(t("ux16.bold"))}" aria-label="${esc(t("ux16.bold"))}"><strong>B</strong></button>
-              <button type="button" class="format-button" data-format="italic" title="${esc(t("ux16.italic"))}" aria-label="${esc(t("ux16.italic"))}"><em>I</em></button>
-              <button type="button" class="format-button" data-format="strike" title="${esc(t("ux16.strike"))}" aria-label="${esc(t("ux16.strike"))}"><s>S</s></button>
-              <button type="button" class="format-button" data-format="mono" title="${esc(t("ux16.mono"))}" aria-label="${esc(t("ux16.mono"))}"><code>{ }</code></button>
-              <div class="attach-wrap">
-                <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
-                <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
-                  ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
-                </div>
-              </div>
-              <div class="emoji-wrap">
-                <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
-                <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
-                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
-                </div>
+          ${variationBarHtml()}
+          <div class="format-bar cmp-format">
+            <button type="button" class="format-button" data-format="bold" title="${esc(t("compose3.bold"))}" aria-label="${esc(t("compose3.bold"))}"><strong>B</strong></button>
+            <button type="button" class="format-button" data-format="italic" title="${esc(t("compose3.italic"))}" aria-label="${esc(t("compose3.italic"))}"><em>I</em></button>
+            <button type="button" class="format-button" data-format="strike" title="${esc(t("compose3.strike"))}" aria-label="${esc(t("compose3.strike"))}"><s>S</s></button>
+            <button type="button" class="format-button" data-format="mono" title="${esc(t("compose3.mono"))}" aria-label="${esc(t("compose3.mono"))}"><code>{ }</code></button>
+            <span class="cmp-sep" aria-hidden="true"></span>
+            <div class="attach-wrap">
+              <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
+              <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
+                ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
               </div>
             </div>
-            <textarea id="composer-text" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
-            <div class="composer-meta"><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span><span id="composer-save-state" class="subtle"></span></div>
-            <div class="attach-list" id="attach-list">${attachmentListHtml()}</div>
-            <div class="token-row">
+            <div class="emoji-wrap">
+              <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
+              <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
+                ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
+              </div>
+            </div>
+            <button type="button" class="format-button attach-button" data-action="open-buttons">${icon("plus")}<span>${esc(t("composer.buttons"))}</span></button>
+            <button type="button" class="format-button cmp-clear" data-action="clear-message" title="${esc(t("composer.clear"))}" aria-label="${esc(t("composer.clear"))}">${icon("trash")}</button>
+          </div>
+          <div class="cmp-body">
+            <textarea id="composer-text" dir="auto" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
+            <div class="composer-meta"><span><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span> <span id="composer-save-state" class="subtle"></span></span>${canAdd ? `<button type="button" class="cmp-link" data-action="compose3-add-variation">${icon("plus")}${esc(t("compose3.addVariation"))}</button>` : ""}</div>
+            <div class="attach-list cmp-files" id="attach-list">${attachmentListHtml()}</div>
+            <div class="token-row cmp-tokens">
               <span class="token-label">${esc(t("composer.variables"))}</span>
               ${variableChipsHtml()}
             </div>
             <div id="composer-kit"></div>
           </div>
-          <div class="composer-actions">
-            <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
-          </div>
-        </div>
-        <div class="preview-column">
+        </section>
+        <aside class="cmp-side">
           <div class="phone-shell">
             <div class="phone-top">
               <div class="phone-avatar"><img src="logo.png" alt="Yajes" width="34" height="34"></div>
@@ -1042,10 +1068,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             </div>
             <div class="phone-note" id="preview-note">${esc(previewNote())}</div>
           </div>
-          <div class="card pad preview-side-card">
-            <div class="audience-row"><span>${esc(t("composer.audience"))}${tip(t("composer.deliveryNote"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
+          <div class="cmp-facts">
+            <span>${icon("contacts")}<strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></span>
+            <span class="cmp-conn ${connected ? "ok" : ""}">${connected ? `<span class="status-dot connected"></span>${esc(t("composer.connectionReady"))}` : `${icon("plug")}<button type="button" class="cmp-link" data-action="connect">${esc(t("composer.connectionNotReady"))}</button>`}</span>
           </div>
-        </div>
+        </aside>
       </div>
     </div>`;
   }
@@ -1120,34 +1147,59 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return t("composer.sizeKb", { size: format(Math.max(1, value / 1024)) });
   }
 
+  // One look for an attachment everywhere (composer list, Quick send): a real thumbnail for images, a poster tile
+  // for video, a file card with name, size and type for documents and audio, and a remove button.
+  function fileTypeLabel(item) {
+    const fromName = String(item.name || "").split(".").pop();
+    const type = String(item.type || (fromName && fromName !== item.name ? fromName : "") || "").toUpperCase();
+    return type.slice(0, 5);
+  }
+
+  function attachmentCardHtml(item, options) {
+    const opts = options || {};
+    const missing = item.exists === false;
+    const kind = item.kind || "document";
+    const type = fileTypeLabel(item);
+    const detail = missing ? t("composer.attachMissing") : [t("composer.attachKind." + kind), type, item.size ? fileSize(item.size) : ""].filter(Boolean).join(" · ");
+    const thumb = kind === "image" && item.thumb && !missing
+      ? `<img class="att-thumb-img" src="${esc(item.thumb)}" alt="" loading="lazy" decoding="async">`
+      : `<span class="att-glyph">${icon(attachmentIcon(kind))}</span>${kind === "video" ? `<span class="att-play">${icon("play")}</span>` : ""}${(kind === "document" || kind === "audio") && type ? `<span class="att-ext">${esc(type)}</span>` : ""}`;
+    const removeAction = opts.removeAction || "attach-remove";
+    const removeLabel = opts.removeLabel || t("composer.attachRemove");
+    const caption = opts.caption === false ? "" : (item.captionAllowed
+      ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
+      : (kind === "audio" ? `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>` : ""));
+    return `<div class="att-card kind-${esc(kind)}${missing ? " missing" : ""}">
+      <div class="att-thumb kind-${esc(kind)}">${thumb}</div>
+      <div class="att-copy">
+        <strong title="${esc(item.name)}"><bdi dir="auto">${esc(item.name)}</bdi></strong>
+        <small>${esc(detail)}</small>
+        ${caption}
+      </div>
+      <button type="button" class="icon-button att-remove" data-action="${esc(removeAction)}" data-id="${esc(item.id)}" title="${esc(removeLabel)}" aria-label="${esc(removeLabel)}">${icon("x")}</button>
+    </div>`;
+  }
+
   function attachmentListHtml() {
-    return currentAttachments().map((item) => {
-      const missing = item.exists === false;
-      const detail = missing ? t("composer.attachMissing") : t("composer.attachKind." + item.kind) + " · " + fileSize(item.size);
-      const caption = item.captionAllowed
-        ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
-        : `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>`;
-      return `<div class="attach-item${missing ? " missing" : ""}">
-        <span class="attach-icon kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}</span>
-        <div class="attach-copy">
-          <div class="attach-name"><strong title="${esc(item.name)}"><bdi>${esc(item.name)}</bdi></strong><small>${esc(detail)}</small></div>
-          ${caption}
-        </div>
-        <button type="button" class="icon-button attach-remove" data-action="attach-remove" data-id="${esc(item.id)}" title="${esc(t("composer.attachRemove"))}" aria-label="${esc(t("composer.attachRemove"))}">${icon("x")}</button>
-      </div>`;
-    }).join("");
+    return currentAttachments().map((item) => attachmentCardHtml(item)).join("");
   }
 
   function previewFilesHtml() {
     return currentAttachments().map((item) => {
       const caption = item.captionAllowed && String(item.caption || "").trim() ? `<div class="wa-caption">${formatWhatsApp(previewVariables(item.caption))}</div>` : "";
+      const stamp = `<time>${formatClock()} <span class="tick">✓✓</span></time>`;
       if (item.kind === "audio") {
-        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span><time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span>${stamp}</div>`;
+      }
+      if (item.kind === "image" && item.thumb && item.exists !== false) {
+        return `<div class="wa-bubble wa-file wa-media"><img class="wa-media-img" src="${esc(item.thumb)}" alt="${esc(item.name)}" decoding="async">${caption}${stamp}</div>`;
       }
       if (item.kind === "image" || item.kind === "video") {
-        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+        const extra = item.kind === "video" ? `<span class="wa-play">${icon("play")}</span>` : "";
+        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${extra || icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span>${item.size ? `<small>${esc(fileSize(item.size))}</small>` : ""}</div>${caption}${stamp}</div>`;
       }
-      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon">${icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc(fileSize(item.size))}</small></span></div>${caption}<time>${formatClock()} <span class="tick">✓✓</span></time></div>`;
+      const type = fileTypeLabel(item);
+      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon wa-doc-ext">${type ? esc(type) : icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc([type, fileSize(item.size)].filter(Boolean).join(" · "))}</small></span></div>${caption}${stamp}</div>`;
     }).join("");
   }
 
@@ -1382,7 +1434,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const select = document.getElementById("template-select");
       if (!select) return;
       const value = select.value;
-      select.innerHTML = `<option value="">${esc(t("composer.templateNone"))}</option>${templateOptionsHtml()}`;
+      select.innerHTML = `<option value="">${esc(t(route === "composer" ? "compose3.templatePick" : "composer.templateNone"))}</option>${templateOptionsHtml()}`;
       select.value = value;
     }).catch(() => { libraryLoadedAt = 0; });
   }
@@ -1406,7 +1458,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       clearTimeout(composerSaveTimer);
       const saveState = document.getElementById("composer-save-state");
       if (saveState) saveState.textContent = "…";
-      composerSaveTimer = setTimeout(() => saveComposer(), 500);
+      composerSaveTimer = setTimeout(() => { composerSaveTimer = null; saveComposer(); }, 500);
     });
     textarea.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -3918,6 +3970,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         break;
       }
       case "clear-message": clearMessage(); break;
+      case "compose3-add-variation": addVariation(); break;
+      case "compose3-remove-variation": removeVariation(Number(element.getAttribute("data-index")) || 0); break;
       case "attach-toggle": toggleAttachMenu(element); break;
       case "attach-file": attachFile(element.getAttribute("data-kind") || "image"); break;
       case "attach-remove": removeAttachment(element.getAttribute("data-id") || ""); break;
@@ -4101,6 +4155,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     composerSaveTimer = setTimeout(saveComposer, 400);
   }
 
+  function addVariation() {
+    const next = shownVariants();
+    if (next >= 5) return;
+    saveComposer();
+    extraVariants[audience] = next + 1;
+    variant = next;
+    previewExpanded = false;
+    render();
+    const textarea = composerTextarea();
+    if (textarea) textarea.focus();
+  }
+
+  // Empties one variation slot (text, files and buttons) so the engine skips it, then shows the main message.
+  function removeVariation(index) {
+    if (index < 1 || index > 4) return;
+    const target = { audience, index };
+    const key = target.audience + ":" + index;
+    const finish = () => {
+      if (state.messages[target.audience]) state.messages[target.audience][index] = "";
+      extraVariants[target.audience] = 0;
+      if (audience === target.audience) variant = 0;
+      if (route === "composer") render();
+    };
+    const files = (state.campaign.attachments[key] || []).slice();
+    const hasContent = String(((state.messages[target.audience] || [])[index]) || "").trim() || files.length || (composerButtons[key] || []).length;
+    const run = () => {
+      const jobs = [bridge.send("save-message", { audience: target.audience, variant: index, text: "" })];
+      files.forEach((item) => jobs.push(bridge.send("campaign.attachment-remove", { audience: target.audience, variant: index, id: item.id }).catch(() => null)));
+      if ((composerButtons[key] || []).length) {
+        jobs.push(bridge.send("save-buttons", { audience: target.audience, variant: index, title: "", footer: "", buttons: [] }).then(() => {
+          delete composerButtons[key];
+          delete composerButtonMeta[key];
+        }));
+      }
+      Promise.all(jobs).then(() => {
+        delete state.campaign.attachments[key];
+        finish();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    };
+    if (!hasContent) { finish(); return; }
+    confirmAction(t("compose3.removeVariationTitle"), t("compose3.removeVariationBody", { n: num(index + 1) }), t("modal.remove"), run);
+  }
+
   function clearMessage() {
     const textarea = document.getElementById("composer-text");
     if (!textarea || !textarea.value.trim()) return;
@@ -4281,6 +4378,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         contactsQuery = "";
         contactsSort = { key: "name", direction: 1 };
       } else {
+        if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
         audience = nextAudience;
         previewExpanded = false;
         if (route === "composer" || route === "campaigns") variant = 0;
@@ -4291,6 +4389,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const variantButton = event.target.closest("[data-variant]");
     if (variantButton) {
+      // Save what was typed in the open variation before the editor switches to another one.
+      if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
       variant = Number(variantButton.getAttribute("data-variant")) || 0;
       previewExpanded = false;
       render();
@@ -4609,6 +4709,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.ui = {
     t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
+    // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).
+    attachmentCard: (item, options) => attachmentCardHtml(item, options), fileSize: (bytes) => fileSize(bytes),
     // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
