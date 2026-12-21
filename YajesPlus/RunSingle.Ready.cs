@@ -337,6 +337,8 @@ public partial class RunSingle
 			switch (result.State)
 			{
 			case WaJsResult.SendState.Sent:
+				// 1.0.19: remembered for delivered / read ticks (bookkeeping only).
+				WaJs.RecordSent(runMonitor?.Id, item.number, result);
 				sentParts++;
 				return true;
 			case WaJsResult.SendState.NotOnWhatsApp:
@@ -376,14 +378,14 @@ public partial class RunSingle
 				textInCaption = true;
 			}
 			FilePart part = BuildFilePart(source, caption);
-			if (!await Handle(WaJs.SendFileAsync(wv, item.number, part.DataUrl, part.Type, part.Ptt ? "" : part.Caption, part.FileName, part.Mime, part.Ptt), part.Type))
+			if (!await Handle(WaJs.SendFileAsync(wv, item.number, part.DataUrl, part.Type, part.Ptt ? "" : part.Caption, part.FileName, part.Mime, part.Ptt, SendTyping.ForText(part.Ptt ? "" : part.Caption)), part.Type))
 			{
 				return null;
 			}
 			if (part.Ptt && !string.IsNullOrEmpty(part.Caption) && !source.attachWithMainMessage)
 			{
 				// A voice note has no caption: the vendor path sent it as text after the note.
-				await Handle(WaJs.SendTextAsync(wv, item.number, part.Caption, !generalSettingsModel.disableLinkPreview), "text");
+				await Handle(WaJs.SendTextAsync(wv, item.number, part.Caption, !generalSettingsModel.disableLinkPreview, SendTyping.ForText(part.Caption)), "text");
 			}
 			if (source.attachWithMainMessage && part.Ptt && !string.IsNullOrEmpty(text))
 			{
@@ -393,7 +395,7 @@ public partial class RunSingle
 		}
 		if (!textInCaption && !string.IsNullOrEmpty(text))
 		{
-			if (!await Handle(WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview), "text"))
+			if (!await Handle(WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview, SendTyping.ForText(text)), "text"))
 			{
 				return null;
 			}
@@ -405,7 +407,7 @@ public partial class RunSingle
 				continue;
 			}
 			await Task.Delay(Utils.getRandom(600, 1200));
-			if (!await Handle(WaJs.SendPollAsync(wv, item.number, poll.PollName, (poll.Options ?? new List<string>()).ToArray(), poll.selectableCount), "poll"))
+			if (!await Handle(WaJs.SendPollAsync(wv, item.number, poll.PollName, (poll.Options ?? new List<string>()).ToArray(), poll.selectableCount, SendTyping.ForText(poll.PollName)), "poll"))
 			{
 				return null;
 			}

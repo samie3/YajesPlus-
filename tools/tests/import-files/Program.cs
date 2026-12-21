@@ -94,8 +94,9 @@ namespace ImportFilesTests
 			// The real type comes from the bytes, not the name.
 			Expect("excel-saved-as.csv", "xlsx",
 				new[] { "966501234567=Ahmed Ali", "966551234567=سارة محمد", "966561112233=Omar" }, duplicates: 1, invalid: 1);
-			// Numbers already in the list are counted, not added again.
-			Expect("contacts.xlsx", "xlsx", new[] { "966551234567=سارة محمد" }, duplicates: 0, invalid: 1, existing: 3,
+			// Numbers already in the list are counted, not added again. Since 1.0.19 (import wizard) a number repeated in the
+			// file counts once as existing and the repeat as a duplicate, so every row is in exactly one count.
+			Expect("contacts.xlsx", "xlsx", new[] { "966551234567=سارة محمد" }, duplicates: 1, invalid: 1, existing: 2,
 				already: new[] { "+966 50 123 4567", "966501234567", "0561112233" });
 			// Old Excel 97-2003 (BIFF8): Arabic header and names, a number cell, a text cell. (The formula cell has no cached
 			// result because the sample was written by xlwt, so it is skipped; Excel itself always stores the result.)

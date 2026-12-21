@@ -20,6 +20,10 @@ namespace YajesPlus;
 /// 1.0.17: one look at the page (wa\wa-probe.js, rules in WaReadiness) decides everything; wa-js is loaded as soon as
 /// WhatsApp's loader is in the page (also on the QR page, so it is ready right after the scan) and loaded again after
 /// every page load or reload (<see cref="Watch"/>); every step is written to the hidden send log (SendDiagnostics).
+///
+/// 1.0.19: delivered / read ticks. Every few seconds the ticks WhatsApp reported since the last look are read from the
+/// bridge (takeAcks) and stored in the send queue database (SendQueue.ApplyAcks). Read-only: it never changes a send.
+/// Optional "typing…" before a send (typingMs, Settings > Sending, off by default).
 /// </summary>
 internal static class WaJs
 {
@@ -253,6 +257,7 @@ internal static class WaJs
 		}
 		WatchState state = new WatchState();
 		Watched.Add(view, state);
+		_ = AckLoopAsync(view);
 		view.CoreWebView2.NavigationCompleted += (sender, e) =>
 		{
 			int generation = ++state.Generation;
@@ -301,6 +306,64 @@ internal static class WaJs
 		catch (Exception ex)
 		{
 			SendDiagnostics.Write("page", "watch stopped: " + ex.GetType().Name + " " + ex.Message);
+		}
+	}
+
+	// ----- Delivered / read ticks (1.0.19) ------------------------------------------------------------------
+
+	private const string TakeAcksScript = "(function(){try{return window.__yajesWa&&window.__yajesWa.takeAcks?window.__yajesWa.takeAcks():null}catch(e){return null}})()";
+
+	/// <summary>Reads the ticks the bridge collected every 8 seconds while the view lives and stores them. Never throws.</summary>
+	private static async Task AckLoopAsync(WebView2 view)
+	{
+		int failures = 0;
+		while (true)
+		{
+			await Task.Delay(8000);
+			if (!Usable(view))
+			{
+				return;
+			}
+			try
+			{
+				string answer = await ExecString(view, TakeAcksScript);
+				System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>> acks = WaJsResult.ParseAcks(answer);
+				if (acks.Count > 0)
+				{
+					int changed = await Task.Run(() => SendQueue.Shared.ApplyAcks(acks));
+					if (changed > 0)
+					{
+						SendDiagnostics.Write("ticks", changed + " message(s) delivered or read");
+					}
+				}
+				failures = 0;
+			}
+			catch (Exception ex)
+			{
+				// A page that is navigating, or a database that cannot be written: try again later, quietly.
+				if (++failures == 3)
+				{
+					SendDiagnostics.Write("ticks", "reading ticks failed: " + ex.GetType().Name + " " + ex.Message);
+				}
+			}
+		}
+	}
+
+	/// <summary>Remembers a message sent to a campaign recipient so its later delivered / read ticks count. Never throws.</summary>
+	internal static void RecordSent(string campaignId, string number, WaJsResult.Send result)
+	{
+		if (result == null || result.State != WaJsResult.SendState.Sent || string.IsNullOrEmpty(campaignId))
+		{
+			return;
+		}
+		try
+		{
+			string key = string.IsNullOrEmpty(result.Key) ? WaJsResult.KeyOf(result.MessageId) : result.Key;
+			SendQueue.Shared.RecordMessage(campaignId, number, key, result.Ack ?? 1);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WaJs.RecordSent", ex);
 		}
 	}
 
@@ -357,7 +420,7 @@ internal static class WaJs
 		{
 			string answer = await Call(view, expression, timeoutMs);
 			WaJsResult.Send result = WaJsResult.ParseSend(answer);
-			SendDiagnostics.Write("send", what + " to " + SendDiagnostics.Mask(number) + " -> " + result.State + (string.IsNullOrEmpty(result.Why) ? "" : " (" + result.Why + ")") + (string.IsNullOrEmpty(result.MessageId) ? "" : " id ok"));
+			SendDiagnostics.Write("send", what + " to " + SendDiagnostics.Mask(number) + " -> " + result.State + (string.IsNullOrEmpty(result.Why) ? "" : " (" + result.Why + ")") + (string.IsNullOrEmpty(result.MessageId) ? "" : " id ok") + (result.Typed ? " typed" : ""));
 			return result;
 		}
 		catch (Exception ex)
@@ -371,26 +434,29 @@ internal static class WaJs
 
 	/// <summary>Sends one text message and reports what happened (WhatsApp acknowledged it, no account, failed before or
 	/// after the send started). Never throws.</summary>
-	internal static Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview)
+	internal static Task<WaJsResult.Send> SendTextAsync(WebView2 view, string number, string text, bool linkPreview, int typingMs = 0)
 	{
-		string options = "{ checkMs: 15000, sendMs: 60000" + (linkPreview ? "" : ", linkPreview: false") + " }";
+		typingMs = SendTyping.Clamp(typingMs);
+		string options = "{ checkMs: 15000, sendMs: 60000" + (linkPreview ? "" : ", linkPreview: false") + (typingMs > 0 ? ", typingMs: " + typingMs : "") + " }";
 		string expression = "window.__yajesWa.sendText(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(text ?? "") + ", " + options + ")";
-		return SendAsync(view, "text", number, expression, 90000);
+		return SendAsync(view, "text", number, expression, 90000 + typingMs);
 	}
 
 	/// <summary>Sends one file (image, video, voice note/audio, document) with its caption. Never throws.</summary>
-	internal static Task<WaJsResult.Send> SendFileAsync(WebView2 view, string number, string dataUrl, string type, string caption, string fileName, string mimeType, bool ptt)
+	internal static Task<WaJsResult.Send> SendFileAsync(WebView2 view, string number, string dataUrl, string type, string caption, string fileName, string mimeType, bool ptt, int typingMs = 0)
 	{
+		typingMs = SendTyping.Clamp(typingMs);
 		var file = new { data = dataUrl ?? "", type = type ?? "auto-detect", caption = caption ?? "", filename = fileName ?? "", mimetype = mimeType ?? "", ptt };
-		string expression = "window.__yajesWa.sendFile(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(file) + ", { checkMs: 15000, sendMs: 180000 })";
-		return SendAsync(view, type + " file", number, expression, 210000);
+		string expression = "window.__yajesWa.sendFile(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(file) + ", { checkMs: 15000, sendMs: 180000" + (typingMs > 0 ? ", typingMs: " + typingMs : "") + " })";
+		return SendAsync(view, type + " file", number, expression, 210000 + typingMs);
 	}
 
 	/// <summary>Sends one poll. Never throws.</summary>
-	internal static Task<WaJsResult.Send> SendPollAsync(WebView2 view, string number, string name, string[] choices, int selectableCount)
+	internal static Task<WaJsResult.Send> SendPollAsync(WebView2 view, string number, string name, string[] choices, int selectableCount, int typingMs = 0)
 	{
+		typingMs = SendTyping.Clamp(typingMs);
 		var poll = new { name = name ?? "", choices = choices ?? new string[0], selectableCount };
-		string expression = "window.__yajesWa.sendPoll(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(poll) + ", { checkMs: 15000, sendMs: 60000 })";
-		return SendAsync(view, "poll", number, expression, 90000);
+		string expression = "window.__yajesWa.sendPoll(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(poll) + ", { checkMs: 15000, sendMs: 60000" + (typingMs > 0 ? ", typingMs: " + typingMs : "") + " })";
+		return SendAsync(view, "poll", number, expression, 90000 + typingMs);
 	}
 }

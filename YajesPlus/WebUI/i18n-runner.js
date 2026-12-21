@@ -155,7 +155,17 @@
     "results.notFound": "This report is no longer available.",
     "results.expand": "Show the full message",
     "results.copy": "Copy message",
-    "results.copied": "Message copied"
+    "results.copied": "Message copied",
+    // 1.0.19 engine: delivered / read ticks, typing before each message.
+    "run.delivered": "Delivered",
+    "run.read": "Read",
+    "run.tick.2": "Delivered",
+    "run.tick.3": "Read",
+    "settings.typing": "Show typing before each message",
+    "settings.typingDesc": "A few seconds, longer for long messages.",
+    "settings.typingOn": "Typing before each message is on.",
+    "settings.typingOff": "Typing before each message is off.",
+    "lazy.failed": "This page could not open. Try again."
   });
 
   YAJES.i18n.add("ar", {
@@ -308,6 +318,15 @@
     "results.notFound": "هذا التقرير لم يعد متاحًا.",
     "results.expand": "عرض الرسالة كاملة",
     "results.copy": "نسخ الرسالة",
-    "results.copied": "نُسخت الرسالة"
+    "results.copied": "نُسخت الرسالة",
+    "run.delivered": "تم التسليم",
+    "run.read": "مقروءة",
+    "run.tick.2": "تم التسليم",
+    "run.tick.3": "مقروءة",
+    "settings.typing": "إظهار «يكتب…» قبل كل رسالة",
+    "settings.typingDesc": "بضع ثوانٍ، وأطول للرسائل الطويلة.",
+    "settings.typingOn": "تم تشغيل «يكتب…» قبل كل رسالة.",
+    "settings.typingOff": "تم إيقاف «يكتب…» قبل كل رسالة.",
+    "lazy.failed": "تعذّر فتح هذه الصفحة. حاول مرة أخرى."
   });
 })();

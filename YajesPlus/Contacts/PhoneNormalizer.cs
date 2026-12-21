@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace YajesPlus.Contacts;
 
@@ -235,9 +236,168 @@ public static class PhoneNormalizer
 		return true;
 	}
 
+	// ----- What kind of line a number is (1.0.19) ------------------------------------------------------------------
+	// Mobile, landline or service (toll-free, shared-cost, premium, unified) for Saudi Arabia, the UAE, Kuwait, Qatar,
+	// Bahrain, Oman, Egypt and Jordan, from libphonenumber's number ranges (PhoneMetadata.cs, Apache-2.0). This only
+	// labels a number; Normalize above decides, as before, which numbers are kept.
+
+	/// <summary>The kind of line for international digits (no plus), such as "966501234567". Unknown for countries
+	/// without ranges; Invalid when the number is in none of the country's ranges (wrong length or prefix).</summary>
+	public static PhoneKind Classify(string digits)
+	{
+		digits = Digits(digits);
+		if (digits.Length < MinDigits || digits.Length > MaxDigits)
+		{
+			return digits.Length == 0 ? PhoneKind.Unknown : PhoneKind.Invalid;
+		}
+		PhoneCountry country = PhoneCountry.Find(digits);
+		if (country == null)
+		{
+			return PhoneKind.Unknown;
+		}
+		string national = digits.Substring(country.Code.Length);
+		if (Array.IndexOf(country.Lengths, national.Length) < 0)
+		{
+			return PhoneKind.Invalid;
+		}
+		// As in libphonenumber, a number in none of the country's ranges is not a valid number there.
+		PhoneKind kind = country.Match(national);
+		return kind == PhoneKind.Unknown ? PhoneKind.Invalid : kind;
+	}
+
+	/// <summary>The kind of line for a number as written ("9200 12345", "04 234 5678", "+971 50..."), local numbers
+	/// read in the user's country. Service numbers that Normalize drops (Saudi 800 / 92xx) still come back as Service.</summary>
+	public static PhoneKind ClassifyWritten(string value, string countryCode = DefaultCountryCode)
+	{
+		string digits = Digits(value);
+		if (digits.Length == 0)
+		{
+			return PhoneKind.Unknown;
+		}
+		string normalized = Normalize(digits, StartsWithPlus(value), countryCode, true);
+		if (normalized.Length > 0)
+		{
+			return Classify(normalized);
+		}
+		string country = CleanCountryCode(countryCode);
+		string candidate;
+		if (StartsWithPlus(value))
+		{
+			candidate = digits;
+		}
+		else if (digits.StartsWith("00", StringComparison.Ordinal))
+		{
+			candidate = digits.Substring(2);
+		}
+		else if (digits.StartsWith(country, StringComparison.Ordinal) && digits.Length > country.Length + 6)
+		{
+			candidate = digits;
+		}
+		else
+		{
+			candidate = country + (digits[0] == '0' ? digits.Substring(1) : digits);
+		}
+		PhoneKind kind = Classify(candidate);
+		return kind == PhoneKind.Unknown || kind == PhoneKind.Mobile || kind == PhoneKind.Landline ? PhoneKind.Invalid : kind;
+	}
+
+	/// <summary>Short name for the web pages: "mobile", "landline", "service", "invalid" or "" (unknown).</summary>
+	public static string KindName(PhoneKind kind)
+	{
+		switch (kind)
+		{
+		case PhoneKind.Mobile:
+			return "mobile";
+		case PhoneKind.Landline:
+			return "landline";
+		case PhoneKind.Service:
+			return "service";
+		case PhoneKind.Invalid:
+			return "invalid";
+		default:
+			return "";
+		}
+	}
+
 	private static string CleanCountryCode(string value)
 	{
 		string digits = Digits(value);
 		return digits.Length >= 1 && digits.Length <= 4 ? digits : DefaultCountryCode;
+	}
+}
+
+public enum PhoneKind
+{
+	Unknown,
+	Mobile,
+	Landline,
+	/// <summary>Toll-free, shared-cost, premium or unified ("92xx", "600"): not a personal line, no WhatsApp.</summary>
+	Service,
+	/// <summary>Too short or too long for the country.</summary>
+	Invalid
+}
+
+/// <summary>One country's number ranges (see PhoneMetadata.cs).</summary>
+internal sealed class PhoneCountry
+{
+	public readonly string Code;
+
+	public readonly string Region;
+
+	public readonly int[] Lengths;
+
+	private readonly PhoneKind[] kinds;
+
+	private readonly string[] patterns;
+
+	private Regex[] compiled;
+
+	public PhoneCountry(string code, string region, int[] lengths, params object[] kindsAndPatterns)
+	{
+		Code = code;
+		Region = region;
+		Lengths = lengths;
+		int count = kindsAndPatterns.Length / 2;
+		kinds = new PhoneKind[count];
+		patterns = new string[count];
+		for (int i = 0; i < count; i++)
+		{
+			kinds[i] = (PhoneKind)kindsAndPatterns[i * 2];
+			patterns[i] = (string)kindsAndPatterns[i * 2 + 1];
+		}
+	}
+
+	public static PhoneCountry Find(string digits)
+	{
+		foreach (PhoneCountry country in PhoneMetadata.Countries)
+		{
+			if (digits.StartsWith(country.Code, StringComparison.Ordinal))
+			{
+				return country;
+			}
+		}
+		return null;
+	}
+
+	public PhoneKind Match(string national)
+	{
+		Regex[] list = compiled;
+		if (list == null)
+		{
+			list = new Regex[patterns.Length];
+			for (int i = 0; i < patterns.Length; i++)
+			{
+				list[i] = new Regex("^(?:" + patterns[i] + ")$", RegexOptions.CultureInvariant);
+			}
+			compiled = list;
+		}
+		for (int i = 0; i < list.Length; i++)
+		{
+			if (list[i].IsMatch(national))
+			{
+				return kinds[i];
+			}
+		}
+		return PhoneKind.Unknown;
 	}
 }

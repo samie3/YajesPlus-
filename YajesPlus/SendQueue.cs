@@ -19,6 +19,9 @@ namespace YajesPlus;
 ///
 /// Plain ADO.NET over System.Data.SQLite (already shipped with the app): no service, no background thread, no extra
 /// process. WAL journal with synchronous=FULL, so a committed state survives a power loss.
+///
+/// 1.0.19: the "acks" table keeps, per message sent through wa-js, the highest tick WhatsApp reported (1 sent,
+/// 2 delivered, 3 read), keyed by the message id. Read-only bookkeeping: it never decides whether a recipient was sent.
 /// </summary>
 internal sealed class SendQueue
 {
@@ -71,7 +74,17 @@ CREATE TABLE IF NOT EXISTS items (
   sent_at TEXT,
   PRIMARY KEY (campaign_id, idx)
 );
-CREATE INDEX IF NOT EXISTS items_state ON items (campaign_id, state);");
+CREATE INDEX IF NOT EXISTS items_state ON items (campaign_id, state);
+CREATE TABLE IF NOT EXISTS acks (
+  msg_key TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  ack INTEGER NOT NULL DEFAULT 1,
+  sent_at TEXT NOT NULL,
+  delivered_at TEXT,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS acks_campaign ON acks (campaign_id, target);");
 	}
 
 	public string DatabasePath => path;
@@ -237,6 +250,120 @@ GROUP BY c.id ORDER BY c.updated_at DESC", connection);
 		return command.ExecuteScalar() as string;
 	}
 
+	// ----- Delivered / read ticks (1.0.19) ------------------------------------------------------------------------
+
+	/// <summary>Only the digits of a number, so "+966 50..." and "96650..." are one recipient.</summary>
+	public static string AckTarget(string target)
+	{
+		if (string.IsNullOrEmpty(target))
+		{
+			return "";
+		}
+		if (target.IndexOf('@') >= 0)
+		{
+			return target.Trim();
+		}
+		System.Text.StringBuilder digits = new System.Text.StringBuilder(target.Length);
+		foreach (char c in target)
+		{
+			if (c >= '0' && c <= '9')
+			{
+				digits.Append(c);
+			}
+		}
+		return digits.ToString();
+	}
+
+	/// <summary>Remembers one message sent to a campaign recipient (ack as WhatsApp gave it with the send, usually 1).</summary>
+	public void RecordMessage(string campaignId, string target, string messageKey, int ack)
+	{
+		if (string.IsNullOrEmpty(campaignId) || string.IsNullOrEmpty(messageKey))
+		{
+			return;
+		}
+		string now = Now();
+		using SQLiteConnection connection = Open();
+		Execute(connection, null, "INSERT OR IGNORE INTO acks (msg_key, campaign_id, target, ack, sent_at) VALUES (@p0, @p1, @p2, 1, @p3)", messageKey, campaignId, AckTarget(target), now);
+		if (ack >= 2)
+		{
+			ApplyAck(connection, null, messageKey, ack, now);
+		}
+	}
+
+	private static int ApplyAck(SQLiteConnection connection, SQLiteTransaction transaction, string key, int ack, string now)
+	{
+		return Execute(connection, transaction, @"UPDATE acks SET ack = @p1,
+  delivered_at = CASE WHEN @p1 >= 2 THEN COALESCE(delivered_at, @p2) ELSE delivered_at END,
+  read_at = CASE WHEN @p1 >= 3 THEN COALESCE(read_at, @p2) ELSE read_at END
+WHERE msg_key = @p0 AND ack < @p1", key, ack, now);
+	}
+
+	/// <summary>Applies the ticks WhatsApp reported. A tick never goes down; unknown message ids are ignored.
+	/// Returns how many messages changed.</summary>
+	public int ApplyAcks(IEnumerable<KeyValuePair<string, int>> acks)
+	{
+		int changed = 0;
+		string now = Now();
+		using SQLiteConnection connection = Open();
+		using SQLiteTransaction transaction = connection.BeginTransaction();
+		foreach (KeyValuePair<string, int> pair in acks)
+		{
+			if (!string.IsNullOrEmpty(pair.Key) && pair.Value >= 2)
+			{
+				changed += ApplyAck(connection, transaction, pair.Key, Math.Min(pair.Value, 4), now);
+			}
+		}
+		transaction.Commit();
+		return changed;
+	}
+
+	/// <summary>Recipients of a campaign with a message tracked, delivered (2+) and read (3+).</summary>
+	public AckCounts CountAcks(string campaignId)
+	{
+		Dictionary<string, AckCounts> all = CountAcksFor(campaignId);
+		return all.TryGetValue(campaignId ?? "", out AckCounts counts) ? counts : new AckCounts();
+	}
+
+	/// <summary>Counts for every campaign (null) or one campaign, keyed by campaign id.</summary>
+	public Dictionary<string, AckCounts> CountAcksFor(string campaignId)
+	{
+		Dictionary<string, AckCounts> result = new Dictionary<string, AckCounts>(StringComparer.Ordinal);
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand(@"SELECT campaign_id, COUNT(*), SUM(CASE WHEN best >= 2 THEN 1 ELSE 0 END), SUM(CASE WHEN best >= 3 THEN 1 ELSE 0 END)
+FROM (SELECT campaign_id, target, MAX(ack) AS best FROM acks" + (campaignId == null ? "" : " WHERE campaign_id = @p0") + @" GROUP BY campaign_id, target)
+GROUP BY campaign_id", connection);
+		if (campaignId != null)
+		{
+			command.Parameters.AddWithValue("@p0", campaignId);
+		}
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			result[reader.GetString(0)] = new AckCounts
+			{
+				Tracked = reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1)),
+				Delivered = reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2)),
+				Read = reader.IsDBNull(3) ? 0 : Convert.ToInt32(reader.GetValue(3))
+			};
+		}
+		return result;
+	}
+
+	/// <summary>Highest tick per recipient (digits only, see <see cref="AckTarget"/>) of one campaign.</summary>
+	public Dictionary<string, int> AcksByTarget(string campaignId)
+	{
+		Dictionary<string, int> result = new Dictionary<string, int>(StringComparer.Ordinal);
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT target, MAX(ack) FROM acks WHERE campaign_id = @p0 GROUP BY target", connection);
+		command.Parameters.AddWithValue("@p0", campaignId ?? "");
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			result[reader.GetString(0)] = Convert.ToInt32(reader.GetValue(1));
+		}
+		return result;
+	}
+
 	/// <summary>Finished, stopped and discarded campaigns older than this are removed (the results are kept in the app's
 	/// campaign results; this queue only exists to resume).</summary>
 	public void Prune(TimeSpan keep)
@@ -246,8 +373,21 @@ GROUP BY c.id ORDER BY c.updated_at DESC", connection);
 		using SQLiteTransaction transaction = connection.BeginTransaction();
 		Execute(connection, transaction, "DELETE FROM items WHERE campaign_id IN (SELECT id FROM campaigns WHERE state <> 'active' AND updated_at < @p0)", cutoff);
 		Execute(connection, transaction, "DELETE FROM campaigns WHERE state <> 'active' AND updated_at < @p0", cutoff);
+		// Ticks are kept longer than the resume data: campaign reports show them (at least 90 days).
+		string ackCutoff = DateTime.Now.Subtract(keep > TimeSpan.FromDays(90) ? keep : TimeSpan.FromDays(90)).ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
+		Execute(connection, transaction, "DELETE FROM acks WHERE sent_at < @p0", ackCutoff);
 		transaction.Commit();
 	}
+}
+
+internal sealed class AckCounts
+{
+	/// <summary>Recipients with at least one message whose ticks are followed.</summary>
+	public int Tracked;
+
+	public int Delivered;
+
+	public int Read;
 }
 
 internal sealed class SendTarget

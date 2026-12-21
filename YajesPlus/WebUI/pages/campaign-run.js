@@ -52,6 +52,15 @@
       (reasonText ? '<small class="cr-reason">' + esc(reasonText) + "</small>" : "");
   }
 
+  // 1.0.19: WhatsApp's ticks for a sent message (2 delivered, 3+ read), shown next to "Sent".
+  function ackTick(ack) {
+    var level = Number(ack) || 0;
+    if (level < 2) return "";
+    var key = level >= 3 ? "3" : "2";
+    var label = t("run.tick." + key);
+    return '<span class="cr-tick cr-tick-' + key + '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.2 3.2L10.5 2.5M7.5 9.7l1 1L17 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+  }
+
   function messageCell(text, expanded, rowId) {
     var value = String(text || "");
     if (!value.trim()) return '<span class="muted">' + esc(t("run.noText")) + "</span>";
@@ -184,7 +193,7 @@
       ["failed", "run.failed", info.failed],
       ["skipped", "run.skipped", info.skipped],
       ["remaining", "run.remaining", info.remaining]
-    ].map(function (x) {
+    ].concat(info.tracked ? [["delivered", "run.delivered", info.delivered], ["read", "run.read", info.read]] : []).map(function (x) {
       return '<span class="cr-stat cr-stat-' + x[0] + '"><i></i>' + esc(t(x[1])) + "<strong>" + num(x[2] || 0) + "</strong></span>";
     }).join("");
     return '<div class="cr-progress-head"><strong>' + esc(t("run.progress")) + "</strong><span class=\"muted\">" + esc(t("run.progressOf", { done: num(info.done || 0), total: num(info.total || 0) })) + '</span><span class="cr-stats">' + stats + '</span><span class="cr-pct">' + num(pct) + "%</span></div>" +
@@ -383,6 +392,8 @@
         '<td><span class="cr-num-sent">' + num(r.sent || 0) + "</span></td>" +
         '<td><span class="' + (r.failed ? "cr-num-failed" : "muted") + '">' + num(r.failed || 0) + "</span></td>" +
         '<td class="muted">' + num((r.skipped || 0) + (r.notSent || 0)) + "</td>" +
+        '<td class="' + (r.tracked ? "" : "muted") + '">' + (r.tracked ? num(r.delivered || 0) : "—") + "</td>" +
+        '<td class="' + (r.tracked ? "cr-num-read" : "muted") + '">' + (r.tracked ? num(r.read || 0) : "—") + "</td>" +
         '<td class="align-end"><button type="button" class="button secondary small" data-action="results-open" data-id="' + esc(r.id) + '">' + esc(t("results.open")) + icon("arrow") + "</button></td>" +
         "</tr>";
     }).join("");
@@ -393,6 +404,8 @@
       '<th class="cr-l-n">' + esc(t("run.sent")) + "</th>" +
       '<th class="cr-l-n">' + esc(t("run.failed")) + "</th>" +
       '<th class="cr-l-n">' + esc(t("run.skipped")) + "</th>" +
+      '<th class="cr-l-n">' + esc(t("run.delivered")) + "</th>" +
+      '<th class="cr-l-n">' + esc(t("run.read")) + "</th>" +
       '<th class="cr-l-act"></th>' +
       "</tr></thead><tbody>" + rows + "</tbody></table></div>";
   }
@@ -409,7 +422,7 @@
         '<td class="cr-c-n muted">' + num(i + 1) + "</td>" +
         '<td class="cr-c-target">' + targetHtml(row.target, kind) + (row.sender ? '<div class="cell-sub" dir="auto">' + esc(t("run.col.from")) + ": " + esc(row.sender) + "</div>" : "") + "</td>" +
         (kind === "groups" ? "" : '<td class="cr-c-name"><span class="cr-ellipsis" dir="auto">' + esc(row.name || "") + "</span></td>") +
-        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + "</td>" +
+        '<td class="cr-c-result">' + outcomeChip(row.outcome, row.reason) + (row.outcome === "sent" ? ackTick(row.ack) : "") + "</td>" +
         '<td class="cr-c-msg">' + (row.outcome !== "sent" && !text ? '<span class="muted">—</span>' : messageCell(text, !!results.expanded[i], i)) + "</td>" +
         '<td class="cr-c-time muted">' + (row.at ? ui.formatDate(row.at, "time") : "") + "</td>" +
         "</tr>");
@@ -435,9 +448,10 @@
       ["total", "results.total", report.total],
       ["sent", "run.sent", report.sent],
       ["failed", "run.failed", report.failed],
-      ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)],
+      ["skipped", "run.skipped", (report.skipped || 0) + (report.notSent || 0)]
+    ].concat(report.tracked ? [["delivered", "run.delivered", report.delivered], ["read", "run.read", report.read]] : []).concat([
       ["time", "results.duration", null]
-    ].map(function (x) {
+    ]).map(function (x) {
       return '<div class="cr-tile cr-tile-' + x[0] + '"><span>' + esc(t(x[1])) + "</span><strong>" + (x[0] === "time" ? esc(duration(report.activeSeconds)) : num(x[2] || 0)) + "</strong></div>";
     }).join("");
     return '<div class="page cr-page" data-page="campaign-results">' +
@@ -449,7 +463,7 @@
         '<button type="button" class="button ghost danger-text" data-action="results-delete">' + icon("trash") + esc(t("results.delete")) + "</button>" +
         '<button type="button" class="button primary" data-action="results-export">' + icon("download") + esc(t("results.export")) + "</button>" +
       "</div></div>" +
-      '<div class="card cr-progress"><div class="cr-tiles cr-tiles-5">' + tiles + "</div></div>" +
+      '<div class="card cr-progress"><div class="cr-tiles ' + (report.tracked ? "cr-tiles-7" : "cr-tiles-5") + '">' + tiles + "</div></div>" +
       '<details class="card cr-templates-inline"' + (results.templatesOpen ? " open" : "") + '><summary data-action="results-templates">' + icon("chevron") + "<strong>" + esc(t("results.messages")) + '</strong><span class="count">' + num((report.templates || []).length) + '</span><span class="muted cr-summary-hint">' + esc(t("results.messagesHint")) + '</span></summary><div class="cr-templates-row">' + (templates || '<div class="empty-inline">—</div>') + "</div></details>" +
       '<div class="cr-report-grid">' +
         '<div class="card cr-table-card">' +

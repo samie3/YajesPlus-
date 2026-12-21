@@ -83,6 +83,13 @@
     "leads.openChat": "Open WhatsApp chat",
     "leads.copyNumber": "Copy number",
     "leads.noWhatsApp": "This number cannot have WhatsApp (toll-free, unified or incomplete).",
+    "leads.kind.landline": "Landline",
+    "leads.kind.service": "Toll-free",
+    "leads.kind.invalid": "Check number",
+    "leads.kindTip.landline": "Landline: it may not have WhatsApp.",
+    "leads.kindTip.service": "Toll-free or unified number: it usually has no WhatsApp.",
+    "leads.kindTip.invalid": "The length or prefix does not fit this country.",
+    "leads.toContactsLandlines": "{count} are landlines or toll-free numbers and may not have WhatsApp.",
     "leads.copied": "Copied.",
     "leads.openWebsite": "Open website",
     "leads.openMaps": "Open in Google Maps",
@@ -225,6 +232,13 @@
     "leads.openChat": "فتح محادثة واتساب",
     "leads.copyNumber": "نسخ الرقم",
     "leads.noWhatsApp": "لا يمكن أن يكون لهذا الرقم واتساب (رقم مجاني أو موحّد أو ناقص).",
+    "leads.kind.landline": "هاتف ثابت",
+    "leads.kind.service": "رقم مجاني",
+    "leads.kind.invalid": "تحقق من الرقم",
+    "leads.kindTip.landline": "هاتف ثابت: قد لا يكون عليه واتساب.",
+    "leads.kindTip.service": "رقم مجاني أو موحّد: غالبًا ليس عليه واتساب.",
+    "leads.kindTip.invalid": "طول الرقم أو بدايته لا يناسب هذه الدولة.",
+    "leads.toContactsLandlines": "منها {count} هاتف ثابت أو رقم مجاني وقد لا يكون عليها واتساب.",
     "leads.copied": "تم النسخ.",
     "leads.openWebsite": "فتح الموقع",
     "leads.openMaps": "فتح في خرائط Google",
@@ -295,6 +309,36 @@
     "leads.engineUnavailableBody": "البحث في خرائط Google غير موجود في هذا التثبيت. أعد تثبيت ياجس بلس لاستعادته."
   });
 
+  // Saved views and filters for the results (contacts-plus.js draws the view chips; leads-view.* in YajesForm.SavedViews.cs).
+  YAJES.i18n.add("en", {
+    "leads.allCategories": "All categories",
+    "leads.cityFilter": "City",
+    "leads.anyStatus": "Any status",
+    "leads.notContacted": "Not contacted",
+    "leads.contacted": "Contacted",
+    "leads.sortNew": "Newest first",
+    "leads.sortName": "Name A–Z",
+    "leads.sortRating": "Top rated",
+    "leads.sortReviews": "Most reviews",
+    "leads.reset": "Reset",
+    "leads.count": "{total} leads",
+    "leads.noFilterMatch": "No leads match this view."
+  });
+  YAJES.i18n.add("ar", {
+    "leads.allCategories": "كل التصنيفات",
+    "leads.cityFilter": "المدينة",
+    "leads.anyStatus": "أي حالة",
+    "leads.notContacted": "لم تتم مراسلتهم",
+    "leads.contacted": "تمت مراسلتهم",
+    "leads.sortNew": "الأحدث أولًا",
+    "leads.sortName": "الاسم أ–ي",
+    "leads.sortRating": "الأعلى تقييمًا",
+    "leads.sortReviews": "الأكثر مراجعات",
+    "leads.reset": "إعادة ضبط",
+    "leads.count": "{total} نتيجة",
+    "leads.noFilterMatch": "لا توجد نتائج تطابق هذا العرض."
+  });
+
   var STYLE = `
 .lx-summary{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px}
 .lx-facts{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-width:0;font-size:12.5px;color:var(--muted)}
@@ -347,6 +391,10 @@
 .lx-phone-link:hover{background:#e7f8ee;color:#0a6b3b}
 .lx-phone-link .lx-wa{width:15px;height:15px;color:#1faa53;flex:0 0 15px}
 .lx-phone-link bdi{direction:ltr;unicode-bidi:isolate}
+.lx-kind{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-inline-start:4px;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap;background:var(--warning-soft);color:var(--warning);cursor:default}
+.lx-kind-invalid{background:var(--danger-soft,#fef3f2);color:var(--danger,#b42318)}
+.lmap-kind{display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:var(--warning-soft);color:var(--ink)}
+.lmap-kind .icon{width:16px;height:16px;color:var(--warning);flex:0 0 16px}
 .lx-icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;text-decoration:none}
 .lx-icon-btn:hover{background:var(--surface-strong);color:var(--ink)}
 .lx-icon-btn .icon{width:15px;height:15px}
@@ -453,6 +501,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     offset: 0,
     limit: 50,
     results: [],
+    rows: [],
+    blocks: {},
+    version: 0,
+    list: null,
+    scrollTop: 0,
+    filter: { category: "", city: "", contacted: "", sort: "" },
+    viewId: "",
+    facets: null,
     total: 0,
     resultsLoaded: false,
     resultsLoading: false,
@@ -701,20 +757,62 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     });
   }
 
-  function loadResults() {
+  // Results are read in blocks of 200 for the filter in use; the table draws only the rows on screen (YAJES.vlist).
+  var BLOCK = 200;
+
+  function filterPayload() {
+    return { q: S.query, category: S.filter.category, city: S.filter.city, contacted: S.filter.contacted, sort: S.filter.sort };
+  }
+
+  function filterActive() {
+    return !!(S.query || S.filter.category || S.filter.city || S.filter.contacted);
+  }
+
+  function loadResults(fresh) {
     S.resultsLoading = true;
-    var query = S.query;
-    ui.bridge.send("maps-results", { q: query, offset: S.offset, limit: S.limit }).then(function (data) {
-      if (query !== S.query) return;
+    S.version++;
+    var before = {};
+    if (fresh) for (var i = 0; i < BLOCK && i < S.rows.length; i++) if (S.rows[i]) before[S.rows[i].key] = true;
+    S.rows = [];
+    S.blocks = {};
+    S.freshKeys = {};
+    fetchBlock(0, function () {
       S.resultsLoading = false;
       S.resultsLoaded = true;
-      S.results = Array.isArray(data.rows) ? data.rows : [];
-      S.total = Number(data.total) || 0;
+      if (fresh) {
+        S.results.forEach(function (row) { if (!before[row.key]) S.freshKeys[row.key] = true; });
+      }
       updateResults();
+    });
+    if (!S.facets) loadFacets();
+  }
+
+  function fetchBlock(block, done) {
+    if (S.blocks[block]) return;
+    S.blocks[block] = true;
+    var version = S.version;
+    ui.bridge.send("leads-view.rows", { filter: filterPayload(), offset: block * BLOCK, limit: BLOCK }, 120000).then(function (data) {
+      if (version !== S.version) return;
+      var rows = Array.isArray(data.rows) ? data.rows : [];
+      S.total = Number(data.total) || 0;
+      for (var i = 0; i < rows.length; i++) S.rows[block * BLOCK + i] = rows[i];
+      S.results = S.rows.slice(0, BLOCK).filter(Boolean);
+      if (done) done();
+      else if (S.list) S.list.refresh();
     }).catch(function (error) {
+      if (version !== S.version) return;
+      S.blocks[block] = false;
       S.resultsLoading = false;
       ui.toast((error && error.message) || t("toast.error"), "error");
     });
+  }
+
+  function loadFacets() {
+    ui.bridge.send("leads-view.facets", {}, 120000).then(function (data) {
+      S.facets = data || { categories: [], cities: [] };
+      var bar = document.getElementById("leads-filter-bar");
+      if (bar) bar.innerHTML = filterBarInner();
+    }).catch(function () { });
   }
 
   // ---- Live map (Leaflet + OpenStreetMap, bundled in vendor/, loaded only when this page shows a map) ----
@@ -984,18 +1082,23 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     S.liveRefresh = setTimeout(function () {
       S.liveRefresh = null;
       S.liveLast = Date.now();
-      if (!onPage() || S.offset !== 0 || S.query || S.resultsLoading) return;
+      if (!onPage() || filterActive() || S.scrollTop > 400 || S.resultsLoading) return;
       var before = {};
       S.results.forEach(function (row) { before[row.key] = true; });
       var hadRows = S.results.length > 0;
-      ui.bridge.send("maps-results", { q: "", offset: 0, limit: S.limit }).then(function (data) {
-        if (S.query || S.offset !== 0) return;
-        S.results = Array.isArray(data.rows) ? data.rows : [];
+      S.version++;
+      var version = S.version;
+      ui.bridge.send("leads-view.rows", { filter: filterPayload(), offset: 0, limit: BLOCK }, 120000).then(function (data) {
+        if (version !== S.version || filterActive()) return;
+        S.rows = Array.isArray(data.rows) ? data.rows.slice() : [];
+        S.blocks = { 0: true };
+        S.results = S.rows.slice();
         S.total = Number(data.total) || 0;
         S.resultsLoaded = true;
         S.freshKeys = {};
+        S.facets = null;
         if (hadRows) S.results.forEach(function (row) { if (!before[row.key]) S.freshKeys[row.key] = true; });
-        if (S.data && S.data.stats) {
+        if (S.data && S.data.stats && !filterActive()) {
           S.data.stats.places = S.total;
           var stats = document.getElementById("leads-stats");
           var active = document.activeElement;
@@ -1114,6 +1217,12 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return String(row.phone || "").trim();
   }
 
+  // 1.0.19: landlines, toll-free / unified numbers and numbers that do not fit the country are flagged (label only).
+  function kindBadge(kind) {
+    if (kind !== "landline" && kind !== "service" && kind !== "invalid") return "";
+    return '<span class="lx-kind lx-kind-' + kind + '" data-tip="' + esc(t("leads.kindTip." + kind)) + '" title="' + esc(t("leads.kindTip." + kind)) + '">' + esc(t("leads.kind." + kind)) + "</span>";
+  }
+
   function ratingHtml(row, withReviews) {
     var rating = Number(String(row.rating || "").replace(",", "."));
     if (!rating) return '<span class="lx-none">—</span>';
@@ -1122,47 +1231,130 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (withReviews && reviews ? " <small>(" + esc(ui.num(reviews)) + ")</small>" : "") + "</span>";
   }
 
+  function leadRow(index) {
+    var row = S.rows[index];
+    if (!row) {
+      fetchBlock(Math.floor(index / BLOCK));
+      return '<tr class="lx-pending"><td colspan="4"><span class="lx-none">…</span></td></tr>';
+    }
+    var phone = phoneText(row);
+    var site = websiteUrl(row.website);
+    return '<tr data-leads-row="' + index + '" tabindex="0"' + (S.freshKeys[row.key] ? ' class="lmap-fresh"' : "") + ">" +
+      '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
+      (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
+      (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
+      "<td>" + (phone
+        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) +
+          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button>" +
+          (row.contacted ? '<span class="badge proxy lx-contacted">' + esc(t("leads.contacted")) + "</span>" : "") + "</span>"
+        : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
+      "<td>" + ratingHtml(row, true) + "</td>" +
+      '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
+      "</tr>";
+  }
+
   function resultsTable() {
-    if (S.resultsLoading && !S.results.length) {
+    if (S.resultsLoading && !S.total) {
       return '<div class="card"><div class="lx-empty"><span class="spinner"></span><p>' + esc(t("leads.loading")) + "</p></div></div>";
     }
-    if (!S.results.length) {
+    if (!S.total) {
       if (S.query) {
         return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("search") + "</span><h3>" + esc(t("leads.noMatch", { query: S.query })) + "</h3><p>" + esc(t("leads.noMatchBody")) + "</p></div></div>";
       }
+      if (filterActive()) {
+        return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("search") + "</span><h3>" + esc(t("leads.noFilterMatch")) + "</h3></div></div>";
+      }
       return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("map") + "</span><h3>" + esc(t("leads.resultsEmpty")) + "</h3><p>" + esc(t("leads.resultsEmptyBody")) + "</p></div></div>";
     }
-    var rows = S.results.map(function (row, index) {
-      var phone = phoneText(row);
-      var site = websiteUrl(row.website);
-      return '<tr data-leads-row="' + index + '" tabindex="0"' + (S.freshKeys[row.key] ? ' class="lmap-fresh"' : "") + ">" +
-        '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
-        (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
-        (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
-        "<td>" + (phone
-          ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" +
-            '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button></span>"
-          : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
-        "<td>" + ratingHtml(row, true) + "</td>" +
-        '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
-        "</tr>";
-    }).join("");
-    var from = S.offset + 1;
-    var to = Math.min(S.offset + S.limit, S.total);
-    return '<div class="table-wrap"><table class="lx-table">' +
-      '<colgroup><col style="width:34%"><col style="width:20%"><col style="width:11%"><col></colgroup>' +
+    return '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="leads-scroll"><table class="lx-table cp-vt lx-vt">' +
+      '<colgroup><col style="width:34%"><col style="width:22%"><col style="width:11%"><col></colgroup>' +
       "<thead><tr><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + "</th></tr></thead>" +
-      "<tbody>" + rows + "</tbody></table>" +
-      '<div class="table-footer"><span>' + esc(t("leads.resultsCount", { from: ui.num(from), to: ui.num(to), total: ui.num(S.total) })) + "</span>" +
-      '<div class="pager"><button class="button secondary small" data-leads-action="prev" ' + (S.offset === 0 ? "disabled" : "") + ">" + esc(t("leads.prev")) + "</button>" +
-      '<button class="button secondary small" data-leads-action="next" ' + (to >= S.total ? "disabled" : "") + ">" + esc(t("leads.next")) + "</button></div></div></div>";
+      '<tbody id="leads-tbody"></tbody></table></div>' +
+      '<div class="table-footer"><span>' + esc(t("leads.count", { total: ui.num(S.total) })) + "</span></div></div>";
+  }
+
+  function mountList() {
+    S.list = null;
+    var scroller = document.getElementById("leads-scroll");
+    if (!scroller || typeof YAJES.vlist !== "function") {
+      // The list helper loads with contacts-plus.js; until then draw the first block.
+      var body = document.getElementById("leads-tbody");
+      if (body) body.innerHTML = S.rows.slice(0, BLOCK).map(function (row, index) { return leadRow(index); }).join("");
+      return;
+    }
+    S.list = YAJES.vlist(scroller, {
+      rowHeight: 58,
+      columns: 4,
+      count: function () { return S.total; },
+      row: leadRow,
+      onScroll: function (top) { S.scrollTop = top; }
+    });
+    scroller.scrollTop = S.scrollTop;
+    S.list.refresh();
+  }
+
+  function facetOptions(list, current) {
+    return (list || []).map(function (item) {
+      return '<option value="' + esc(item.name) + '"' + (String(current || "").toLowerCase() === String(item.name).toLowerCase() ? " selected" : "") + ">" + esc(item.name) + " (" + esc(ui.num(item.count)) + ")</option>";
+    }).join("");
+  }
+
+  function filterBarInner() {
+    var f = S.filter;
+    var facets = S.facets || { categories: [], cities: [] };
+    var opt = function (value, label, current) { return '<option value="' + esc(value) + '"' + (current === value ? " selected" : "") + ">" + esc(label) + "</option>"; };
+    var views = YAJES.savedViews ? YAJES.savedViews.bar("leads", S.viewId) : "";
+    var categoryKnown = !f.category || (facets.categories || []).some(function (item) { return String(item.name).toLowerCase() === f.category.toLowerCase(); });
+    return views + '<span class="cp-filters">' +
+      '<select class="cp-select" data-leads-filter="category" aria-label="' + esc(t("leads.allCategories")) + '"><option value="">' + esc(t("leads.allCategories")) + "</option>" +
+      (categoryKnown ? "" : opt(f.category, f.category, f.category)) + facetOptions(facets.categories, f.category) + "</select>" +
+      '<input class="cp-input" type="search" list="leads-city-list" data-leads-filter="city" value="' + esc(f.city) + '" placeholder="' + esc(t("leads.cityFilter")) + '" aria-label="' + esc(t("leads.cityFilter")) + '" autocomplete="off">' +
+      '<datalist id="leads-city-list">' + (facets.cities || []).map(function (item) { return '<option value="' + esc(item.name) + '"></option>'; }).join("") + "</datalist>" +
+      '<select class="cp-select" data-leads-filter="contacted" aria-label="' + esc(t("leads.anyStatus")) + '">' + opt("", t("leads.anyStatus"), f.contacted) + opt("no", t("leads.notContacted"), f.contacted) + opt("yes", t("leads.contacted"), f.contacted) + "</select>" +
+      '<select class="cp-select" data-leads-filter="sort" aria-label="' + esc(t("leads.sortNew")) + '">' + opt("", t("leads.sortNew"), f.sort) + opt("name", t("leads.sortName"), f.sort) + opt("rating", t("leads.sortRating"), f.sort) + opt("reviews", t("leads.sortReviews"), f.sort) + "</select>" +
+      "</span>" +
+      '<span class="cp-bar-end"><button type="button" class="button ghost small" data-leads-action="filter-reset"' + (filterActive() || S.viewId || f.sort ? "" : " hidden") + ">" + esc(t("leads.reset")) + "</button></span>";
+  }
+
+  function applyLeadsView(filter, id) {
+    var f = filter || {};
+    S.viewId = id || "";
+    S.query = String(f.q || "");
+    S.filter = { category: String(f.category || ""), city: String(f.city || ""), contacted: String(f.contacted || ""), sort: String(f.sort || "") };
+    var search = document.getElementById("leads-results-search");
+    if (search) search.value = S.query;
+    var bar = document.getElementById("leads-filter-bar");
+    if (bar) bar.innerHTML = filterBarInner();
+    S.scrollTop = 0;
+    loadResults();
+    if (!S.liveJob) loadMapPoints();
+  }
+
+  function bindViews() {
+    if (!YAJES.savedViews) return;
+    YAJES.savedViews.register("leads", {
+      get: function () { return { q: S.query, category: S.filter.category, city: S.filter.city, contacted: S.filter.contacted, sort: S.filter.sort }; },
+      activeId: function () { return S.viewId; },
+      apply: applyLeadsView,
+      saved: function (id) { S.viewId = id || S.viewId; var bar = document.getElementById("leads-filter-bar"); if (bar) bar.innerHTML = filterBarInner(); },
+      deleted: function (id) { if (S.viewId === id) S.viewId = ""; var bar = document.getElementById("leads-filter-bar"); if (bar) bar.innerHTML = filterBarInner(); }
+    });
+    YAJES.savedViews.load("leads").then(function () {
+      var bar = document.getElementById("leads-filter-bar");
+      if (bar) bar.innerHTML = filterBarInner();
+    }).catch(function () { });
   }
 
   function updateResults() {
     var host = document.getElementById("leads-results");
-    if (host) host.innerHTML = resultsTable();
+    if (host) {
+      host.innerHTML = resultsTable();
+      mountList();
+    }
     var tools = document.getElementById("leads-results-tools");
-    if (tools) tools.hidden = !S.results.length && !S.query;
+    if (tools) tools.hidden = !S.total && !filterActive();
+    var bar = document.getElementById("leads-filter-bar");
+    if (bar) bar.hidden = !S.total && !filterActive() && !S.viewId;
   }
 
   // One primary action per screen: the engine download when it is needed, otherwise New search.
@@ -1183,7 +1375,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     S.renderedLang = lang();
     var snap = snapshot();
     var empty = S.loaded && !snap.jobs.length && !Number(snap.stats.places) && !S.query;
-    var hasResults = S.results.length > 0 || !!S.query || Number(snap.stats.places) > 0;
+    var hasResults = S.total > 0 || filterActive() || Number(snap.stats.places) > 0;
     return '<div class="page">' +
       ui.header("leads.title", "leads.subtitle", '<button class="button ' + (engineNeedsAction() ? "secondary" : "primary") + '" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>") +
       '<div id="leads-engine">' + engineCard() + "</div>" +
@@ -1197,6 +1389,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         '<button class="button secondary" data-leads-action="to-contacts" data-tip="' + esc(t("leads.toContactsTip")) + '">' + icon("contacts") + esc(t("leads.toContacts")) + "</button>" +
         '<button class="button secondary" data-leads-action="export" aria-haspopup="menu" aria-expanded="false">' + icon("download") + esc(t("leads.export")) + svg("chevronDown") + "</button>" +
         "</div></div>" +
+        '<div class="cp-bar" id="leads-filter-bar"' + (hasResults ? "" : " hidden") + ">" + filterBarInner() + "</div>" +
         '<div id="leads-results">' + resultsTable() + "</div></div>") +
       "</div>";
   }
@@ -1230,7 +1423,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       }
     }
     var tools = document.getElementById("leads-results-tools");
-    if (tools) tools.hidden = !(S.results.length > 0 || !!S.query || Number(snap.stats.places) > 0);
+    if (tools) tools.hidden = !(S.total > 0 || filterActive() || Number(snap.stats.places) > 0);
   }
 
   function onPage() {
@@ -1240,6 +1433,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   function bind() {
     loadState(false);
     if (!S.resultsLoaded && !S.resultsLoading) loadResults();
+    else mountList();
+    bindViews();
     mountMap();
     var search = document.getElementById("leads-results-search");
     if (search) {
@@ -1248,6 +1443,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         clearTimeout(S.searchTimer);
         S.searchTimer = setTimeout(function () {
           S.offset = 0;
+          S.scrollTop = 0;
           loadResults();
           if (!S.liveJob) loadMapPoints();
         }, 300);
@@ -1370,7 +1566,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   // ---- Lead actions ----
 
   function rowAt(index) {
-    return S.results[Number(index)] || null;
+    return S.rows[Number(index)] || null;
   }
 
   function openChat(row) {
@@ -1382,7 +1578,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         ui.toast(t("leads.noWhatsApp"), "warning");
         return;
       }
-      openChatComposer(first.number, row.title || "");
+      openChatComposer(first.number, row.title || "", first.kind || row.phoneKind || "");
     }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
   }
   // WhatsApp from a lead stays in the app: a message box that sends through the connected account, or the chat
@@ -1399,7 +1595,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     proxy.click();
     proxy.remove();
   }
-  function openChatComposer(number, name) {
+  function openChatComposer(number, name, kind) {
     var title = name ? t("lmap.chatTitle", { name: name }) : t("lmap.chatTitleNoName");
     var to = '<div class="lmap-chat-to">' + SVG.whatsapp.replace('class="lx-wa"', "") + "<div><strong><bdi>" + esc(name || ("+" + number)) + "</bdi></strong><bdi>+" + esc(number) + "</bdi></div></div>";
     if (!whatsAppConnected()) {
@@ -1433,7 +1629,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return true;
       } }
     ], { wide: true });
-    body.innerHTML = '<div class="lmap-chat">' + to + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
+    var flag = kind === "landline" || kind === "service" || kind === "invalid" ? '<div class="lmap-kind" role="note">' + icon("alert") + "<span>" + esc(t("leads.kindTip." + kind)) + "</span></div>" : "";
+    body.innerHTML = '<div class="lmap-chat">' + to + flag + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
     var area = body.querySelector("#lmap-chat-text");
     if (area) {
       area.focus();
@@ -1560,7 +1757,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         : '<button class="lx-action" disabled>' + svg("pin") + "<span>" + esc(t("leads.openMaps")) + "</span></button>") +
       "</div>" +
       '<div class="lx-drawer-body"><dl class="lx-dl">' +
-      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" : "") +
+      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" + kindBadge(row.phoneKind) : "") +
       detail(t("leads.dWebsite"), site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(websiteLabel(row.website)) + "</a>" : "") +
       detail(t("leads.dEmails"), emails.map(function (mail) { return '<bdi dir="ltr">' + esc(mail) + "</bdi>"; }).join("<br>")) +
       detail(t("leads.dAddress"), row.address ? "<bdi>" + esc(row.address) + "</bdi>" : "") +
@@ -1644,7 +1841,10 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   function exportLeads(kind) {
     if (kind === "csv") {
-      ui.bridge.send("maps-export", { q: S.exportJob ? "" : S.query, jobId: S.exportJob }, 300000).then(function (data) {
+      var activeView = S.viewId && YAJES.savedViews ? YAJES.savedViews.find("leads", S.viewId) : null;
+      var request = S.exportJob ? ui.bridge.send("maps-export", { q: "", jobId: S.exportJob }, 300000)
+        : ui.bridge.send("leads-view.export", { filter: filterPayload(), name: activeView ? activeView.name : "" }, 300000);
+      request.then(function (data) {
         if (data && data.cancelled) return;
         ui.toast(t("leads.exported", { count: ui.num((data && data.count) || 0) }), "success");
       }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
@@ -1671,6 +1871,27 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var row = event.target.closest && event.target.closest("[data-leads-row]");
     if (row && !event.target.closest("a, button, input")) openDrawer(row.getAttribute("data-leads-row"));
   });
+
+  // Filters: selects apply at once, the city box after a short pause.
+  var filterTimer = null;
+  function onFilter(event) {
+    var target = event.target;
+    if (!target || !target.getAttribute || !target.hasAttribute("data-leads-filter")) return;
+    var key = target.getAttribute("data-leads-filter");
+    var value = String(target.value || "").trim();
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(function () {
+      if (S.filter[key] === value) return;
+      S.filter[key] = value;
+      S.scrollTop = 0;
+      loadResults();
+      if (!S.liveJob) loadMapPoints();
+      var reset = document.querySelector('[data-leads-action="filter-reset"]');
+      if (reset) reset.hidden = !(filterActive() || S.viewId || S.filter.sort);
+    }, key === "city" && event.type === "input" ? 350 : 0);
+  }
+  document.addEventListener("change", onFilter);
+  document.addEventListener("input", onFilter);
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1715,6 +1936,9 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       case "engine-prepare":
         prepareEngine();
         return;
+      case "filter-reset":
+        applyLeadsView(null, "");
+        return;
       case "prev":
         S.offset = Math.max(0, S.offset - S.limit);
         loadResults();
@@ -1730,9 +1954,10 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         if (rowAt(index)) copyText(phoneText(rowAt(index)));
         return;
       case "to-contacts":
-        ui.bridge.send("maps-to-contacts", { q: S.query }, 120000).then(function (data) {
+        ui.bridge.send("leads-view.to-contacts", { filter: filterPayload() }, 120000).then(function (data) {
           var added = Number(data.added) || 0;
-          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) : t("leads.toContactsNone"), added ? "success" : "info");
+          var fixed = Number(data.landlines) || 0;
+          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) + (fixed ? " " + t("leads.toContactsLandlines", { count: ui.num(fixed) }) : "") : t("leads.toContactsNone"), added ? (fixed ? "warning" : "success") : "info");
         }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
         return;
       case "export":
@@ -1799,6 +2024,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         loadMapPoints(finishedJob);
       }
       loadState(true);
+      S.facets = null;
       loadResults();
       if (message.status === "done") {
         var inserted = Number(message.inserted) || 0;

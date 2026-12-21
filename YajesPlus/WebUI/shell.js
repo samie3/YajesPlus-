@@ -134,6 +134,7 @@
     { tab: "advanced", key: "settings.activity", icon: "activity", syn: "سجل النشاط النشاط التقارير تقرير سجل history log reports report activity" },
     { tab: "sending", key: "settings.countryCode", icon: "settings", syn: "رمز الدولة مفتاح الدولة كود الدولة 966 country code prefix dial code" },
     { tab: "sending", key: "settings.hideLinkPreviews", icon: "settings", syn: "معاينة الروابط روابط link preview previews" },
+    { tab: "sending", key: "settings.typing", icon: "message", syn: "يكتب الكتابة مؤشر الكتابة جاري الكتابة كتابة typing indicator is typing composing human" },
     { tab: "maps", key: "settings.mapsSection", icon: "map", syn: "خرائط جوجل اعدادات الخرائط maps layout scroll delay" },
     { tab: "advanced", key: "settings.advanced", icon: "settings", syn: "متقدم متقدمة اعدادات متقدمة advanced" },
     { tab: "about", key: "settings.updateCheck", icon: "refresh", syn: "تحديث التحديثات الاصدار النسخة نسخة جديدة update updates version upgrade" },

@@ -9,7 +9,7 @@
   YAJES.i18n.add("en", {
     "nav.send": "Send",
     "sending2.openWhatsapp": "Open WhatsApp",
-    "onboarding.campaign.body": "Write your message and send it, all on one page.",
+    "onboarding.campaign.body": "Review who gets it, then start sending from Campaigns.",
 
     "run.wa.preparing": "Connected, getting ready",
     "run.wa.preparingHint": "WhatsApp is open. Sending starts in a few seconds.",
@@ -93,7 +93,7 @@
   YAJES.i18n.add("ar", {
     "nav.send": "إرسال",
     "sending2.openWhatsapp": "افتح واتساب",
-    "onboarding.campaign.body": "اكتب رسالتك وأرسلها، كل ذلك في صفحة واحدة.",
+    "onboarding.campaign.body": "راجع من سيستلمها، ثم ابدأ الإرسال من صفحة الحملات.",
 
     "run.wa.preparing": "متصل، جارٍ التجهيز",
     "run.wa.preparingHint": "واتساب مفتوح. يبدأ الإرسال خلال ثوانٍ.",

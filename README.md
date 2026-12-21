@@ -85,4 +85,4 @@ App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documen
 
 ## License
 
-© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices come with the engine download.
+© Yajes Plus. All rights reserved. Bundled third-party components keep their own licenses; the Google Maps engine ([gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper)) is MIT-licensed and its notices come with the engine download. WhatsApp Web sending uses [WPPConnect wa-js](https://github.com/wppconnect-team/wa-js) (Apache-2.0, notice in `wa/LICENSE-wa-js.txt`), and the phone number ranges in `YajesPlus/Contacts/PhoneMetadata.cs` come from [Google libphonenumber](https://github.com/google/libphonenumber) (Apache-2.0, notice in the file).
