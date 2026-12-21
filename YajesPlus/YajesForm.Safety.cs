@@ -126,7 +126,7 @@ public partial class YajesForm
 		return new JObject
 		{
 			["paused"] = false,
-			["cooldownEnabled"] = false,
+			["cooldownEnabled"] = true,
 			["cooldownDays"] = 14,
 			["dailyCap"] = 80,
 			["updatedAt"] = SafetyStamp(DateTime.UtcNow)
@@ -141,11 +141,10 @@ public partial class YajesForm
 			return settings;
 		}
 		settings["paused"] = SafetyBool(source["paused"], false);
-		// Round 3: never skip by default. The cooldown is on only when the user turned it on (cooldownChosen); a value
-		// written before that flag existed was the old default, not a choice, so it starts off.
-		bool chosen = SafetyBool(source["cooldownChosen"], false);
-		settings["cooldownChosen"] = chosen;
-		settings["cooldownEnabled"] = chosen && SafetyBool(source["cooldownEnabled"], false);
+		// 1.0.19 (owner, 21 Dec 2026): "Skip numbers already sent" is ON by default; the user can switch it off and that
+		// choice is kept. (A round-3 build had flipped the default to off; that is undone here.)
+		settings["cooldownChosen"] = SafetyBool(source["cooldownChosen"], false);
+		settings["cooldownEnabled"] = SafetyBool(source["cooldownEnabled"], true);
 		settings["cooldownDays"] = Math.Max(0, Math.Min(365, SafetyInt(source["cooldownDays"], 14)));
 		settings["dailyCap"] = Math.Max(1, Math.Min(1000, SafetyInt(source["dailyCap"], 80)));
 		string updatedAt = (source.Value<string>("updatedAt") ?? "").Trim();
@@ -398,7 +397,7 @@ public partial class YajesForm
 			return new
 			{
 				paused = SafetyBool(settings["paused"], false),
-				cooldownEnabled = SafetyBool(settings["cooldownEnabled"], false),
+				cooldownEnabled = SafetyBool(settings["cooldownEnabled"], true),
 				cooldownDays = Math.Max(0, Math.Min(365, SafetyInt(settings["cooldownDays"], 14))),
 				dailyCap = Math.Max(1, Math.Min(1000, SafetyInt(settings["dailyCap"], 80))),
 				updatedAt = settings.Value<string>("updatedAt") ?? "",
@@ -515,7 +514,7 @@ public partial class YajesForm
 				JObject settings = safetySettings ?? SafetyNormalizeSettings(null);
 				if (payload["cooldownEnabled"] != null)
 				{
-					settings["cooldownEnabled"] = SafetyBool(payload["cooldownEnabled"], false);
+					settings["cooldownEnabled"] = SafetyBool(payload["cooldownEnabled"], true);
 					settings["cooldownChosen"] = true;
 				}
 				if (payload["cooldownDays"] != null)
@@ -576,7 +575,7 @@ public partial class YajesForm
 				JObject entry = numbers?[key] as JObject;
 				string lastSent = entry?.Value<string>("lastSent") ?? "";
 				bool paused = SafetyBool(settings["paused"], false);
-				bool cooldownEnabled = SafetyBool(settings["cooldownEnabled"], false);
+				bool cooldownEnabled = SafetyBool(settings["cooldownEnabled"], true);
 				int cooldownDays = Math.Max(0, Math.Min(365, SafetyInt(settings["cooldownDays"], 14)));
 				int daysLeft = cooldownEnabled ? SafetyDaysLeft(key, cooldownDays) : 0;
 				bool blocked = paused || daysLeft > 0;
@@ -613,7 +612,7 @@ public partial class YajesForm
 
 	/// <summary>1.0.18: Settings > Sending "Skip numbers already sent" is the Safety Center cooldown (one setting, two
 	/// places): on = numbers messaged in the last <see cref="SkipSentDays"/> days are skipped; off = they can be sent to
-	/// again. Off unless the user turns it on (round 3: never skip by default).</summary>
+	/// again. On by default (owner decision, 21 Dec 2026); the user can switch it off.</summary>
 	internal bool SkipSentEnabled()
 	{
 		try
@@ -621,7 +620,7 @@ public partial class YajesForm
 			SafetyEnsureLoaded();
 			lock (safetyLock)
 			{
-				return SafetyBool((safetySettings ?? SafetyDefaultSettings())["cooldownEnabled"], false);
+				return SafetyBool((safetySettings ?? SafetyDefaultSettings())["cooldownEnabled"], true);
 			}
 		}
 		catch (Exception ex)
@@ -690,7 +689,7 @@ public partial class YajesForm
 				{
 					return true;
 				}
-				if (!SafetyBool(settings["cooldownEnabled"], false))
+				if (!SafetyBool(settings["cooldownEnabled"], true))
 				{
 					return false;
 				}
@@ -722,7 +721,7 @@ public partial class YajesForm
 				{
 					return SafetyText("All automation is paused in the Safety Center.", "تم إيقاف كل الأتمتة مؤقتًا من مركز الأمان.");
 				}
-				if (!SafetyBool(settings["cooldownEnabled"], false))
+				if (!SafetyBool(settings["cooldownEnabled"], true))
 				{
 					return "";
 				}

@@ -173,7 +173,7 @@
         '<div class="card pad">' +
           '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.settingsTitle")) + "</h2><p>" + esc(t("safety.settingsBody")) + "</p></div></div>" +
           '<div class="setting-row"><div class="setting-copy"><strong>' + esc(t("safety.cooldown")) + "</strong><small>" + esc(t("safety.cooldownDesc")) + "</small></div>" +
-          '<label class="switch"><input id="safety-cooldown-enabled" type="checkbox" ' + (snapshot.cooldownEnabled === true ? "checked" : "") + ' aria-label="' + esc(t("safety.cooldown")) + '"><span></span></label></div>' +
+          '<label class="switch"><input id="safety-cooldown-enabled" type="checkbox" ' + (snapshot.cooldownEnabled !== false ? "checked" : "") + ' aria-label="' + esc(t("safety.cooldown")) + '"><span></span></label></div>' +
           '<div class="field-grid mt-12">' +
             '<label class="field"><span>' + esc(t("safety.cooldownDays")) + '</span><input id="safety-cooldown-days" type="number" min="0" max="365" value="' + esc(String(snapshot.cooldownDays == null ? 14 : snapshot.cooldownDays)) + '"></label>' +
             '<label class="field"><span>' + esc(t("safety.dailyCap")) + '</span><input id="safety-daily-cap" type="number" min="1" max="1000" value="' + esc(String(snapshot.dailyCap == null ? 80 : snapshot.dailyCap)) + '"></label>' +
@@ -247,7 +247,7 @@
         const cap = document.getElementById("safety-daily-cap");
         state.busy = true;
         bridge.send("safety.save", {
-          cooldownEnabled: enabled ? enabled.checked : false,
+          cooldownEnabled: enabled ? enabled.checked : true,
           cooldownDays: days ? Math.max(0, Math.min(365, Number(days.value) || 0)) : 14,
           dailyCap: cap ? Math.max(1, Math.min(1000, Number(cap.value) || 80)) : 80
         }).then(function (data) {

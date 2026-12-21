@@ -1980,7 +1980,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const switchRow = !isGroups && info.multiAccount && selectedCount >= 2 ? `<label class="launch-row"><span class="launch-label">${esc(t("launch.switchEvery"))}</span>
         <span class="launch-inline"><input class="select launch-number" id="launch-switch" type="number" min="1" max="1000" step="1" value="${launch.switchEvery}" inputmode="numeric" dir="ltr"><span class="muted">${esc(t("launch.messagesUnit"))}</span></span></label>` : "";
     const advSent = state.advanced || {};
-    const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent === true ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
+    const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
     const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
     const picker = window.YAJES.audiencePicker;
@@ -3343,7 +3343,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       <div class="cc-sub">${esc(t("cc.rules"))}</div>
       <div class="cc-rules">
         ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
-        ${rule("adv-skip-sent", adv.skipSent === true, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
+        ${rule("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
         ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
       </div>
       <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
@@ -3527,7 +3527,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
-          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent === true, t("settings.skipSent")))
+          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent")))
           + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)

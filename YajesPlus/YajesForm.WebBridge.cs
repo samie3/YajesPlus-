@@ -222,7 +222,7 @@ public partial class YajesForm
 			return new WebCommandResult { Data = SaveAdvancedSettings(payload), After = PushWebState };
 		case "save-skip-sent":
 			// 1.0.18: Settings > Sending / campaign More options "Skip numbers already sent" (Safety Center cooldown).
-			SetSkipSent(payload.Value<bool?>("enabled") ?? false);
+			SetSkipSent(payload.Value<bool?>("enabled") ?? true);
 			return new WebCommandResult { Data = new { ok = true, skipSent = SkipSentEnabled(), skipSentDays = SkipSentDays() }, After = PushWebState };
 		case "open-tool":
 			string toolId = payload.Value<string>("id") ?? "";
