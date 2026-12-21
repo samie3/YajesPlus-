@@ -4,7 +4,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 21 Dec 2026)
 
-- **1.0.18 (paste numbers, resend setting, fewer Google permissions, auto-close)** on branch `fix-1.0.18` (from `release/1.0.0` at `4b0c26f`, = v1.0.17), PR into `release/1.0.0`. Not merged, not tagged. Checklist right below, updated on every push.
+- **1.0.18 (paste numbers, resend setting, fewer Google permissions, auto-close)** on branch `fix-1.0.18` (from `release/1.0.0` at `4b0c26f`, = v1.0.17), PR into `release/1.0.0`. Not merged, not tagged. All rows done; CI green. Checklist right below, updated on every push.
 
 ### 1.0.18 checklist (keep current on every push)
 
@@ -18,7 +18,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | 3 | Setting "Skip numbers already sent" (ON by default) in Settings; never twice within one run | done: Settings > Sending and the campaign More options: switch "Skip numbers already sent" (on by default) = the Safety Center cooldown (`cooldownEnabled`, 14 days; one setting, so the Safety page stays in step), bridge `save-skip-sent`, `advanced.skipSent/skipSentDays`. New `YajesPlus/RunOnce.cs`: one message per number (or group) per run in `RunSingle`/`RunGroup`, also after a resume; tests in `tools/tests/phone-parser` (now run in CI) |
 | 4 | Google return page: minimal, auto-close attempt, app to front | done: `GoogleClient.ResultPage` = one line AR/EN ("Done — return to Yajes Plus"), tries `window.close()` at 0/0.3/1.2 s; `GoogleClient.BrowserReturned` brings the app to the front the moment the browser comes back (before the token exchange), also on failure. Why no popup flow: see "1.0.18: Google return tab" |
 | 5 | Cheap leftovers: Compose last tab cut at narrow width; Overview step chips truncate Arabic | done (CSS only, `ux16.css` "1.0.18"): Compose message tabs wrap instead of scrolling the 5th tab out of sight (seen at 1010 px); Overview step titles wrap instead of "…" |
-| 6 | Release notes `docs/release-notes/1.0.18.md` (EN+AR), PR, CI green | in progress: notes `docs/release-notes/1.0.18.md` (EN+AR) done; PR #15; waiting for CI |
+| 6 | Release notes `docs/release-notes/1.0.18.md` (EN+AR), PR, CI green | done: notes `docs/release-notes/1.0.18.md` (EN+AR); PR #15; CI green on `bee7a31` (run 50748934817; also e71b162, 5d62350, 5046c48). Waiting for the owner real-PC test (list below); do not merge or tag before |
 
 - **1.0.17 (sender works after QR, auto-resume, fewer steps)**: released from `release/1.0.0` (merge `4b0c26f`). Was branch `fix-1.0.17` (from `release/1.0.0` at `afb8980`, = v1.0.16), PR into `release/1.0.0`. Not merged, not tagged. See "1.0.17 checklist" right below; it is updated on every push so the work can be continued from GitHub alone.
 
