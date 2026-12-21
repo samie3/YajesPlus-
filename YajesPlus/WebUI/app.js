@@ -5393,6 +5393,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     whatsappConnected,
     whatsappNotice,
     google: () => google,
+    // ux20 (maps): opens Campaigns at the launch panel for contacts or groups (a campaign started from Maps leads).
+    openLaunch: (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts"),
     googleBadge: betaBadge,
     googleLogo: GOOGLE_LOGO,
     openIntegrations

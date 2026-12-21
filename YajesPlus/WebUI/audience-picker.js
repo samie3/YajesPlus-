@@ -289,6 +289,8 @@
       if (!add.length) return;
       ap.sel = { mode: "pick", lists: [], add: add, remove: [] };
       changed();
-    }
+    },
+    // ux20 (maps): choose an audience from another page (a list just saved from Google Maps leads), then read it again.
+    select: function (selection) { ap.sel = normalize(selection); load(true); }
   };
 })();
