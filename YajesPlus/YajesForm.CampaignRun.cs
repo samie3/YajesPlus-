@@ -406,6 +406,26 @@ public partial class YajesForm
 		return runTicks;
 	}
 
+	/// <summary>Highest tick per recipient (key as <see cref="SendQueue.AckTarget"/>) of the running campaign; empty when
+	/// nothing is running or the queue cannot be read.</summary>
+	private Dictionary<string, int> RunTargetTicks(ICampaignRunEngine engine)
+	{
+		string campaignId = engine?.Monitor?.Id;
+		if (string.IsNullOrEmpty(campaignId))
+		{
+			return new Dictionary<string, int>();
+		}
+		try
+		{
+			return SendQueue.Shared.AcksByTarget(campaignId);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("CampaignRun.TargetTicks", ex);
+			return new Dictionary<string, int>();
+		}
+	}
+
 	private string RunStateName(ICampaignRunEngine engine)
 	{
 		if (runCancelled)
@@ -574,6 +594,9 @@ public partial class YajesForm
 		{
 		case "campaign-run.state":
 			return new WebCommandResult { Data = new { run = engine == null ? (object)new { active = false, lastReportId = runLastReportId } : RunSummary(engine), rows = runRows.Select(RowView).ToList() } };
+		case "campaign-run.ticks":
+			// ux20: the highest WhatsApp tick per recipient of the running campaign, for the ticks on the live table.
+			return new WebCommandResult { Data = new { ticks = RunTargetTicks(engine) } };
 		case "campaign-run.connect":
 			return new WebCommandResult
 			{
