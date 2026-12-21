@@ -36,6 +36,12 @@ internal static class WebUiAssets
 
 	private const string MigratedFileName = "yajes-webui-origin.txt";
 
+	// The copy runs behind the native start screen; it must stay short. After this many starts where the old storage
+	// could not be read, it is given up (settings then start fresh) so no start ever waits on it again.
+	private const int LegacyReadTimeoutMilliseconds = 3000;
+
+	private const int LegacyMaxAttempts = 2;
+
 	/// <summary>True for an address the Web UI windows may navigate to (the app's own pages, or the one-time migration page).</summary>
 	public static bool IsAppUrl(string uri)
 	{
@@ -200,11 +206,28 @@ internal static class WebUiAssets
 	private static async Task MigrateLegacyStorageAsync(CoreWebView2 core, string userDataFolder, string who)
 	{
 		string marker = Path.Combine(userDataFolder ?? "", MigratedFileName);
+		int attempt = 1;
 		try
 		{
-			if (string.IsNullOrEmpty(userDataFolder) || File.Exists(marker))
+			if (string.IsNullOrEmpty(userDataFolder))
 			{
 				return;
+			}
+			if (File.Exists(marker))
+			{
+				// "attempt N" = an earlier start could not read the old storage; anything else = done.
+				Match earlier = Regex.Match(File.ReadAllText(marker).Trim(), "^attempt (\\d+)$");
+				if (!earlier.Success)
+				{
+					return;
+				}
+				attempt = int.Parse(earlier.Groups[1].Value) + 1;
+				if (attempt > LegacyMaxAttempts)
+				{
+					File.WriteAllText(marker, HostName);
+					StartupStatus.Mark(who + ": local storage copy from " + LegacyHostName + " given up after " + LegacyMaxAttempts + " attempts");
+					return;
+				}
 			}
 		}
 		catch (Exception)
@@ -235,10 +258,25 @@ internal static class WebUiAssets
 				try
 				{
 					core.Navigate(LegacyOrigin + "storage-migration.html");
-					Task first = await Task.WhenAny(loaded.Task, Task.Delay(10000));
+					Task first = await Task.WhenAny(loaded.Task, Task.Delay(LegacyReadTimeoutMilliseconds));
 					if (first == loaded.Task && loaded.Task.Result)
 					{
-						json = await core.ExecuteScriptAsync("(function(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k);}}catch(e){}return o;})()");
+						Task<string> read = core.ExecuteScriptAsync("(function(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k);}}catch(e){}return o;})()");
+						if (await Task.WhenAny(read, Task.Delay(LegacyReadTimeoutMilliseconds)) == read)
+						{
+							json = read.Result;
+						}
+					}
+					else
+					{
+						// Not loaded in time: stop it so it cannot finish later on top of the app's own page.
+						try
+						{
+							core.Stop();
+						}
+						catch (Exception)
+						{
+						}
 					}
 				}
 				finally
@@ -273,7 +311,14 @@ internal static class WebUiAssets
 			StartupStatus.Mark(who + ": local storage from " + LegacyHostName + " " + (keys < 0 ? "could not be read" : keys + " keys") + " in " + watch.ElapsedMilliseconds + " ms");
 			if (keys < 0)
 			{
-				// Not read this time (for example the page did not load in time): try again at the next start.
+				// Not read this time (for example the page did not load in time): try once more at the next start.
+				try
+				{
+					File.WriteAllText(marker, "attempt " + attempt);
+				}
+				catch (Exception)
+				{
+				}
 				return;
 			}
 		}

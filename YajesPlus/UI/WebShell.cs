@@ -445,6 +445,11 @@ public sealed class WebShell : UserControl
 			bootWatchdog.Start();
 			return;
 		}
+		// A navigation replaced by the next one (for example the storage copy page cut short) is not a failure.
+		if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+		{
+			return;
+		}
 		ShowFallback(Strings.IsRTL() ? "تعذر فتح مساحة العمل." : "The workspace could not be opened.", Strings.IsRTL() ? "تعذر تحميل الواجهة. جرّب إعادة فتح التطبيق." : "The local interface failed to load. Try reopening the app.");
 	}
 

@@ -245,9 +245,9 @@ public partial class RunSingle
 	/// <summary>Whether every part of this message can go through wa-js: text, media files (image, video, voice
 	/// note, document), audio files and polls. Buttons, locations, contact cards, stickers and video notes keep the
 	/// vendor path.</summary>
-	private static bool WaJsCanSendWhole(MesageModel message)
+	private static bool WaJsCanSendWhole(MesageModel message, bool ignoreButtons = false)
 	{
-		if (message == null || (message.buttons != null && message.buttons.Count() > 0))
+		if (message == null || (!ignoreButtons && message.buttons != null && message.buttons.Count() > 0))
 		{
 			return false;
 		}

@@ -864,8 +864,16 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			catch (Exception)
 			{
 			}
+			if (generalSettingsModel.browserType == 2 && holder != null)
+			{
+				// Round 3: buttons as text that always arrives (see ButtonFallback), sent and confirmed like any text.
+				NewMessage = ButtonFallback.Compose(NewMessage, holder);
+				holder = null;
+				logger.WriteLog("Buttons sent as text (WhatsApp Web) = " + item.number);
+				runMonitor.RecordText(item, NewMessage);
+			}
 			ButtonHolderModel escapedHolder = YajesForm.EscapeButtonHolder(holder);
-			if (generalSettingsModel.browserType == 2 && holder == null && WaJsCanSendWhole(mesageModel))
+			if (generalSettingsModel.browserType == 2 && holder == null && WaJsCanSendWhole(mesageModel, ignoreButtons: true))
 			{
 				// 1.0.17: text, files and polls through wa-js, each confirmed by WhatsApp. Null: nothing went out, the old
 				// path below sends the whole message.
