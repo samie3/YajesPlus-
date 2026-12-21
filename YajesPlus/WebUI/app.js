@@ -698,6 +698,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // 1.0.18: icon button that opens the paste dialog (filled from the clipboard when it holds numbers).
+  function pasteIconButton(className) {
+    const label = t("home.pasteNumbers");
+    return `<button type="button" class="${className}" data-action="paste-contacts" data-keep-label aria-label="${esc(label)}" data-tip="${esc(label)}" title="${esc(label)}">${icon("paste")}</button>`;
+  }
+
   function home() {
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
@@ -705,7 +711,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const key = connectionKey();
     const connected = key === "connected";
     const steps = [
-      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`, attrs: 'data-route="contacts"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
       { done: hasMessage, icon: "compose", title: t("home.step.message"), sub: hasMessage ? t("home.step.messageDone") : t("home.step.messageSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`, attrs: 'data-route="composer"' },
       { done: connected, icon: "qr", title: t("home.step.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' }
     ];
@@ -783,7 +789,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
               ${waAction}
             </div>
-            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`).join("")}</div>
+            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
+              const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
+              // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
+              return label === "home.quick.import" ? `<div class="hm-tile-wrap">${tile}${pasteIconButton("hm-paste")}</div>` : tile;
+            }).join("")}</div>
           </section>
         </div>
       </div>
