@@ -712,10 +712,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const hasMessage = state.messages.contacts.some((m) => m.trim()) || state.messages.groups.some((m) => m.trim());
     const key = connectionKey();
     const connected = key === "connected";
+    // 1.0.19: getting-started checklist; each step ticks itself from the app's real state.
+    loadGetStarted(false);
+    const gs = getStarted || {};
+    const templateCount = Number(gs.templates || 0) + templates.length;
+    const sentCampaign = reportsCampaigns.some((campaign) => Number(campaign.sent) > 0);
     const steps = [
-      { done: contacts > 0 || groups > 0, icon: "upload", title: t("home.step.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
-      { done: hasMessage, icon: "compose", title: t("home.step.message"), sub: hasMessage ? t("home.step.messageDone") : t("home.step.messageSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`, attrs: 'data-route="composer"' },
-      { done: connected, icon: "qr", title: t("home.step.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' }
+      { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
+      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
+      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
+      { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
     ];
     const done = steps.filter((step) => step.done).length;
     const next = steps.find((step) => !step.done);
@@ -740,8 +747,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
     }
-    const stepList = state.running || !next ? "" : `<ol class="hm-steps">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs}>
-        <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}</ol>`;
+    // Shown until every step is done; then it can be hidden (Hide checklist).
+    const showSteps = !state.running && !(gs.hidden && !next) && getStarted !== null;
+    const stepList = !showSteps ? "" : `<ol class="hm-steps gs5" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
+        <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol>`;
 
     const conn = connectionCopy();
     // The next-step card already offers "Connect"; this card only adds what it does not.
@@ -1004,6 +1013,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const canAdd = shownVariants() < 5;
     return `<div class="page page-compose3">
       ${header("composer.title", "compose3.subtitle", `
+        <button class="button secondary" data-action="ux19-test-composer" title="${esc(t("ux19.test"))}" aria-label="${esc(t("ux19.test"))}">${icon("message")}${esc(t("ux19.test"))}</button>
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
       <div class="cmp-grid">
         <section class="card cmp-editor">
@@ -1720,7 +1730,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
       </details>
       ${blocked && (accounts.length || blocked !== t("launch.noAccounts")) ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
-      <button type="button" class="button primary w-full mt-12" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+      <div class="launch-go">
+        <button type="button" class="button primary" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+        <button type="button" class="button secondary" data-action="ux19-test-launch" ${messageCount ? "" : "disabled"}>${icon("message")}${esc(t("ux19.testShort"))}</button>
+      </div>
       ${state.running ? `<p class="launch-hint">${esc(t("launch.running"))}</p>` : ""}
     </div>`;
   }
@@ -1741,6 +1754,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
     const picker = window.YAJES.audiencePicker;
     if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
+    // 1.0.19: who gets it, who is skipped and why, and how long it takes; Start is on that screen.
+    if (window.YAJES.ux19) window.YAJES.ux19.review(payload, { later, at: payload.at, onStart: () => sendLaunch(payload) });
+    else sendLaunch(payload);
+  }
+
+  function sendLaunch(payload) {
+    if (launch.busy) return;
     launch.busy = true;
     renderLaunchPanel();
     bridge.send("campaign.start", payload).then((data) => {
@@ -1790,6 +1810,45 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       default: return false;
     }
+  }
+
+  // ----- 1.0.19: Send a test to me / getting-started checklist -----
+  function pickerPayload() {
+    const picker = window.YAJES.audiencePicker;
+    return audience !== "groups" && picker && picker.ready() ? picker.payload() : undefined;
+  }
+
+  function testComposer(element) {
+    if (!window.YAJES.ux19) return;
+    if (composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; }
+    // The text is saved first; the app reads the saved message, files and buttons for the test.
+    saveComposer();
+    window.YAJES.ux19.test({ audience, variant, recipients: pickerPayload() }, element);
+  }
+
+  function testLaunch(element) {
+    if (!window.YAJES.ux19) return;
+    window.YAJES.ux19.test({ audience, variant: 0, recipients: pickerPayload() }, element);
+  }
+
+  let getStarted = null;
+  let getStartedAt = 0;
+  function loadGetStarted(force) {
+    if (!bridge.available || (!force && Date.now() - getStartedAt < 15000)) return;
+    getStartedAt = Date.now();
+    bridge.send("getstarted.state", {}, 15000).then((data) => {
+      const before = JSON.stringify(getStarted);
+      getStarted = data || {};
+      if (route === "home" && before !== JSON.stringify(getStarted)) render();
+    }).catch(() => { getStartedAt = 0; });
+  }
+
+  function hideGetStarted() {
+    bridge.send("getstarted.hide", { hidden: true }).then(() => {
+      getStarted = Object.assign({}, getStarted, { hidden: true });
+      toast(t("ux19.gs.hidden"), "success");
+      if (route === "home") render();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
   function stepRow(number, done, title, description, action, iconName) {
@@ -3971,6 +4030,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "queue-resume": resumeQueued(element.getAttribute("data-id")); break;
       case "queue-discard": discardQueued(element.getAttribute("data-id")); break;
       case "save-template": saveTemplate(); break;
+      case "ux19-test-composer": testComposer(element); break;
+      case "ux19-test-launch": testLaunch(element); break;
+      case "ux19-gs-hide": hideGetStarted(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
       case "preview-expand": previewExpanded = !previewExpanded; updatePreviewBubble(); break;
@@ -4732,6 +4794,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    // 1.0.19: the composer's own saved templates, for the "/" saved replies list (ux19.js).
+    templates: () => templates,
+    refreshGetStarted: () => { getStartedAt = 0; },
     resumeCards: resumeCardsHtml,
     whatsapp: whatsappInfo,
     whatsappConnected,

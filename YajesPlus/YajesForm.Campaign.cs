@@ -415,6 +415,8 @@ public partial class YajesForm
 		WASenderSingleTransModel model = BuildSingleCampaignModel(null);
 		// Only the chosen audience (lists, picked contacts, or all contacts when chosen); see YajesForm.Audience.cs.
 		ApplyContactAudience(model, payload);
+		// 1.0.19: numbers that cannot be phone numbers are left out (the review before Start counts them).
+		DropUnusableTargets(model);
 		if (firstMessageOnly && model.messages != null)
 		{
 			for (int i = 1; i < model.messages.Count; i++)

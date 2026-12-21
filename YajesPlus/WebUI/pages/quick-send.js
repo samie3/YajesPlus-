@@ -374,7 +374,8 @@
     var blocked = qs.info ? blockedReason() : t("launch.loading");
     var label = later ? t("qs.schedule", { count: num(total) }) : (total === 1 ? t("qs.sendOne") : t("qs.send", { count: num(total) }));
     return (blocked && qs.info ? '<p class="qs-blocked">' + icon("alert") + "<span>" + esc(blocked) + "</span></p>" : "") +
-      '<button type="button" class="button primary qs-go" data-action="qs-go"' + (blocked || qs.busy ? " disabled" : "") + ">" + icon(later ? "clock" : "campaigns") + esc(label) + "</button>";
+      '<div class="qs-go-row"><button type="button" class="button primary qs-go" data-action="qs-go"' + (blocked || qs.busy ? " disabled" : "") + ">" + icon(later ? "clock" : "campaigns") + esc(label) + "</button>" +
+      (YAJES.ux19 ? '<button type="button" class="button secondary qs-test" data-action="qs-test" title="' + esc(t("ux19.test")) + '"' + (!messageText().trim() && !attachments().length ? " disabled" : "") + ">" + icon("message") + esc(t("ux19.testShort")) + "</button>" : "") + "</div>";
   }
 
   function sideHtml() {
@@ -577,12 +578,19 @@
       repeat: later ? qs.repeat : "once"
     };
     if (picker() && picker().ready()) payload.recipients = picker().payload();
+    // 1.0.19: the text and pace are saved first, then the review (who gets it, who is skipped, how long); Start is there.
+    var pending = qs.saveTimer ? flushSave() : (qs.savePending || Promise.resolve());
+    Promise.resolve(pending).catch(function () {}).then(savePaceIfChanged).catch(function () {}).then(function () {
+      if (YAJES.ux19) YAJES.ux19.review(payload, { later: later, at: payload.at, onStart: function () { launch(payload); } });
+      else launch(payload);
+    });
+  }
+
+  function launch(payload) {
+    if (qs.busy || app().running) return;
     qs.busy = true;
     paintFooter();
-    var pending = qs.saveTimer ? flushSave() : (qs.savePending || Promise.resolve());
-    Promise.resolve(pending).catch(function () {}).then(savePaceIfChanged).then(function () {
-      return ui.bridge.send("campaign.start", payload, 30000);
-    }).then(function (data) {
+    ui.bridge.send("campaign.start", payload, 30000).then(function (data) {
       qs.busy = false;
       if (data && data.scheduled) {
         var when = new Date(String(data.at || payload.at));
@@ -635,7 +643,13 @@
           if (input) input.focus();
         }
       },
-      "qs-go": function () { go(); }
+      "qs-go": function () { go(); },
+      "qs-test": function (element) {
+        if (!YAJES.ux19) return;
+        var request = { audience: AUDIENCE, variant: 0 };
+        if (picker() && picker().ready()) request.recipients = picker().payload();
+        YAJES.ux19.test(request, element, function () { return qs.saveTimer ? flushSave() : (qs.savePending || null); });
+      }
     }
   });
 })();
