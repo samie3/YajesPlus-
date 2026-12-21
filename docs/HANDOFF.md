@@ -16,7 +16,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | 1c | `docs/google-verification.md` (owner steps) + privacy policy text; PR on `samie3/yajes-plus-site` for /privacy if missing | todo |
 | 2 | Overview > Import contacts: paste icon (clipboard numbers, any separators, Arabic digits, +966/00966/05, duplicates removed, count) | todo |
 | 3 | Setting "Skip numbers already sent" (ON by default) in Settings; never twice within one run | todo |
-| 4 | Google return page: minimal, auto-close attempt, app to front | todo |
+| 4 | Google return page: minimal, auto-close attempt, app to front | done: `GoogleClient.ResultPage` = one line AR/EN ("Done — return to Yajes Plus"), tries `window.close()` at 0/0.3/1.2 s; `GoogleClient.BrowserReturned` brings the app to the front the moment the browser comes back (before the token exchange), also on failure. Why no popup flow: see "1.0.18: Google return tab" |
 | 5 | Cheap leftovers: Compose last tab cut at narrow width; Overview step chips truncate Arabic | todo |
 | 6 | Release notes `docs/release-notes/1.0.18.md` (EN+AR), PR, CI green | todo |
 
@@ -43,6 +43,10 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 - Shipped: **1.0.10** (tag `v1.0.10`, = `release/1.0.0` at `118b0ca`). 1.0.11 to 1.0.13 were integrated on work branches only (never tagged): `app-1.0.11` -> `ux-1.0.12` -> `ux-1.0.13` (`79d5ae0`).
 - In progress: **1.0.14** on branch `rel-1.0.14` (created from `ux-1.0.13` at `79d5ae0`), pull request into `release/1.0.0`. Version is **1.0.15** in `YajesPlus.csproj`, `Properties/AssemblyInfo.cs` and the README badge (raised from 1.0.14 on 20 Dec for the "Not on WhatsApp" fix, because the owner's PC already has the 1.0.14 test build and the installer refuses the same version). Release notes: `docs/release-notes/1.0.15.md` (1.0.14 notes plus the fix). Every 1.0.14 plan item below is done; the branch waits for the owner's review, merge and tag. Release notes: `docs/release-notes/1.0.14.md`.
 - Do not tag or publish from a work branch. A release is made by pushing the tag `v<version>` on the integrated branch; the workflow then publishes the GitHub release.
+
+### 1.0.18: Google return tab (why it can stay open)
+
+Google sign-in must run in the user's real browser (Google refuses embedded WebView2 sign-in, `disallowed_useragent`). The app opens it with Windows (`Process.Start`), so no script opened that tab, and by the time Google sends it back to `http://127.0.0.1:<port>/` its history holds Google's pages. Chrome, Edge and Firefox only let `window.close()` close a tab a script opened or a tab with a single history entry, so the close attempt usually does nothing. A popup flow (a local page that `window.open`s Google) was rejected: a popup opened without a click is blocked, it needs an extra click, and Google's pages cut the link back to the opener (Cross-Origin-Opener-Policy), so the popup could not close itself either. Most reliable: the app comes to the front by itself as soon as the browser returns, and the tab says one honest line ("Done — return to Yajes Plus") with its title starting with a check mark.
 
 ### 1.0.17: what only the owner's PC can confirm (no WhatsApp account in CI)
 

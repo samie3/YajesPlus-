@@ -49,7 +49,16 @@ public partial class YajesForm
 				GoogleTokenStore store = new GoogleTokenStore(path,
 					data => ProtectedData.Protect(data, GoogleEntropy, DataProtectionScope.CurrentUser),
 					data => ProtectedData.Unprotect(data, GoogleEntropy, DataProtectionScope.CurrentUser));
-				googleClient = new GoogleClient(store, GoogleArabic);
+				googleClient = new GoogleClient(store, GoogleArabic)
+				{
+					BrowserReturned = () =>
+					{
+						if (!IsDisposed && IsHandleCreated)
+						{
+							BeginInvoke(new Action(BringAppToFront));
+						}
+					}
+				};
 			}
 			return googleClient;
 		}
@@ -175,6 +184,11 @@ public partial class YajesForm
 		catch (GoogleException ex)
 		{
 			Utils.LogError("Google sign-in", new Exception(ex.Kind + " " + ex.Detail));
+			if (ex.Kind != GoogleErrorKind.Cancelled)
+			{
+				// The browser page only says "return to Yajes Plus"; the details are in the app.
+				BeginInvoke(new Action(BringAppToFront));
+			}
 			if (ex.Kind == GoogleErrorKind.Cancelled)
 			{
 				return new { connected = false, cancelled = true, status = GoogleStatus() };
@@ -213,10 +227,10 @@ public partial class YajesForm
 		try
 		{
 			await Google.SignInAsync(url => BeginInvoke(new Action(() => GoogleLaunch(url))), googleSignIn.Token, current.Email ?? "", scope);
-			BeginInvoke(new Action(BringAppToFront));
 		}
 		finally
 		{
+			BeginInvoke(new Action(BringAppToFront));
 			googleSignIn.Dispose();
 			googleSignIn = null;
 			PushGoogleStatus();
