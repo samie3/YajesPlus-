@@ -775,57 +775,153 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<button type="button" class="${className}" data-action="paste-contacts" data-keep-label aria-label="${esc(label)}" data-tip="${esc(label)}" title="${esc(label)}">${icon("paste")}</button>`;
   }
 
+  // 2.0 Overview: account health reads the Safety Center and the account list the app already keeps. Each is asked
+  // for at most every 15 s while Home is open, and Home redraws only when an answer changes.
+  let homeSafety = null;
+  let homeSafetyAt = 0;
+  let homeAccountsAt = 0;
+  function loadHomeHealth() {
+    if (!bridge.available) return;
+    if (Date.now() - homeSafetyAt > 15000) {
+      homeSafetyAt = Date.now();
+      bridge.send("safety.state", {}, 15000).then((data) => {
+        const next = data ? { paused: !!data.paused, sentToday: Number(data.sentToday) || 0, dailyCap: Number(data.dailyCap) || 0 } : null;
+        const changed = JSON.stringify(next) !== JSON.stringify(homeSafety);
+        homeSafety = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeSafetyAt = 0; });
+    }
+    if (!loadingAccounts && Date.now() - homeAccountsAt > 15000) {
+      homeAccountsAt = Date.now();
+      bridge.send("list-accounts", {}, 15000).then((data) => {
+        const next = Array.isArray(data && data.accounts) ? data.accounts : [];
+        const changed = JSON.stringify(next) !== JSON.stringify(accountsCache);
+        accountsCache = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeAccountsAt = 0; });
+    }
+  }
+
+  // Campaign status words for Home; the Campaigns page's own words load with that page.
+  function homeStatusLabel(status, lastRun) {
+    if (status === "idle") return t(lastRun ? "home.campaigns.stopped" : "home.campaigns.idle");
+    const key = "ov20.status." + status;
+    const label = t(key);
+    return label === key ? reportStatusLabel(status) : label;
+  }
+
+  // One row of the account health card: a tone (ok, warn, bad, live, idle), what it is, what it says, a short chip.
+  function healthRow(row) {
+    return `<button type="button" class="ov-health-row ${row.tone}" ${row.attrs}>
+      <span class="ov-health-icon">${icon(row.icon)}</span>
+      <span class="ov-health-copy"><strong>${esc(row.label)}</strong><small dir="auto">${row.detailHtml || esc(row.detail)}</small></span>
+      <span class="ov-chip ${row.tone}"><span class="ov-chip-dot"></span>${esc(row.chip)}</span>
+    </button>`;
+  }
+
+  function homeHealthRows(key, unfinished) {
+    const conn = connectionCopy();
+    const rows = [];
+    rows.push({
+      tone: key === "connected" ? "ok" : key === "disconnected" ? "bad" : "warn",
+      icon: "wifi", label: t("ov20.health.whatsapp"), detail: conn.sub, chip: connectionValue(),
+      attrs: key === "connected" ? 'data-route="accounts"' : key === "qr" ? 'data-action="open-browser"' : 'data-action="connect"'
+    });
+    if (accountsCache === null) {
+      rows.push({ tone: "idle", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="accounts"' });
+    } else if (!accountsCache.length) {
+      rows.push({ tone: "warn", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.noAccounts"), chip: t("ov20.health.add"), attrs: 'data-route="accounts"' });
+    } else {
+      const def = accountsCache.find((account) => account.isDefault) || accountsCache[0];
+      const name = def.name || def.sessionName || "—";
+      rows.push({
+        tone: "ok", icon: "device", label: t("ov20.health.accounts"),
+        detailHtml: esc(t("ov20.health.defaultIs")).replace("{name}", `<bdi>${esc(name)}</bdi>`),
+        chip: accountsCache.length === 1 ? t("ov20.health.accountOne") : t("ov20.health.accountCount", { count: num(accountsCache.length) }), attrs: 'data-route="accounts"'
+      });
+    }
+    if (state.running) {
+      rows.push({ tone: "live", icon: "gauge", label: t("ov20.health.queue"), detail: t("home.next.running"), chip: t("ov20.health.sending"), attrs: 'data-route="campaigns"' });
+    } else if (unfinished.length) {
+      rows.push({ tone: "warn", icon: "gauge", label: t("ov20.health.queue"), detail: unfinished.length === 1 ? t("ov20.health.unfinishedOne") : t("ov20.health.unfinished", { count: num(unfinished.length) }), chip: t("ov20.health.waiting"), attrs: 'data-route="campaigns"' });
+    } else {
+      rows.push({ tone: "ok", icon: "gauge", label: t("ov20.health.queue"), detail: t("ov20.health.queueEmpty"), chip: t("ov20.health.clear"), attrs: 'data-route="campaigns"' });
+    }
+    const safety = homeSafety;
+    if (!safety) {
+      rows.push({ tone: "idle", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="safety"' });
+    } else {
+      const today = t("ov20.health.today", { sent: num(safety.sentToday), cap: num(safety.dailyCap) });
+      if (safety.paused) rows.push({ tone: "bad", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.paused"), chip: t("ov20.health.pausedChip"), attrs: 'data-route="safety"' });
+      else if (safety.dailyCap > 0 && safety.sentToday >= safety.dailyCap) rows.push({ tone: "warn", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.capReached") + " · " + today, chip: t("ov20.health.capChip"), attrs: 'data-route="safety"' });
+      else rows.push({ tone: "ok", icon: "shield", label: t("ov20.health.safety"), detail: today, chip: t("ov20.health.okChip"), attrs: 'data-route="safety"' });
+    }
+    return rows;
+  }
+
   function home() {
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
-    const hasMessage = state.messages.contacts.some((m) => m.trim()) || state.messages.groups.some((m) => m.trim());
     const key = connectionKey();
     const connected = key === "connected";
     // 1.0.19: getting-started checklist; each step ticks itself from the app's real state.
     loadGetStarted(false);
+    loadHomeHealth();
     const gs = getStarted || {};
     const templateCount = Number(gs.templates || 0) + templates.length;
     const sentCampaign = reportsCampaigns.some((campaign) => Number(campaign.sent) > 0);
     const steps = [
-      { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
-      { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
-      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
-      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
-      { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
+      { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), state: connected ? t("ov20.step.connected") : "", button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), state: contacts > 0 ? t("ov20.step.contacts", { count: num(contacts) }) : groups > 0 ? t("ov20.step.groups", { count: num(groups) }) : "", button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
+      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), state: templateCount > 0 ? t("ov20.step.templates", { count: num(templateCount) }) : "", button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
+      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), state: gs.testSent ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
+      { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), state: sentCampaign ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
     ];
     const done = steps.filter((step) => step.done).length;
     const next = steps.find((step) => !step.done);
-    let nextCard;
     const unfinished = Array.isArray(state.interrupted) ? state.interrupted : [];
+    // The next best action: an unfinished campaign first, then a running one, then the first open step, then launch.
+    let nextCard;
+    let nextTone = "";
+    let nextIcon = "campaigns";
     if (!state.running && unfinished.length) {
       // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
       const c = unfinished[0];
-      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${icon("alert")}${esc(t("rel14.resumeEyebrow"))}</span>
+      nextTone = "warn";
+      nextIcon = "alert";
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("rel14.resumeEyebrow"))}</span>
           <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? esc(t("rel14.resumeSep")) + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
     } else if (state.running) {
+      nextTone = "live";
+      nextIcon = "gauge";
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
           <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
     } else if (next) {
+      nextIcon = next.icon;
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}</span>
           <h2>${esc(next.title)}</h2><p>${esc(next.sub)}</p></div>
         <div class="hm-next-actions">${next.button}</div>`;
     } else {
+      nextTone = "ok";
       nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow ok">${icon("check")}${esc(t("home.next.readyEyebrow"))}</span>
           <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
         <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
     }
+    const progress = Math.round(done / steps.length * 100);
     // Shown until every step is done; then it can be hidden (Hide checklist).
     const showSteps = !state.running && !(gs.hidden && !next) && getStarted !== null;
-    const stepList = !showSteps ? "" : `<ol class="hm-steps gs5" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
-        <span class="hm-step-mark">${step.done ? icon("check") : num(index + 1)}</span><span class="hm-step-title">${esc(step.title)}</span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol>`;
+    const stepList = !showSteps ? "" : `<div class="ov-steps-wrap"><div class="ov-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}"><span style="width:${progress}%"></span></div>
+      <ol class="hm-steps gs5 ov-steps" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
+        <span class="hm-step-mark">${step.done ? icon("check") : icon(step.icon)}</span><span class="ov-step-copy"><span class="hm-step-title">${esc(step.title)}</span><small>${esc(step.done ? step.state || t("ov20.step.done") : step === next ? t("ov20.step.next") : t("ov20.step.number", { n: num(index + 1) }))}</small></span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol></div>`;
 
-    const conn = connectionCopy();
-    // The next-step card already offers "Connect"; this card only adds what it does not.
-    const waAction = key === "qr"
-      ? `<button class="button secondary small" data-action="open-browser">${icon("qr")}${esc(t("home.wa.scan"))}</button>`
-      : `<button class="text-link" data-route="accounts">${esc(t(connected ? "home.wa.manage" : "home.wa.accounts"))}</button>`;
+    // Account health: WhatsApp, accounts, the send queue and the Safety Center, each a tap away from its page.
+    const healthRows = homeHealthRows(key, unfinished);
+    const attention = healthRows.filter((row) => row.tone === "warn" || row.tone === "bad").length;
+    const healthChip = attention
+      ? `<span class="ov-chip warn"><span class="ov-chip-dot"></span>${esc(t("ov20.health.attention", { count: num(attention) }))}</span>`
+      : healthRows.some((row) => row.tone === "idle") ? "" : `<span class="ov-chip ok"><span class="ov-chip-dot"></span>${esc(t("ov20.health.allGood"))}</span>`;
 
     if (Date.now() - reportsCampaignsAt > 30000) loadReportsCampaigns(true);
     const recent = reportsCampaigns.slice().sort((x, y) => String(y.lastRun || "").localeCompare(String(x.lastRun || ""))).slice(0, 4);
@@ -833,15 +929,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       ? recent.map((campaign) => {
         const status = String(campaign.status || "idle").toLowerCase();
         const tone = status === "error" ? "danger" : status === "running" ? "live" : status === "done" ? "ok" : "";
-        const label = status === "idle" ? t(campaign.lastRun ? "home.campaigns.stopped" : "home.campaigns.idle") : reportStatusLabel(status);
+        const label = homeStatusLabel(status, campaign.lastRun);
         const when = campaign.lastRun ? formatDate(campaign.lastRun, "auto") : t("home.campaigns.notRun");
         return `<button type="button" class="hm-campaign" data-route="broadcast">
-          <span class="hm-campaign-copy"><strong>${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+          <span class="ov-campaign-icon ${tone}">${icon(status === "error" ? "alert" : status === "done" ? "check" : "campaigns")}</span>
+          <span class="hm-campaign-copy"><strong dir="auto">${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
           <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small></span>
           <span class="hm-campaign-side"><span class="hm-status ${tone}">${esc(label)}</span><small>${esc(when)}</small></span>
         </button>`;
       }).join("")
-      : `<div class="hm-empty">${esc(reportsCampaignsLoaded ? t("home.campaigns.empty") : t("reports.loading"))}</div>`;
+      : !reportsCampaignsLoaded
+        ? `<div class="hm-empty">${esc(t("reports.loading"))}</div>`
+        : `<div class="ov-empty"><span class="ov-empty-icon">${icon("campaigns")}</span>
+          <div class="ov-empty-copy"><strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ov20.campaigns.emptyReady", { count: num(contacts || groups) }) : t("home.campaigns.empty"))}</p></div>
+          ${contacts || groups ? `<button type="button" class="button secondary small" data-route="campaigns">${icon("play")}${esc(t("ov20.campaigns.start"))}</button>` : ""}</div>`;
 
     const quick = [
       ["compose", "home.quick.compose", 'data-route="quick-send"'],
@@ -850,25 +951,31 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       ["tools", "home.quick.tools", 'data-route="tools"']
     ];
 
-    return `<div class="page home-page">
-      ${header(greetingKey(), "", "", `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+    return `<div class="page home-page ov20">
+      ${header(greetingKey(), "", `<button type="button" class="button secondary" data-route="quick-send" data-keep-label>${icon("bolt")}${esc(t("ov20.quickSend"))}</button>`, `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
       <div class="hm-grid">
         <div class="hm-main">
-          <section class="card hm-next">${nextCard}${stepList}</section>
+          <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
+            <span class="ov-next-icon">${icon(nextIcon)}</span>${nextCard}${stepList}</section>
           <section class="card">
-            <div class="card-header"><div><h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
             <div class="hm-campaigns">${campaignRows}</div>
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa hm-side-card ${key}">
-            <div class="hm-wa-head"><span class="hm-wa-icon">${icon("wifi")}<span class="hm-dot"></span></span>
-              <div class="hm-wa-copy"><strong>${esc(conn.title)}</strong><small>${esc(conn.sub)}</small></div></div>
-            <div class="hm-wa-foot">
-              <button type="button" class="hm-metric" data-route="contacts"><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
-              <button type="button" class="hm-metric" data-action="show-groups"><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
-              ${waAction}
+          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
+            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
+          </section>
+          <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
+            <div class="hm-wa-foot ov-metrics">
+              <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
+              <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
             </div>
+          </section>
+          <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("tools")}<h2>${esc(t("home.quick.title"))}</h2></div></div>
             <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
               const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
               // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
