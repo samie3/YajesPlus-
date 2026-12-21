@@ -4,7 +4,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 21 Dec 2026)
 
-- **1.0.19 (round 3 + A + B + C + UX 2.0)** on branch `ux-1.0.19` (from v1.0.18 `80762ff`), PR #24 into `release/1.0.0`. Integration merge of `ux19/engine` and `ux19/contacts` done, the eight UX 2.0 PRs (#16 to #23) merged in, `release/1.0.0` (README-only `eeb27e6`) merged back in, skip-sent default restored to ON, Yaajes Data import names. Release steps: CI green on the PR head, merge PR #24 (merge commit), tag `v1.0.19` on that merge commit, release run publishes MSI / ZIP / `update.json`. Section "1.0.19" right below.
+- **1.0.19 released** (21 Dec 2026): PR #24 `ux-1.0.19` -> `release/1.0.0` merged as merge commit `24dd906` (parents `eeb27e6`, `2193d29`), tag `v1.0.19` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.19 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `2193d29` run 50890135249 green; `release/1.0.0` push run 50890290170 green; tag run 50890292386 green (build + release). Contents: round 3 + A + B + C, the eight UX 2.0 PRs (#16 to #23), `release/1.0.0` README merged back, skip-sent default restored to ON, Yaajes Data import names. Section "1.0.19" right below; the real-PC checks at its end are still open.
 
 ### 1.0.19 (keep current on every push)
 
