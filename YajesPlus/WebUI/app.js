@@ -1926,52 +1926,136 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
-  function tools() {
-    const query = toolQuery.trim().toLowerCase();
-    const categories = [
-      { id: "all", key: "tools.category.all" },
-      { id: "collect", key: "tools.category.collect" },
-      { id: "groups", key: "tools.category.groups" },
-      { id: "automate", key: "tools.category.automate" },
-      { id: "leads", key: "tools.category.leads" }
-    ];
+  // ----- ux20: Tools hub grouped by job (search ranks with the palette's bilingual finder) -----
+  // The catalog (id, title, summary, category) comes from ToolsHub.CatalogForWeb(); this only decides which
+  // job group each tool shows under. A tool missing here falls back to its own category, so new tools still show.
+  const TOOL_JOBS = [
+    { id: "collect", icon: "download", tools: ["GrabGroupMembers", "GrabActiveGroupMembers", "ContactListGrabber", "GrabChatList", "PollReport", "SavedNumbers"] },
+    { id: "groups", icon: "group", tools: ["AutoGroupJoiner", "GroupFinder", "GetWhatsAppGroupLinksfromweb", "GroupLinkVerify", "BulkGroupGenerator", "BulkAddGroupMembers"] },
+    { id: "leads", icon: "map", tools: ["GoogleMagDataExtractor", "WebsiteEmailMobileExtractor", "SocialMediaExtractor", "GoogleContactCSVGenerator", "GoogleContactsSync"] },
+    { id: "automate", icon: "bot", tools: ["WhatsAppAutoreplyBot", "AIReply", "BroadcastStudio", "Scheduler", "MessageTemplates"] },
+    { id: "safety", icon: "shield", tools: ["WhatsAppNumberFilter", "WhatsAppWarmer", "WhatsAppWarmerGroup", "SafetyCenter"] }
+  ];
+  // Tool id -> the web page it opens (mirrors YajesForm.OpenToolSwitch); used only to load a page's script when
+  // the pointer rests on its tile, so the click opens it at once. Pages still load only when they are about to open.
+  const TOOL_PAGE_ROUTES = {
+    GrabActiveGroupMembers: "active-members", ContactListGrabber: "save-contacts", GrabChatList: "chat-export", PollReport: "poll-results",
+    AutoGroupJoiner: "group-joiner", GetWhatsAppGroupLinksfromweb: "group-links", GroupFinder: "group-finder", BulkGroupGenerator: "create-groups",
+    BulkAddGroupMembers: "add-members", GroupLinkVerify: "check-links", WhatsAppAutoreplyBot: "auto-reply", WhatsAppNumberFilter: "number-checker",
+    WhatsAppWarmer: "warm-up", Scheduler: "schedules", WebsiteEmailMobileExtractor: "web-contacts", SocialMediaExtractor: "social-finder",
+    WhatsAppWarmerGroup: "group-warm-up", AIReply: "ai-reply", BroadcastStudio: "broadcast", SavedNumbers: "saved-numbers",
+    GoogleContactsSync: "google-sync", MessageTemplates: "templates", SafetyCenter: "safety"
+  };
+
+  function toolJob(tool) {
+    for (let i = 0; i < TOOL_JOBS.length; i++) if (TOOL_JOBS[i].tools.indexOf(tool.id) >= 0) return TOOL_JOBS[i].id;
+    const category = String(tool.category || "").toLowerCase();
+    return TOOL_JOBS.some((job) => job.id === category) ? category : "automate";
+  }
+
+  function toolJobOrder(tool) {
+    const job = TOOL_JOBS.find((item) => item.id === toolJob(tool));
+    const index = job ? job.tools.indexOf(tool.id) : -1;
+    return index < 0 ? 99 : index;
+  }
+
+  function jobLabel(id, long) {
+    const key = "ux20.tools.job." + id + (long ? ".title" : "");
+    const value = t(key);
+    if (value !== key) return value;
+    const old = t("tools.category." + id);
+    return old === "tools.category." + id ? id : old;
+  }
+
+  // Tools that match the search, best first. Uses the palette's finder (Arabic and English words, synonyms,
+  // Arabic letter forms); a plain text match when it is not there.
+  function searchTools(list, query) {
+    const finder = window.YAJES.search;
+    if (finder && typeof finder.score === "function") {
+      return list.map((tool) => ({ tool, score: finder.score(query, { id: tool.id, title: toolTitle(tool), sub: toolDescription(tool), keywords: (finder.keywords ? finder.keywords("tool", tool.id, tool) : "") + " " + jobLabel(toolJob(tool), true) + " " + jobLabel(toolJob(tool)) }) }))
+        .filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).map((entry) => entry.tool);
+    }
+    const lower = query.toLowerCase();
+    return list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool), jobLabel(toolJob(tool), true)].some((value) => String(value || "").toLowerCase().includes(lower)));
+  }
+
+  function toolsVisible() {
+    const query = toolQuery.trim();
     let list = state.tools.slice();
     if (toolFavoritesOnly) list = list.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    if (toolCategory !== "all") list = list.filter((tool) => String(tool.category || "").toLowerCase() === toolCategory);
-    if (query) {
-      list = list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool)].some((value) => String(value || "").toLowerCase().includes(query)));
-    }
+    if (toolCategory !== "all") list = list.filter((tool) => toolJob(tool) === toolCategory);
+    if (query) list = searchTools(list, query);
+    else list.sort((a, b) => toolJobOrder(a) - toolJobOrder(b));
+    return list;
+  }
+
+  function tools() {
+    const query = toolQuery.trim();
+    const all = state.tools;
+    if (!TOOL_JOBS.some((job) => job.id === toolCategory) && toolCategory !== "all") toolCategory = "all";
+    const list = toolsVisible();
+    const jobs = TOOL_JOBS.map((job) => Object.assign({}, job, { items: all.filter((tool) => toolJob(tool) === job.id).sort((a, b) => toolJobOrder(a) - toolJobOrder(b)) })).filter((job) => job.items.length);
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const favoritesList = state.tools.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    const showSections = !toolFavoritesOnly && toolCategory === "all" && !query;
-    const cards = list.map(toolCard).join("");
-    return `<div class="page">
-      ${header("tools.title", "tools.subtitle", "")}
-      <div class="toolbar">
-        <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("tools.search"))}" autocomplete="off"></label></div>
-        <div class="toolbar-right"><button class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites">${icon("star")}${esc(t("tools.favorites"))}</button></div>
+    const favoritesList = all.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    const grouped = !toolFavoritesOnly && toolCategory === "all" && !query;
+    const chip = (id, label, count) => `<button type="button" class="category-chip ${!toolFavoritesOnly && toolCategory === id ? "active" : ""}" data-category="${id}" aria-pressed="${!toolFavoritesOnly && toolCategory === id}">${esc(label)}<span class="tools20-chip-count">${esc(num(count))}</span></button>`;
+    const strip = (label, iconName, items, kind) => items.length ? `<div class="tools20-strip ${kind}"><span class="tools20-strip-label">${icon(iconName)}${esc(label)}</span><div class="recent-tools">${items.map((tool) => `<button type="button" class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div></div>` : "";
+
+    let body;
+    if (!all.length) {
+      body = emptyState("tools", t("ux20.tools.noneTitle"), t("ux20.tools.noneBody"), "");
+    } else if (toolFavoritesOnly && !favoritesList.length) {
+      body = emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`);
+    } else if (grouped) {
+      body = `<div class="tools20-groups">${jobs.map((job) => `<section class="tools20-group" data-job="${job.id}" aria-labelledby="tools20-h-${job.id}">
+          <header class="tools20-group-head">
+            <span class="tools20-group-icon">${icon(job.icon)}</span>
+            <span class="tools20-group-copy"><h2 id="tools20-h-${job.id}">${esc(jobLabel(job.id, true))}</h2><small>${esc(t("ux20.tools.job." + job.id + ".body"))}</small></span>
+            <button type="button" class="tools20-count" data-category="${job.id}" title="${esc(t("ux20.tools.showOnly", { name: jobLabel(job.id, true) }))}">${esc(t("tools.count", { count: num(job.items.length) }))}</button>
+          </header>
+          <div class="tools20-rows">${job.items.map((tool) => toolRow(tool, false)).join("")}</div>
+        </section>`).join("")}</div>`;
+    } else if (!list.length) {
+      body = emptyState("search", t("tools.emptyTitle"), query ? t("ux20.tools.noMatch", { query: query }) : t("tools.emptyBody"),
+        `${query ? `<button class="button secondary" data-action="tools-clear-search">${icon("x")}${esc(t("ux20.tools.clearSearch"))}</button>` : ""}${toolCategory !== "all" || toolFavoritesOnly ? `<button class="button primary" data-action="tools-show-all">${esc(t("tools.all"))}</button>` : ""}`);
+    } else {
+      const heading = query ? t("ux20.tools.results") : toolFavoritesOnly ? t("tools.favorites") : jobLabel(toolCategory, true);
+      body = `<div class="section-heading"><h2>${esc(heading)}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}${query ? ` · ${esc(t("ux20.tools.enterHint"))}` : ""}</span></div>
+        <div class="tools20-results">${list.map((tool, index) => toolRow(tool, !!query, query && index === 0)).join("")}</div>`;
+    }
+
+    return `<div class="page tools20">
+      ${header("tools.title", "tools.subtitle", "", "")}
+      <div class="tools20-meta">
+        <span class="tools20-pill">${icon("tools")}${esc(t("tools.count", { count: num(all.length) }))}</span>
+        <span class="tools20-pill">${icon("layers")}${esc(t("ux20.tools.groupsCount", { count: num(jobs.length) }))}</span>
+        <span class="tools20-pill">${icon("bolt")}${esc(t("ux20.tools.oneClick"))}</span>
       </div>
-      <div class="tool-categories">
-        ${categories.map((category) => `<button class="category-chip ${!toolFavoritesOnly && toolCategory === category.id ? "active" : ""}" data-category="${category.id}">${esc(t(category.key))}</button>`).join("")}
+      <div class="toolbar tools20-toolbar">
+        <div class="toolbar-left"><label class="search-field tools20-search">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("ux20.tools.searchPlaceholder"))}" aria-label="${esc(t("tools.search"))}" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label></div>
+        <div class="toolbar-right"><button type="button" class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites" aria-pressed="${toolFavoritesOnly}">${icon("star")}${esc(t("tools.favorites"))}${favoritesList.length ? `<span class="tools20-chip-count">${esc(num(favoritesList.length))}</span>` : ""}</button></div>
       </div>
-      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
-      ${toolFavoritesOnly && !favoritesList.length ? emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`) : `
-        <div class="section-heading"><h2>${esc(toolFavoritesOnly ? t("tools.favorites") : toolCategory === "all" ? t("tools.all") : t("tools.category." + toolCategory))}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}</span></div>
-        ${list.length ? `<div class="tool-grid">${cards}</div>` : emptyState("search", t("tools.emptyTitle"), t("tools.emptyBody"), "")}`}
+      <div class="tool-categories" role="group" aria-label="${esc(t("ux20.tools.filterLabel"))}">
+        ${chip("all", t("tools.category.all"), all.length)}
+        ${jobs.map((job) => chip(job.id, jobLabel(job.id), job.items.length)).join("")}
+      </div>
+      ${grouped ? strip(t("tools.favorites"), "star", favoritesList.slice(0, 6), "favorites") + strip(t("tools.recent"), "clock", recent, "recent") : ""}
+      ${body}
     </div>`;
   }
 
-  function toolCard(tool) {
+  function toolRow(tool, showJob, first) {
     const favorite = favorites.indexOf(tool.id) >= 0;
     const title = toolTitle(tool);
-    return `<div class="tool-card">
-      <div class="tool-card-top">
-        <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
-        <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
-      </div>
-      <h3>${esc(title)}</h3>
-      <p>${esc(toolDescription(tool))}</p>
-      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
+    const description = toolDescription(tool);
+    const job = toolJob(tool);
+    return `<div class="tool-row ${first ? "first-match" : ""}" data-job="${job}">
+      <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
+      <span class="tool-row-copy"><strong>${esc(title)}</strong><small title="${esc(description)}">${esc(description)}</small>${showJob ? `<em class="tools20-job-tag">${esc(jobLabel(job))}</em>` : ""}</span>
+      ${first ? `<kbd class="tools20-enter" aria-hidden="true">Enter ↵</kbd>` : ""}
+      <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(favorite ? t("ux20.tools.unstar") : t("ux20.tools.star"))}" aria-label="${esc((favorite ? t("ux20.tools.unstar") : t("ux20.tools.star")) + ": " + title)}" aria-pressed="${favorite}">${icon("star")}</button>
+      <span class="tool-row-go" aria-hidden="true">${icon("chevron")}</span>
+      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" data-tool-route="${esc(TOOL_PAGE_ROUTES[tool.id] || "")}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
 
@@ -4110,6 +4194,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
+      case "tools-clear-search": toolQuery = ""; render(); { const box = document.getElementById("tool-search"); if (box) box.focus(); } break;
+      case "tools-show-all": toolQuery = ""; toolCategory = "all"; toolFavoritesOnly = false; render(); break;
       case "set-theme": setPreference("theme", element.getAttribute("data-theme") === "dark" ? "dark" : "light"); break;
       case "avatar-choose": { const input = document.getElementById("profile-avatar"); if (input) { input.value = ""; input.click(); } break; }
       case "avatar-remove": delete prefs.avatar; saveJson(PREFS_KEY, prefs); render(); break;
@@ -4607,6 +4693,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return;
     }
   });
+
+  // ux20 Tools hub: "/" jumps to the search, Enter opens the best match, Esc clears, Down moves into the list.
+  document.addEventListener("keydown", (event) => {
+    if (route !== "tools" || event.defaultPrevented || paletteOpen) return;
+    const box = document.getElementById("tool-search");
+    if (!box) return;
+    if (event.target === box) {
+      if (event.key === "Enter" && toolQuery.trim()) {
+        const best = toolsVisible()[0];
+        if (best) { event.preventDefault(); openTool(best.id); }
+      } else if (event.key === "Escape" && toolQuery) {
+        event.preventDefault();
+        event.stopPropagation();
+        toolQuery = "";
+        render();
+        const next = document.getElementById("tool-search");
+        if (next) next.focus();
+      } else if (event.key === "ArrowDown") {
+        const firstTool = content.querySelector(".tool-row .tool-card-open");
+        if (firstTool) { event.preventDefault(); firstTool.focus(); }
+      }
+      return;
+    }
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(document.activeElement) && !layerStack.length) {
+      event.preventDefault();
+      box.focus();
+      box.select();
+    }
+  }, true);
+
+  // ux20: a tool page's script loads when the pointer or focus rests on its tile, so the click opens it at once.
+  let toolPrefetchTimer = null;
+  function prefetchToolPage(event) {
+    if (route !== "tools" || !event.target || !event.target.closest) return;
+    const opener = event.target.closest("[data-tool-route]");
+    clearTimeout(toolPrefetchTimer);
+    if (!opener) return;
+    const name = opener.getAttribute("data-tool-route");
+    if (!name || !lazyPending(name)) return;
+    toolPrefetchTimer = setTimeout(() => { loadPage(name); }, 180);
+  }
+  document.addEventListener("pointerover", prefetchToolPage);
+  document.addEventListener("focusin", prefetchToolPage);
 
   // Composer captions and the launch panel are re-created on render; their inputs are handled by delegation.
   document.addEventListener("input", (event) => {
