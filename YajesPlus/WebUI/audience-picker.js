@@ -281,6 +281,14 @@
     count: function () { return resolved().length; },
     // Sent with campaign.start as "recipients" (AudienceSelection in ContactLists.cs).
     payload: function () { return ap.sel ? { mode: ap.sel.mode, lists: ap.sel.lists.slice(), add: ap.sel.add.slice(), remove: ap.sel.remove.slice() } : null; },
-    reload: function () { load(true); }
+    reload: function () { load(true); },
+    // UX 2.0: Contacts "Send to selected" picks exactly these numbers for the next campaign.
+    usePhones: function (phones) {
+      var seen = {};
+      var add = (phones || []).filter(function (phone) { var k = key(phone); if (!k || seen[k]) return false; seen[k] = true; return true; });
+      if (!add.length) return;
+      ap.sel = { mode: "pick", lists: [], add: add, remove: [] };
+      changed();
+    }
   };
 })();

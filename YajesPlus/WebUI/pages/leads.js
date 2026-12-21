@@ -590,7 +590,17 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     }
   }
 
+  // UX 2.0 Audience: the Contacts page shows the number of map leads in its chips and tabs (app.js audienceTabs).
+  function publishStats() {
+    if (!S.data) return;
+    var places = Number(S.data.stats && S.data.stats.places) || 0;
+    if (YAJES.leadsStats && YAJES.leadsStats.places === places) return;
+    YAJES.leadsStats = { places: places };
+    try { window.dispatchEvent(new CustomEvent("yajes:leads-stats")); } catch (error) { /* old engines */ }
+  }
+
   function snapshot() {
+    publishStats();
     var data = S.data || {};
     return {
       schedule: data.schedule || { enabled: false, time: "09:00" },
@@ -743,17 +753,18 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   // ---- Data ----
 
-  function loadState(force) {
+  function loadState(force, quiet) {
     if (S.loading || (S.loaded && !force)) return;
     S.loading = true;
     ui.bridge.send("maps-state").then(function (data) {
       S.loading = false;
       S.loaded = true;
       S.data = data.state || {};
+      publishStats();
       renderLive();
     }).catch(function (error) {
       S.loading = false;
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      if (!quiet) ui.toast((error && error.message) || t("toast.error"), "error");
     });
   }
 
@@ -1370,6 +1381,12 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (canSearch ? '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" : "") + "</div></div>";
   }
 
+  // One primary action: New search (or the engine download when it is needed). Once there are leads,
+  // "Add to contacts" sits next to it as the way into a campaign.
+  function leadsHeaderActions() {
+    return '<button class="button ' + (engineNeedsAction() ? "secondary" : "primary") + '" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>";
+  }
+
   function render() {
     ensureStyle();
     S.renderedLang = lang();
@@ -1377,7 +1394,9 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var empty = S.loaded && !snap.jobs.length && !Number(snap.stats.places) && !S.query;
     var hasResults = S.total > 0 || filterActive() || Number(snap.stats.places) > 0;
     return '<div class="page">' +
-      ui.header("leads.title", "leads.subtitle", '<button class="button ' + (engineNeedsAction() ? "secondary" : "primary") + '" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>") +
+      (typeof ui.audienceHeader === "function"
+        ? ui.audienceHeader("leads", "leads.title", "leads.subtitle", leadsHeaderActions()) + '<div class="toolbar aud-toolbar"><div class="toolbar-left">' + ui.audienceTabs("leads") + "</div></div>"
+        : ui.header("leads.title", "leads.subtitle", leadsHeaderActions())) +
       '<div id="leads-engine">' + engineCard() + "</div>" +
       (empty ? '<div id="leads-body">' + emptyHero() + "</div>" :
         '<div id="leads-body"><div class="card lx-summary" id="leads-stats">' + summary(snap) + "</div>" +
@@ -2044,6 +2063,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   YAJES.events = YAJES.events || {};
   YAJES.events.maps = handleMapsEvent;
   YAJES.leads = {
+    // UX 2.0: read the number of places once for the Audience chips on Contacts, without toasts.
+    loadStats: function () { if (!S.loaded) loadState(false, true); else publishStats(); },
     query: function () { return S.exportJob ? "" : S.query; },
     jobId: function () { return S.exportJob || ""; }
   };
