@@ -329,4 +329,54 @@
     "settings.typingOff": "تم إيقاف «يكتب…» قبل كل رسالة.",
     "lazy.failed": "تعذّر فتح هذه الصفحة. حاول مرة أخرى."
   });
+  // ux20 (live campaign monitor): metric cards, safety guard, ticks per recipient, the review kept with the run.
+  YAJES.i18n.add("en", {
+    "ux20.run.range": "{from}–{to}",
+    "ux20.run.paceChip": "{pace} pace",
+    "ux20.run.variations": "{count} message variations",
+    "ux20.run.safety": "Safety guard",
+    "ux20.run.wait": "Wait between messages",
+    "ux20.run.seconds": "{range} s",
+    "ux20.run.break": "Longer break",
+    "ux20.run.breakValue": "Every {every} messages, {range} s",
+    "ux20.run.checked": "Checked before Start",
+    "ux20.run.checkedValue": "{send} of {total} to send",
+    "ux20.run.openSafety": "Safety Center",
+    "ux20.run.sentPct": "Sent · {pct}% of recipients",
+    "ux20.run.ofSent": "{label} · {pct}% of sent",
+    "ux20.run.noTicks": "Delivered · ticks show as phones get it",
+    "ux20.run.notSentSub": "Not sent · {failed} failed, {skipped} skipped",
+    "ux20.run.timeLeft": "Time left, about",
+    "ux20.run.timeTaken": "Sending time",
+    "ux20.run.remaining": "{count} left",
+    "ux20.results.ofAll": "{pct}% of recipients",
+    "ux20.results.ofSent": "{pct}% of sent",
+    "ux20.results.before": "Checked before Start: {send} of {total} to send",
+    "ux20.results.planned": "planned about {time}"
+  });
+
+  YAJES.i18n.add("ar", {
+    "ux20.run.range": "{from}–{to}",
+    "ux20.run.paceChip": "بوتيرة {pace}",
+    "ux20.run.variations": "{count} صيغ للرسالة",
+    "ux20.run.safety": "حماية الحساب",
+    "ux20.run.wait": "الانتظار بين الرسائل",
+    "ux20.run.seconds": "{range} ث",
+    "ux20.run.break": "استراحة أطول",
+    "ux20.run.breakValue": "كل {every} رسالة، {range} ث",
+    "ux20.run.checked": "فُحصت قبل البدء",
+    "ux20.run.checkedValue": "{send} من {total} سيُرسل إليهم",
+    "ux20.run.openSafety": "مركز الأمان",
+    "ux20.run.sentPct": "أُرسلت · {pct}٪ من المستلمين",
+    "ux20.run.ofSent": "{label} · {pct}٪ مما أُرسل",
+    "ux20.run.noTicks": "تم التسليم · تظهر العلامات عند وصولها للهواتف",
+    "ux20.run.notSentSub": "لم تُرسل · {failed} فشلت، {skipped} تُخطّيت",
+    "ux20.run.timeLeft": "الوقت المتبقي تقريبًا",
+    "ux20.run.timeTaken": "مدة الإرسال",
+    "ux20.run.remaining": "متبقٍّ {count}",
+    "ux20.results.ofAll": "{pct}٪ من المستلمين",
+    "ux20.results.ofSent": "{pct}٪ مما أُرسل",
+    "ux20.results.before": "فُحصت قبل البدء: {send} من {total} سيُرسل إليهم",
+    "ux20.results.planned": "المخطط نحو {time}"
+  });
 })();
