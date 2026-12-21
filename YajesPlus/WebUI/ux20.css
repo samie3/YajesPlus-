@@ -220,7 +220,7 @@ body.dark .nav-item.active .nav-badge { background: transparent; }
 
 /* A campaign is sending: a live dot on Campaigns (real state.running, set in app.js renderChrome). */
 .nav-item .nav-live { display: none; }
-.nav-item.is-live .nav-badge.nav-live {
+.sidebar .nav-item.is-live .nav-badge.nav-live {
   display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--ux20-success); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ux20-success) 55%, transparent);
   animation: ux20-pulse 1.8s var(--ux20-ease-state) infinite;
@@ -228,8 +228,8 @@ body.dark .nav-item.active .nav-badge { background: transparent; }
 .app.sidebar-collapsed .nav-item.is-live .nav-badge.nav-live { position: absolute; top: 7px; inset-inline-end: 14px; border: 2px solid var(--ux20-surface-low); width: 10px; height: 10px; }
 body:not(.dark) .app.sidebar-collapsed .nav-item.is-live .nav-badge.nav-live { border-color: var(--ux20-surface); }
 @media (max-width: 1000px) and (min-width: 721px) {
-  .nav-item.is-live .nav-badge.nav-live { display: inline-block; position: absolute; top: 7px; inset-inline-end: 14px; border: 2px solid var(--ux20-surface-low); width: 10px; height: 10px; }
-  body:not(.dark) .nav-item.is-live .nav-badge.nav-live { border-color: var(--ux20-surface); }
+  .sidebar .nav-item.is-live .nav-badge.nav-live { display: inline-block; position: absolute; top: 7px; inset-inline-end: 14px; border: 2px solid var(--ux20-surface-low); width: 10px; height: 10px; }
+  body:not(.dark) .sidebar .nav-item.is-live .nav-badge.nav-live { border-color: var(--ux20-surface); }
 }
 @keyframes ux20-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ux20-success) 55%, transparent); }
