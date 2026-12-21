@@ -1,0 +1,85 @@
+/* UX 2.0: AI Reply desk and Auto reply (loaded by pages/ai-reply.js and pages/auto-reply.js).
+   Only existing theme variables, so the accent colours, light and dark themes and RTL all follow the app. */
+
+/* Status chip next to a page title */
+.ux20-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ux20-title-row h1 { margin: 0; }
+.ux20-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 10px; border-radius: 999px; background: var(--surface-strong); color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.ux20-chip .icon { width: 13px; height: 13px; flex: none; }
+.ux20-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.ux20-chip.ok { background: var(--success-soft); color: var(--success); }
+.ux20-chip.ok .ux20-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
+.ux20-chip.warn { background: var(--warning-soft); color: var(--warning); }
+.ux20-chip.paused { background: var(--surface-strong); color: var(--ink-soft); }
+.ux20-chip.subtle { background: transparent; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+
+/* Desk layout: recent replies (wide) + rules and AI (narrow); one column on smaller windows */
+.ux20-desk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 4px; }
+.ux20-desk-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ux20-desk-side-col { min-width: 0; }
+.ux20-desk-grid.setup-first .ux20-desk-side-col { order: -1; }
+@media (min-width: 1180px) {
+  .ux20-desk-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .ux20-desk-grid.setup-first .ux20-desk-side-col { order: 0; }
+  .ux20-desk-side-col { position: sticky; top: 0; }
+}
+
+.ux20-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; min-height: 26px; }
+.ux20-card-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 650; line-height: 1.3; }
+.ux20-card-head h2 > .icon { width: 18px; height: 18px; color: var(--brand); flex: none; }
+
+/* Conversation strip */
+.ux20-threads { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.ux20-thread { flex: 0 0 176px; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-align: start; font: inherit; cursor: pointer; transition: border-color 100ms ease-out, background 100ms ease-out; }
+.ux20-thread:hover { border-color: var(--line-strong); }
+.ux20-thread.active { border-color: var(--brand-line); background: var(--brand-wash); }
+.ux20-thread:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.ux20-thread-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.ux20-thread-top strong { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ux20-thread-text { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ux20-ago { font-size: 10.5px; color: var(--subtle); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
+
+/* Open conversation */
+.ux20-thread-view { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line); max-height: 340px; overflow-y: auto; }
+.ux20-who { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.ux20-msg { display: flex; flex-direction: column; gap: 4px; max-width: 86%; min-width: 0; }
+.ux20-msg.in { align-self: flex-start; }
+.ux20-msg.out { align-self: flex-end; align-items: flex-end; }
+.ux20-bubble { padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ux20-msg.in .ux20-bubble { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-start-start-radius: 4px; }
+.ux20-msg.out .ux20-bubble { background: var(--brand-soft); color: var(--brand-ink); border-start-end-radius: 4px; }
+.ux20-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--brand-ink); }
+.ux20-meta .icon { width: 12px; height: 12px; flex: none; }
+.ux20-meta .ux20-ago { font-weight: 400; margin-inline-start: 4px; }
+
+.ux20-follow { display: flex; gap: 8px; margin-top: 12px; }
+.ux20-follow input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; outline: none; }
+.ux20-follow input:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+.ux20-follow .button { flex: none; }
+
+.ux20-inbox .empty-state { padding-top: 18px; padding-bottom: 18px; }
+
+/* Rules and AI card */
+.ux20-block + .ux20-block { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ux20-label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; font-weight: 650; color: var(--ink-soft); }
+.ux20-label .icon { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.ux20-hint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.ux20-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-strong); }
+.ux20-seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 100ms ease-out, color 100ms ease-out; }
+.ux20-seg button .icon { width: 14px; height: 14px; flex: none; }
+.ux20-seg button:hover { color: var(--ink); }
+.ux20-seg button[aria-pressed="true"] { background: var(--surface); color: var(--brand-ink); box-shadow: var(--shadow-xs); }
+.ux20-seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.ux20-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ux20-tag { display: inline-flex; align-items: center; max-width: 100%; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--brand-line-soft); background: var(--brand-wash); color: var(--brand-ink); font-size: 11.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ux20-tag.more { background: transparent; border-color: var(--line); color: var(--muted); }
+.ux20-tag.fallback { background: var(--warning-soft); border-color: transparent; color: var(--warning); }
+.ux20-row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.ux20-row-between .ux20-hint { margin: 0; }
+.ux20-row-end { display: flex; justify-content: flex-end; margin-top: 8px; }
+.ux20-side .ai-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ux20-save { margin-top: 16px; }
+.ux20-save .button { width: 100%; justify-content: center; }
+
+/* Auto reply page */
+.ar-page .ux20-title-row .ux20-chip { position: relative; top: 1px; }

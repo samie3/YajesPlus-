@@ -75,6 +75,12 @@ public partial class YajesForm
 
 		[JsonProperty("lastError")]
 		public string LastError { get; set; } = "";
+
+		[JsonProperty("repliesDay")]
+		public string RepliesDay { get; set; } = "";
+
+		[JsonProperty("repliesToday")]
+		public long RepliesToday { get; set; }
 	}
 
 	private const int InboxSeenLimit = 1000;
@@ -930,6 +936,7 @@ public partial class YajesForm
 
 	private async Task InboxProcessMessageCoreAsync(WebView2 view, UnReadMessagesModel message, string id)
 	{
+		DateTime started = DateTime.UtcNow;
 		if (message.isPoll)
 		{
 			return;
@@ -1005,7 +1012,10 @@ public partial class YajesForm
 			string ruleText = AutoReplyRuleMessage(rule);
 			if (!string.IsNullOrWhiteSpace(ruleText))
 			{
-				await InboxSendTextAsync(view, chatId, isGroup, number, ruleText, false, settings.AutoSave);
+				if (await InboxSendTextAsync(view, chatId, isGroup, number, ruleText, false, settings.AutoSave))
+				{
+					InboxRecordRecent(key, number, isGroup, body, ruleText, "rule", rule.IsFallBack ? "" : rule.userInput, started);
+				}
 				return;
 			}
 			if (AutoReplyRuleHasAttachments(rule))
@@ -1059,6 +1069,7 @@ public partial class YajesForm
 				if (sent)
 				{
 					InboxNoteReply(key, true);
+					InboxRecordRecent(key, number, isGroup, body, reply, "voice", "", started);
 					if (!isGroup)
 					{
 						SendGuardRecord(number, InboxSavedName(number));
@@ -1071,7 +1082,10 @@ public partial class YajesForm
 				}
 			}
 		}
-		await InboxSendTextAsync(view, chatId, isGroup, number, reply, true, settings.AutoSave);
+		if (await InboxSendTextAsync(view, chatId, isGroup, number, reply, true, settings.AutoSave))
+		{
+			InboxRecordRecent(key, number, isGroup, body, reply, "ai", "", started);
+		}
 	}
 
 	private async Task<bool> InboxSendTextAsync(WebView2 view, string chatId, bool isGroup, string number, string text, bool ai, bool autoSave)
@@ -1115,6 +1129,7 @@ public partial class YajesForm
 				inboxState.AiReplies++;
 			}
 			inboxState.LastReply = InboxStamp(now);
+			InboxCountTodayLocked();
 			inboxState.LastReplies[key] = InboxStamp(now);
 			inboxStateDirty = true;
 			inboxReplyWindow.Add(now);
@@ -1440,6 +1455,8 @@ public partial class YajesForm
 			return new WebCommandResult { Data = InboxSnapshot() };
 		case "inbox.saved":
 			return InboxSavedCommand(payload ?? new JObject());
+		case "inbox.send-manual":
+			return InboxSendManualCommand(payload ?? new JObject());
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
@@ -1544,6 +1561,8 @@ public partial class YajesForm
 			lastReply,
 			lastError,
 			replies,
+			repliesToday = InboxRepliesToday(),
+			recent = InboxRecentSnapshot(),
 			aiReplies,
 			polls,
 			errors,
