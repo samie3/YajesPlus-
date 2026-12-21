@@ -80,6 +80,11 @@ jobs:
           if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($code -ne 0) { throw "Send queue tests failed ($code)" }
 
+      - name: Phone number and paste tests (formats, Arabic digits, duplicates; never twice in one campaign run)
+        run: |
+          dotnet run --project tools\tests\phone-parser\phone-parser-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Phone parser tests failed ($LASTEXITCODE)" }
+
       - name: WhatsApp number check, readiness and sending tests (page states, old and current WhatsApp Web)
         run: |
           $report = Join-Path $env:RUNNER_TEMP 'wa-bridge-tests.txt'

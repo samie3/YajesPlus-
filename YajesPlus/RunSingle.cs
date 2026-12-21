@@ -1216,12 +1216,15 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				List<string> blockList = Config.getAllBlockListes();
 				int queueIndex = -1;
 				WaStage waStage = WaStage.Unknown;
+				// 1.0.18: one message per number in this run, even with "Skip numbers already sent" off.
+				RunOnce runOnce = new RunOnce();
 				foreach (ContactModel item in wASenderSingleTransModel.contactList)
 				{
 					queueIndex++;
 					if (QueueSettled(queueIndex))
 					{
 						// Already sent, failed, skipped or interrupted before a restart: never sent to again.
+						runOnce.Add(item.number);
 						continue;
 					}
 					writetrace("Starting for = " + item.number);
@@ -1382,6 +1385,15 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						int num5 = wASenderSingleTransModel.contactList.Count();
 						_ = totalCounter * 100 / num5;
 					}
+					else if (runOnce.Seen(item.number))
+					{
+						// The same number earlier in this campaign: never twice in one run.
+						item.sendStatusModel.isDone = true;
+						item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
+						counter++;
+						totalCounter++;
+						logger.WriteLog("Same number again in this campaign, skipped = " + item.number);
+					}
 					else if (waSenderForm.SendGuardIsBlocked(item.number))
 					{
 						item.sendStatusModel.isDone = true;
@@ -1395,6 +1407,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					else
 					{
 						QueueBeforeSend(queueIndex);
+						runOnce.Add(item.number);
 						waSenderForm.SendGuardRecord(item.number, item.name);
 						bool IsError = false;
 						sendNotOnWhatsApp = false;

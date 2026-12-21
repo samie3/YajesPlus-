@@ -202,6 +202,18 @@ namespace PhoneParserTests
 			Check("key strips 00", ContactTextParser.NormalizeKey("00966501234567") == "966501234567");
 			Check("key converts arabic digits", ContactTextParser.NormalizeKey("٩٦٦٥٠١٢٣٤٥٦٧") == "966501234567");
 
+			// 1.0.18: never twice in one campaign run (RunOnce), whatever "Skip numbers already sent" says.
+			YajesPlus.RunOnce once = new YajesPlus.RunOnce();
+			Check("run once: first number is new", !once.Seen("966501234567") && once.Add("966501234567"));
+			Check("run once: same number again is seen", once.Seen("966501234567") && !once.Add("966501234567"));
+			Check("run once: + and spaces match", once.Seen("+966 50 123 4567"));
+			Check("run once: 00 prefix matches", once.Seen("00966501234567"));
+			Check("run once: arabic digits match", once.Seen("٩٦٦٥٠١٢٣٤٥٦٧"));
+			Check("run once: other number is new", !once.Seen("966501234568"));
+			Check("run once: group id kept", once.Add("12036304@g.us") && once.Seen("12036304@G.US") && !once.Seen("12036305@g.us"));
+			Check("run once: empty never blocks", once.Add("") && once.Add("") && !once.Seen(""));
+			Check("run once: count", once.Count == 2, once.Count.ToString());
+
 			Console.WriteLine("passed " + passed + ", failed " + failures.Count + " (" + many.Contacts.Count + " of 20000 in " + watch.ElapsedMilliseconds + " ms)");
 			foreach (string failure in failures)
 			{

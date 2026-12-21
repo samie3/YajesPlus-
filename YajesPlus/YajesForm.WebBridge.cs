@@ -220,6 +220,10 @@ public partial class YajesForm
 			return new WebCommandResult { Data = SaveWebPacing(payload), After = PushWebState };
 		case "save-advanced":
 			return new WebCommandResult { Data = SaveAdvancedSettings(payload), After = PushWebState };
+		case "save-skip-sent":
+			// 1.0.18: Settings > Sending / campaign More options "Skip numbers already sent" (Safety Center cooldown).
+			SetSkipSent(payload.Value<bool?>("enabled") ?? true);
+			return new WebCommandResult { Data = new { ok = true, skipSent = SkipSentEnabled(), skipSentDays = SkipSentDays() }, After = PushWebState };
 		case "open-tool":
 			string toolId = payload.Value<string>("id") ?? "";
 			string toolTitle = payload.Value<string>("title") ?? "";
@@ -791,7 +795,9 @@ public partial class YajesForm
 			scrollDelay = Math.Max(1, Math.Min(60, settings.Value<int?>("scollDelay") ?? 2)),
 			browserType = settings.Value<int?>("browserType") ?? 2,
 			countryCode = settings.Value<string>("countryCode") ?? "966",
-			autoPrefixLocalNumbers = settings.Value<bool?>("autoPrefixLocalNumbers") ?? true
+			autoPrefixLocalNumbers = settings.Value<bool?>("autoPrefixLocalNumbers") ?? true,
+			skipSent = SkipSentEnabled(),
+			skipSentDays = SkipSentDays()
 		};
 	}
 
