@@ -2681,7 +2681,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           toast(t("google.followMissing"), "error");
           return false;
         }
-        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 120000).then(() => {
+        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 330000).then(() => {
           logActivity("googleFollowUp");
           toast(t("google.followDone"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
