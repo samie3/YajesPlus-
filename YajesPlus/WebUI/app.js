@@ -877,30 +877,124 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  // UX 2.0 Audience (i18n-ux20-audience.js, audience.css): one header for Contacts / Recent chats / Groups / Map leads
+  // with counts, a clear next action (Create campaign once there is an audience), source tabs with icons, a Can send
+  // filter for groups and "ways to add" cards when the list is empty. Map leads is the Leads page (same tabs on top).
+  let groupsSendFilter = "";
+
+  function audienceLeadsCount() {
+    const stats = window.YAJES.leadsStats;
+    return stats && typeof stats.places === "number" ? stats.places : null;
+  }
+
+  function audienceTabs(active) {
+    const leads = audienceLeadsCount();
+    const tab = (kind, iconName, label, count) => {
+      const on = kind === active;
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="panel-tab aud-tab ${on ? "active" : ""}" role="tab" aria-selected="${on}" ${attrs}>${icon(iconName)}<span>${esc(label)}</span>${count == null ? `<span class="count" data-aud-count="${kind}" hidden></span>` : `<span class="count" data-aud-count="${kind}">${num(count)}</span>`}</button>`;
+    };
+    return `<div class="panel-tabs aud-tabs" role="tablist" aria-label="${esc(t("aud.sources"))}">
+      ${tab("contacts", "contacts", t("contacts.title"), state.counts.contacts)}
+      ${tab("recent", "clock", t("contacts.recent"), state.recentChats.length)}
+      ${tab("groups", "group", t("campaigns.groups"), state.counts.groups)}
+      ${tab("leads", "map", t("aud.tab.leads"), leads)}
+    </div>`;
+  }
+
+  // Count chips under the page title; each one opens its source.
+  function audienceStats(active) {
+    const leads = audienceLeadsCount();
+    const chip = (kind, iconName, key, count) => {
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="aud-stat ${kind === active ? "active" : ""}" ${attrs} data-aud-stat="${kind}"${count == null ? " hidden" : ""}>${icon(iconName)}<span>${esc(t(key, { count: num(count || 0) }))}</span></button>`;
+    };
+    return `<div class="aud-stats">
+      ${chip("contacts", "contacts", "aud.stat.contacts", state.counts.contacts)}
+      ${chip("groups", "group", "aud.stat.groups", state.counts.groups)}
+      ${chip("leads", "map", "aud.stat.leads", leads)}
+    </div>`;
+  }
+
+  function audienceHeader(active, titleKey, subtitleKey, actionsHtml) {
+    return `<div class="page-header aud-head">
+      <div class="aud-title"><span class="aud-mark" aria-hidden="true">${icon(active === "leads" ? "map" : active === "groups" ? "group" : active === "recent" ? "clock" : "contacts")}</span>
+        <div class="aud-title-copy"><h1>${esc(t(titleKey))}${subtitleKey ? tip(t(subtitleKey)) : ""}</h1>${audienceStats(active)}</div></div>
+      <div class="header-actions">${actionsHtml || ""}</div>
+    </div>`;
+  }
+
+  // The leads chip and tab learn the number of places once pages/leads.js has read it.
+  window.addEventListener("yajes:leads-stats", () => {
+    const leads = audienceLeadsCount();
+    if (leads == null) return;
+    document.querySelectorAll('[data-aud-count="leads"]').forEach((el) => { el.textContent = num(leads); el.hidden = false; });
+    document.querySelectorAll('[data-aud-stat="leads"]').forEach((el) => {
+      const label = el.querySelector("span");
+      if (label) label.textContent = t("aud.stat.leads", { count: num(leads) });
+      el.hidden = false;
+    });
+  });
+
+  function audienceWays() {
+    const way = (attrs, iconHtml, titleKey, bodyKey) => `<button type="button" class="aud-way" ${attrs}><span class="aud-way-icon">${iconHtml}</span><span class="aud-way-copy"><strong>${esc(t(titleKey))}</strong><small>${esc(t(bodyKey))}</small></span></button>`;
+    return `<div class="aud-ways"><h3>${esc(t("aud.ways.title"))}</h3><div class="aud-ways-grid">
+      ${way('data-action="import-contacts"', icon("upload"), "aud.ways.import", "aud.ways.importBody")}
+      ${way('data-action="paste-contacts"', icon("paste"), "aud.ways.paste", "aud.ways.pasteBody")}
+      ${way('data-action="google-menu" data-source="contacts"', GOOGLE_LOGO, "aud.ways.google", "aud.ways.googleBody")}
+      ${way('data-route="leads"', icon("map"), "aud.ways.leads", "aud.ways.leadsBody")}
+    </div></div>`;
+  }
+
+  function groupsShown() {
+    const f = groupsSendFilter;
+    if (!f) return state.groups;
+    return state.groups.filter((g) => f === "on" ? g.canSend === true : f === "off" ? g.canSend === false : g.canSend !== true && g.canSend !== false);
+  }
+
+  function groupsFooterText() {
+    return groupsSendFilter
+      ? t("aud.groupsShown", { shown: num(groupsShown().length), total: num(state.counts.groups) })
+      : t("contacts.groupCount", { count: num(state.counts.groups) });
+  }
+
+  // Opens Contacts on one of its tabs (used by the Map leads page tabs).
+  function showAudience(kind) {
+    const next = kind === "groups" || kind === "recent" ? kind : "contacts";
+    if (route === "contacts" && contactsAudience === next) return;
+    contactsAudience = next;
+    contactsQuery = "";
+    contactsSort = { key: "name", direction: 1 };
+    if (route === "contacts") { render(); autoSyncAudience(next); } else navigate("contacts");
+  }
+
   function contacts() {
     const isGroups = contactsAudience === "groups";
     const isRecent = contactsAudience === "recent";
     const total = isRecent ? state.recentChats.length : (isGroups ? state.counts.groups : state.counts.contacts);
-    const list = isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts);
+    const list = isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts);
     const syncKey = isRecent ? "contacts.syncRecent" : (isGroups ? "contacts.syncGroups" : "contacts.syncContacts");
-    return `<div class="page">
-      ${header("contacts.title", "contacts.subtitle", `
+    const hasAudience = state.counts.contacts > 0 || state.counts.groups > 0;
+    const importButton = isRecent ? "" : `<button class="button ${hasAudience ? "secondary" : "primary"}" data-keep-label data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t(hasAudience ? "aud.import" : "contacts.import"))}</button>`;
+    const campaignButton = hasAudience && !isRecent ? `<button class="button primary" data-keep-label data-action="aud-campaign" data-kind="${isGroups ? "groups" : "contacts"}">${icon("campaigns")}${esc(t("aud.createCampaign"))}</button>` : "";
+    return `<div class="page aud-page">
+      ${audienceHeader(contactsAudience, "contacts.title", "contacts.subtitle", `
         <button class="button secondary" data-action="open-browser">${icon("message")}${esc(t("contacts.openWhatsApp"))}</button>
-        ${isRecent ? "" : `<button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`)}
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <div class="panel-tabs">
-            <button class="panel-tab ${!isGroups && !isRecent ? "active" : ""}" data-audience="contacts">${esc(t("contacts.title"))}<span class="count">${num(state.counts.contacts)}</span></button>
-            <button class="panel-tab ${isRecent ? "active" : ""}" data-audience="recent">${esc(t("contacts.recent"))}<span class="count">${num(state.recentChats.length)}</span></button>
-            <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("campaigns.groups"))}<span class="count">${num(state.counts.groups)}</span></button>
-          </div>
-        </div>
+        ${importButton}${campaignButton}`)}
+      <div class="toolbar aud-toolbar">
+        <div class="toolbar-left">${audienceTabs(contactsAudience)}</div>
         <div class="toolbar-right">
-          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <label class="search-field">${icon("search")}<input id="contacts-search" type="search" value="${esc(contactsQuery)}" placeholder="${esc(t(isRecent ? "contacts.searchRecent" : isGroups ? "contacts.searchGroups" : "contacts.search"))}" autocomplete="off"></label>
+          ${isGroups && total > 0 ? `<select class="cp-select aud-send-filter" id="groups-send-filter" aria-label="${esc(t("aud.sendFilter"))}">
+            <option value=""${groupsSendFilter === "" ? " selected" : ""}>${esc(t("aud.send.all"))}</option>
+            <option value="on"${groupsSendFilter === "on" ? " selected" : ""}>${esc(t("aud.send.on"))}</option>
+            <option value="off"${groupsSendFilter === "off" ? " selected" : ""}>${esc(t("aud.send.off"))}</option>
+            <option value="unknown"${groupsSendFilter === "unknown" ? " selected" : ""}>${esc(t("aud.send.unknown"))}</option>
+          </select>` : ""}
+          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
         </div>
       </div>
-      ${isRecent ? "" : `<div class="list-actions">
+      ${isRecent || total === 0 ? "" : `<div class="list-actions">
         <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("file")}${esc(t("contacts.template"))}</button>
         <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
@@ -908,21 +1002,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         <span class="spacer"></span>
         <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
       </div>`}
-      <div class="${!isGroups && !isRecent && total > 0 && window.YAJES.contactsGrid ? "cp-page" : "table-wrap"}">
-        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "campaigns" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
+      <div class="${!isGroups && !isRecent && total > 0 && window.YAJES.contactsGrid ? "cp-page" : "table-wrap"}${total === 0 ? " aud-empty-wrap" : ""}">
+        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "group" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
           <button class="button primary" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
-          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : (!isGroups && !isRecent && window.YAJES.contactsGrid) ? window.YAJES.contactsGrid.html() : `
+          ${isGroups ? `<button class="button secondary" data-action="import-groups">${icon("upload")}${esc(t("contacts.import"))}</button>` : ""}`) + (!isGroups && !isRecent ? audienceWays() : "") : (!isGroups && !isRecent && window.YAJES.contactsGrid) ? window.YAJES.contactsGrid.html() : `
           <table>
             <thead><tr>
-              <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
+              <th style="width:${isGroups ? "60%" : "34%"}"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
               ${isGroups ? "" : `<th style="width:36%"><button class="th-sort ${contactsSort.key === "phone" ? "active" : ""}" data-sort="phone">${esc(t("contacts.table.number"))}${contactsSort.key === "phone" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>`}
               <th>${esc(t(isGroups ? "contacts.table.sendable" : isRecent ? "contacts.table.type" : "contacts.table.status"))}</th>
               ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "120px"}">${esc(t("contacts.table.action"))}</th>`}
             </tr></thead>
             <tbody id="contacts-rows">${contactsRows(list, isGroups, isRecent)}</tbody>
           </table>
-          <div class="table-footer"><span id="contacts-footer">${esc(t(isRecent ? "contacts.recentCount" : isGroups ? "contacts.groupCount" : "contacts.count", { count: num(total) }))}</span></div>`}
+          <div class="table-footer"><span id="contacts-footer">${esc(isGroups ? groupsFooterText() : t(isRecent ? "contacts.recentCount" : "contacts.count", { count: num(total) }))}</span></div>`}
       </div>
     </div>`;
   }
@@ -939,7 +1033,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!query) return true;
       return [item.name, item.phone, item.id, item.groupId].some((value) => String(value || "").toLowerCase().includes(query));
     });
-    if (!list.length) return "";
+    if (!list.length) return isGroups && groupsSendFilter && state.groups.length ? `<tr><td colspan="2"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>` : "";
     if (!filtered.length) {
       return `<tr><td colspan="${isGroups ? 2 : 4}"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>`;
     }
@@ -948,7 +1042,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const name = item.name || t("contacts.groupUnnamed");
         return `<tr>
           <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "G").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-          <td>${item.canSend === false ? `<span class="badge proxy">${esc(t("common.off"))}</span>` : `<span class="badge default">${icon("check")}${esc(t("common.on"))}</span>`}</td>
+          <td>${item.canSend === false ? `<span class="aud-can off" data-tip="${esc(t("aud.canOffTip"))}">${icon("x")}${esc(t("aud.canOff"))}</span>` : item.canSend === true ? `<span class="aud-can on">${icon("check")}${esc(t("aud.canOn"))}</span>` : `<span class="aud-can unknown" data-tip="${esc(t("aud.canUnknownTip"))}">${icon("clock")}${esc(t("aud.canUnknown"))}</span>`}</td>
         </tr>`;
       }
       if (isRecent) {
@@ -975,6 +1069,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function bindContactsSearch() {
+    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
@@ -991,7 +1086,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
-      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts), isGroups, isRecent);
+      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
+    });
+    const sendFilter = document.getElementById("groups-send-filter");
+    if (sendFilter) sendFilter.addEventListener("change", () => {
+      groupsSendFilter = sendFilter.value;
+      const rows = document.getElementById("contacts-rows");
+      if (rows) rows.innerHTML = contactsRows(groupsShown(), true, false);
+      const footer = document.getElementById("contacts-footer");
+      if (footer) footer.textContent = groupsFooterText();
     });
   }
 
@@ -4102,6 +4205,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "search": openPalette(); break;
       case "connect": connect(); break;
       case "open-browser": openBrowser(); break;
+      case "aud-campaign": openLaunchPanel(element && element.getAttribute("data-kind") === "groups" ? "groups" : "contacts"); break;
+      case "aud-go": showAudience(element && element.getAttribute("data-kind")); break;
       case "open-settings": navigate("settings"); break;
       case "open-profile": settingsTab = "general"; navigate("settings"); break;
       case "open-accounts": navigate("accounts"); break;
@@ -4901,6 +5006,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     googleLogo: GOOGLE_LOGO,
     openIntegrations
   };
+  // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
+  window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.audienceTabs = audienceTabs;
+  window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
     if (typeof def.render !== "function") throw new Error("registerToolPage needs a render function: " + routeName);

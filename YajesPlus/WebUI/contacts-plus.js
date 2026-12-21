@@ -527,7 +527,9 @@
   var CG = {
     rows: null, hasCity: false, hasTags: false, lists: [], loading: false, failed: false, sig: "",
     filter: { q: "", city: "", tag: "", list: "", messaged: "", sort: "name" },
-    viewId: "", view: null, shown: [], scrollTop: 0, list: null
+    viewId: "", view: null, shown: [], scrollTop: 0, list: null,
+    // UX 2.0: picked rows (rowIndex -> phone) for the bulk bar: save as list, send to selected.
+    sel: {}, selCount: 0
   };
 
   function stateSig() {
@@ -598,7 +600,9 @@
     if (!row) return "";
     var name = row[2] || t("contacts.unnamed");
     var tags = tagsOf(row);
-    return '<tr data-cg-row="' + index + '">' +
+    var picked = !!CG.sel[row[0]];
+    return '<tr data-cg-row="' + index + '"' + (picked ? ' class="aud-picked"' : "") + ">" +
+      '<td class="aud-check-cell"><input type="checkbox" class="aud-check" data-cg-sel="' + index + '"' + (picked ? " checked" : "") + ' aria-label="' + esc(t("aud.sel.row")) + '"></td>' +
       '<td><div class="cell-main"><span class="row-avatar">' + esc((name[0] || "#").toUpperCase()) + '</span><span class="cell-name"><bdi>' + esc(name) + "</bdi></span></div></td>" +
       '<td><span class="mono num" dir="ltr">' + esc(showPhone(row[1]) || "—") + "</span></td>" +
       (CG.hasCity ? "<td><bdi>" + esc(row[3] || "") + "</bdi></td>" : "") +
@@ -612,7 +616,7 @@
   }
 
   function columnCount() {
-    return 4 + (CG.hasCity ? 1 : 0) + (CG.hasTags ? 1 : 0);
+    return 5 + (CG.hasCity ? 1 : 0) + (CG.hasTags ? 1 : 0);
   }
 
   function filtersHtml() {
@@ -649,8 +653,62 @@
     return t("cp.shown", { shown: num(CG.shown.length), total: num(total) });
   }
 
+  // UX 2.0: how much of the list shown is still to message (row[5] = already messaged).
+  function healthHtml() {
+    if (!CG.rows || !CG.shown.length) return "";
+    var messaged = 0;
+    for (var i = 0; i < CG.shown.length; i++) if (CG.shown[i][5]) messaged++;
+    var ready = CG.shown.length - messaged;
+    return '<span class="aud-health ok">' + icon("check") + esc(t("aud.health.ready", { count: num(ready) })) + "</span>" +
+      (messaged ? '<span class="aud-health">' + icon("message") + esc(t("aud.health.messaged", { count: num(messaged) })) + "</span>" : "");
+  }
+
+  function allShownPicked() {
+    if (!CG.shown.length || CG.selCount < CG.shown.length) return false;
+    for (var i = 0; i < CG.shown.length; i++) if (!CG.sel[CG.shown[i][0]]) return false;
+    return true;
+  }
+
+  function bulkHtml() {
+    var n = CG.selCount;
+    return '<div class="aud-bulk" id="cg-bulk"' + (n ? "" : " hidden") + ' role="region" aria-live="polite">' +
+      '<span class="aud-bulk-count">' + icon("check") + '<strong id="cg-bulk-count">' + esc(n === 1 ? t("aud.sel.one") : t("aud.sel.count", { count: num(n) })) + "</strong></span>" +
+      '<span class="aud-bulk-actions">' +
+      '<button type="button" class="button secondary small" data-keep-label data-cg-bulk="list">' + icon("layers") + esc(t("aud.sel.saveList")) + "</button>" +
+      '<button type="button" class="button primary small" data-keep-primary data-cg-bulk="send">' + icon("campaigns") + esc(t("aud.sel.send")) + "</button>" +
+      '<button type="button" class="icon-button" data-cg-bulk="clear" title="' + esc(t("aud.sel.clear")) + '" aria-label="' + esc(t("aud.sel.clear")) + '">' + icon("x") + "</button>" +
+      "</span></div>";
+  }
+
+  function updateBulk() {
+    var bar = document.getElementById("cg-bulk");
+    if (bar) {
+      bar.hidden = !CG.selCount;
+      var count = document.getElementById("cg-bulk-count");
+      if (count) count.textContent = CG.selCount === 1 ? t("aud.sel.one") : t("aud.sel.count", { count: num(CG.selCount) });
+    }
+    var all = document.querySelector("[data-cg-sel-all]");
+    if (all) {
+      var every = allShownPicked();
+      all.checked = every;
+      all.indeterminate = !every && CG.selCount > 0;
+    }
+  }
+
+  function pickedPhones() {
+    return Object.keys(CG.sel).map(function (key) { return CG.sel[key]; });
+  }
+
+  function clearPicked() {
+    CG.sel = {};
+    CG.selCount = 0;
+    updateBulk();
+    if (CG.list) CG.list.refresh();
+  }
+
   function gridHtml() {
-    var head = '<th style="width:30%">' + esc(t("contacts.table.name")) + '</th><th style="width:' + (CG.hasCity || CG.hasTags ? "20" : "30") + '%">' + esc(t("contacts.table.number")) + "</th>" +
+    var head = '<th class="aud-check-cell"><input type="checkbox" class="aud-check" data-cg-sel-all aria-label="' + esc(t("aud.sel.all")) + '"></th>' +
+      '<th style="width:30%">' + esc(t("contacts.table.name")) + '</th><th style="width:' + (CG.hasCity || CG.hasTags ? "20" : "30") + '%">' + esc(t("contacts.table.number")) + "</th>" +
       (CG.hasCity ? "<th>" + esc(t("cp.city")) + "</th>" : "") + (CG.hasTags ? "<th>" + esc(t("cp.tags")) + "</th>" : "") +
       '<th style="width:130px">' + esc(t("contacts.table.status")) + '</th><th style="width:120px">' + esc(t("contacts.table.action")) + "</th>";
     var body;
@@ -660,8 +718,9 @@
     return '<div class="cp-bar" id="cg-bar">' + viewsBar("contacts", CG.viewId) + '<span class="cp-filters" id="cg-filters">' + filtersHtml() + "</span>" +
       '<span class="cp-bar-end"><button type="button" class="icon-button" data-cg-reset title="' + esc(t("cp.reset")) + '" aria-label="' + esc(t("cp.reset")) + '"' + (isFiltered() || CG.viewId ? "" : " hidden") + ">" + icon("refresh") + "</button>" +
       '<button type="button" class="icon-button" data-cg-list title="' + esc(t("cp.listFromView")) + '" aria-label="' + esc(t("cp.listFromView")) + '"' + (isFiltered() && CG.shown.length ? "" : " hidden") + ">" + icon("layers") + "</button></span></div>" +
+      bulkHtml() +
       '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="cg-scroll"><table class="cp-vt"><thead><tr>' + head + '</tr></thead><tbody id="cg-body">' + body + "</tbody></table></div>" +
-      '<div class="table-footer"><span id="cg-footer">' + (CG.rows ? esc(footerText()) : "") + "</span></div></div>";
+      '<div class="table-footer"><span id="cg-footer">' + (CG.rows ? esc(footerText()) : "") + '</span><span class="aud-health-row" id="cg-health">' + healthHtml() + "</span></div></div>";
   }
 
   function onContactsPage() {
@@ -675,6 +734,9 @@
     if (resetScroll && scroller) { scroller.scrollTop = 0; CG.scrollTop = 0; }
     var footer = document.getElementById("cg-footer");
     if (footer) footer.textContent = CG.rows ? footerText() : "";
+    var health = document.getElementById("cg-health");
+    if (health) health.innerHTML = healthHtml();
+    updateBulk();
     var reset = document.querySelector("[data-cg-reset]");
     if (reset) reset.hidden = !(isFiltered() || CG.viewId);
     var listButton = document.querySelector("[data-cg-list]");
@@ -703,6 +765,8 @@
       CG.failed = false;
       CG.sig = sig;
       CG.rows = Array.isArray(data.rows) ? data.rows : [];
+      CG.sel = {};
+      CG.selCount = 0;
       CG.hasCity = !!data.hasCity;
       CG.hasTags = !!data.hasTags;
       CG.lists = Array.isArray(data.lists) ? data.lists : [];
@@ -781,6 +845,58 @@
         fetchRows();
       }).catch(errorToast);
     });
+  });
+
+  // UX 2.0 selection: one box per row, one in the header for every row shown, and the bulk bar.
+  document.addEventListener("change", function (event) {
+    var target = event.target;
+    if (!target || !target.hasAttribute) return;
+    if (target.hasAttribute("data-cg-sel")) {
+      var row = CG.shown[Number(target.getAttribute("data-cg-sel"))];
+      if (!row) return;
+      if (target.checked && !CG.sel[row[0]]) { CG.sel[row[0]] = row[1]; CG.selCount++; }
+      else if (!target.checked && CG.sel[row[0]]) { delete CG.sel[row[0]]; CG.selCount--; }
+      var tr = target.closest("tr");
+      if (tr) tr.classList.toggle("aud-picked", target.checked);
+      updateBulk();
+      return;
+    }
+    if (target.hasAttribute("data-cg-sel-all")) {
+      var on = !allShownPicked();
+      for (var i = 0; i < CG.shown.length; i++) {
+        var item = CG.shown[i];
+        if (on && !CG.sel[item[0]]) { CG.sel[item[0]] = item[1]; CG.selCount++; }
+        else if (!on && CG.sel[item[0]]) { delete CG.sel[item[0]]; CG.selCount--; }
+      }
+      updateBulk();
+      if (CG.list) CG.list.refresh();
+    }
+  });
+
+  document.addEventListener("click", function (event) {
+    var target = event.target && event.target.closest && event.target.closest("[data-cg-bulk]");
+    if (!target) return;
+    event.preventDefault();
+    var what = target.getAttribute("data-cg-bulk");
+    if (what === "clear") { clearPicked(); return; }
+    var phones = pickedPhones();
+    if (!phones.length) return;
+    if (what === "list") {
+      ui.promptAction(t("aud.sel.saveList"), t("cp.listName"), "", function (name) {
+        ui.bridge.send("audience.list-create", { name: name, phones: phones }, 120000).then(function (data) {
+          ui.toast(t("cp.listSaved", { name: name, count: num((data && data.count) || phones.length) }), "success");
+          if (YAJES.audiencePicker && typeof YAJES.audiencePicker.reload === "function") YAJES.audiencePicker.reload();
+          CG.sig = "";
+          fetchRows();
+        }).catch(errorToast);
+      });
+      return;
+    }
+    // Send to selected: the campaign's audience picker gets exactly these contacts, then the launch panel opens.
+    if (YAJES.audiencePicker && typeof YAJES.audiencePicker.usePhones === "function") YAJES.audiencePicker.usePhones(phones);
+    ui.toast(t("aud.sel.sendReady", { count: num(phones.length) }), "success");
+    if (typeof ui.openLaunch === "function") ui.openLaunch("contacts");
+    else ui.navigate("campaigns");
   });
 
   var searchTimer = null;
