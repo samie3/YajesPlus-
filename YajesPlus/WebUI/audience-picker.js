@@ -281,6 +281,8 @@
     count: function () { return resolved().length; },
     // Sent with campaign.start as "recipients" (AudienceSelection in ContactLists.cs).
     payload: function () { return ap.sel ? { mode: ap.sel.mode, lists: ap.sel.lists.slice(), add: ap.sel.add.slice(), remove: ap.sel.remove.slice() } : null; },
-    reload: function () { load(true); }
+    reload: function () { load(true); },
+    // ux20 (maps): choose an audience from another page (a list just saved from Google Maps leads), then read it again.
+    select: function (selection) { ap.sel = normalize(selection); load(true); }
   };
 })();
