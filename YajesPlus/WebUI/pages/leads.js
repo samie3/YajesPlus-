@@ -83,6 +83,13 @@
     "leads.openChat": "Open WhatsApp chat",
     "leads.copyNumber": "Copy number",
     "leads.noWhatsApp": "This number cannot have WhatsApp (toll-free, unified or incomplete).",
+    "leads.kind.landline": "Landline",
+    "leads.kind.service": "Toll-free",
+    "leads.kind.invalid": "Check number",
+    "leads.kindTip.landline": "Landline: it may not have WhatsApp.",
+    "leads.kindTip.service": "Toll-free or unified number: it usually has no WhatsApp.",
+    "leads.kindTip.invalid": "The length or prefix does not fit this country.",
+    "leads.toContactsLandlines": "{count} are landlines or toll-free numbers and may not have WhatsApp.",
     "leads.copied": "Copied.",
     "leads.openWebsite": "Open website",
     "leads.openMaps": "Open in Google Maps",
@@ -225,6 +232,13 @@
     "leads.openChat": "فتح محادثة واتساب",
     "leads.copyNumber": "نسخ الرقم",
     "leads.noWhatsApp": "لا يمكن أن يكون لهذا الرقم واتساب (رقم مجاني أو موحّد أو ناقص).",
+    "leads.kind.landline": "هاتف ثابت",
+    "leads.kind.service": "رقم مجاني",
+    "leads.kind.invalid": "تحقق من الرقم",
+    "leads.kindTip.landline": "هاتف ثابت: قد لا يكون عليه واتساب.",
+    "leads.kindTip.service": "رقم مجاني أو موحّد: غالبًا ليس عليه واتساب.",
+    "leads.kindTip.invalid": "طول الرقم أو بدايته لا يناسب هذه الدولة.",
+    "leads.toContactsLandlines": "منها {count} هاتف ثابت أو رقم مجاني وقد لا يكون عليها واتساب.",
     "leads.copied": "تم النسخ.",
     "leads.openWebsite": "فتح الموقع",
     "leads.openMaps": "فتح في خرائط Google",
@@ -347,6 +361,10 @@
 .lx-phone-link:hover{background:#e7f8ee;color:#0a6b3b}
 .lx-phone-link .lx-wa{width:15px;height:15px;color:#1faa53;flex:0 0 15px}
 .lx-phone-link bdi{direction:ltr;unicode-bidi:isolate}
+.lx-kind{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-inline-start:4px;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap;background:var(--warning-soft);color:var(--warning);cursor:default}
+.lx-kind-invalid{background:var(--danger-soft,#fef3f2);color:var(--danger,#b42318)}
+.lmap-kind{display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:var(--warning-soft);color:var(--ink)}
+.lmap-kind .icon{width:16px;height:16px;color:var(--warning);flex:0 0 16px}
 .lx-icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;text-decoration:none}
 .lx-icon-btn:hover{background:var(--surface-strong);color:var(--ink)}
 .lx-icon-btn .icon{width:15px;height:15px}
@@ -1114,6 +1132,12 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return String(row.phone || "").trim();
   }
 
+  // 1.0.19: landlines, toll-free / unified numbers and numbers that do not fit the country are flagged (label only).
+  function kindBadge(kind) {
+    if (kind !== "landline" && kind !== "service" && kind !== "invalid") return "";
+    return '<span class="lx-kind lx-kind-' + kind + '" data-tip="' + esc(t("leads.kindTip." + kind)) + '" title="' + esc(t("leads.kindTip." + kind)) + '">' + esc(t("leads.kind." + kind)) + "</span>";
+  }
+
   function ratingHtml(row, withReviews) {
     var rating = Number(String(row.rating || "").replace(",", "."));
     if (!rating) return '<span class="lx-none">—</span>';
@@ -1140,7 +1164,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
         (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
         "<td>" + (phone
-          ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" +
+          ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) +
             '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button></span>"
           : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
         "<td>" + ratingHtml(row, true) + "</td>" +
@@ -1382,7 +1406,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         ui.toast(t("leads.noWhatsApp"), "warning");
         return;
       }
-      openChatComposer(first.number, row.title || "");
+      openChatComposer(first.number, row.title || "", first.kind || row.phoneKind || "");
     }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
   }
   // WhatsApp from a lead stays in the app: a message box that sends through the connected account, or the chat
@@ -1399,7 +1423,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     proxy.click();
     proxy.remove();
   }
-  function openChatComposer(number, name) {
+  function openChatComposer(number, name, kind) {
     var title = name ? t("lmap.chatTitle", { name: name }) : t("lmap.chatTitleNoName");
     var to = '<div class="lmap-chat-to">' + SVG.whatsapp.replace('class="lx-wa"', "") + "<div><strong><bdi>" + esc(name || ("+" + number)) + "</bdi></strong><bdi>+" + esc(number) + "</bdi></div></div>";
     if (!whatsAppConnected()) {
@@ -1433,7 +1457,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return true;
       } }
     ], { wide: true });
-    body.innerHTML = '<div class="lmap-chat">' + to + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
+    var flag = kind === "landline" || kind === "service" || kind === "invalid" ? '<div class="lmap-kind" role="note">' + icon("alert") + "<span>" + esc(t("leads.kindTip." + kind)) + "</span></div>" : "";
+    body.innerHTML = '<div class="lmap-chat">' + to + flag + '<textarea id="lmap-chat-text" rows="5" dir="auto" placeholder="' + esc(t("lmap.chatPlaceholder")) + '"></textarea></div>';
     var area = body.querySelector("#lmap-chat-text");
     if (area) {
       area.focus();
@@ -1560,7 +1585,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         : '<button class="lx-action" disabled>' + svg("pin") + "<span>" + esc(t("leads.openMaps")) + "</span></button>") +
       "</div>" +
       '<div class="lx-drawer-body"><dl class="lx-dl">' +
-      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" : "") +
+      detail(t("leads.dPhone"), phone ? '<bdi dir="ltr">' + esc(phone) + "</bdi>" + kindBadge(row.phoneKind) : "") +
       detail(t("leads.dWebsite"), site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(websiteLabel(row.website)) + "</a>" : "") +
       detail(t("leads.dEmails"), emails.map(function (mail) { return '<bdi dir="ltr">' + esc(mail) + "</bdi>"; }).join("<br>")) +
       detail(t("leads.dAddress"), row.address ? "<bdi>" + esc(row.address) + "</bdi>" : "") +
@@ -1732,7 +1757,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       case "to-contacts":
         ui.bridge.send("maps-to-contacts", { q: S.query }, 120000).then(function (data) {
           var added = Number(data.added) || 0;
-          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) : t("leads.toContactsNone"), added ? "success" : "info");
+          var fixed = Number(data.landlines) || 0;
+          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) + (fixed ? " " + t("leads.toContactsLandlines", { count: ui.num(fixed) }) : "") : t("leads.toContactsNone"), added ? (fixed ? "warning" : "success") : "info");
         }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
         return;
       case "export":

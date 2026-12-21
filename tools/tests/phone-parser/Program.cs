@@ -46,6 +46,12 @@ namespace PhoneParserTests
 			Check("normalize [" + input + "]", actual == expected, "got '" + actual + "', want '" + expected + "'");
 		}
 
+		private static void Kind(string digits, PhoneKind expected)
+		{
+			PhoneKind actual = PhoneNormalizer.Classify(digits);
+			Check("kind [" + digits + "]", actual == expected, "got " + actual + ", want " + expected);
+		}
+
 		private static ContactParseResult Parse(string text, IEnumerable<string> existing = null, int max = 50000, string country = "966")
 		{
 			return ContactTextParser.Parse(text, existing, max, country, true);
@@ -136,6 +142,58 @@ namespace PhoneParserTests
 			// Auto prefix off: local numbers stay as written.
 			Number("0501234567", "0501234567", "966", false);
 			Number("+966501234567", "966501234567", "966", false);
+
+			// ---- Kind of line (1.0.19, libphonenumber ranges): mobile, landline, service, wrong length ----
+			Kind("966512345678", PhoneKind.Mobile);
+			Kind("966579012345", PhoneKind.Mobile);
+			Kind("966112345678", PhoneKind.Landline);
+			Kind("966125344444", PhoneKind.Landline);
+			Kind("9668001234567", PhoneKind.Service);
+			Kind("966920012345", PhoneKind.Service);
+			Kind("966925012345", PhoneKind.Service);
+			Kind("96651234567", PhoneKind.Invalid);
+			Kind("9665123456789", PhoneKind.Invalid);
+			Kind("971501234567", PhoneKind.Mobile);
+			Kind("97122345678", PhoneKind.Landline);
+			Kind("971800123456", PhoneKind.Service);
+			Kind("971600212345", PhoneKind.Service);
+			Kind("96550012345", PhoneKind.Mobile);
+			Kind("96599887766", PhoneKind.Mobile);
+			Kind("96522345678", PhoneKind.Landline);
+			Kind("9651801234", PhoneKind.Service);
+			Kind("97433123456", PhoneKind.Mobile);
+			Kind("97444123456", PhoneKind.Landline);
+			Kind("9748001234", PhoneKind.Service);
+			Kind("97336001234", PhoneKind.Mobile);
+			Kind("97317001234", PhoneKind.Landline);
+			Kind("97380123456", PhoneKind.Service);
+			Kind("96892123456", PhoneKind.Mobile);
+			Kind("96823123456", PhoneKind.Landline);
+			Kind("96880071234", PhoneKind.Service);
+			Kind("201001234567", PhoneKind.Mobile);
+			Kind("20234567890", PhoneKind.Landline);
+			Kind("208001234567", PhoneKind.Service);
+			Kind("2010012345678", PhoneKind.Invalid);
+			Kind("962790123456", PhoneKind.Mobile);
+			Kind("96262001234", PhoneKind.Landline);
+			Kind("96280012345", PhoneKind.Service);
+			Kind("96288101234", PhoneKind.Service);
+			Kind("14155552671", PhoneKind.Unknown);
+			Kind("", PhoneKind.Unknown);
+			Kind("12345", PhoneKind.Invalid);
+			// The normaliser and the kind agree: a Saudi local landline written 012... is kept and labelled landline.
+			Kind(PhoneNormalizer.Normalize("012 534 4444"), PhoneKind.Landline);
+			Kind(PhoneNormalizer.Normalize("+971 4 234 5678"), PhoneKind.Landline);
+			// As written in Google Maps (local numbers read in the user's country).
+			Check("written 9200", PhoneNormalizer.ClassifyWritten("9200 12345") == PhoneKind.Service, PhoneNormalizer.ClassifyWritten("9200 12345").ToString());
+			Check("written 800", PhoneNormalizer.ClassifyWritten("800 124 4444") == PhoneKind.Service, PhoneNormalizer.ClassifyWritten("800 124 4444").ToString());
+			Check("written landline", PhoneNormalizer.ClassifyWritten("011 234 5678") == PhoneKind.Landline, PhoneNormalizer.ClassifyWritten("011 234 5678").ToString());
+			Check("written mobile", PhoneNormalizer.ClassifyWritten("+966 55 957 7588") == PhoneKind.Mobile, PhoneNormalizer.ClassifyWritten("+966 55 957 7588").ToString());
+			Check("written UAE landline", PhoneNormalizer.ClassifyWritten("04 234 5678", "971") == PhoneKind.Landline, PhoneNormalizer.ClassifyWritten("04 234 5678", "971").ToString());
+			Check("written UAE 600", PhoneNormalizer.ClassifyWritten("600 52 2222", "971") == PhoneKind.Service, PhoneNormalizer.ClassifyWritten("600 52 2222", "971").ToString());
+			Check("written short", PhoneNormalizer.ClassifyWritten("0501234") == PhoneKind.Invalid, PhoneNormalizer.ClassifyWritten("0501234").ToString());
+			Check("written US", PhoneNormalizer.ClassifyWritten("+1 415 555 2671") == PhoneKind.Unknown, PhoneNormalizer.ClassifyWritten("+1 415 555 2671").ToString());
+			Check("kind names", PhoneNormalizer.KindName(PhoneKind.Landline) == "landline" && PhoneNormalizer.KindName(PhoneKind.Unknown) == "");
 
 			// ---- Pasted text ----
 			Text("one per line", "0501234567\n0559876543\n0544444444", new[] { "966501234567", "966559876543", "966544444444" });

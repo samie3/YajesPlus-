@@ -104,15 +104,16 @@ internal static class Program
 		Check("garbage answer -> Unknown", WaReadiness.Classify(WaProbe.Parse("not json")) == WaStage.Unknown);
 		Check("script error answer -> Unknown", WaReadiness.Classify(WaProbe.Parse("{\"err\":\"boom\"}")) == WaStage.Unknown);
 		Check("starting -> Loading", WaReadiness.Classify(P("loading")) == WaStage.Loading);
-		Check("QR page -> QrCode", WaReadiness.Classify(P("qr", "ready", false, 2)) == WaStage.QrCode);
+		Check("QR page -> QrCode", WaReadiness.Classify(P("qr", "ready", false, WaReadiness.BridgeVersion)) == WaStage.QrCode);
 		Check("open in another window -> OtherWindow", WaReadiness.Classify(P("elsewhere")) == WaStage.OtherWindow);
 		Check("chats, wa-js missing -> SignedIn (campaign may start)", WaReadiness.Classify(P("chats")) == WaStage.SignedIn);
 		Check("chats, wa-js loading -> SignedIn", WaReadiness.Classify(P("chats", "loading")) == WaStage.SignedIn);
 		Check("chats, wa-js ready, no bridge -> SignedIn", WaReadiness.Classify(P("chats", "ready", true, 0)) == WaStage.SignedIn);
 		Check("chats, wa-js ready, old bridge v1 -> SignedIn", WaReadiness.Classify(P("chats", "ready", true, 1)) == WaStage.SignedIn);
-		Check("chats, wa-js says not signed in -> SignedIn but never Ready", WaReadiness.Classify(P("chats", "ready", false, 2)) == WaStage.SignedIn);
-		Check("chats, wa-js ready, signed in, bridge v2 -> Ready", WaReadiness.Classify(P("chats", "ready", true, 2)) == WaStage.Ready);
-		Check("probe JSON encoded twice (ExecuteScriptAsync) is read", WaReadiness.Classify(WaProbe.Parse(Newtonsoft.Json.JsonConvert.SerializeObject("{\"dom\":\"chats\",\"wpp\":\"ready\",\"auth\":true,\"bridge\":2}"))) == WaStage.Ready);
+		Check("chats, wa-js says not signed in -> SignedIn but never Ready", WaReadiness.Classify(P("chats", "ready", false, WaReadiness.BridgeVersion)) == WaStage.SignedIn);
+		Check("chats, wa-js ready, old bridge v2 (no ticks) -> SignedIn", WaReadiness.Classify(P("chats", "ready", true, 2)) == WaStage.SignedIn);
+		Check("chats, wa-js ready, signed in, current bridge -> Ready", WaReadiness.Classify(P("chats", "ready", true, WaReadiness.BridgeVersion)) == WaStage.Ready);
+		Check("probe JSON encoded twice (ExecuteScriptAsync) is read", WaReadiness.Classify(WaProbe.Parse(Newtonsoft.Json.JsonConvert.SerializeObject("{\"dom\":\"chats\",\"wpp\":\"ready\",\"auth\":true,\"bridge\":" + WaReadiness.BridgeVersion + "}"))) == WaStage.Ready);
 		Check("IsSignedIn: SignedIn and Ready only", WaReadiness.IsSignedIn(WaStage.SignedIn) && WaReadiness.IsSignedIn(WaStage.Ready) && !WaReadiness.IsSignedIn(WaStage.QrCode) && !WaReadiness.IsSignedIn(WaStage.Loading) && !WaReadiness.IsSignedIn(WaStage.Unknown));
 		Check("NeedsUser: QR and other window", WaReadiness.NeedsUser(WaStage.QrCode) && WaReadiness.NeedsUser(WaStage.OtherWindow) && !WaReadiness.NeedsUser(WaStage.Loading));
 
@@ -121,7 +122,8 @@ internal static class Program
 		Check("loader, no wa-js -> load wa-js (also on the QR page)", WaReadiness.NextAction(P("qr")) == WaAction.InjectLibrary);
 		Check("wa-js loading, no bridge -> load bridge", WaReadiness.NextAction(P("qr", "loading")) == WaAction.InjectBridge);
 		Check("old bridge v1 -> load bridge v2", WaReadiness.NextAction(P("chats", "ready", true, 1)) == WaAction.InjectBridge);
-		Check("all loaded -> nothing", WaReadiness.NextAction(P("chats", "ready", true, 2)) == WaAction.None);
+		Check("old bridge v2 -> load the current bridge (delivered/read ticks)", WaReadiness.NextAction(P("chats", "ready", true, 2)) == WaAction.InjectBridge);
+		Check("all loaded -> nothing", WaReadiness.NextAction(P("chats", "ready", true, WaReadiness.BridgeVersion)) == WaAction.None);
 		Check("unreadable -> nothing", WaReadiness.NextAction(WaProbe.Parse(null)) == WaAction.None);
 
 		// Waiter scenarios.
@@ -129,7 +131,7 @@ internal static class Program
 		var r = Run(page, 20000);
 		Check("signed in, nothing loaded -> Ready after loading wa-js and the bridge once", r.verdict == WaReadiness.Waiter.Verdict.Ready && page.LibraryLoads == 1 && page.BridgeLoads == 1, r.verdict + " lib=" + page.LibraryLoads + " bridge=" + page.BridgeLoads);
 
-		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = 2 };
+		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = WaReadiness.BridgeVersion };
 		r = Run(page, 20000);
 		Check("already ready -> Ready at the first look, nothing loaded", r.verdict == WaReadiness.Waiter.Verdict.Ready && r.waiter.Probes == 1 && page.LibraryLoads == 0);
 
@@ -141,7 +143,7 @@ internal static class Program
 		r = Run(page, 600000, waitForUser: true, during: (pg, i) => { if (i == 40) pg.SignIn(); });
 		Check("QR page, user scans -> Ready right after the scan (wa-js loaded on the QR page)", r.verdict == WaReadiness.Waiter.Verdict.Ready && page.LibraryLoads == 1, r.verdict + " lib=" + page.LibraryLoads + " t=" + r.seconds);
 
-		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = 2 };
+		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = WaReadiness.BridgeVersion };
 		r = Run(page, 20000, during: (pg, i) => { if (i == 0) pg.Reload(); if (i == 4) { pg.Loader = true; } if (i == 8) pg.SignIn(); });
 		Check("page reloads (wa-js gone) -> wa-js and bridge loaded again, then Ready", r.verdict == WaReadiness.Waiter.Verdict.Ready && page.LibraryLoads == 1 && page.BridgeLoads == 1, r.verdict + " lib=" + page.LibraryLoads);
 
@@ -169,7 +171,7 @@ internal static class Program
 		r = Run(page, 20000);
 		Check("open in another window -> NeedsUser", r.verdict == WaReadiness.Waiter.Verdict.NeedsUser);
 
-		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = 2 };
+		page = new FakePage { Dom = "chats", Loader = true, Wpp = "ready", Auth = true, Bridge = WaReadiness.BridgeVersion };
 		r = Run(page, 600000, waitForUser: true, during: (pg, i) => { if (i == 0) { pg.Reload(); pg.Dom = "qr"; pg.Loader = true; } if (i == 100) pg.SignIn(); });
 		Check("signed out mid-campaign (QR), waiting for the user, scan -> Ready", r.verdict == WaReadiness.Waiter.Verdict.Ready, r.verdict + " t=" + r.seconds);
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 
 namespace YajesPlus;
@@ -43,6 +44,12 @@ internal static class WaJsResult
 		internal SendState State;
 		internal string MessageId;
 		internal string Why;
+		/// <summary>WhatsApp's ack when the send returned (1 = sent, 2 = delivered, 3 = read); null when not given.</summary>
+		internal int? Ack;
+		/// <summary>The message's own id (the part after the chat in MessageId), used to match later delivered/read ticks.</summary>
+		internal string Key;
+		/// <summary>True when "typing…" was shown before the send.</summary>
+		internal bool Typed;
 	}
 
 	private static JObject Read(string json)
@@ -99,12 +106,73 @@ internal static class WaJsResult
 		string stage = value.Value<string>("stage");
 		if (state == "sent")
 		{
-			return new Send { State = SendState.Sent, MessageId = value.Value<string>("id") };
+			// 1.0.19: ack, key and typed are extra information only; "sent" stays decided by the state alone.
+			int? ack = null;
+			try
+			{
+				ack = value["ack"] != null && value["ack"].Type == JTokenType.Integer ? value.Value<int>("ack") : (int?)null;
+			}
+			catch (Exception)
+			{
+				ack = null;
+			}
+			string id = value.Value<string>("id");
+			string key = value["key"] != null && value["key"].Type == JTokenType.String ? value.Value<string>("key") : KeyOf(id);
+			return new Send { State = SendState.Sent, MessageId = id, Ack = ack, Key = key ?? "", Typed = value["typed"] != null && value["typed"].Type == JTokenType.Boolean && value.Value<bool>("typed") };
 		}
 		if (state == "no")
 		{
 			return new Send { State = SendState.NotOnWhatsApp };
 		}
 		return new Send { State = stage == "check" ? SendState.FailedBeforeSend : SendState.FailedWhileSending, Why = value.Value<string>("why") ?? "error" };
+	}
+
+	/// <summary>"true_966500000000@c.us_3EB0AA" -> "3EB0AA" (the same message id whatever the chat is called).</summary>
+	internal static string KeyOf(string messageId)
+	{
+		if (string.IsNullOrEmpty(messageId))
+		{
+			return "";
+		}
+		string[] parts = messageId.Split('_');
+		return parts.Length >= 3 ? parts[2] : messageId;
+	}
+
+	/// <summary>The app's answer from wa-bridge.js takeAcks(): [[key, ack], ...]. Bad entries are skipped; never throws.</summary>
+	internal static List<KeyValuePair<string, int>> ParseAcks(string json)
+	{
+		List<KeyValuePair<string, int>> list = new List<KeyValuePair<string, int>>();
+		if (string.IsNullOrWhiteSpace(json))
+		{
+			return list;
+		}
+		try
+		{
+			JToken token = JToken.Parse(json);
+			if (token.Type == JTokenType.String)
+			{
+				token = JToken.Parse(token.Value<string>());
+			}
+			if (!(token is JArray array))
+			{
+				return list;
+			}
+			foreach (JToken item in array)
+			{
+				if (item is JArray pair && pair.Count >= 2 && pair[0].Type == JTokenType.String && pair[1].Type == JTokenType.Integer)
+				{
+					string key = pair[0].Value<string>();
+					int ack = pair[1].Value<int>();
+					if (!string.IsNullOrEmpty(key) && key.Length <= 128 && ack >= 2 && ack <= 4)
+					{
+						list.Add(new KeyValuePair<string, int>(key, ack));
+					}
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return list;
 	}
 }

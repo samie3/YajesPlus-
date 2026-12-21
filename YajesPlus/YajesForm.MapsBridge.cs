@@ -511,6 +511,7 @@ public partial class YajesForm
 			}
 		}
 		int added = 0;
+		int landlines = 0;
 		foreach (MapsPlaceRow lead in rows)
 		{
 			string digits = MapsDigits(lead.Phone);
@@ -520,10 +521,32 @@ public partial class YajesForm
 			}
 			gridTargets.Rows.Add(lead.Phone.Replace("+", "").Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", ""), lead.Title);
 			added++;
+			string kind = MapsPhoneKind(lead.Phone);
+			if (kind == "landline" || kind == "service")
+			{
+				// 1.0.19: added as before; the page says how many are landlines or service numbers (likely no WhatsApp).
+				landlines++;
+			}
 		}
 		RefreshMainScreens();
 		PushWebState();
-		return new WebCommandResult { Data = new { added = added, count = ContactRowCount() } };
+		return new WebCommandResult { Data = new { added = added, landlines = landlines, count = ContactRowCount() } };
+	}
+
+	private static string MapsPhoneKind(string phone)
+	{
+		if (string.IsNullOrWhiteSpace(phone))
+		{
+			return "";
+		}
+		try
+		{
+			return Contacts.PhoneNormalizer.KindName(Contacts.PhoneNormalizer.ClassifyWritten(phone, PhoneRules.CountryCode));
+		}
+		catch (Exception)
+		{
+			return "";
+		}
 	}
 
 	private static string MapsDigits(string value)
@@ -741,6 +764,8 @@ public partial class YajesForm
 			category = row.Category,
 			address = row.Address,
 			phone = row.Phone,
+			// 1.0.19: mobile / landline / service / invalid / "" (unknown): landlines are flagged before a message is sent.
+			phoneKind = MapsPhoneKind(row.Phone),
 			website = row.Website,
 			emails = row.Emails,
 			rating = row.Rating,

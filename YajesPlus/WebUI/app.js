@@ -34,7 +34,7 @@
     recentChats: [],
     messages: { contacts: blank(), groups: blank() },
     running: false,
-    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
+    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2, typingIndicator: false },
     tools: [],
     campaign: { attachments: {}, pace: { preset: "safe", waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 } }
   };
@@ -658,9 +658,71 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const CORE_ROUTES = ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"];
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
+  // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
+  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  const LAZY_PAGES = {
+    "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
+    broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
+    "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
+    "group-warm-up": "group-warm-up", "number-checker": "number-checker", "poll-results": "poll-results", "quick-send": "quick-send",
+    safety: "safety", "save-contacts": "save-contacts", "saved-numbers": "saved-numbers", schedules: "schedules",
+    "social-finder": "social-finder", templates: "templates", "warm-up": "warm-up", "web-contacts": "web-contacts"
+  };
+  const lazyLoads = {};
+  // The page was opened as index.html?v=STAMP (UI/WebUiAssets.cs); scripts added later carry the same stamp, so the
+  // browser cache can never hand back a page script from an older build.
+  const ASSET_STAMP = (function () { try { return new URLSearchParams(location.search).get("v") || ""; } catch (error) { return ""; } })();
+
+  function lazyPending(name) {
+    return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      lazyLoads[file] = new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.async = false;
+        script.onload = () => resolve(!lazyPending(name));
+        script.onerror = () => {
+          delete lazyLoads[file];
+          script.remove();
+          resolve(false);
+        };
+        document.body.appendChild(script);
+      });
+    }
+    return lazyLoads[file];
+  }
+
+  // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
+  function renderLazy(name) {
+    const crumb = document.getElementById("page-crumb");
+    if (crumb && routeTitle(name) !== t("nav.home")) crumb.textContent = routeTitle(name);
+    const spinner = setTimeout(() => {
+      if (route === name && lazyPending(name)) content.innerHTML = `<div class="boot-screen page-loading"><div class="spinner"></div></div>`;
+    }, 150);
+    loadPage(name).then((ok) => {
+      clearTimeout(spinner);
+      if (route !== name) return;
+      if (ok) {
+        render();
+        return;
+      }
+      toast(t("lazy.failed"), "error");
+      route = "home";
+      history.replaceState(null, "", "#home");
+      render();
+    });
+  }
+
   function knownRoute(name) {
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name];
+    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name] || !!LAZY_PAGES[name];
   }
 
   function render() {
@@ -672,6 +734,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     applyStaticText();
     renderChrome();
+    if (lazyPending(route)) {
+      renderLazy(route);
+      return;
+    }
     const external = (window.YAJES && window.YAJES.toolPages) || {};
     const pages = { home, composer, contacts, campaigns, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
     if (external[route]) {
@@ -2761,7 +2827,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
-          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent === true, t("settings.skipSent"))))
+          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent === true, t("settings.skipSent")))
+          + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
@@ -2853,6 +2920,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     const skipSent = document.getElementById("adv-skip-sent");
     if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
+    const typing = document.getElementById("adv-typing");
+    if (typing) typing.addEventListener("change", () => saveTyping(typing.checked));
   }
 
   // 1.0.18: "Skip numbers already sent" (the Safety Center cooldown). Saved on its own so it never touches the other
@@ -2862,6 +2931,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       state.advanced = Object.assign({}, state.advanced, { skipSent: !!(data && data.skipSent !== undefined ? data.skipSent : enabled) });
       toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
       if (route === "campaigns") renderLaunchPanel();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  // 1.0.19: "typing…" before each message (off by default). Saved with the other sending settings; only this key changes.
+  function saveTyping(enabled) {
+    const adv = state.advanced || {};
+    const payload = {
+      disableLinkPreview: adv.disableLinkPreview !== false,
+      filterNumbers: adv.filterNumbers !== false,
+      mapsLayout: Number(adv.mapsLayout) || 1,
+      scrollDelay: Number(adv.scrollDelay) || 2,
+      countryCode: String(adv.countryCode || "966"),
+      autoPrefixLocalNumbers: adv.autoPrefixLocalNumbers !== false,
+      typingIndicator: !!enabled
+    };
+    bridge.send("save-advanced", payload).then(() => {
+      state.advanced = Object.assign({}, state.advanced, { typingIndicator: !!enabled });
+      toast(t(enabled ? "settings.typingOn" : "settings.typingOff"), "success");
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
@@ -4613,6 +4700,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
     // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
     layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
+    // 1.0.19: loadPage(route) loads a tool page's script ahead of time (pages load the first time they open).
+    loadPage,
     // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
     resumeCards: resumeCardsHtml,

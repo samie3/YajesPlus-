@@ -32,6 +32,7 @@ internal static class Program
 			RandomKills(root);
 			PausedCampaignSurvives(root);
 			StoppedCampaignIsNotOffered(root);
+			DeliveredAndReadTicks(root);
 		}
 		catch (Exception ex)
 		{
@@ -187,6 +188,48 @@ internal static class Program
 			SendJournal journal = queue.Begin(id, "contacts", "Stopped", "{}", Enumerable.Range(0, 5).Select(i => new SendTarget(Target(i), "")).ToList());
 			journal.Finish(stopped: true);
 			Expect(!queue.ListInterrupted("").Any(c => c.Id == id), "not listed");
+		});
+	}
+
+	// 1.0.19: delivered / read ticks are bookkeeping only; they never touch the items (sent / failed) of a campaign.
+	private static void DeliveredAndReadTicks(string root)
+	{
+		Case("delivered and read ticks are counted per recipient and never go down", root, 4, (db, log, id) =>
+		{
+			SendQueue queue = new SendQueue(db);
+			SendJournal journal = queue.Begin(id, "contacts", "Ticks", "{}", Enumerable.Range(0, 4).Select(i => new SendTarget(Target(i), "")).ToList());
+			for (int i = 0; i < 4; i++)
+			{
+				journal.BeforeSend(i);
+				journal.After(i, SendQueue.Sent, "Success", "hi");
+			}
+			queue.RecordMessage(id, "+966 50 000 0000", "K0a", 1);
+			queue.RecordMessage(id, "966500000000", "K0b", 1);
+			queue.RecordMessage(id, "966500000001", "K1", 1);
+			queue.RecordMessage(id, "966500000002", "K2", 2);
+			queue.RecordMessage(id, "966500000003", "", 1);
+			queue.RecordMessage(id, "966500000001", "K1", 1);
+			AckCounts start = queue.CountAcks(id);
+			Expect(start.Tracked == 3 && start.Delivered == 1 && start.Read == 0, "tracked 3, delivered 1 at the start: " + start.Tracked + "/" + start.Delivered + "/" + start.Read);
+			int changed = queue.ApplyAcks(new[]
+			{
+				new KeyValuePair<string, int>("K0a", 3),
+				new KeyValuePair<string, int>("K1", 2),
+				new KeyValuePair<string, int>("UNKNOWN", 3),
+				new KeyValuePair<string, int>("K2", 1)
+			});
+			Expect(changed == 2, "two messages changed: " + changed);
+			queue.ApplyAcks(new[] { new KeyValuePair<string, int>("K0a", 2) });
+			AckCounts after = queue.CountAcks(id);
+			Expect(after.Tracked == 3 && after.Delivered == 3 && after.Read == 1, "3 delivered, 1 read: " + after.Tracked + "/" + after.Delivered + "/" + after.Read);
+			Dictionary<string, int> byTarget = queue.AcksByTarget(id);
+			Expect(byTarget.TryGetValue("966500000000", out int best) && best == 3, "a read tick never goes back to delivered");
+			Expect(queue.CountAcksFor(null).ContainsKey(id), "counts for all campaigns");
+			Expect(!queue.ListInterrupted("").Any(c => c.Id == id) || queue.ListInterrupted("").First(c => c.Id == id).Sent == 4, "items unchanged by ticks");
+			journal.Finish(stopped: false);
+			queue.Prune(TimeSpan.FromDays(30));
+			Expect(queue.CountAcks(id).Tracked == 3, "fresh ticks survive a prune");
+			Expect(new SendQueue(db).CountAcks(id).Read == 1, "ticks survive a restart (database reopened)");
 		});
 	}
 

@@ -34,6 +34,16 @@ internal static class Program
 		Expect("no answer in time -> FailedWhileSending (may be on its way)", WaJsResult.ParseSend(null).State == WaJsResult.SendState.FailedWhileSending);
 		Expect("call never started -> FailedBeforeSend", WaJsResult.ParseSend(WaJsResult.NotStarted).State == WaJsResult.SendState.FailedBeforeSend);
 		Expect("page reloaded mid-send -> FailedWhileSending", WaJsResult.ParseSend("{\"ok\":false,\"why\":\"page reloaded\"}").State == WaJsResult.SendState.FailedWhileSending);
+		// 1.0.19: ack, key and typed come back with a sent message; "sent" itself is unchanged.
+		WaJsResult.Send v3 = WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"sent\",\"stage\":\"send\",\"id\":\"true_966559577588@c.us_ABC\",\"key\":\"ABC\",\"ack\":1,\"typed\":true}}");
+		Expect("v3 sent -> Sent, key, ack 1, typed", v3.State == WaJsResult.SendState.Sent && v3.Key == "ABC" && v3.Ack == 1 && v3.Typed);
+		Expect("v2 sent (no key) -> key from the id, ack unknown", s.Key == "ABC" && s.Ack == null && !s.Typed);
+		Expect("ack null -> unknown", WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"sent\",\"stage\":\"send\",\"id\":\"x\",\"ack\":null}}").Ack == null);
+		Expect("KeyOf", WaJsResult.KeyOf("true_123@lid_3EB0") == "3EB0" && WaJsResult.KeyOf("") == "" && WaJsResult.KeyOf("plain") == "plain");
+		var acks = WaJsResult.ParseAcks("[[\"ABC\",3],[\"D\",2],[\"bad\",1],[5,3],[\"E\"],\"x\",[\"F\",4]]");
+		Expect("takeAcks answer: good pairs only", acks.Count == 3 && acks[0].Key == "ABC" && acks[0].Value == 3 && acks[2].Key == "F");
+		Expect("takeAcks answer encoded twice (ExecuteScriptAsync)", WaJsResult.ParseAcks(Newtonsoft.Json.JsonConvert.SerializeObject("[[\"A\",2]]")).Count == 1);
+		Expect("takeAcks garbage / null -> empty", WaJsResult.ParseAcks("<html>").Count == 0 && WaJsResult.ParseAcks(null).Count == 0 && WaJsResult.ParseAcks("null").Count == 0);
 		Console.WriteLine(failed == 0 ? "all passed" : failed + " failed");
 		return failed == 0 ? 0 : 1;
 	}

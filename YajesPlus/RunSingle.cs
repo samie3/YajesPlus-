@@ -815,10 +815,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			logger.WriteLog("WhatsApp Web helper not ready; old sending path for " + item.number);
 			return false;
 		}
-		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview);
+		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview, SendTyping.ForText(text));
 		switch (result.State)
 		{
 		case WaJsResult.SendState.Sent:
+			WaJs.RecordSent(runMonitor?.Id, item.number, result);
 			return true;
 		case WaJsResult.SendState.NotOnWhatsApp:
 			sendNotOnWhatsApp = true;

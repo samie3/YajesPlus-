@@ -31,8 +31,14 @@ function newPage(wpp) {
 function fakeWpp(options) {
   options = options || {};
   const sent = [];
+  const listeners = {};
+  const typing = [];
   return {
     sent,
+    listeners,
+    typing,
+    on: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); },
+    fire: (name, event) => (listeners[name] || []).forEach((fn) => fn(event)),
     isReady: options.ready !== false,
     conn: { isAuthenticated: () => options.signedIn !== false },
     contact: {
@@ -43,6 +49,13 @@ function fakeWpp(options) {
       },
     },
     chat: {
+      find: async (id) => ({ id }),
+      markIsComposing: async (id, ms) => {
+        typing.push({ id, ms });
+        if (options.typingThrows) throw new Error(options.typingThrows);
+        await new Promise((r) => setTimeout(r, Math.min(ms, 20)));
+      },
+      markIsPaused: async () => {},
       sendTextMessage: async (to, text, opts) => {
         if (options.sendThrows) throw new Error(options.sendThrows);
         sent.push({ to, text, opts });
@@ -160,7 +173,7 @@ async function bridgeTests() {
   // 1.0.17 (bridge version 2): every send waits for WhatsApp's acknowledgement.
   wpp = fakeWpp({ onWhatsApp: owner });
   page = newPage(wpp);
-  check("bridge version 2", page.__yajesWa.version === 2, page.__yajesWa.version);
+  check("bridge version 3", page.__yajesWa.version === 3, page.__yajesWa.version);
   await page.__yajesWa.sendText("966559577588", "hi");
   check("text send waits for the server acknowledgement", wpp.sent[0].opts.waitForAck === true, wpp.sent[0].opts);
   const png = "data:image/png;base64,iVBORw0KGgo=";
@@ -188,7 +201,61 @@ async function bridgeTests() {
   page = newPage(fakeWpp({ onWhatsApp: owner }));
   page.__yajesWa = { version: 1, run: () => "started", take: () => null };
   vm.runInContext(bridgeSource, page);
-  check("version 1 bridge is replaced by version 2", page.__yajesWa.version === 2 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
+  check("version 1 bridge is replaced by version 3", page.__yajesWa.version === 3 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
+  page = newPage(fakeWpp({ onWhatsApp: owner }));
+  page.__yajesWa = { version: 2, run: () => "started", take: () => null, _results: {} };
+  vm.runInContext(bridgeSource, page);
+  check("version 2 bridge is replaced by version 3 (takeAcks)", page.__yajesWa.version === 3 && typeof page.__yajesWa.takeAcks === "function", page.__yajesWa.version);
+
+  // 1.0.19 (bridge version 3): delivered / read ticks, listening only.
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  check("ack listener hooked once at load", (wpp.listeners["chat.msg_ack_change"] || []).length === 1, Object.keys(wpp.listeners));
+  r = await page.__yajesWa.sendText("966559577588", "hi");
+  check("sent answer unchanged, with the message key", r.state === "sent" && r.id === "true_966559577588@c.us_ABC" && r.key === "ABC" && r.ack === 1, r);
+  check("no ticks before WhatsApp reports any", page.__yajesWa.takeAcks() === "[]");
+  wpp.fire("chat.msg_ack_change", { ack: 2, ids: [{ id: "ABC", fromMe: true, _serialized: "true_123@lid_ABC" }] });
+  wpp.fire("chat.msg_ack_change", { ack: 3, ids: [{ id: "ABC", fromMe: true }, { id: "XYZ", fromMe: true }] });
+  wpp.fire("chat.msg_ack_change", { ack: 2, ids: [{ id: "ABC", fromMe: true }] });
+  wpp.fire("chat.msg_ack_change", { ack: 3, ids: [{ id: "THEIRS", fromMe: false }] });
+  wpp.fire("chat.msg_ack_change", { ack: 1, ids: [{ id: "LOW", fromMe: true }] });
+  wpp.fire("chat.msg_ack_change", null);
+  wpp.fire("chat.msg_ack_change", { ack: 3, ids: [null, "true_9665@c.us_STR"] });
+  let acks = JSON.parse(page.__yajesWa.takeAcks());
+  const ackMap = Object.fromEntries(acks);
+  check("acks: highest kept, others' and ack 1 ignored, bad events ignored", ackMap.ABC === 3 && ackMap.XYZ === 3 && ackMap.STR === 3 && !ackMap.THEIRS && !ackMap.LOW && acks.length === 3, acks);
+  check("acks buffer is emptied by takeAcks", page.__yajesWa.takeAcks() === "[]");
+  for (let i = 0; i < 3100; i++) wpp.fire("chat.msg_ack_change", { ack: 2, ids: [{ id: "M" + i, fromMe: true }] });
+  check("acks buffer is capped", JSON.parse(page.__yajesWa.takeAcks()).length === 3000);
+  check("messageKey of serialized ids", page.__yajesWa.messageKey("true_966500000000@c.us_3EB0AA") === "3EB0AA" && page.__yajesWa.messageKey({ id: "K1" }) === "K1" && page.__yajesWa.messageKey("") === "");
+  const noEvents = fakeWpp({ onWhatsApp: owner });
+  delete noEvents.on;
+  page = newPage(noEvents);
+  r = await page.__yajesWa.sendText("966559577588", "hi");
+  check("wa-js without events: send still sent, takeAcks empty", r.state === "sent" && page.__yajesWa.takeAcks() === "[]", r);
+
+  // Typing before a send: only when asked, never fails a send.
+  wpp = fakeWpp({ onWhatsApp: owner });
+  page = newPage(wpp);
+  await page.__yajesWa.sendText("966559577588", "hi");
+  check("no typing unless asked (off by default)", wpp.typing.length === 0, wpp.typing);
+  r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 2500 });
+  check("typing shown before the send for the asked time", r.state === "sent" && r.typed === true && wpp.typing.length === 1 && wpp.typing[0].ms === 2500 && wpp.typing[0].id === "966559577588@c.us" && wpp.sent.length === 2, { r, typing: wpp.typing });
+  r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 999999 });
+  check("typing is capped at 15 s", wpp.typing[1].ms === 15000, wpp.typing[1]);
+  r = await page.__yajesWa.sendText("966500000000", "hi", { typingMs: 2000 });
+  check("no typing for a number without WhatsApp", r.state === "no" && wpp.typing.length === 2, r);
+  await page.__yajesWa.sendFile("966561707319", { data: "data:image/png;base64,AA==", type: "image" }, { typingMs: 1000 });
+  check("typing before a file too", wpp.typing.length === 3, wpp.typing);
+  wpp = fakeWpp({ onWhatsApp: owner, typingThrows: "chat not found" });
+  page = newPage(wpp);
+  r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 1000 });
+  check("typing that fails -> message still sent", r.state === "sent" && r.typed === false && wpp.sent.length === 1, r);
+  const noTyping = fakeWpp({ onWhatsApp: owner });
+  delete noTyping.chat.markIsComposing;
+  page = newPage(noTyping);
+  r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 1000 });
+  check("wa-js without typing -> message still sent", r.state === "sent" && r.typed === false, r);
 }
 
 // wa-probe.js: the one look at the page that WaReadiness classifies. Mock documents for each WhatsApp Web state.
