@@ -104,6 +104,15 @@ public static class ContactFileImporter
 		"الاسم", "اسم", "الاسم الكامل", "اسم العميل", "العميل", "الإسم", "إسم"
 	};
 
+	/// <summary>1.0.19: the shop / business name of a lead file (Yaajes Data and Google Maps exports: "Business Name" /
+	/// "اسم النشاط"). Used for {NAME} when the file has no person name column (a person name or First name wins, so an
+	/// Outlook file's "Company" column never replaces the contact's name).</summary>
+	private static readonly string[] BusinessNameWords =
+	{
+		"business name", "business", "company name", "company", "shop name", "store name", "place name", "organization name",
+		"اسم النشاط", "النشاط التجاري", "اسم المحل", "المحل", "اسم المتجر", "المتجر", "اسم الشركة", "الشركة", "اسم المنشأة", "المنشأة"
+	};
+
 	private static readonly string[] CityWords = { "city", "town", "city name", "المدينة", "مدينة", "المدينه", "مدينه", "البلدة" };
 
 	private static readonly string[] TagWords =
@@ -209,7 +218,7 @@ public static class ContactFileImporter
 				{
 					continue;
 				}
-				if (column != phoneColumn && column != nameColumn && HeaderMatches(header[column], PhoneWords) && !HeaderMatches(header[column], TypeWords))
+				if (column != phoneColumn && column != nameColumn && HeaderMatches(header[column], PhoneWords) && !HeaderMatches(header[column], TypeWords) && !IsLinkColumn(rows, first, column))
 				{
 					phoneColumns.Add(column);
 				}
@@ -449,6 +458,30 @@ public static class ContactFileImporter
 		return false;
 	}
 
+	/// <summary>1.0.19: a column whose filled cells are mostly web links (wa.me/..., api.whatsapp.com/send?phone=..., Google
+	/// Maps links): not a phone column, even when its header says "WhatsApp" and the link holds digits.</summary>
+	private static bool IsLinkColumn(List<string[]> rows, int first, int column)
+	{
+		int sample = Math.Min(rows.Count, first + 200);
+		int filled = 0;
+		int links = 0;
+		for (int index = first; index < sample; index++)
+		{
+			string cell = Cell(rows[index], column);
+			if (cell.Length == 0)
+			{
+				continue;
+			}
+			filled++;
+			string lower = cell.ToLowerInvariant();
+			if (lower.Contains("://") || lower.Contains("wa.me/") || lower.Contains("whatsapp.com/") || lower.StartsWith("www."))
+			{
+				links++;
+			}
+		}
+		return filled > 0 && links * 2 >= filled;
+	}
+
 	private static bool IsPhone(string cell, string countryCode, bool autoPrefix)
 	{
 		if (string.IsNullOrWhiteSpace(cell) || !cell.Any(char.IsDigit))
@@ -467,7 +500,7 @@ public static class ContactFileImporter
 			{
 				continue;
 			}
-			if (HeaderMatches(cell, PhoneWords) || HeaderMatches(cell, NameWords))
+			if (HeaderMatches(cell, PhoneWords) || HeaderMatches(cell, NameWords) || HeaderMatches(cell, BusinessNameWords))
 			{
 				return true;
 			}
@@ -488,6 +521,8 @@ public static class ContactFileImporter
 		int sample = Math.Min(rows.Count, first + 400);
 		int best = -1;
 		double bestScore = 0;
+		int bestLink = -1;
+		double bestLinkScore = 0;
 		for (int column = 0; column < width; column++)
 		{
 			int filled = 0;
@@ -514,6 +549,17 @@ public static class ContactFileImporter
 			double coverage = (double)valid / total;
 			bool named = header != null && column < header.Length && HeaderMatches(header[column], PhoneWords);
 			double score = ratio * 0.6 + coverage * 0.4 + (named ? 0.3 : 0);
+			// 1.0.19: a WhatsApp link column (wa.me/...) holds the same number as the phone column; it is only used when
+			// nothing else in the file has phone numbers.
+			if (IsLinkColumn(rows, first, column))
+			{
+				if (score > bestLinkScore)
+				{
+					bestLinkScore = score;
+					bestLink = column;
+				}
+				continue;
+			}
 			// A column of long ID numbers can look like phones; one with only a few valid numbers is not the phone column.
 			if (!named && ratio < 0.3)
 			{
@@ -525,7 +571,7 @@ public static class ContactFileImporter
 				best = column;
 			}
 		}
-		return best;
+		return best >= 0 ? best : bestLink;
 	}
 
 	private static int FindNameColumn(List<string[]> rows, int first, int width, string[] header, int phoneColumn, out int lastNameColumn)
@@ -561,6 +607,13 @@ public static class ContactFileImporter
 				return firstName;
 			}
 			lastNameColumn = -1;
+			for (int column = 0; column < header.Length; column++)
+			{
+				if (column != phoneColumn && HeaderMatches(header[column], BusinessNameWords))
+				{
+					return column;
+				}
+			}
 			// A header row whose other columns are named something else (city, notes): no name column.
 			bool anyNamed = header.Where((cell, column) => column != phoneColumn).Any(cell => !string.IsNullOrWhiteSpace(cell));
 			if (anyNamed)

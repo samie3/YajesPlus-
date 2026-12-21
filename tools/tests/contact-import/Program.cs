@@ -95,6 +95,27 @@ namespace ContactImportTests
 			ContactImportGuess ag = ContactFileImporter.Guess(arabic, "966", true);
 			Check("arabic headers", ag.Mapping.HasHeader && ag.Mapping.Phone == 1 && ag.Mapping.Name == 0 && ag.Mapping.City == 2 && ag.Mapping.Tags == 3, ag.Mapping.Phone + " " + ag.Mapping.Name + " " + ag.Mapping.City + " " + ag.Mapping.Tags);
 
+			// 1.0.19: Yaajes Data lead export: "Business Name" fills {NAME}; the WhatsApp link column is not a phone column.
+			ContactFileTable yd = Csv("Business Name,Phone,WhatsApp,City,Sector,Google Maps Link\nMat3am Al Noor,+966 50 123 4567,https://wa.me/966501234567,Riyadh,Restaurant,https://maps.google.com/?cid=1\nCafe Two,0551112222,https://wa.me/966551112222,Jeddah,Cafe,https://maps.google.com/?cid=2\n");
+			ContactImportGuess ydg = ContactFileImporter.Guess(yd, "966", true);
+			Check("yaajes data: phone column", ydg.Mapping.Phone == 1, ydg.Mapping.Phone.ToString());
+			Check("yaajes data: business name column", ydg.Mapping.Name == 0, ydg.Mapping.Name.ToString());
+			ContactFileImportResult ydr = ContactFileImporter.Import(yd, null, 1000, "966", true, ydg.Mapping, null);
+			Check("yaajes data: names filled", ydr.Contacts.Count == 2 && ydr.Contacts[0].Name == "Mat3am Al Noor" && ydr.Contacts[1].Name == "Cafe Two", Show(ydr));
+			ContactFileImportResult yda = ContactFileImporter.Import(yd, null, 1000, "966", true, null, null);
+			Check("yaajes data auto: names filled, links not read as phones", yda.Contacts.Count == 2 && yda.Contacts[0].Name == "Mat3am Al Noor" && yda.Duplicates == 0 && yda.ExtraHeaders.Contains("WhatsApp"), Show(yda) + " " + string.Join("|", yda.ExtraHeaders));
+			ContactFileTable yda2 = Csv("#,اسم النشاط,رقم الجوال,واتساب,المدينة\n1,مطعم النور,0501234567,https://wa.me/966501234567,الرياض\n");
+			ContactImportGuess ydg2 = ContactFileImporter.Guess(yda2, "966", true);
+			Check("yaajes data arabic: phone and name", ydg2.Mapping.Phone == 2 && ydg2.Mapping.Name == 1 && ydg2.Mapping.City == 4, ydg2.Mapping.Phone + " " + ydg2.Mapping.Name + " " + ydg2.Mapping.City);
+			ContactFileTable onlyLinks = Csv("Business Name,WhatsApp\nShop,https://wa.me/966501234567\n");
+			ContactImportGuess olg = ContactFileImporter.Guess(onlyLinks, "966", true);
+			Check("only a link column: still used for the number", olg.Mapping.Phone == 1, olg.Mapping.Phone.ToString());
+			ContactFileImportResult olr = ContactFileImporter.Import(onlyLinks, null, 1000, "966", true, olg.Mapping, null);
+			Check("only a link column: number read from the link", olr.Contacts.Count == 1 && olr.Contacts[0].Number == "966501234567" && olr.Contacts[0].Name == "Shop", Show(olr) + (olr.Contacts.Count > 0 ? " " + olr.Contacts[0].Number : ""));
+			ContactFileTable outlook = Csv("First Name,Last Name,Company,Mobile Phone\nAli,Saleh,Acme,0501234567\n");
+			ContactFileImportResult outr = ContactFileImporter.Import(outlook, null, 1000, "966", true, null, null);
+			Check("person name wins over company", outr.Contacts.Count == 1 && outr.Contacts[0].Name.StartsWith("Ali"), outr.Contacts.Count > 0 ? outr.Contacts[0].Name : Show(outr));
+
 			// 50k rows: preview stays quick.
 			StringBuilder big = new StringBuilder("Name,Phone,City\n");
 			for (int i = 0; i < 50000; i++)
