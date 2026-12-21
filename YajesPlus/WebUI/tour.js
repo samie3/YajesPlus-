@@ -13,7 +13,8 @@
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
     campaigns: [".panel-tabs", ".card:has(.steps)", "#launch-panel", ".pace-card", ".card:has([data-action=stop-campaign])"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
-    settings: [".settings-nav", ".card:has(#profile-name)", ".segmented:has([data-language])", ".lang-switch"],
+    // UX 2.0: Settings opens on the Control center; its Workspace card stands in for the profile card of General.
+    settings: [".settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
     // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
     integrations: ['.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
     tools: ["#tool-search", ".tool-categories", ".tool-grid .tool-card", ".tool-grid .favorite-button"],

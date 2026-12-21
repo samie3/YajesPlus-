@@ -52,7 +52,7 @@
   let toolQuery = "";
   let toolCategory = "all";
   let toolFavoritesOnly = false;
-  let settingsTab = "general";
+  let settingsTab = "overview";
   let accountsCache = null;
   let loadingAccounts = false;
   const CONTACT_CSV_PAGE_SIZE = 50;
@@ -1985,12 +1985,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function accounts() {
+    ccLoad(false);
     const list = accountsCache || [];
     const conn = connectionCopy();
     const key = connectionKey();
     const connected = key === "connected";
-    const chipKind = connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "neutral";
-    const chip = `<span class="status-chip ${chipKind}"><span class="status-dot ${key}"></span>${esc(connectionValue())}</span>`;
     const rows = list.map((account) => {
       const name = account.name || account.sessionName || "—";
       // Skip the Arabic article so "المبيعات" shows م, not ا.
@@ -1998,7 +1997,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="account-card">
         <div class="account-avatar">${esc(letter.toUpperCase())}</div>
         <div class="account-copy"><strong><span class="truncate">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>${account.proxy ? `<small>${esc(t("accounts.proxy"))}: <bdi dir="ltr">${esc(account.proxy)}</bdi></small>` : ""}</div>
-        ${account.isDefault ? chip : ""}
+        <span class="cc-chips">${ccAccountChips(account, true)}</span>
         <div class="account-actions">
           ${account.isDefault ? "" : `<button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" aria-label="${esc(t("accounts.setDefault"))}">${icon("star")}</button>`}
           <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxyTitle"))}" aria-label="${esc(t("accounts.proxyTitle"))}">${icon("server")}</button>
@@ -2021,8 +2020,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
           : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2></div>
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}</div>
       ${body}
+      <div class="cc-tiles">
+        <button type="button" class="cc-tile" data-route="warm-up"><span class="cc-link-icon">${icon("flame")}</span><span class="cc-link-copy"><strong>${esc(t("cc.warm.accounts"))}</strong><small>${esc(t("cc.tile.warm"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-route="safety"><span class="cc-link-icon">${icon("shield")}</span><span class="cc-link-copy"><strong>${esc(t("cc.safety.open"))}</strong><small>${esc(t("cc.tile.safety"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-action="open-control-center"><span class="cc-link-icon">${icon("gauge")}</span><span class="cc-link-copy"><strong>${esc(t("cc.tab"))}</strong><small>${esc(t("cc.tile.control"))}</small></span>${icon("chevron")}</button>
+      </div>
     </div>`;
   }
 
@@ -2591,7 +2595,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!auto) toast(error.message || t("settings.updateFailed"), "error");
     }).finally(() => {
       updateCheckInFlight = false;
-      if (route === "settings" && settingsTab === "about") render();
+      if (route === "settings" && (settingsTab === "about" || settingsTab === "overview")) render();
     });
   }
 
@@ -2634,7 +2638,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     google = Object.assign({}, google, next);
     googleLoaded = true;
     if (google.connected) googleReview = false;
-    if (route === "settings" && settingsTab === "integrations") render();
+    if (route === "settings" && (settingsTab === "integrations" || settingsTab === "overview")) render();
   }
 
   function loadGoogleStatus() {
@@ -2901,12 +2905,281 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   }
 
+  // ----- UX 2.0: Control center (Settings › Control center, and the health chips on Accounts) -----
+  // One screen for accounts, safety and setup. Everything shown comes from the app: the connection the app already
+  // tracks (WaReadiness, through state.connection), list-accounts, warm-up.accounts (which account windows are open),
+  // warm-up.state, safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
+  // saved key) as on its own tab, so nothing is saved twice or in a new place.
+  const cc = { loading: false, loaded: false, at: 0, safety: null, warm: null, open: null, busy: false };
+
+  function ccShown() {
+    return route === "accounts" || (route === "settings" && settingsTab === "overview");
+  }
+
+  function ccRender() {
+    if (ccShown()) render();
+  }
+
+  function ccLoad(force) {
+    if (cc.loading || (!force && cc.loaded && Date.now() - cc.at < 15000)) return;
+    cc.loading = true;
+    // Deferred: this runs while a page is being drawn, and loadAccounts draws on its own.
+    setTimeout(() => {
+      if (accountsCache === null && !loadingAccounts) loadAccounts();
+      if (route === "settings" && !googleLoaded) loadGoogleStatus();
+    }, 0);
+    const quiet = (promise) => promise.then((data) => data || null, () => null);
+    const wantSafety = route === "settings";
+    Promise.all([
+      wantSafety ? quiet(bridge.send("safety.state", {}, 15000)) : Promise.resolve(cc.safety),
+      wantSafety ? quiet(bridge.send("warm-up.state", { isGroup: false }, 15000)) : Promise.resolve(cc.warm),
+      quiet(bridge.send("warm-up.accounts", {}, 15000))
+    ]).then((results) => {
+      if (results[0]) cc.safety = results[0];
+      if (results[1]) cc.warm = results[1];
+      if (results[2] && Array.isArray(results[2].accounts)) {
+        cc.open = {};
+        results[2].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
+      }
+      cc.loaded = true;
+      cc.at = Date.now();
+    }).finally(() => {
+      cc.loading = false;
+      ccRender();
+    });
+  }
+
+  function ccChip(kind, iconName, text) {
+    return `<span class="cc-chip ${kind || ""}">${iconName ? icon(iconName) : ""}<span>${esc(text)}</span></span>`;
+  }
+
+  // Health of one account: the default account is the one the app watches (connected / QR / connecting / offline);
+  // for every account, whether its WhatsApp window is open now (the same "open" the warm-up page shows).
+  function ccAccountChips(account, noProxy) {
+    const chips = [];
+    if (account.isDefault) {
+      const key = connectionKey();
+      chips.push(`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionValue())}</span></span>`);
+    }
+    if (cc.open && Object.prototype.hasOwnProperty.call(cc.open, account.sessionId || "")) {
+      chips.push(cc.open[account.sessionId] ? ccChip("", "", t("cc.accounts.open")) : ccChip("muted", "", t("cc.accounts.closed")));
+    }
+    if (account.proxy && !noProxy) chips.push(ccChip("muted", "server", t("accounts.proxy")));
+    return chips.join("");
+  }
+
+  function ccAccountLetter(name) {
+    // Skip the Arabic article so "المبيعات" shows م, not ا.
+    return (Array.from(String(name || "").trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?").toUpperCase();
+  }
+
+  function ccAccountsCard() {
+    const list = accountsCache || [];
+    const key = connectionKey();
+    const connected = key === "connected";
+    const shown = list.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)).slice(0, 4);
+    const rows = shown.map((account) => {
+      const name = account.name || account.sessionName || "—";
+      return `<div class="cc-account">
+        <span class="account-avatar">${esc(ccAccountLetter(name))}</span>
+        <span class="cc-account-copy"><strong><span class="truncate" dir="auto">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>
+          <span class="cc-chips">${ccAccountChips(account)}</span></span>
+        <button type="button" class="button ghost small" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}${esc(t("cc.accounts.openBtn"))}</button>
+      </div>`;
+    }).join("");
+    const more = list.length > shown.length ? `<div class="cc-more">${esc(t("cc.accounts.more", { count: num(list.length - shown.length) }))}</div>` : "";
+    const body = accountsCache === null
+      ? `<div class="empty-inline">${esc(t("common.loading"))}</div>`
+      : list.length
+        ? `<div class="cc-accounts">${rows}</div>${more}`
+        : `<div class="cc-empty">${icon("device")}<div><strong>${esc(t("cc.accounts.empty"))}</strong><small>${esc(t("cc.accounts.emptyBody"))}</small></div></div>`;
+    const count = list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) });
+    const headChip = !list.length ? "" : ccChip(connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "muted", "", count);
+    const connect = connected ? "" : `<button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-accounts-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("device")}</span><h2 id="cc-accounts-title">${esc(t("cc.accounts.title"))}</h2>${headChip}</header>
+      ${body}
+      <footer class="cc-card-foot">${connect}<button type="button" class="button ghost small" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="accounts">${esc(t("cc.accounts.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccSafetyCard() {
+    const adv = state.advanced || {};
+    const s = cc.safety;
+    const pace = state.campaign.pace;
+    let status = `<div class="empty-inline">${esc(t(cc.loaded ? "cc.safety.unavailable" : "common.loading"))}</div>`;
+    if (s) {
+      const paused = s.paused === true;
+      const cap = Math.max(1, Number(s.dailyCap) || 80);
+      const sent = Math.max(0, Number(s.sentToday) || 0);
+      const pct = Math.min(100, Math.round(sent / cap * 100));
+      const left = Math.max(0, cap - sent);
+      status = `<div class="cc-safety ${paused ? "paused" : "active"}">
+          <span class="cc-safety-icon">${icon(paused ? "pause" : "shield")}</span>
+          <span class="cc-safety-copy"><strong>${esc(t(paused ? "cc.safety.pausedTitle" : "cc.safety.active"))}</strong><small>${esc(t(paused ? "cc.safety.pausedBody" : "cc.safety.activeBody"))}</small></span>
+          <button type="button" class="button ${paused ? "primary" : "secondary"} small" data-action="${paused ? "cc-safety-resume" : "cc-safety-pause"}" ${cc.busy ? "disabled" : ""}>${icon(paused ? "play" : "pause")}${esc(t(paused ? "cc.safety.resume" : "cc.safety.pause"))}</button>
+        </div>
+        <div class="cc-meter" role="group" aria-label="${esc(t("cc.safety.today"))}">
+          <div class="cc-meter-top"><span>${esc(t("cc.safety.today"))}</span><strong><bdi dir="ltr">${esc(num(sent))} / ${esc(num(cap))}</bdi></strong></div>
+          <div class="cc-meter-bar${pct >= 100 ? " full" : pct >= 80 ? " high" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${sent}"><span style="width:${pct}%"></span></div>
+          <small>${esc(left ? t("cc.safety.capLeft", { count: num(left) }) : t("cc.safety.capReached"))}</small>
+        </div>`;
+    }
+    const presets = ["safe", "normal", "fast"].map((preset) => {
+      const active = pace.preset === preset;
+      const values = PACE_PRESETS[preset];
+      return `<button type="button" role="radio" aria-checked="${active}" class="cc-pace${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
+        <span class="cc-pace-icon">${icon(preset === "safe" ? "shield" : preset === "normal" ? "gauge" : "bolt")}</span>
+        <strong>${esc(paceName(preset))}</strong>
+        <small><bdi dir="ltr">${esc(num(values.waitFrom))}–${esc(num(values.waitTo))}</bdi> ${esc(t("pace.seconds"))}</small>
+      </button>`;
+    }).join("");
+    const customNote = pace.preset === "custom" ? `<div class="notice mt-8">${icon("gauge")}<span>${esc(t("pace.customActive", { detail: paceDetail(pace) }))}</span></div>` : "";
+    const rule = (id, checked, label, desc, iconName) => `<label class="cc-rule" title="${esc(desc)}"><span class="cc-rule-icon">${icon(iconName)}</span><span class="cc-rule-copy"><strong>${esc(label)}</strong><small>${esc(desc)}</small></span>${switchControl(id, checked, label)}</label>`;
+    const days = num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays);
+    return `<section class="card cc-card" aria-labelledby="cc-safety-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("shield")}</span><h2 id="cc-safety-title">${esc(t("cc.safety.title"))}</h2></header>
+      ${status}
+      <div class="cc-sub">${esc(t("cc.pace"))}</div>
+      <div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div>
+      ${customNote}
+      <div class="cc-sub">${esc(t("cc.rules"))}</div>
+      <div class="cc-rules">
+        ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
+        ${rule("adv-skip-sent", adv.skipSent === true, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
+        ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
+      </div>
+      <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
+    </section>`;
+  }
+
+  function ccGoogleCard() {
+    const g = google;
+    let chip = ccChip("muted", "", t("cc.google.off"));
+    let sub = t("google.statusOff");
+    let action = `<button type="button" class="button secondary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.connect"))}</button>`;
+    if (!googleLoaded) { chip = ""; sub = t("common.loading"); action = ""; }
+    else if (g.available === false) { chip = ""; sub = t("google.statusUnavailable"); action = ""; }
+    else if (g.connecting) { chip = ccChip("warning", "", t("google.waiting")); sub = t("google.statusWaiting"); action = `<button type="button" class="button ghost small" data-action="google-cancel">${esc(t("modal.cancel"))}</button>`; }
+    else if (g.needsReconnect) { chip = ccChip("danger", "alert", t("google.chipExpired")); sub = t("google.statusExpired"); action = `<button type="button" class="button primary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.reconnect"))}</button>`; }
+    else if (g.connected) { chip = ccChip("success", "check", t("google.chipOn")); sub = g.email || t("google.statusOnNoEmail"); action = ""; }
+    const later = g.incremental !== false;
+    const feature = (key, ok) => {
+      const on = g.connected && ok;
+      const note = !g.connected ? "" : ok ? "" : later ? t("cc.google.later") : t("cc.google.missing");
+      return `<span class="cc-feature${on ? " on" : ""}" title="${esc(note || t("google.f." + key))}">${icon(on ? "check" : key === "contacts" ? "contacts" : key === "calendar" ? "calendar" : "layers")}<span>${esc(t("google.f." + key))}</span>${note ? `<small>${esc(note)}</small>` : ""}</span>`;
+    };
+    return `<section class="card cc-card" aria-labelledby="cc-google-title">
+      <header class="cc-card-head"><span class="cc-card-icon g">${GOOGLE_LOGO}</span><div class="cc-card-titles"><h2 id="cc-google-title">${esc(t("google.menu.title"))} ${betaBadge()}</h2><small dir="auto">${esc(sub)}</small></div>${chip}</header>
+      ${g.available === false ? "" : `<div class="cc-features">${feature("contacts", g.contacts || g.contactsRead)}${feature("calendar", g.calendar)}${feature("sheets", g.sheets)}</div>`}
+      <footer class="cc-card-foot">${action}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="integrations">${esc(t("cc.google.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWarmCard() {
+    const w = cc.warm;
+    const list = accountsCache || [];
+    const openCount = cc.open ? Object.keys(cc.open).filter((id) => cc.open[id]).length : 0;
+    let chip = "";
+    let line = t(cc.loaded ? "cc.warm.idle" : "common.loading");
+    if (w) {
+      const active = !!(w.running || w.starting);
+      const sent = num(Number(w.sent) || 0);
+      if (active && w.paused) { chip = ccChip("warning", "pause", t("cc.warm.pausedChip")); line = t("cc.warm.paused", { sent }); }
+      else if (active) { chip = ccChip("success", "flame", t("cc.warm.runningChip")); line = t("cc.warm.running", { sent }); }
+      else { chip = ccChip("muted", "", t("cc.warm.idleChip")); line = t("cc.warm.idle"); }
+    }
+    const opened = cc.open && list.length ? `<small class="cc-line">${esc(t("cc.warm.openCount", { open: num(openCount), total: num(list.length) }))}</small>` : "";
+    const needTwo = accountsCache !== null && list.length < 2 ? `<div class="notice mt-8">${icon("info")}<span>${esc(t("cc.warm.needTwo"))}</span></div>` : "";
+    return `<section class="card cc-card" aria-labelledby="cc-warm-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("flame")}</span><h2 id="cc-warm-title">${esc(t("cc.warm.title"))}</h2>${chip}</header>
+      <p class="cc-text">${esc(t("cc.warm.body"))}</p>
+      <div class="cc-line-row"><strong>${esc(line)}</strong>${opened}</div>
+      ${needTwo}
+      <footer class="cc-card-foot"><button type="button" class="button secondary small" data-route="warm-up">${icon("flame")}${esc(t("cc.warm.accounts"))}</button><button type="button" class="button ghost small" data-route="group-warm-up">${icon("group")}${esc(t("cc.warm.groups"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWorkspaceCard() {
+    const dark = prefs.theme === "dark";
+    const info = updateInfo;
+    let update = "";
+    if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
+    else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
+    else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
+    const updateButton = info && info.available
+      ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
+      : `<button type="button" class="button ghost small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-ws-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
+      <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
+      <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
+      <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
+      <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
+    </section>`;
+  }
+
+  function ccAllSettingsCard() {
+    const items = [
+      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
+      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
+      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
+      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
+      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
+    ];
+    return `<section class="card cc-card" aria-labelledby="cc-all-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
+      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
+    </section>`;
+  }
+
+  // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
+  function ccNextAction() {
+    if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    if (cc.safety && cc.safety.paused === true) return `<button type="button" class="button primary" data-action="cc-safety-resume">${icon("play")}${esc(t("cc.safety.resumeAll"))}</button>`;
+    if (updateInfo && updateInfo.available) return `<button type="button" class="button primary" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`;
+    return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
+  }
+
+  function ccStatusChips() {
+    const key = connectionKey();
+    const chips = [`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionCopy().title)}</span></span>`];
+    if (cc.safety) chips.push(cc.safety.paused ? ccChip("warning", "pause", t("cc.chip.paused")) : ccChip("success", "shield", t("cc.chip.protect")));
+    if (googleLoaded && google.available !== false) {
+      chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
+    }
+    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
+    return `<div class="cc-status" role="status">${chips.join("")}</div>`;
+  }
+
+  function controlCenterHtml() {
+    ccLoad(false);
+    return `${ccStatusChips()}
+      <div class="cc-grid">
+        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
+        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+      </div>`;
+  }
+
+  function ccSafetyToggle(pause) {
+    if (cc.busy) return;
+    cc.busy = true;
+    bridge.send(pause ? "safety.pause-all" : "safety.resume-all", {}).then((data) => {
+      if (data) cc.safety = data;
+      toast(t(pause ? "cc.safety.pausedTitle" : "cc.safety.active"), pause ? "info" : "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+      cc.busy = false;
+      ccRender();
+    });
+  }
+
   // Settings tabs (1.0.12): General (profile, language, look) / Sending / Connections / Maps / Advanced (activity
   // and reports) / About. Older tab ids still open the tab that now holds their content.
   const SETTINGS_TAB_ALIASES = { appearance: "general", activity: "advanced", connections: "integrations" };
 
   function settings() {
     const tabs = [
+      { id: "overview", label: t("cc.tab"), icon: "gauge" },
       { id: "general", label: t("settings.general"), icon: "settings" },
       { id: "sending", label: t("settings.tabSending"), icon: "campaigns" },
       { id: "integrations", label: t("settings.tabConnections"), icon: "plug" },
@@ -2915,11 +3188,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "about", label: t("settings.about"), icon: "info" }
     ];
     settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
-    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
+    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "overview";
     let body = "";
     let bodyClass = "";
     const adv = state.advanced || {};
-    if (settingsTab === "general") {
+    if (settingsTab === "overview") {
+      body = controlCenterHtml();
+      bodyClass = "cc-body";
+    } else if (settingsTab === "general") {
       const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
           <div class="avatar-preview">${avatarHtml()}</div>
           <div class="avatar-copy">
@@ -3006,7 +3282,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div></section>`;
     }
     return `<div class="page narrow">
-      ${header("settings.title", "settings.subtitle", "")}
+      ${header("settings.title", "settings.subtitle", settingsTab === "overview" ? ccNextAction() : "")}
       <div class="settings-layout">
         <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
         <div class="settings-body${bodyClass ? " " + bodyClass : ""}">${body}</div>
@@ -3056,6 +3332,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function saveSkipSent(enabled) {
     bridge.send("save-skip-sent", { enabled: !!enabled }).then((data) => {
       state.advanced = Object.assign({}, state.advanced, { skipSent: !!(data && data.skipSent !== undefined ? data.skipSent : enabled) });
+      cc.at = 0; // the Safety Center cooldown is this same switch; read it again on the control center
+      if (route === "settings" && settingsTab === "overview") ccLoad(true);
       toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
       if (route === "campaigns") renderLaunchPanel();
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -3851,11 +4129,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     bridge.send("list-accounts", {}).then((data) => {
       accountsCache = Array.isArray(data.accounts) ? data.accounts : [];
       loadingAccounts = false;
-      if (route === "accounts") render();
+      ccRender();
     }).catch(() => {
       loadingAccounts = false;
       accountsCache = [];
-      if (route === "accounts") render();
+      ccRender();
     });
   }
 
@@ -4148,6 +4426,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         navigate("settings");
         break;
       case "set-pace": savePace(element.getAttribute("data-pace") || "normal"); break;
+      case "cc-safety-pause": ccSafetyToggle(true); break;
+      case "open-control-center": settingsTab = "overview"; navigate("settings"); break;
+      case "cc-safety-resume": ccSafetyToggle(false); break;
       case "save-custom-pace": saveCustomPace(); break;
       case "launch-when": launch.when = element.getAttribute("data-value") === "later" ? "later" : "now"; renderLaunchPanel(); break;
       case "launch-rotate": launch.rotate = element.getAttribute("data-value") !== "all"; launch.advancedOpen = true; renderLaunchPanel(); break;
