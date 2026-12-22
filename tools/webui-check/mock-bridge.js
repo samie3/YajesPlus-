@@ -1,0 +1,92 @@
+// Mocked WebView2 bridge for checking the Web UI in a normal browser (tools/webui-check/check.py).
+// Answers every bridge command with plausible data; nothing here ships with the app.
+(function () {
+  "use strict";
+  var AR = ["أحمد العتيبي", "سارة القحطاني", "خالد الدوسري", "نورة الحربي", "شركة المدار التجارية", "عبدالرحمن الشمري", "فهد المالكي", "مها الزهراني"];
+  var lang = (window.__MOCK_LANG || "ar");
+  function contacts(n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push({ name: AR[i % AR.length] + (i >= AR.length ? " " + i : ""), phone: "9665" + String(10000000 + i * 7919).slice(0, 8), rowIndex: i });
+    return out;
+  }
+  var tools = [
+    ["GrabGroupMembers", "Get Group Members", "Collect"], ["GrabActiveGroupMembers", "Active Group Members", "Collect"], ["ContactListGrabber", "Save My Contacts", "Collect"],
+    ["GrabChatList", "Chat List Export", "Collect"], ["PollReport", "Poll Results", "Collect"], ["AutoGroupJoiner", "Group Joiner", "Groups"],
+    ["GetWhatsAppGroupLinksfromweb", "Find Group Links on the Web", "Groups"], ["GroupFinder", "Group Finder", "Groups"], ["BulkGroupGenerator", "Create Groups in Bulk", "Groups"],
+    ["BulkAddGroupMembers", "Add Members in Bulk", "Groups"], ["GroupLinkVerify", "Check Group Links", "Groups"], ["WhatsAppAutoreplyBot", "Auto Reply Bot", "Automate"],
+    ["WhatsAppNumberFilter", "Number Checker", "Automate"], ["WhatsAppWarmer", "Account Warm-up", "Automate"], ["WhatsAppWarmerGroup", "Group Warm-up", "Automate"],
+    ["Scheduler", "Scheduled Sends", "Automate"], ["GoogleMagDataExtractor", "Google Maps Leads", "Leads"], ["WebsiteEmailMobileExtractor", "Website Contact Finder", "Leads"],
+    ["SocialMediaExtractor", "Social Media Finder", "Leads"], ["GoogleContactCSVGenerator", "Google Contacts File", "Leads"], ["AIReply", "AI Reply", "Automate"],
+    ["BroadcastStudio", "Broadcast Studio", "Automate"], ["SavedNumbers", "Saved Numbers", "Collect"], ["GoogleContactsSync", "Google Contacts Sync", "Leads"],
+    ["MessageTemplates", "Message Templates", "Automate"], ["SafetyCenter", "Safety Center", "Automate"]
+  ].map(function (x) { return { id: x[0], title: x[1], summary: x[1], category: x[2] }; });
+  var bigN = Number(window.__MOCK_CONTACTS || 2000);
+  var all = contacts(bigN);
+  var state = {
+    language: lang, version: "1.0.21", webview: "131.0", dataFolder: "C:\\ProgramData\\YajesPlus", connection: "connected", connected: true,
+    counts: { contacts: all.length, groups: 34 }, contacts: all.slice(0, 2000),
+    groups: Array.from({ length: 34 }, function (_, i) { return { name: "مجموعة العملاء " + (i + 1), id: "1203" + i + "@g.us", canSend: i % 3 ? true : (i % 2 ? false : null) }; }),
+    recentChats: Array.from({ length: 12 }, function (_, i) { return { name: AR[i % 8], phone: "96655" + (1000000 + i), isGroup: i % 5 === 0 }; }),
+    messages: { contacts: ["عروض نهاية الأسبوع\n[الاسم الأول]، استفد من خصم {15%|20%|25%} على منتجاتك المفضلة هذا الأسبوع فقط.", "", "", "", ""], groups: ["", "", "", "", ""] },
+    campaign: { attachments: {}, pace: { preset: "safe" } }, running: false, interrupted: [],
+    advanced: { countryCode: "966", skipSent: true, skipSentDays: 14, filterNumbers: true }, tools: tools,
+    links: { site: "https://plus.yaajes.com", termsAr: "https://plus.yaajes.com/terms/", termsEn: "https://plus.yaajes.com/en/terms/" }
+  };
+  var accounts = [{ id: "1", name: "Profile1", sessionName: "Profile1", sessionId: "s1", isDefault: true }, { id: "2", name: "المبيعات", sessionName: "sales", sessionId: "s2", isDefault: false }];
+  var rules = [
+    { index: 0, sender: "السعر", type: "Contains", fallback: false, active: true, messageCount: 1, message: "الأسعار تبدأ من 99 ريال مع خصم 15% هذا الأسبوع.", attachments: 0 },
+    { index: 1, sender: "الموقع", type: "Contains", fallback: false, active: true, messageCount: 1, message: "موقعنا: الرياض - حي العليا، طريق الملك فهد.", attachments: 0 },
+    { index: 2, sender: "التوصيل", type: "Contains", fallback: false, active: true, messageCount: 1, message: "التوصيل متاح لجميع مدن المملكة خلال 24-48 ساعة.", attachments: 0 }
+  ];
+  function leadsRows(n) { var r = []; for (var i = 0; i < n; i++) r.push({ key: "p" + i, title: ["مطعم السنبلة", "مطعم البيك", "مطعم الرومانسية", "مطعم النخيل"][i % 4] + " " + (i + 1), phone: "+9665" + (10000000 + i * 7919), phoneKind: i % 4 ? "mobile" : "landline", category: "مطاعم", address: "حي العليا، الرياض", city: "الرياض", rating: 4.2, reviews: 30 + i, latitude: 24.69 + (i % 20) / 200, longitude: 46.67 + (i % 13) / 200, contacted: i % 7 === 0 }); return r; }
+  function answer(type, payload) {
+    switch (type) {
+      case "ready": return { state: state };
+      case "set-language": state.language = payload.language; setTimeout(function () { push({ type: "state", state: state }); }, 10); return {};
+      case "list-accounts": return { accounts: accounts };
+      case "campaign.launch-info": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, primary: a.isDefault }; }), multiAccount: true, pace: {}, defaultName: "حملة 22 ديسمبر" };
+      case "safety.state": return { paused: false, sentToday: 2, dailyCap: 80, history: [], settings: {} };
+      case "warm-up.state": return { running: false, sent: 0 };
+      case "warm-up.accounts": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, open: a.isDefault }; }) };
+      case "getstarted.state": return { templates: 1, testSent: false, hidden: false };
+      case "campaign-report.list": return { campaigns: [{ id: "c1", name: "عروض الجمعة", status: "done", sent: 120, total: 124, failed: 4, lastRun: new Date().toISOString() }] };
+      case "templates.state": return { customs: [{ id: "t1", name: "عروض نهاية الأسبوع", text: "مرحبا [الاسم]" }], builtins: [] };
+      case "numbers.parse": {
+        var lines = String(payload.text || "").split(/\n/).filter(function (l) { return /\d{7,}/.test(l.replace(/\D/g, "")); });
+        return { count: lines.length, duplicates: 0, invalid: 0, named: 0, numbers: lines.slice(0, 60).map(function (l) { return { number: "966" + l.replace(/\D/g, "").replace(/^(966|0)/, ""), name: l.replace(/[\d+\s-]/g, "").trim(), kind: "mobile" }; }) };
+      }
+      case "numbers.clipboard": return { text: window.__clip || "" };
+      case "campaign-run.state": return { active: false };
+      case "auto-reply.list": return { path: "C:\\ProgramData\\WaAutoreplyRules.json", rules: rules };
+      case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
+      case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
+      case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };
+      case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240 }, { id: "l2", name: "VIP", count: 86 }], last: null, total: all.length };
+      case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0]; }), lists: [] };
+      case "views.list": return { views: [] };
+      case "maps-state": return { state: { engine: { available: true, ready: true }, jobs: [{ id: "j1", name: "عيادات أسنان - مكة", queries: "عيادات أسنان في مكة", places: 215, lastRun: new Date().toISOString() }], stats: { places: 215, jobs: 1, runs: 1 } } };
+      case "leads-view.rows": { var rows = leadsRows(215); var o = payload.offset || 0, l2 = payload.limit || 200; return { total: rows.length, rows: rows.slice(o, o + l2) }; }
+      case "leads-view.facets": return { categories: [{ name: "مطاعم", count: 120 }], cities: [{ name: "الرياض", count: 215 }] };
+      case "google.status": return { available: true, connected: false };
+      case "blocklist.get": return { numbers: [] };
+      case "updates.check": return { configured: true, available: false, latest: "1.0.21" };
+      case "schedules.list": return { schedules: [] };
+      case "auto-reply.save": window.__saved = payload; rules.push({ index: rules.length, sender: payload.sender, type: payload.type, fallback: payload.fallback, active: true, messageCount: 1, message: payload.message, attachments: 0 }); return {};
+      default: return {};
+    }
+  }
+  var listeners = [];
+  function push(data) { listeners.forEach(function (fn) { try { fn({ data: data }); } catch (e) { console.error(e); } }); }
+  window.__mockLog = [];
+  window.chrome = window.chrome || {};
+  window.chrome.webview = {
+    addEventListener: function (name, fn) { if (name === "message") listeners.push(fn); },
+    removeEventListener: function () {},
+    postMessage: function (msg) {
+      window.__mockLog.push(msg.type);
+      var data;
+      try { data = answer(msg.type, msg.payload || {}); } catch (e) { data = {}; }
+      setTimeout(function () { push({ type: "bridgeResponse", id: msg.id, ok: true, data: data }); }, 5);
+    }
+  };
+})();

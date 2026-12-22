@@ -73,6 +73,12 @@
     "leads.exportContactsDesc": "Saves leads with a phone number to your Google account.",
     "leads.exported": "{count} leads exported.",
     "leads.colBusiness": "Business",
+    "leads.colStatus": "Status",
+    "leads.st.ready": "Ready",
+    "leads.st.noPhone": "No phone",
+    "leads.selectShown": "Select the rows shown",
+    "leads.sendSelected": "Send to selected",
+    "leads.mapJump": "Map",
     "leads.colPhone": "Phone",
     "leads.colRating": "Rating",
     "leads.colAddress": "Address",
@@ -222,6 +228,12 @@
     "leads.exportContactsDesc": "يحفظ العملاء الذين لديهم أرقام في حساب Google.",
     "leads.exported": "صُدّر العملاء: {count}.",
     "leads.colBusiness": "النشاط التجاري",
+    "leads.colStatus": "الحالة",
+    "leads.st.ready": "جاهز",
+    "leads.st.noPhone": "بلا رقم",
+    "leads.selectShown": "تحديد الصفوف المعروضة",
+    "leads.sendSelected": "إرسال للمحدد",
+    "leads.mapJump": "الخريطة",
     "leads.colPhone": "الهاتف",
     "leads.colRating": "التقييم",
     "leads.colAddress": "العنوان",
@@ -1285,11 +1297,22 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (withReviews && reviews ? " <small>(" + esc(ui.num(reviews)) + ")</small>" : "") + "</span>";
   }
 
+  // 1.0.21: one 36px line per lead; the number kind and "contacted" are a status dot in their own column.
+  function leadStatus(row, phone) {
+    var kind = row.phoneKind;
+    if (!phone) return '<span class="x21-dot none">' + esc(t("leads.st.noPhone")) + "</span>";
+    if (kind === "landline" || kind === "service" || kind === "invalid") {
+      return '<span class="x21-dot warn" data-tip="' + esc(t("leads.kindTip." + kind)) + '" title="' + esc(t("leads.kindTip." + kind)) + '">' + esc(t("leads.kind." + kind)) + "</span>";
+    }
+    if (row.contacted) return '<span class="x21-dot done lx-contacted">' + esc(t("leads.contacted")) + "</span>";
+    return '<span class="x21-dot ok">' + esc(t("leads.st.ready")) + "</span>";
+  }
+
   function leadRow(index) {
     var row = S.rows[index];
     if (!row) {
       fetchBlock(Math.floor(index / BLOCK));
-      return '<tr class="lx-pending"><td colspan="6"><span class="lx-none">…</span></td></tr>';
+      return '<tr class="lx-pending"><td colspan="7"><span class="lx-none">…</span></td></tr>';
     }
     var phone = phoneText(row);
     var site = websiteUrl(row.website);
@@ -1298,14 +1321,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var maps = mapsUrl(row.link);
     return '<tr data-leads-row="' + index + '" tabindex="0"' + (classes.trim() ? ' class="' + classes.trim() + '"' : "") + ">" +
       '<td class="m20-check"><input type="checkbox" data-leads-select="' + index + '"' + (picked ? " checked" : "") + ' aria-label="' + esc(t("maps20.selectRow", { name: row.title || phone })) + '"></td>' +
-      '<td><div class="lx-biz"><span class="lx-avatar" aria-hidden="true">' + esc(initial(row.title)) + '</span><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
+      '<td><div class="lx-biz"><span class="lx-biz-copy"><span class="lx-biz-name"><bdi>' + esc(row.title || "") + "</bdi></span>" +
       (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
       (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
       "<td>" + (phone
-        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) +
-          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button>" +
-          (row.contacted ? '<span class="badge proxy lx-contacted">' + esc(t("leads.contacted")) + "</span>" : "") + "</span>"
-        : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
+        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '"><bdi>' + esc(phone) + "</bdi></button>" +
+          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button></span>"
+        : '<span class="lx-none">—</span>') + "</td>" +
+      "<td>" + leadStatus(row, phone) + "</td>" +
       "<td>" + ratingHtml(row, true) + "</td>" +
       '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
       '<td class="m20-actions">' +
@@ -1329,8 +1352,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("map") + "</span><h3>" + esc(t("leads.resultsEmpty")) + "</h3><p>" + esc(t("leads.resultsEmptyBody")) + "</p></div></div>";
     }
     return '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="leads-scroll"><table class="lx-table cp-vt lx-vt">' +
-      '<colgroup><col style="width:40px"><col style="width:31%"><col style="width:24%"><col style="width:10%"><col><col style="width:96px"></colgroup>' +
-      '<thead><tr><th class="m20-check"><span class="sr-only">' + esc(t("maps20.colSelect")) + "</span></th><th>" + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + '</th><th class="m20-actions">' + esc(t("maps20.colActions")) + "</th></tr></thead>" +
+      '<colgroup><col style="width:40px"><col style="width:28%"><col style="width:150px"><col style="width:104px"><col style="width:96px"><col><col style="width:72px"></colgroup>' +
+      '<thead><tr><th class="m20-check"><input type="checkbox" data-leads-select-all aria-label="' + esc(t("leads.selectShown")) + '" title="' + esc(t("leads.selectShown")) + '"></th><th>' + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colStatus")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + '</th><th class="m20-actions">' + esc(t("maps20.colActions")) + "</th></tr></thead>" +
       '<tbody id="leads-tbody"></tbody></table></div>' +
       '<div class="table-footer"><span>' + esc(t("leads.count", { total: ui.num(S.total) })) + "</span></div></div>";
   }
@@ -1345,8 +1368,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       return;
     }
     S.list = YAJES.vlist(scroller, {
-      rowHeight: 58,
-      columns: 6,
+      rowHeight: 36,
+      columns: 7,
       count: function () { return S.total; },
       row: leadRow,
       onScroll: function (top) { S.scrollTop = top; }
@@ -1535,7 +1558,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       '<button type="button" class="button ghost small" data-leads-action="sel-clear">' + esc(t("maps20.clearSelection")) + "</button>" +
       '<span class="m20-selbar-end">' +
       '<button type="button" class="button secondary small" data-leads-action="sel-list">' + icon("bookmark") + esc(t("maps20.saveList")) + "</button>" +
-      '<button type="button" class="button primary small" data-keep-primary data-leads-action="sel-campaign">' + icon("campaigns") + esc(t("maps20.campaignSelected")) + "</button>" +
+      '<button type="button" class="button primary small" data-keep-primary data-leads-action="sel-campaign" title="' + esc(t("maps20.campaignSelected")) + '">' + icon("send") + esc(t("leads.sendSelected")) + "</button>" +
       "</span></div>";
   }
 
@@ -1569,7 +1592,9 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var empty = S.loaded && !snap.jobs.length && !Number(snap.stats.places) && !S.query;
     var hasResults = S.total > 0 || filterActive() || Number(snap.stats.places) > 0;
     var headActions = '<span class="m20-head-actions" id="leads-head-actions">' + headerActions() + "</span>";
-    return '<div class="page m20-page">' +
+    // 1.0.21: compact order: one-line Maps search, a one-line summary, then the leads table (search, filters, bulk
+    // select and send inline); the searches and the (foldable) map sit side by side under the table.
+    return '<div class="page m20-page x21-leads">' +
       (typeof ui.audienceHeader === "function"
         ? ui.audienceHeader("leads", "leads.title", "leads.subtitle", headActions) + '<div class="toolbar aud-toolbar"><div class="toolbar-left">' + ui.audienceTabs("leads") + "</div></div>"
         : ui.header("leads.title", "leads.subtitle", headActions)) +
@@ -1578,17 +1603,21 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (empty ? '<div id="leads-body">' + (engineInfo().available ? stepsCard() : emptyHero()) + "</div>" :
         '<div id="leads-body"><div class="card lx-summary m20-summary" id="leads-stats">' + summary(snap) + "</div>" +
         '<div id="leads-next-host">' + finishedBanner() + "</div>" +
+        '<div class="lx-section x21-leads-results"><h2 class="sr-only">' + esc(t("leads.resultsTitle")) + "</h2>" +
+        '<div class="lx-toolbar x21-leads-bar" id="leads-results-tools"' + (hasResults ? "" : " hidden") + ">" +
+        '<label class="search-field">' + icon("search") + '<input id="leads-results-search" type="search" value="' + esc(S.query) + '" placeholder="' + esc(t("leads.resultsSearch")) + '" autocomplete="off"></label>' +
+        '<div class="cp-bar x21-leads-filters" id="leads-filter-bar"' + (hasResults ? "" : " hidden") + ">" + filterBarInner() + "</div>" +
+        '<span class="x21-leads-bar-end">' +
+        '<button class="button ghost small icon-only" data-leads-action="map-jump" data-tip="' + esc(t("lmap.title")) + '" aria-label="' + esc(t("leads.mapJump")) + '">' + icon("map") + "</button>" +
+        '<button class="button secondary small icon-only" data-leads-action="to-contacts" data-tip="' + esc(t("leads.toContacts")) + " — " + esc(t("leads.toContactsTip")) + '" aria-label="' + esc(t("leads.toContacts")) + '">' + icon("contacts") + "</button>" +
+        '<button class="button secondary small" data-leads-action="export" aria-haspopup="menu" aria-expanded="false">' + icon("download") + esc(t("leads.export")) + svg("chevronDown") + "</button>" +
+        "</span></div></div>" +
+        selectionBar() +
+        '<div id="leads-results">' + resultsTable() + "</div>" +
+        '<div class="x21-leads-below">' +
         '<div id="leads-jobs-host">' + jobsSection(snap) + "</div>" +
         '<div id="leads-map-host">' + mapCard() + "</div>" +
-        '<div class="lx-section"><h2>' + esc(t("leads.resultsTitle")) + "</h2>" +
-        '<div class="lx-toolbar" id="leads-results-tools"' + (hasResults ? "" : " hidden") + ">" +
-        '<label class="search-field">' + icon("search") + '<input id="leads-results-search" type="search" value="' + esc(S.query) + '" placeholder="' + esc(t("leads.resultsSearch")) + '" autocomplete="off"></label>' +
-        '<button class="button secondary" data-leads-action="to-contacts" data-tip="' + esc(t("leads.toContactsTip")) + '">' + icon("contacts") + esc(t("leads.toContacts")) + "</button>" +
-        '<button class="button secondary" data-leads-action="export" aria-haspopup="menu" aria-expanded="false">' + icon("download") + esc(t("leads.export")) + svg("chevronDown") + "</button>" +
-        "</div></div>" +
-        '<div class="cp-bar" id="leads-filter-bar"' + (hasResults ? "" : " hidden") + ">" + filterBarInner() + "</div>" +
-        selectionBar() +
-        '<div id="leads-results">' + resultsTable() + "</div></div>") +
+        "</div></div>") +
       "</div>";
   }
 
@@ -2279,6 +2308,12 @@ body.dark .lx-engine.failed{border-color:#5c2420}
   document.addEventListener("change", function (event) {
     var box = event.target;
     if (box && box.hasAttribute && box.hasAttribute("data-leads-select")) toggleSelect(box.getAttribute("data-leads-select"), box.checked);
+    // 1.0.21: the header box ticks (or clears) every row drawn in the list.
+    if (box && box.hasAttribute && box.hasAttribute("data-leads-select-all")) {
+      document.querySelectorAll("#leads-tbody input[data-leads-select]").forEach(function (rowBox) {
+        if (rowBox.checked !== box.checked) { rowBox.checked = box.checked; toggleSelect(rowBox.getAttribute("data-leads-select"), box.checked); }
+      });
+    }
   });
   // Enter in the quick search runs it; typing keeps the text when the page redraws.
   document.addEventListener("keydown", function (event) {
@@ -2406,7 +2441,18 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return;
       case "sel-clear":
         clearSelection();
+        var all = document.querySelector("[data-leads-select-all]");
+        if (all) all.checked = false;
         return;
+      case "map-jump": {
+        if (S.mapCollapsed || !document.getElementById("leads-map-card")) {
+          if (!S.mapCollapsed) S.mapCollapsed = true;
+          toggleMap();
+        }
+        var mapHost = document.getElementById("leads-map-host");
+        if (mapHost) mapHost.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
       case "finished-dismiss":
         S.finished = null;
         renderLive();
@@ -2494,7 +2540,17 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     // UX 2.0: read the number of places once for the Audience chips on Contacts, without toasts.
     loadStats: function () { if (!S.loaded) loadState(false, true); else publishStats(); },
     query: function () { return S.exportJob ? "" : S.query; },
-    jobId: function () { return S.exportJob || ""; }
+    jobId: function () { return S.exportJob || ""; },
+    // 1.0.21: the Audience screen's one-line Maps search; fills the quick search and runs it as if typed here.
+    quickStart: function (what, where) {
+      S.quickWhat = String(what || "");
+      S.quickWhere = String(where || "");
+      var whatField = document.getElementById("m20-what");
+      var whereField = document.getElementById("m20-where");
+      if (whatField) whatField.value = S.quickWhat;
+      if (whereField) whereField.value = S.quickWhere;
+      quickSearch();
+    }
   };
 
   YAJES.registerToolPage("leads", {

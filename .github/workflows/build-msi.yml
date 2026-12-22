@@ -321,13 +321,24 @@ jobs:
           grep -q "github.com/${RELEASES_REPO}/releases/download/${GITHUB_REF_NAME}/YajesPlus-${{ needs.build.outputs.version }}.msi" dist/update.json
           grep -q "releases/download/${GITHUB_REF_NAME}/$(basename dist/YajesPlus-MapsEngine-*.zip)" dist/update.json
 
+      # A version with docs/release-notes/<version>.prerelease is published as a pre-release and not as "latest",
+      # so installed copies (ReleaseFeed reads releases/latest) are not offered it; installed by hand for testing.
+      - name: Pre-release or latest
+        id: channel
+        run: |
+          if [ -f "docs/release-notes/${{ needs.build.outputs.version }}.prerelease" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"; echo "latest=false" >> "$GITHUB_OUTPUT"; echo "Publishing as a pre-release (not latest)"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"; echo "latest=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: softprops/action-gh-release@v2
         with:
           name: Yajes Plus ${{ needs.build.outputs.version }}
           body_path: docs/release-notes/${{ needs.build.outputs.version }}.md
           draft: false
-          prerelease: false
-          make_latest: true
+          prerelease: ${{ steps.channel.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.channel.outputs.latest }}
           fail_on_unmatched_files: true
           files: |
             dist/YajesPlus-${{ needs.build.outputs.version }}.msi
