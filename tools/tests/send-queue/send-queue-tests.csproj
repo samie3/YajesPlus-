@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Crash tests for the sending queue (YajesPlus/SendQueue.cs): a fake campaign is killed in the middle, resumed, and
+       checked for duplicates. Run: dotnet run -c Release (from this folder). Runs in CI ("Send queue tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/SendQueue.cs" Link="src/SendQueue.cs" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+</Project>

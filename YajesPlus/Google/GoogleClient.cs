@@ -36,6 +36,10 @@ public sealed class GoogleClient
 
 	public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
+	/// <summary>Called (on a worker thread) as soon as the browser comes back from Google, before the token exchange,
+	/// so the app can come to the front while the browser shows its "return to Yajes Plus" line.</summary>
+	public Action BrowserReturned { get; set; }
+
 	private bool Ar => arabic();
 
 	private static HttpClient CreateHttp()
@@ -69,8 +73,10 @@ public sealed class GoogleClient
 
 	// ----- Sign-in -------------------------------------------------------------------------
 
-	/// <summary>Opens Google's consent page in the browser and waits for the loopback redirect.</summary>
-	public async Task<GoogleTokens> SignInAsync(Action<string> openBrowser, CancellationToken cancel, string loginHint = "")
+	/// <summary>Opens Google's consent page in the browser and waits for the loopback redirect. <paramref name="extraScopes"/>
+	/// are asked on top of <see cref="GoogleConfig.BaseScopes"/> (incremental authorization: include_granted_scopes keeps
+	/// what was allowed before, so the new grant covers both).</summary>
+	public async Task<GoogleTokens> SignInAsync(Action<string> openBrowser, CancellationToken cancel, string loginHint = "", params string[] extraScopes)
 	{
 		string verifier = GooglePkce.NewVerifier();
 		string state = GooglePkce.RandomUrlSafe(24);
@@ -84,7 +90,7 @@ public sealed class GoogleClient
 				+ "?client_id=" + Uri.EscapeDataString(GoogleConfig.ClientId)
 				+ "&redirect_uri=" + Uri.EscapeDataString(redirect)
 				+ "&response_type=code"
-				+ "&scope=" + Uri.EscapeDataString(string.Join(" ", GoogleConfig.Scopes))
+				+ "&scope=" + Uri.EscapeDataString(string.Join(" ", GoogleConfig.ScopesFor(extraScopes)))
 				+ "&code_challenge=" + GooglePkce.Challenge(verifier)
 				+ "&code_challenge_method=S256"
 				+ "&state=" + state
@@ -93,6 +99,13 @@ public sealed class GoogleClient
 				+ (string.IsNullOrWhiteSpace(loginHint) ? "" : "&login_hint=" + Uri.EscapeDataString(loginHint));
 			openBrowser(url);
 			Dictionary<string, string> query = await WaitForRedirectAsync(listener, cancel).ConfigureAwait(false);
+			try
+			{
+				BrowserReturned?.Invoke();
+			}
+			catch (Exception)
+			{
+			}
 			query.TryGetValue("error", out string error);
 			if (!string.IsNullOrEmpty(error))
 			{
@@ -277,12 +290,19 @@ public sealed class GoogleClient
 		await stream.FlushAsync().ConfigureAwait(false);
 	}
 
-	private static string ResultPage(bool ok)
+	/// <summary>The page the browser shows when Google sends it back to the app (1.0.18: one honest line).
+	/// The app brings itself to the front as soon as this page is served. Browsers let a script close only tabs a script
+	/// opened (this one was opened by Windows and has Google's pages in its history), so the page tries to close itself
+	/// and otherwise just says the work is done; there is nothing more to do in it.</summary>
+	public static string ResultPage(bool ok)
 	{
-		string en = ok ? "Google is connected. You can close this tab and go back to Yajes Plus." : "Google did not finish connecting. Go back to Yajes Plus for details.";
-		string ar = ok ? "تم ربط قوقل. تقدر تقفل هذي الصفحة وترجع لياجس بلس." : "ما اكتمل ربط قوقل. ارجع لياجس بلس للتفاصيل.";
-		return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Yajes Plus</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7fb;color:#101828}main{background:#fff;padding:32px 36px;border-radius:16px;box-shadow:0 8px 30px rgba(16,24,40,.08);max-width:440px;text-align:center}h1{font-size:20px;margin:0 0 12px}p{margin:8px 0;line-height:1.7}</style></head><body><main><h1>Yajes Plus</h1>"
-			+ "<p dir=\"rtl\" lang=\"ar\">" + ar + "</p><p lang=\"en\">" + en + "</p></main></body></html>";
+		string en = ok ? "Done \u2014 return to Yajes Plus." : "Not connected \u2014 return to Yajes Plus for details.";
+		string ar = ok ? "تم \u2014 ارجع إلى ياجس بلس." : "لم يكتمل الربط \u2014 ارجع إلى ياجس بلس لمعرفة التفاصيل.";
+		string script = "<script>(function(){function c(){try{window.open('','_self');}catch(e){}try{window.close();}catch(e){}}c();setTimeout(c,300);setTimeout(c,1200);})();</script>";
+		return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + (ok ? "\u2713 " : "") + "Yajes Plus</title>"
+			+ "<style>body{font:16px/1.7 Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7fb;color:#101828;text-align:center}p{margin:4px 0}b{color:" + (ok ? "#067647" : "#b42318") + "}</style></head><body><main>"
+			+ "<p dir=\"rtl\" lang=\"ar\"><b>" + (ok ? "&#10003;" : "!") + "</b> " + ar + "</p><p lang=\"en\">" + en + "</p>"
+			+ "</main>" + script + "</body></html>";
 	}
 
 	// ----- Tokens ----------------------------------------------------------------------------

@@ -10,13 +10,12 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using YajesPlus.Forms;
 
 namespace YajesPlus;
 
 public class ActivateOnline : Form
 {
-	private const string HostName = "yajes.local";
+	private const string HostName = YajesPlus.UI.WebUiAssets.HostName;
 
 	private const int WM_NCLBUTTONDOWN = 161;
 
@@ -27,8 +26,6 @@ public class ActivateOnline : Form
 
 	[DllImport("user32.dll")]
 	private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
-	private readonly FrmSplash frmsplash;
 
 	private WebView2 webView;
 
@@ -41,6 +38,9 @@ public class ActivateOnline : Form
 	private bool pageReady;
 
 	private readonly Panel fallback;
+
+	// Native start screen over the WebView2 until the activation page has loaded: never an empty window.
+	private readonly YajesPlus.UI.StartupSplash splash = new YajesPlus.UI.StartupSplash(showClose: true);
 
 	private readonly Label fallbackTitle;
 
@@ -58,11 +58,12 @@ public class ActivateOnline : Form
 
 	private string language;
 
-	public ActivateOnline(FrmSplash _frmSplash)
+	/// <summary>The activation screen. It is shown by the splash screen and, when the main window is opened without a
+	/// valid activation, by the main window itself. A valid key turns on LicenseSession and closes it with OK.</summary>
+	public ActivateOnline()
 	{
-		frmsplash = _frmSplash;
 		language = ReadLanguage();
-		Text = "Yajes Plus";
+		Text = AppTitle(language);
 		try
 		{
 			Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -111,6 +112,11 @@ public class ActivateOnline : Form
 			}
 			fallback.Visible = false;
 			webView.Visible = true;
+			if (!pageReady)
+			{
+				splash.Visible = true;
+				splash.BringToFront();
+			}
 			await InitializeAsync();
 		};
 		startupWatchdog.Tick += delegate
@@ -125,6 +131,15 @@ public class ActivateOnline : Form
 			ShowFallback("The activation screen is taking too long\nتأخر فتح شاشة التفعيل", "Click Try again. If it still does not open, restart Windows and make sure Microsoft Edge WebView2 Runtime is installed. Details: " + StartupStatus.FilePath + "\n\u202Bاضغط \"حاول مرة أخرى\". إذا لم تُفتح، أعد تشغيل ويندوز وتأكد من تثبيت Microsoft Edge WebView2 Runtime.\u202C", canRetry: true);
 		};
 		fallbackClose.Click += delegate { Close(); };
+		splash.CloseRequested += delegate { Close(); };
+		splash.MouseDown += delegate
+		{
+			if (ModifierKeys == Keys.None && Created)
+			{
+				ReleaseCapture();
+				SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+			}
+		};
 		fallback.Controls.Add(fallbackTitle);
 		fallback.Controls.Add(fallbackDetail);
 		fallback.Controls.Add(fallbackRetry);
@@ -132,6 +147,17 @@ public class ActivateOnline : Form
 		fallback.Resize += delegate { LayoutFallback(); };
 		Controls.Add(webView);
 		Controls.Add(fallback);
+		Controls.Add(splash);
+		splash.BringToFront();
+	}
+
+	private void HideSplash()
+	{
+		if (splash.Visible)
+		{
+			splash.Visible = false;
+			StartupStatus.Mark("activation: start screen replaced by the page");
+		}
 	}
 
 	private static Button MakeFallbackButton(string text, bool primary)
@@ -183,7 +209,7 @@ public class ActivateOnline : Form
 				return;
 			}
 			SetStage("creating the WebView2 environment (" + userData + ")");
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			CoreWebView2Environment environment = await YajesPlus.UI.WebUiAssets.GetEnvironmentAsync(userData, allowPrewarmed: true);
 			if (view != webView)
 			{
 				return;
@@ -211,9 +237,13 @@ public class ActivateOnline : Form
 			core.NavigationStarting += OnNavigationStarting;
 			core.NewWindowRequested += OnNewWindowRequested;
 			core.NavigationCompleted += OnNavigationCompleted;
-			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+			await YajesPlus.UI.WebUiAssets.AttachAsync(core, userData, "activation");
+			if (view != webView)
+			{
+				return;
+			}
 			initialized = true;
-			core.Navigate("https://" + HostName + "/activate.html?lang=" + language);
+			core.Navigate(YajesPlus.UI.WebUiAssets.PageUrl("activate.html", "lang=" + language));
 		}
 		catch (Exception ex)
 		{
@@ -296,6 +326,7 @@ public class ActivateOnline : Form
 	private void ShowFallback(string title, string detail, bool canRetry)
 	{
 		startupWatchdog.Stop();
+		splash.Visible = false;
 		webView.Visible = false;
 		fallback.Visible = true;
 		fallback.BringToFront();
@@ -320,15 +351,27 @@ public class ActivateOnline : Form
 
 	private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
-		if (!e.IsSuccess)
+		// The one-time local storage migration page (old host) is never reported as a failed activation screen.
+		if (YajesPlus.UI.WebUiAssets.IsLegacyUrl((sender as CoreWebView2)?.Source))
 		{
-			ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
+			return;
 		}
+		if (e.IsSuccess)
+		{
+			HideSplash();
+			return;
+		}
+		// A navigation replaced by the next one (for example the storage copy page cut short) is not a failure.
+		if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+		{
+			return;
+		}
+		ShowFallback(Strings.IsRTL() ? "تعذر تحميل شاشة التفعيل" : "The activation screen could not be loaded", Strings.IsRTL() ? "تحقق من التثبيت وحاول مجددًا." : "Check the installation and try again.", canRetry: true);
 	}
 
 	private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
 	{
-		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		if (YajesPlus.UI.WebUiAssets.IsAppUrl(e.Uri))
 		{
 			return;
 		}
@@ -377,9 +420,10 @@ public class ActivateOnline : Form
 				{
 					pageReady = true;
 					startupWatchdog.Stop();
+					HideSplash();
 					StartupStatus.Mark("activation-ready");
 				}
-				Reply(id, new { language, version = Application.ProductVersion });
+				Reply(id, new { language, version = Application.ProductVersion, links = AppLinks.ForWeb() });
 				break;
 			case "activate":
 				await ActivateAsync(id, (payload.Value<string>("key") ?? "").Trim());
@@ -387,6 +431,7 @@ public class ActivateOnline : Form
 			case "set-language":
 				language = payload.Value<string>("language") == "ar" ? "ar" : "en";
 				SaveLanguage(language);
+				Text = AppTitle(language);
 				Reply(id, new { language });
 				break;
 			case "window-minimize":
@@ -443,10 +488,9 @@ public class ActivateOnline : Form
 			Utils.LogError("ActivateOnline.Check", ex);
 		}
 		busy = false;
-		if (LicenseGate.IsValid(result))
+		if (LicenseSession.Accept(result))
 		{
 			Reply(id, new { ok = true });
-			frmsplash.CompletadoSucc = true;
 			Timer closeTimer = new Timer
 			{
 				Interval = 700
@@ -502,6 +546,11 @@ public class ActivateOnline : Form
 		catch (Exception)
 		{
 		}
+	}
+
+	private static string AppTitle(string lang)
+	{
+		return lang == "ar" ? "ياجس بلس" : "Yajes Plus";
 	}
 
 	private static string ReadLanguage()

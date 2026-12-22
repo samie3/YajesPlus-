@@ -19,12 +19,12 @@
     "checkLinks.notConnectedBody": "Connect WhatsApp from the browser window first.",
     "checkLinks.openWhatsApp": "Open WhatsApp",
     "checkLinks.inputTitle": "Group links",
-    "checkLinks.inputBody": "Paste invite links or import an Excel file (first column). Links are normalized and duplicates are skipped.",
+    "checkLinks.inputBody": "Paste invite links or import any file (Excel, CSV, text). Links are normalized and duplicates are skipped.",
     "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
     "checkLinks.paste": "Paste",
-    "checkLinks.upload": "Upload Excel",
+    "checkLinks.upload": "Upload file",
     "checkLinks.import": "Add links",
-    "checkLinks.delayTitle": "Delay settings",
+    "checkLinks.delayTitle": "Pace",
     "checkLinks.delayBody": "Pause between batches to stay within WhatsApp limits.",
     "checkLinks.every": "Links per batch",
     "checkLinks.from": "Wait from (seconds)",
@@ -39,7 +39,7 @@
     "checkLinks.resultsTitle": "Results",
     "checkLinks.resultsBody": "Verified groups appear here as the check runs.",
     "checkLinks.empty": "No links yet",
-    "checkLinks.emptyBody": "Paste links or upload an Excel file to start.",
+    "checkLinks.emptyBody": "Paste links or upload a file to start.",
     "checkLinks.export": "Export Excel",
     "checkLinks.exportEmpty": "Check some links before exporting.",
     "checkLinks.clear": "Clear all",
@@ -105,12 +105,12 @@
     "checkLinks.notConnectedBody": "اربط واتساب من نافذة المتصفح أولًا.",
     "checkLinks.openWhatsApp": "فتح واتساب",
     "checkLinks.inputTitle": "روابط المجموعات",
-    "checkLinks.inputBody": "الصق روابط الدعوة أو استورد ملف Excel (العمود الأول). تُوحَّد الروابط وتُتخطى المكررة.",
+    "checkLinks.inputBody": "الصق روابط الدعوة أو استورد أي ملف (Excel أو CSV أو نص). تُوحَّد الروابط وتُتخطى المكررة.",
     "checkLinks.inputPlaceholder": "https://chat.whatsapp.com/...",
     "checkLinks.paste": "لصق",
-    "checkLinks.upload": "رفع Excel",
+    "checkLinks.upload": "رفع ملف",
     "checkLinks.import": "إضافة الروابط",
-    "checkLinks.delayTitle": "إعدادات التأخير",
+    "checkLinks.delayTitle": "وتيرة الفحص",
     "checkLinks.delayBody": "توقّف بين الدفعات للبقاء ضمن حدود واتساب.",
     "checkLinks.every": "روابط في كل دفعة",
     "checkLinks.from": "الانتظار من (ثانية)",
@@ -125,7 +125,7 @@
     "checkLinks.resultsTitle": "النتائج",
     "checkLinks.resultsBody": "تظهر المجموعات التي تم فحصها هنا أثناء التشغيل.",
     "checkLinks.empty": "لا توجد روابط بعد",
-    "checkLinks.emptyBody": "الصق الروابط أو ارفع ملف Excel للبدء.",
+    "checkLinks.emptyBody": "الصق الروابط أو ارفع ملفًا للبدء.",
     "checkLinks.export": "تصدير Excel",
     "checkLinks.exportEmpty": "افحص بعض الروابط قبل التصدير.",
     "checkLinks.clear": "مسح الكل",
@@ -644,10 +644,10 @@
             <div class="section-head" style="margin-top:0">
               <div><h2>${esc(t("checkLinks.delayTitle"))}</h2><p>${esc(t("checkLinks.delayBody"))}</p></div>
             </div>
-            <div class="field-grid">
-              <label class="field"><span>${esc(t("checkLinks.every"))}</span><input id="check-links-every" type="number" min="1" max="1000" value="${prefs.every}"></label>
-              <label class="field"><span>${esc(t("checkLinks.from"))}</span><input id="check-links-from" type="number" min="0" max="86400" value="${prefs.from}"></label>
-              <label class="field"><span>${esc(t("checkLinks.to"))}</span><input id="check-links-to" type="number" min="0" max="86400" value="${prefs.to}"></label>
+            <div class="field-grid" data-pace-normal='{"batch":1,"waitFrom":1,"waitTo":3}'>
+              <label class="field"><span>${esc(t("checkLinks.every"))}</span><input id="check-links-every" type="number" min="1" max="1000" value="${prefs.every}" data-pace="batch"></label>
+              <label class="field"><span>${esc(t("checkLinks.from"))}</span><input id="check-links-from" type="number" min="0" max="86400" value="${prefs.from}" data-pace="waitFrom"></label>
+              <label class="field"><span>${esc(t("checkLinks.to"))}</span><input id="check-links-to" type="number" min="0" max="86400" value="${prefs.to}" data-pace="waitTo"></label>
             </div>
             <div class="toolbar mt-12" style="margin-bottom:0">
               <div class="toolbar-left">

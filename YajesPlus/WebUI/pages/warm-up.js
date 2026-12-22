@@ -18,7 +18,7 @@
     "warmUp.notConnected": "WhatsApp not connected",
     "warmUp.step.accounts": "Select accounts",
     "warmUp.step.conversation": "Conversation",
-    "warmUp.step.pause": "Pause settings",
+    "warmUp.step.pause": "Pace",
     "warmUp.accountsTitle": "Choose the accounts to warm up",
     "warmUp.accountsBody": "Pick two or more accounts. Messages are exchanged between them so every account builds activity.",
     "warmUp.selectAll": "Select all",
@@ -41,7 +41,8 @@
     "warmUp.methodOneBody": "Each account chats with the next account in the list. Best for new accounts.",
     "warmUp.methodTwo": "One to many",
     "warmUp.methodTwoBody": "Every pair of accounts exchanges messages in both directions. Best for older accounts.",
-    "warmUp.pauseTitle": "Pause settings",
+    "warmUp.pauseTitle": "Pace",
+    "warmUp.paceGap": "between messages",
     "warmUp.pauseBody": "Control how long the accounts wait between messages and after each full round.",
     "warmUp.waitFrom": "Wait from (seconds)",
     "warmUp.waitTo": "Wait to (seconds)",
@@ -101,7 +102,7 @@
     "warmUp.notConnected": "واتساب غير متصل",
     "warmUp.step.accounts": "اختيار الحسابات",
     "warmUp.step.conversation": "المحادثة",
-    "warmUp.step.pause": "إعدادات الانتظار",
+    "warmUp.step.pause": "الوتيرة",
     "warmUp.accountsTitle": "اختر الحسابات التي ستُهيَّأ",
     "warmUp.accountsBody": "اختر حسابين أو أكثر. تتبادل الحسابات الرسائل بينها لبناء نشاط طبيعي.",
     "warmUp.selectAll": "تحديد الكل",
@@ -124,7 +125,8 @@
     "warmUp.methodOneBody": "كل حساب يحادث الحساب التالي في القائمة. الأنسب للحسابات الجديدة.",
     "warmUp.methodTwo": "واحد إلى متعدد",
     "warmUp.methodTwoBody": "كل زوج من الحسابات يتبادل الرسائل في الاتجاهين. الأنسب للحسابات القديمة.",
-    "warmUp.pauseTitle": "إعدادات الانتظار",
+    "warmUp.pauseTitle": "الوتيرة",
+    "warmUp.paceGap": "بين كل رسالة وأخرى",
     "warmUp.pauseBody": "تحكم في مدة الانتظار بين الرسائل وبعد كل دورة كاملة.",
     "warmUp.waitFrom": "الانتظار من (ثانية)",
     "warmUp.waitTo": "الانتظار إلى (ثانية)",
@@ -426,6 +428,13 @@
     if (!S.messageEdited && !S.message && snap.defaultMessage) S.message = snap.defaultMessage;
   }
 
+  // WhatsApp's live state from the app; this page's own check only counts while the app is still unsure.
+  function live() {
+    return ui.whatsappConnected ? ui.whatsappConnected(S.connected) : S.connected;
+  }
+
+  window.addEventListener("yajes:connection", function () { updateHeaderChip(); });
+
   function connectionChip(connected) {
     return `<span class="wu-chip ${connected ? "ok" : "warn"}" id="${PREFIX}-connection-chip">${icon(connected ? "check" : "plug")}${esc(t(connected ? "warmUp.connected" : "warmUp.notConnected"))}</span>`;
   }
@@ -433,8 +442,9 @@
   function updateHeaderChip() {
     const chip = document.getElementById(PREFIX + "-connection-chip");
     if (!chip) return;
-    chip.className = "wu-chip " + (S.connected ? "ok" : "warn");
-    chip.innerHTML = `${icon(S.connected ? "check" : "plug")}${esc(t(S.connected ? "warmUp.connected" : "warmUp.notConnected"))}`;
+    const on = live();
+    chip.className = "wu-chip " + (on ? "ok" : "warn");
+    chip.innerHTML = `${icon(on ? "check" : "plug")}${esc(t(on ? "warmUp.connected" : "warmUp.notConnected"))}`;
   }
 
   function pageHeader() {
@@ -442,7 +452,7 @@
       <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("warmUp.tools"))}</button>
       <button class="button secondary" data-action="${act("refresh")}">${icon("refresh")}${esc(t("warmUp.refresh"))}</button>
       <button class="button primary" data-action="${act("connect")}">${icon("qr")}${esc(t("warmUp.connect"))}</button>
-      ${connectionChip(S.connected)}`);
+      ${connectionChip(live())}`);
   }
 
   function render() {
@@ -495,7 +505,7 @@
       </div>
       <div class="wu-account-list">${rows}</div>
       ${errorHtml("accounts")}
-      ${S.connected ? "" : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("warmUp.connectHint"))}</span></div>`}
+      ${live() ? "" : (ui.whatsappNotice ? ui.whatsappNotice("warmUp.connectHint").replace('class="notice warning', 'class="notice warning mt-12') : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("warmUp.connectHint"))}</span></div>`)}
       <div class="notice mt-12">${icon("info")}<span>${esc(t("warmUp.openHint"))}</span></div>`;
   }
 
@@ -525,16 +535,16 @@
   }
 
   function pauseStep() {
-    const field = (id, key, value) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}"></div>`;
-    return `<div class="wu-step-head"><span class="wu-step-num">${IS_GROUP ? 3 : 4}</span><div><h2>${esc(t("warmUp.pauseTitle"))}</h2><p>${esc(t("warmUp.pauseBody"))}</p></div></div>
-      <div class="field-grid">
-        ${field(PREFIX + "-wait-from", "warmUp.waitFrom", S.waitFrom)}
-        ${field(PREFIX + "-wait-to", "warmUp.waitTo", S.waitTo)}
-        ${field(PREFIX + "-pause-from", "warmUp.pauseFrom", S.pauseFrom)}
-        ${field(PREFIX + "-pause-to", "warmUp.pauseTo", S.pauseTo)}
+    const field = (id, key, value, pace) => `<div class="field"><label for="${id}">${esc(t(key))}</label><input id="${id}" type="number" min="0" max="${MAX_SECONDS}" step="1" inputmode="numeric" value="${esc(value)}" data-pace="${pace}"></div>`;
+    return `<div class="wu-step-head"><span class="wu-step-num">3</span><div><h2>${esc(t("warmUp.pauseTitle"))}</h2><p>${esc(t("warmUp.pauseBody"))}</p></div></div>
+      <div class="field-grid" data-pace-normal='{"waitFrom":5,"waitTo":10,"pauseFrom":0,"pauseTo":0}' data-pace-gap="${esc(t("warmUp.paceGap"))}">
+        ${field(PREFIX + "-wait-from", "warmUp.waitFrom", S.waitFrom, "waitFrom")}
+        ${field(PREFIX + "-wait-to", "warmUp.waitTo", S.waitTo, "waitTo")}
+        ${field(PREFIX + "-pause-from", "warmUp.pauseFrom", S.pauseFrom, "pauseFrom")}
+        ${field(PREFIX + "-pause-to", "warmUp.pauseTo", S.pauseTo, "pauseTo")}
+        <div class="notice" style="grid-column:1/-1">${icon("info")}<span>${esc(t("warmUp.pauseHint"))}</span></div>
       </div>
-      ${errorHtml("pause")}
-      <div class="notice mt-12">${icon("info")}<span>${esc(t("warmUp.pauseHint"))}</span></div>`;
+      ${errorHtml("pause")}`;
   }
 
   function statusInfo(snap) {
@@ -725,7 +735,7 @@
   function start() {
     saveStep();
     if (!validateAll()) return;
-    if (!S.connected) {
+    if (!live()) {
       setError("connect", t("warmUp.notConnectedInline"));
       ui.toast(t("warmUp.notConnectedToast"), "warning");
       return;

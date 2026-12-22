@@ -32,9 +32,12 @@
     "createGroups.after": "Text after the number (optional)",
     "createGroups.numbers": "Number to add to each group",
     "createGroups.count": "How many groups to create",
+    "createGroups.moreNaming": "More naming options",
     "createGroups.preview": "First names: {names}",
     "createGroups.previewEmpty": "Type a name pattern to preview the first names.",
-    "createGroups.waitsTitle": "Waits and pauses",
+    "createGroups.waitsTitle": "Pace",
+    "createGroups.paceGap": "between groups",
+    "createGroups.paceUnit": "groups",
     "createGroups.waitsBody": "Random waits keep the account safe while groups are created.",
     "createGroups.pauseEvery": "Pause after every N groups",
     "createGroups.pauseFrom": "Pause from (seconds)",
@@ -77,7 +80,6 @@
     "createGroups.validationNameControl": "The group name cannot contain line breaks.",
     "createGroups.validationNameLength": "Group names must be 100 characters or fewer.",
     "createGroups.previewCount": "Count must be between 1 and 10000.",
-    "createGroups.digitsHint": "Arabic and English numbers are both accepted.",
     "createGroups.status.paused": "Paused",
     "createGroups.retried": "Retried",
     "createGroups.startedToast": "Creating {count} groups…",
@@ -104,9 +106,12 @@
     "createGroups.after": "النص بعد الرقم (اختياري)",
     "createGroups.numbers": "الرقم المراد إضافته لكل مجموعة",
     "createGroups.count": "كم مجموعة تريد إنشاءها",
+    "createGroups.moreNaming": "خيارات تسمية إضافية",
     "createGroups.preview": "أول الأسماء: {names}",
     "createGroups.previewEmpty": "اكتب نمط الاسم لمعاينة أول الأسماء.",
-    "createGroups.waitsTitle": "الانتظار والتوقف",
+    "createGroups.waitsTitle": "الوتيرة",
+    "createGroups.paceGap": "بين كل مجموعة وأخرى",
+    "createGroups.paceUnit": "المجموعات",
     "createGroups.waitsBody": "فترات الانتظار العشوائية تحافظ على أمان الحساب أثناء إنشاء المجموعات.",
     "createGroups.pauseEvery": "عدد المجموعات قبل كل توقف",
     "createGroups.pauseFrom": "التوقف من (ثانية)",
@@ -149,7 +154,6 @@
     "createGroups.validationNameControl": "لا يمكن أن يحتوي اسم المجموعة على أسطر جديدة.",
     "createGroups.validationNameLength": "يجب أن تكون أسماء المجموعات 100 حرف أو أقل.",
     "createGroups.previewCount": "العدد يجب أن يكون بين 1 و10000.",
-    "createGroups.digitsHint": "تُقبل الأرقام العربية والإنجليزية.",
     "createGroups.status.paused": "متوقف مؤقتًا",
     "createGroups.retried": "أُعيدت المحاولة",
     "createGroups.startedToast": "جارٍ إنشاء {count} مجموعة…",
@@ -370,25 +374,28 @@
       '<div class="cg-step-head"><span class="cg-step">1</span><div><h2>' + esc(t("createGroups.namesTitle")) + "</h2><p>" + esc(t("createGroups.namesBody")) + "</p></div></div>" +
       '<div class="field-grid">' +
       cgField("cg-before", t("createGroups.before"), cg.form.before, "text", 'placeholder="' + esc(t("createGroups.beforeHint")) + '"') +
+      cgNumField("cg-count", t("createGroups.count"), cg.form.count) +
+      cgField("cg-numbers", t("createGroups.numbers"), cg.form.numbersPerGroup, "text", 'dir="ltr"') +
+      "</div>" +
+      // Step and trailing text are rarely changed, so they wait behind More naming options (open when already set).
+      '<details class="advanced-box"' + (String(cg.form.step || "1") !== "1" || String(cg.form.after || "").trim() ? " open" : "") + "><summary>" + esc(t("createGroups.moreNaming")) + "</summary>" +
+      '<div class="field-grid">' +
       cgNumField("cg-step", t("createGroups.step") + " — " + t("createGroups.stepHint"), cg.form.step) +
       cgField("cg-after", t("createGroups.after"), cg.form.after, "text") +
-      cgField("cg-numbers", t("createGroups.numbers"), cg.form.numbersPerGroup, "text", 'dir="ltr"') +
-      cgNumField("cg-count", t("createGroups.count"), cg.form.count) +
-      "</div>" +
+      "</div></details>" +
       '<div class="cg-preview" id="cg-preview">' + cgPreview() + "</div>" +
-      '<p class="text-xs subtle mt-8">' + esc(t("createGroups.digitsHint")) + "</p>" +
       "</div>";
   }
 
   function cgWaitsCard() {
     return '<div class="card pad">' +
       '<div class="cg-step-head"><span class="cg-step">2</span><div><h2>' + esc(t("createGroups.waitsTitle")) + "</h2><p>" + esc(t("createGroups.waitsBody")) + "</p></div></div>" +
-      '<div class="field-grid">' +
-      cgNumField("cg-pause-every", t("createGroups.pauseEvery"), cg.form.pauseEvery) +
-      cgNumField("cg-pause-from", t("createGroups.pauseFrom"), cg.form.pauseFrom) +
-      cgNumField("cg-pause-to", t("createGroups.pauseTo"), cg.form.pauseTo) +
-      cgNumField("cg-wait-from", t("createGroups.waitFrom"), cg.form.waitFrom) +
-      cgNumField("cg-wait-to", t("createGroups.waitTo"), cg.form.waitTo) +
+      "<div class=\"field-grid\" data-pace-normal='{\"pauseEvery\":10,\"pauseFrom\":10,\"pauseTo\":20,\"waitFrom\":1,\"waitTo\":10}' data-pace-gap=\"" + esc(t("createGroups.paceGap")) + "\" data-pace-unit=\"" + esc(t("createGroups.paceUnit")) + "\">" +
+      cgNumField("cg-pause-every", t("createGroups.pauseEvery"), cg.form.pauseEvery, 'data-pace="pauseEvery"') +
+      cgNumField("cg-pause-from", t("createGroups.pauseFrom"), cg.form.pauseFrom, 'data-pace="pauseFrom"') +
+      cgNumField("cg-pause-to", t("createGroups.pauseTo"), cg.form.pauseTo, 'data-pace="pauseTo"') +
+      cgNumField("cg-wait-from", t("createGroups.waitFrom"), cg.form.waitFrom, 'data-pace="waitFrom"') +
+      cgNumField("cg-wait-to", t("createGroups.waitTo"), cg.form.waitTo, 'data-pace="waitTo"') +
       "</div>" +
       "</div>";
   }

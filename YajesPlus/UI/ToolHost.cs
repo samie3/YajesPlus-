@@ -14,8 +14,6 @@ public sealed class ToolHost : UserControl
 
 	private readonly Label titleLabel = new Label();
 
-	private readonly Label crumbLabel = new Label();
-
 	private readonly Panel body = new Panel();
 
 	private Form current;
@@ -57,26 +55,39 @@ public sealed class ToolHost : UserControl
 			using Pen line = new Pen(Color.FromArgb(228, 231, 236));
 			e.Graphics.DrawLine(line, 0, header.Height - 1, header.Width, header.Height - 1);
 		};
-		backButton.Font = new Font("Segoe UI", 14F, FontStyle.Regular, GraphicsUnit.Point);
+		// One back control: an arrow pointing to the reading start (left in English, right in Arabic) and the word
+		// "Tools", followed by a separator and the open tool's title.
+		backButton.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
 		backButton.FlatStyle = FlatStyle.Flat;
 		backButton.FlatAppearance.BorderSize = 0;
 		backButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(243, 244, 246);
+		backButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(234, 236, 240);
 		backButton.BackColor = Color.White;
-		backButton.ForeColor = Color.FromArgb(52, 64, 84);
+		backButton.ForeColor = Color.FromArgb(71, 84, 103);
 		backButton.Cursor = Cursors.Hand;
-		backButton.Size = new Size(40, 36);
-		backButton.TabStop = false;
-		backButton.AccessibleName = "Back to tools";
+		backButton.TabStop = true;
+		backButton.Text = "";
 		backButton.Paint += BackButtonPaint;
 		backButton.Click += (sender, e) => CloseCurrent();
 		header.Controls.Add(backButton);
-		crumbLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
-		crumbLabel.ForeColor = Color.FromArgb(152, 162, 179);
-		crumbLabel.AutoSize = true;
-		header.Controls.Add(crumbLabel);
+		header.Paint += (sender, e) =>
+		{
+			// The "/" between "Tools" and the title.
+			if (titleLabel.Text.Length == 0)
+			{
+				return;
+			}
+			bool rtl = IsRtl;
+			int x = rtl ? backButton.Left - 12 : backButton.Right + 12;
+			int y = header.Height / 2;
+			e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+			using Pen slash = new Pen(Color.FromArgb(208, 213, 221), 1.4f);
+			e.Graphics.DrawLine(slash, x + (rtl ? -3 : 3), y - 7, x + (rtl ? 3 : -3), y + 7);
+		};
 		titleLabel.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Regular, GraphicsUnit.Point);
 		titleLabel.ForeColor = Color.FromArgb(16, 24, 40);
 		titleLabel.AutoSize = true;
+		titleLabel.AutoEllipsis = true;
 		header.Controls.Add(titleLabel);
 		body.Dock = DockStyle.Fill;
 		body.BackColor = Color.FromArgb(245, 246, 248);
@@ -94,10 +105,11 @@ public sealed class ToolHost : UserControl
 		{
 			return;
 		}
+		ApplyDirection();
 		if (parked == form && !form.IsDisposed)
 		{
 			current = form;
-			titleLabel.Text = title;
+			SetTitle(title);
 			form.Visible = true;
 			Visible = true;
 			BringToFront();
@@ -107,7 +119,7 @@ public sealed class ToolHost : UserControl
 		}
 		if (current == form && !form.IsDisposed)
 		{
-			titleLabel.Text = title;
+			SetTitle(title);
 			Visible = true;
 			BringToFront();
 			LayoutEmbedded();
@@ -132,7 +144,7 @@ public sealed class ToolHost : UserControl
 		}
 		designSize = form.ClientSize;
 		appliedScale = 1f;
-		titleLabel.Text = title;
+		SetTitle(title);
 		body.Controls.Add(form);
 		form.FormClosed += ToolFormClosed;
 		current = form;
@@ -155,9 +167,50 @@ public sealed class ToolHost : UserControl
 		BringToFront();
 	}
 
+	/// <summary>1.0.17: hosts a WhatsApp window without showing it (auto connect on start). Open() later shows it.</summary>
+	public bool Park(Form form)
+	{
+		if (form == null || form.IsDisposed || current == form || parked == form)
+		{
+			return false;
+		}
+		if (parked != null && !parked.IsDisposed)
+		{
+			return false;
+		}
+		form.TopLevel = false;
+		form.FormBorderStyle = FormBorderStyle.None;
+		form.ShowInTaskbar = false;
+		form.RightToLeft = YajesPlus.Strings.IsRTL() ? RightToLeft.Yes : RightToLeft.No;
+		form.RightToLeftLayout = YajesPlus.Strings.IsRTL();
+		form.Dock = DockStyle.None;
+		if (form is MaterialForm materialForm)
+		{
+			materialForm.FormStyle = MaterialForm.FormStyles.StatusAndActionBar_None;
+		}
+		form.Size = new Size(Math.Max(body.Width, 1000), Math.Max(body.Height, 700));
+		body.Controls.Add(form);
+		form.FormClosed += ToolFormClosed;
+		parked = form;
+		// Shown inside this hidden host. A child of a hidden control is not created by Show(), so it is created here
+		// ignoring visibility (Control.CreateControl(true)): its Load runs and the account view exists, nothing appears.
+		form.Show();
+		try
+		{
+			System.Reflection.MethodInfo create = typeof(Control).GetMethod("CreateControl", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+			create?.Invoke(form, new object[] { true });
+		}
+		catch (Exception ex)
+		{
+			YajesPlus.Utils.LogError("ToolHost.Park", ex);
+		}
+		return true;
+	}
+
 	public void SetTitle(string title)
 	{
 		titleLabel.Text = title ?? "";
+		titleLabel.RightToLeft = IsRtl ? RightToLeft.Yes : RightToLeft.No;
 		LayoutHeader();
 	}
 
@@ -191,23 +244,41 @@ public sealed class ToolHost : UserControl
 		Closed?.Invoke(this, EventArgs.Empty);
 	}
 
+	private bool IsRtl => YajesPlus.Strings.IsRTL();
+
+	private static string CrumbText => YajesPlus.Strings.IsRTL() ? "الأدوات" : "Tools";
+
+	// The interface language can change while the app runs; the header follows it every time a tool opens.
+	private void ApplyDirection()
+	{
+		RightToLeft wanted = IsRtl ? RightToLeft.Yes : RightToLeft.No;
+		if (RightToLeft != wanted)
+		{
+			RightToLeft = wanted;
+		}
+		backButton.AccessibleName = IsRtl ? "العودة إلى الأدوات" : "Back to tools";
+		LayoutHeader();
+	}
+
 	private void LayoutHeader()
 	{
-		bool rtl = RightToLeft == RightToLeft.Yes;
-		backButton.Text = "";
-		crumbLabel.Text = YajesPlus.Strings.Tools;
+		bool rtl = IsRtl;
+		int textWidth = TextRenderer.MeasureText(CrumbText, backButton.Font).Width;
+		backButton.Size = new Size(textWidth + 40, 32);
+		int top = (header.Height - backButton.Height) / 2;
+		titleLabel.MaximumSize = new Size(Math.Max(80, header.Width - backButton.Width - 72), 0);
+		int titleTop = (header.Height - titleLabel.PreferredHeight) / 2;
 		if (rtl)
 		{
-			backButton.Location = new Point(Math.Max(0, header.Width - 50), 9);
-			crumbLabel.Location = new Point(Math.Max(0, header.Width - 62 - crumbLabel.Width), 8);
-			titleLabel.Location = new Point(Math.Max(0, header.Width - 60 - titleLabel.Width), 25);
+			backButton.Location = new Point(Math.Max(0, header.Width - 12 - backButton.Width), top);
+			titleLabel.Location = new Point(Math.Max(0, backButton.Left - 24 - titleLabel.Width), titleTop);
 		}
 		else
 		{
-			backButton.Location = new Point(10, 9);
-			crumbLabel.Location = new Point(62, 8);
-			titleLabel.Location = new Point(60, 25);
+			backButton.Location = new Point(12, top);
+			titleLabel.Location = new Point(backButton.Right + 24, titleTop);
 		}
+		header.Invalidate();
 	}
 
 	private void LayoutEmbedded()
@@ -251,24 +322,23 @@ public sealed class ToolHost : UserControl
 
 	private void BackButtonPaint(object sender, PaintEventArgs e)
 	{
-		bool rtl = RightToLeft == RightToLeft.Yes;
-		int centerX = backButton.ClientSize.Width / 2;
+		Graphics g = e.Graphics;
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		bool rtl = IsRtl;
+		int width = backButton.ClientSize.Width;
 		int centerY = backButton.ClientSize.Height / 2;
-		int direction = rtl ? 1 : -1;
-		Point[] points =
+		// Arrow at the start edge, pointing towards it: "←" in English, "→" in Arabic.
+		int tip = rtl ? width - 10 : 10;
+		int tail = rtl ? width - 24 : 24;
+		int head = rtl ? -5 : 5;
+		using (Pen pen = new Pen(backButton.ForeColor, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
 		{
-			new Point(centerX - (direction * 4), centerY - 6),
-			new Point(centerX + (direction * 4), centerY),
-			new Point(centerX - (direction * 4), centerY + 6)
-		};
-		e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-		using Pen pen = new Pen(backButton.ForeColor, 2f)
-		{
-			StartCap = LineCap.Round,
-			EndCap = LineCap.Round,
-			LineJoin = LineJoin.Round
-		};
-		e.Graphics.DrawLines(pen, points);
+			g.DrawLine(pen, tail, centerY, tip, centerY);
+			g.DrawLines(pen, new[] { new Point(tip + head, centerY - 5), new Point(tip, centerY), new Point(tip + head, centerY + 5) });
+		}
+		Rectangle textBox = rtl ? new Rectangle(4, 0, width - 32, backButton.ClientSize.Height) : new Rectangle(28, 0, width - 32, backButton.ClientSize.Height);
+		TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | (rtl ? TextFormatFlags.Right | TextFormatFlags.RightToLeft : TextFormatFlags.Left);
+		TextRenderer.DrawText(g, CrumbText, backButton.Font, textBox, backButton.ForeColor, flags);
 	}
 
 	protected override void OnRightToLeftChanged(EventArgs e)

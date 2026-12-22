@@ -210,6 +210,7 @@
   }
 
   function connectedNow() {
+    if (ui.whatsappConnected) return ui.whatsappConnected(state.connected);
     return state.connected || ui.state().connection === "connected";
   }
 

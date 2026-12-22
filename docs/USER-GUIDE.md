@@ -21,6 +21,25 @@ Keyboard tip: while a dialog is open, Tab stays inside it. Esc closes it, and fo
 
 ---
 
+## 1a. Send a message to many numbers (the fast way)
+
+Open **Send** in the sidebar (or **Send a message** in the welcome window). Everything is on this one page:
+
+1. **Numbers** - paste your list into the box. If you copied numbers before opening the page, the box is already filled ("Filled from your clipboard"). Any layout works: one number per line or many per line, copied from Excel, WhatsApp or any text, with or without names (`0501234567 Ahmed`). Arabic digits work, repeats are removed, and local numbers get your country code (shown under the box). The count updates as you type. **Import file** reads an Excel, CSV, text, vCard or JSON file straight into the box. These numbers are only used for this send; they are not added to your contacts. To send to your saved contacts or a list instead, leave the box empty and choose under **Your contacts and lists**.
+2. **Message** - write the text (a name next to a number fills `[NAME]`), pick a template or attach a photo, video, document or audio file.
+3. **Send to N** - or press **Ctrl+Enter**. One review shows who gets it, who is skipped and why, and how long it takes; press **Start sending**.
+
+If WhatsApp is not linked yet, the QR code appears; scan it and you come back to the Send page by itself. Progress shows at the top of the same page (sent, failed, skipped, left, who is being sent to now) with **Pause**, **Resume** and **Stop**. When it ends:
+- **Send again to the ones not sent** puts the failed and never-reached numbers back in the box and opens the review; press **Start sending**. Numbers that already got the message, are not on WhatsApp, are in your block list or were interrupted mid-send are never sent again.
+- **Full results** opens the per-number results.
+- **New message** clears the page for the next send.
+
+Safe defaults are already set and written next to **More options** (your main account, Careful pace, send now, skip numbers already sent in the last 14 days). Open **More options** only to change the account(s), pace, schedule a time or repeat, name the campaign, turn safe mode on, or rotate extra versions from the full editor. **Test to me** sends the message to your own WhatsApp first.
+
+For more control (groups, several message versions, buttons, polls) use **Compose** and **Campaigns** below.
+
+---
+
 ## 2. Accounts (one or more WhatsApp numbers)
 
 Open **Accounts** in the sidebar.
@@ -214,12 +233,12 @@ Open **Settings** for language, country code and auto-prefix, appearance, report
 
 ## 16. Quick start checklist
 
-1. Connect WhatsApp (scan the QR).
-2. Sync contacts.
-3. Paste or import your recipient numbers.
-4. Write a message with a template.
-5. Test it on one number (send to yourself first).
-6. Create a broadcast with a small list and a 5-10 second delay.
+1. Open **Send**, paste or import your numbers.
+2. Write the message (or pick a template); press **Test to me** to see it on your own WhatsApp.
+3. Press **Send to N**, check the review, press **Start sending** (scan the QR the first time).
+4. Watch the progress on the same page; use **Send again to the ones not sent** if some failed.
+5. For bigger campaigns: sync contacts, save lists, and use **Campaigns** with a small list first.
+6. Keep the Careful pace for new numbers.
 7. Turn on Auto Reply / AI Reply for customers.
 8. Check the Safety Center daily cap.
 9. Check **Settings > About** for updates and pick your theme in **Settings > Appearance**.
@@ -240,6 +259,8 @@ Open **Settings** for language, country code and auto-prefix, appearance, report
 ---
 
 ## 18. Arabic quick start (بداية سريعة)
+
+**أسرع طريقة للإرسال الجماعي:** افتح **إرسال** من القائمة الجانبية، والصق الأرقام في المربع (أو **استيراد ملف**)، واكتب الرسالة، ثم اضغط **إرسال إلى N** (أو Ctrl+Enter) و**ابدأ الإرسال** في المراجعة. يظهر التقدم في الصفحة نفسها مع إيقاف مؤقت وإيقاف، وعند الانتهاء يعيد زر **أعد الإرسال لمن لم تصلهم** الأرقام التي فشلت فقط. الإعدادات الآمنة جاهزة تحت **خيارات أكثر**.
 
 1. افتح التطبيق وبدّل اللغة من زر **ع** في الأعلى.
 2. اذهب إلى **الحسابات** واضغط **فتح متصفح واتساب** ثم امسح رمز QR من جوالك (الإعدادات -> الأجهزة المرتبطة).

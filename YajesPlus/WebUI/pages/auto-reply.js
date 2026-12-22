@@ -98,7 +98,11 @@
     "autoReply.groupsHint": "Off by default. Rules and AI replies are skipped in group chats.",
     "autoReply.advancedLimits": "Advanced limits",
     "autoReply.aiLink": "AI settings",
-    "autoReply.savedLink": "Saved numbers"
+    "autoReply.savedLink": "Saved numbers",
+    "autoReply.recentLink": "Recent replies",
+    "autoReply.today": "{count} replies today",
+    "autoReply.waiting": "Waiting for WhatsApp",
+    "autoReply.checking": "Checking…"
   });
 
   YAJES.i18n.add("ar", {
@@ -157,7 +161,7 @@
     "autoReply.enterToSave": "اضغط Enter للحفظ. استخدم Shift+Enter لسطر جديد.",
     "autoReply.activeOfTotal": "{active} من {total} قاعدة مفعّلة",
     "autoReply.engineTitle": "محرك الرد",
-    "autoReply.engineHint": "يعمل في الخلفية أثناء فتح Yajes Plus. تُحفظ الأرقام حتى عند إيقاف الردود.",
+    "autoReply.engineHint": "يعمل في الخلفية ما دام ياجس بلس مفتوحًا، وتُحفظ الأرقام حتى عند إيقاف الردود.",
     "autoReply.engineStatus": "الحالة",
     "autoReply.engineRunning": "يعمل",
     "autoReply.engineStopped": "متوقف",
@@ -194,7 +198,11 @@
     "autoReply.groupsHint": "معطّل افتراضيًا. تُتجاوز القواعد وردود الذكاء الاصطناعي في محادثات المجموعات.",
     "autoReply.advancedLimits": "الحدود المتقدمة",
     "autoReply.aiLink": "إعدادات الذكاء الاصطناعي",
-    "autoReply.savedLink": "الأرقام المحفوظة"
+    "autoReply.savedLink": "الأرقام المحفوظة",
+    "autoReply.recentLink": "الردود الأخيرة",
+    "autoReply.today": "الردود اليوم: {count}",
+    "autoReply.waiting": "بانتظار واتساب",
+    "autoReply.checking": "جارٍ التحقق…"
   });
 
   var STYLE_ID = "auto-reply-page-style";
@@ -216,6 +224,34 @@
 
   function currentRoute() {
     return (location.hash || "").replace(/^#/, "");
+  }
+
+  // UX 2.0 styles shared with AI Reply (status chip); same cache stamp as the page scripts.
+  function injectSharedStyle() {
+    if (document.getElementById("ux20-ai-css")) return;
+    var stamp = "";
+    try { stamp = new URLSearchParams(location.search).get("v") || ""; } catch (error) { stamp = ""; }
+    var link = document.createElement("link");
+    link.id = "ux20-ai-css";
+    link.rel = "stylesheet";
+    link.href = "ux20-ai.css" + (stamp ? "?v=" + encodeURIComponent(stamp) : "");
+    document.head.appendChild(link);
+  }
+
+  // Engine status next to the page title: running (with today's replies), waiting for WhatsApp, or paused.
+  function chipHtml() {
+    var data = state.engine;
+    var title = ' title="' + esc(t("autoReply.engineHint")) + '"';
+    if (!data) return '<span class="ux20-chip"' + title + ">" + esc(t("autoReply.checking")) + "</span>";
+    if (!data.running) return '<span class="ux20-chip paused" role="status"' + title + '><span class="ux20-dot"></span>' + esc(t("autoReply.engineStopped")) + "</span>";
+    if (!data.connected) return '<span class="ux20-chip warn" role="status"' + title + '><span class="ux20-dot"></span>' + esc(t("autoReply.engineRunning")) + " · " + esc(t("autoReply.waiting")) + "</span>";
+    return '<span class="ux20-chip ok" role="status"' + title + '><span class="ux20-dot"></span>' + esc(t("autoReply.engineRunning")) + " · " + esc(t("autoReply.today", { count: ui.num(Number(data.repliesToday) || 0) })) + "</span>";
+  }
+
+  function headerHtml() {
+    return '<div class="page-header"><div><div class="ux20-title-row"><h1>' + esc(t("autoReply.title")) + ui.tip(t("autoReply.subtitle")) + "</h1>" +
+      '<span id="ar-engine-chip">' + chipHtml() + "</span></div></div>" +
+      '<div class="header-actions">' + headerActionsHtml() + "</div></div>";
   }
 
   function injectStyle() {
@@ -325,13 +361,7 @@
 
   function stampText(value) {
     if (!value) return t("autoReply.engineNever");
-    var date = new Date(value);
-    if (isNaN(date.getTime())) return String(value);
-    try {
-      return new Intl.DateTimeFormat(ui.state().language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(date);
-    } catch (error) {
-      return date.toLocaleString();
-    }
+    return ui.formatDate(value, "dateTime") || String(value);
   }
 
   function headerActionsHtml() {
@@ -353,10 +383,7 @@
       return '<div class="ar-summary"><span class="muted text-xs">' + esc(t("autoReply.loading")) + "</span></div>";
     }
     var settings = engineSettings();
-    var running = !!data.running;
-    var connected = !!data.connected;
     return '<div class="ar-summary" title="' + esc(t("autoReply.engineHint")) + '">' +
-        '<span class="badge ' + (running ? "default" : "proxy") + '" id="ar-engine-badge" title="' + esc(connected ? t("autoReply.engineConnected") : t("autoReply.engineDisconnected")) + '">' + icon(running ? "play" : "pause") + esc(running ? t("autoReply.engineRunning") : t("autoReply.engineStopped")) + "</span>" +
         summaryItem("clock", t("autoReply.engineLastPoll"), stampText(data.lastPoll), "ar-engine-lastpoll") +
         summaryItem("message", t("autoReply.engineReplies"), ui.num(data.replies || 0), "ar-engine-replies", t("autoReply.enginePolls") + ": " + ui.num(data.polls || 0)) +
         summaryItem("contacts", t("autoReply.engineSaved"), ui.num(data.saved || 0), "ar-engine-saved") +
@@ -371,6 +398,7 @@
         engineToggleHtml("replyToGroups", "autoReply.groups", "autoReply.groupsHint") +
       "</div>" +
       '<div class="ar-links">' +
+        '<button class="text-link" data-action="inbox-engine-open-recent">' + icon("message") + esc(t("autoReply.recentLink")) + "</button>" +
         '<button class="text-link" data-action="inbox-engine-open-ai">' + icon("spark") + esc(t("autoReply.aiLink")) + "</button>" +
         '<button class="text-link" data-action="inbox-engine-open-saved">' + icon("contacts") + esc(t("autoReply.savedLink")) + "</button>" +
       "</div>" +
@@ -396,12 +424,8 @@
     var data = state.engine;
     if (!data || !document.getElementById("ar-engine")) return;
     var running = !!data.running;
-    var badge = document.getElementById("ar-engine-badge");
-    if (badge) {
-      badge.className = "badge " + (running ? "default" : "proxy");
-      badge.innerHTML = icon(running ? "play" : "pause") + esc(running ? t("autoReply.engineRunning") : t("autoReply.engineStopped"));
-      badge.title = data.connected ? t("autoReply.engineConnected") : t("autoReply.engineDisconnected");
-    }
+    var chip = document.getElementById("ar-engine-chip");
+    if (chip) chip.innerHTML = chipHtml();
     var toggle = document.getElementById("ar-engine-toggle");
     if (toggle) {
       toggle.className = "button " + (running ? "secondary" : "primary");
@@ -448,6 +472,8 @@
     if (!host) return;
     host.innerHTML = enginePanelHtml();
     bindEngineControls();
+    // The header's Start / Pause button and the status chip follow the engine at once, not on the next poll.
+    paintEngine();
   }
 
   function loadEngine() {
@@ -615,7 +641,7 @@
 
   function pageHtml() {
     return '<div class="page ar-page">' +
-      ui.header("autoReply.title", "autoReply.subtitle", headerActionsHtml()) +
+      headerHtml() +
       '<div id="ar-engine" class="ar-engine">' + enginePanelHtml() + "</div>" +
       toolbarHtml() +
       '<div id="ar-content">' + contentHtml() + "</div>" +
@@ -861,6 +887,7 @@
   }
 
   injectStyle();
+  injectSharedStyle();
 
   YAJES.registerToolPage("auto-reply", {
     titleKey: "autoReply.title",
@@ -895,6 +922,7 @@
       "inbox-engine-toggle": function () { toggleEngine(); },
       "inbox-engine-check": function () { checkEngineNow(); },
       "inbox-engine-open-ai": function () { location.hash = "ai-reply"; },
+      "inbox-engine-open-recent": function () { location.hash = "ai-reply"; },
       "inbox-engine-open-saved": function () { location.hash = "saved-numbers"; }
     }
   });

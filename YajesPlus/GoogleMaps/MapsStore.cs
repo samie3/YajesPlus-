@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS settings (
 	setting_value TEXT NOT NULL
 );";
 
-	private const string SearchClause = " WHERE (@q = '' OR title LIKE @like ESCAPE '\\' OR category LIKE @like ESCAPE '\\' OR address LIKE @like ESCAPE '\\' OR phone LIKE @like ESCAPE '\\' OR website LIKE @like ESCAPE '\\' OR emails LIKE @like ESCAPE '\\')";
+	private const string SearchClause = " WHERE (@q = '' OR title LIKE @like ESCAPE '\\' OR category LIKE @like ESCAPE '\\' OR address LIKE @like ESCAPE '\\' OR phone LIKE @like ESCAPE '\\' OR website LIKE @like ESCAPE '\\' OR emails LIKE @like ESCAPE '\\') AND (@job = '' OR job_id = @job)";
 
 	private readonly string connectionString;
 
@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS settings (
 		return counts;
 	}
 
-	public List<MapsPlaceRow> QueryPlaces(string search, int offset, int limit, out int total)
+	public List<MapsPlaceRow> QueryPlaces(string search, int offset, int limit, out int total, string jobId = "")
 	{
 		string term = (search ?? "").Trim();
 		string like = "%" + EscapeLike(term) + "%";
@@ -299,12 +299,14 @@ CREATE TABLE IF NOT EXISTS settings (
 			{
 				count.Parameters.AddWithValue("@q", term);
 				count.Parameters.AddWithValue("@like", like);
+				count.Parameters.AddWithValue("@job", jobId ?? "");
 				total = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
 			}
 			using (SQLiteCommand command = new SQLiteCommand("SELECT * FROM places" + SearchClause + " ORDER BY last_seen DESC, title COLLATE NOCASE LIMIT @limit OFFSET @offset", connection))
 			{
 				command.Parameters.AddWithValue("@q", term);
 				command.Parameters.AddWithValue("@like", like);
+				command.Parameters.AddWithValue("@job", jobId ?? "");
 				command.Parameters.AddWithValue("@limit", limit);
 				command.Parameters.AddWithValue("@offset", offset);
 				using (SQLiteDataReader reader = command.ExecuteReader())
@@ -319,7 +321,7 @@ CREATE TABLE IF NOT EXISTS settings (
 		return rows;
 	}
 
-	public List<MapsPlaceRow> QueryAllPlaces(string search)
+	public List<MapsPlaceRow> QueryAllPlaces(string search, string jobId = "")
 	{
 		string term = (search ?? "").Trim();
 		List<MapsPlaceRow> rows = new List<MapsPlaceRow>();
@@ -328,6 +330,7 @@ CREATE TABLE IF NOT EXISTS settings (
 		{
 			command.Parameters.AddWithValue("@q", term);
 			command.Parameters.AddWithValue("@like", "%" + EscapeLike(term) + "%");
+			command.Parameters.AddWithValue("@job", jobId ?? "");
 			using (SQLiteDataReader reader = command.ExecuteReader())
 			{
 				while (reader.Read())
@@ -337,6 +340,101 @@ CREATE TABLE IF NOT EXISTS settings (
 			}
 		}
 		return rows;
+	}
+
+	/// <summary>Places with coordinates for the map, newest first (at most <paramref name="max"/>).</summary>
+	public List<MapsLivePoint> QueryPoints(string search, string jobId, int max)
+	{
+		string term = (search ?? "").Trim();
+		List<MapsLivePoint> points = new List<MapsLivePoint>();
+		using (SQLiteConnection connection = OpenConnection())
+		using (SQLiteCommand command = new SQLiteCommand("SELECT place_key, title, category, phone, latitude, longitude FROM places" + SearchClause + " AND latitude <> '' AND longitude <> '' ORDER BY last_seen DESC LIMIT @limit", connection))
+		{
+			command.Parameters.AddWithValue("@q", term);
+			command.Parameters.AddWithValue("@like", "%" + EscapeLike(term) + "%");
+			command.Parameters.AddWithValue("@job", jobId ?? "");
+			command.Parameters.AddWithValue("@limit", max);
+			using (SQLiteDataReader reader = command.ExecuteReader())
+			{
+				while (reader.Read())
+				{
+					double lat;
+					double lng;
+					if (!ParseCoordinate(ReadText(reader, "latitude"), out lat) || !ParseCoordinate(ReadText(reader, "longitude"), out lng)
+						|| Math.Abs(lat) > 90 || Math.Abs(lng) > 180 || (lat == 0 && lng == 0))
+					{
+						continue;
+					}
+					points.Add(new MapsLivePoint
+					{
+						Key = ReadText(reader, "place_key"),
+						Title = ReadText(reader, "title"),
+						Category = ReadText(reader, "category"),
+						Phone = ReadText(reader, "phone"),
+						Lat = lat,
+						Lng = lng
+					});
+				}
+			}
+		}
+		return points;
+	}
+
+	/// <summary>How many of the places in the list each search found last, most places first (used to name exports).</summary>
+	public List<KeyValuePair<string, int>> CountPlacesByJob(string search)
+	{
+		string term = (search ?? "").Trim();
+		List<KeyValuePair<string, int>> counts = new List<KeyValuePair<string, int>>();
+		using (SQLiteConnection connection = OpenConnection())
+		using (SQLiteCommand command = new SQLiteCommand("SELECT job_id, COUNT(*) AS n FROM places" + SearchClause + " GROUP BY job_id ORDER BY n DESC", connection))
+		{
+			command.Parameters.AddWithValue("@q", term);
+			command.Parameters.AddWithValue("@like", "%" + EscapeLike(term) + "%");
+			command.Parameters.AddWithValue("@job", "");
+			using (SQLiteDataReader reader = command.ExecuteReader())
+			{
+				while (reader.Read())
+				{
+					counts.Add(new KeyValuePair<string, int>(ReadText(reader, "job_id"), ReadInt(reader, "n", 0)));
+				}
+			}
+		}
+		return counts;
+	}
+
+	/// <summary>Reads a stored coordinate whatever number format the PC used when it was saved (1.5, 1,5 or Arabic digits).</summary>
+	internal static bool ParseCoordinate(string text, out double value)
+	{
+		value = 0;
+		if (string.IsNullOrWhiteSpace(text))
+		{
+			return false;
+		}
+		StringBuilder builder = new StringBuilder(text.Length);
+		foreach (char c in text.Trim())
+		{
+			if (c >= '\u0660' && c <= '\u0669')
+			{
+				builder.Append((char)('0' + (c - '\u0660')));
+			}
+			else if (c >= '\u06F0' && c <= '\u06F9')
+			{
+				builder.Append((char)('0' + (c - '\u06F0')));
+			}
+			else if (c == ',' || c == '\u066B')
+			{
+				builder.Append('.');
+			}
+			else if (c == '\u2212')
+			{
+				builder.Append('-');
+			}
+			else
+			{
+				builder.Append(c);
+			}
+		}
+		return double.TryParse(builder.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 	}
 
 	public MapsStats GetStats()

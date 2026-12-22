@@ -152,11 +152,7 @@ public partial class YajesForm
 		{
 			return;
 		}
-		string question = UpdateText("Yajes Plus will close, install the update and reopen. Continue?", "سيتم إغلاق Yajes Plus وتثبيت التحديث ثم إعادة فتحه. هل تريد المتابعة؟");
-		if (MessageBox.Show(this, question, UpdateText("Update", "تحديث"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-		{
-			return;
-		}
+		// The user already confirmed in the app ("Install and restart" in Settings > About).
 		try
 		{
 			string script = Path.Combine(Path.GetTempPath(), "YajesPlusUpdate", "apply-update.cmd");

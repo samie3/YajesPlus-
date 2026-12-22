@@ -233,7 +233,7 @@
     return "<tr>" +
       '<td><div class="sch-name" title="' + esc(item.name) + '">' + esc(item.name || "—") + "</div></td>" +
       '<td><span class="badge proxy">' + esc(typeLabel(item.type)) + "</span></td>" +
-      '<td class="mono sch-date">' + esc(item.date || "") + "</td>" +
+      '<td class="mono sch-date">' + esc(ui.formatDate(item.dateValue, "dateTime") || item.date || "") + "</td>" +
       '<td><span class="badge sch-status ' + statusClass(item.status) + '">' + esc(statusLabel(item.status)) + "</span></td>" +
       '<td><div class="sch-actions">' + actions + "</div></td>" +
     "</tr>";
@@ -258,7 +258,8 @@
     if (!state.loaded) {
       return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("schedules.loading")) + "</p></div></div>";
     }
-    var checker = state.checkerRunning ? "" : '<div class="notice warning mb-12">' + icon("alert") + "<span>" + esc(t("schedules.checkerOff")) + "</span></div>";
+    // Schedules are started by the app itself (no separate helper window any more).
+    var checker = state.checkerRunning ? '<div class="notice mb-12 sch-inapp">' + icon("clock") + "<span>" + esc(t("schedules.inApp")) + "</span></div>" : '<div class="notice warning mb-12">' + icon("alert") + "<span>" + esc(t("schedules.checkerOff")) + "</span></div>";
     if (!state.items.length) {
       return checker + '<div class="card">' + ui.emptyState("clock", t("schedules.empty"), t("schedules.emptyBody"), "") + "</div>";
     }

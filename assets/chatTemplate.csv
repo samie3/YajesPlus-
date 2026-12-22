@@ -5389,10 +5389,12 @@ window.FMARK.checkListNumbers = async function (listNumbers) {
         }*/
     return asyncUser;
   });
-  asyncQuery.withLidProtocol();
-  asyncQuery.withBusinessProtocol();
-  asyncQuery.withStatusProtocol();
-  asyncQuery.withDisappearingModeProtocol();
+  // WhatsApp Web 2.3000.106x renamed withStatusProtocol to withTextStatusProtocol; calling a missing one threw and
+  // made every number look "not on WhatsApp" (Yajes Plus 1.0.15). Only call the protocols this WhatsApp Web has.
+  ["withLidProtocol", "withBusinessProtocol", "withTextStatusProtocol", "withStatusProtocol", "withDisappearingModeProtocol"].forEach(function (name) {
+    if (name === "withStatusProtocol" && typeof asyncQuery.withTextStatusProtocol === "function") return;
+    if (typeof asyncQuery[name] === "function") asyncQuery[name]();
+  });
   return await asyncQuery.execute();
 };
 
@@ -9082,12 +9084,12 @@ window.FMARK.checkNumberStatus3 = async function (id, arr) {
       }
     }
 
-    syncQuery
-      .withUser(syncUser)
-      .withBusinessProtocol()
-      .withDisappearingModeProtocol()
-      .withStatusProtocol()
-      .withLidProtocol();
+    syncQuery.withUser(syncUser);
+    // Only the protocols this WhatsApp Web has (withStatusProtocol became withTextStatusProtocol in 2.3000.106x).
+    ["withBusinessProtocol", "withDisappearingModeProtocol", "withTextStatusProtocol", "withStatusProtocol", "withLidProtocol"].forEach(function (name) {
+      if (name === "withStatusProtocol" && typeof syncQuery.withTextStatusProtocol === "function") return;
+      if (typeof syncQuery[name] === "function") syncQuery[name]();
+    });
 
     const get = await syncQuery.execute();
     let result = null;

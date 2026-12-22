@@ -141,6 +141,9 @@ public partial class YajesForm
 			return settings;
 		}
 		settings["paused"] = SafetyBool(source["paused"], false);
+		// 1.0.19 (owner, 21 Dec 2026): "Skip numbers already sent" is ON by default; the user can switch it off and that
+		// choice is kept. (A round-3 build had flipped the default to off; that is undone here.)
+		settings["cooldownChosen"] = SafetyBool(source["cooldownChosen"], false);
 		settings["cooldownEnabled"] = SafetyBool(source["cooldownEnabled"], true);
 		settings["cooldownDays"] = Math.Max(0, Math.Min(365, SafetyInt(source["cooldownDays"], 14)));
 		settings["dailyCap"] = Math.Max(1, Math.Min(1000, SafetyInt(source["dailyCap"], 80)));
@@ -512,6 +515,7 @@ public partial class YajesForm
 				if (payload["cooldownEnabled"] != null)
 				{
 					settings["cooldownEnabled"] = SafetyBool(payload["cooldownEnabled"], true);
+					settings["cooldownChosen"] = true;
 				}
 				if (payload["cooldownDays"] != null)
 				{
@@ -603,6 +607,56 @@ public partial class YajesForm
 			return SafetyExport();
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
+		}
+	}
+
+	/// <summary>1.0.18: Settings > Sending "Skip numbers already sent" is the Safety Center cooldown (one setting, two
+	/// places): on = numbers messaged in the last <see cref="SkipSentDays"/> days are skipped; off = they can be sent to
+	/// again. On by default (owner decision, 21 Dec 2026); the user can switch it off.</summary>
+	internal bool SkipSentEnabled()
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return SafetyBool((safetySettings ?? SafetyDefaultSettings())["cooldownEnabled"], true);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Safety", ex);
+			return true;
+		}
+	}
+
+	internal int SkipSentDays()
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return Math.Max(0, Math.Min(365, SafetyInt((safetySettings ?? SafetyDefaultSettings())["cooldownDays"], 14)));
+			}
+		}
+		catch (Exception)
+		{
+			return 14;
+		}
+	}
+
+	internal void SetSkipSent(bool enabled)
+	{
+		SafetyEnsureLoaded();
+		lock (safetyLock)
+		{
+			JObject settings = safetySettings ?? SafetyNormalizeSettings(null);
+			settings["cooldownEnabled"] = enabled;
+			settings["cooldownChosen"] = true;
+			settings["updatedAt"] = SafetyStamp(DateTime.UtcNow);
+			safetySettings = settings;
+			SafetyPersistSettings();
 		}
 	}
 

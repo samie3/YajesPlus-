@@ -1,0 +1,65 @@
+/* Quick send (team "sending2"). Uses the tokens from styles.css only, so the accent colour setting and the dark theme
+   apply as everywhere else. */
+
+.page.qs-page { max-width: 1600px; }
+#qs-files-slot:empty { display: none; }
+.qs-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.qs-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.qs-aside { position: sticky; top: 0; min-width: 0; }
+.qs-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.qs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.qs-card-head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 650; }
+.qs-card-head h2 .icon { width: 16px; height: 16px; color: var(--brand); }
+.qs-count-badge { padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.qs-empty { margin: 0; color: var(--muted); font-size: 12.5px; }
+.qs-people { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.qs-person { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qs-person span { overflow: hidden; text-overflow: ellipsis; }
+.qs-person .mono { color: var(--muted); font-size: 11.5px; }
+.qs-person.more { color: var(--muted); }
+.qs-actions, .qs-attach { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.qs-template .select { height: 32px; max-width: 240px; }
+.qs-text { width: 100%; min-height: 120px; max-height: 46vh; resize: vertical; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.6; outline: none; box-sizing: border-box; }
+.qs-text:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+.qs-tokens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qs-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.qs-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); font-size: 12px; }
+[dir="rtl"] .qs-file { padding: 4px 10px 4px 4px; }
+.qs-file bdi { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-file .icon { width: 15px; height: 15px; color: var(--muted); }
+.qs-file-x { width: 24px; height: 24px; }
+.qs-message-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.qs-meta { display: inline-flex; gap: 10px; color: var(--muted); font-size: 11.5px; }
+
+.qs-side { gap: 16px; }
+.qs-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.qs-label { color: var(--muted); font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
+.qs-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.qs-seg { display: flex; width: 100%; }
+.qs-seg button { flex: 1 1 0; justify-content: center; }
+.qs-wa { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--success); }
+.wa-offline { flex-wrap: wrap; align-items: center; }
+.wa-offline > span { flex: 1 1 180px; }
+.qs-schedule { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.qs-schedule input[type="datetime-local"] { min-width: 0; }
+.qs-accounts { display: flex; flex-direction: column; }
+.qs-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.qs-number { width: 74px; height: 30px; }
+.qs-check span { display: flex; flex-direction: column; white-space: normal; }
+.qs-check small { color: var(--muted); font-size: 11.5px; }
+.qs-advanced .launch-advanced-body { display: flex; flex-direction: column; gap: 10px; }
+.qs-footer { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.qs-footer .notice { margin-top: 8px; }
+.qs-blocked { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--warning); font-size: 12px; }
+.qs-blocked .icon { width: 14px; height: 14px; }
+.qs-go { width: 100%; height: 42px; margin-top: 8px; font-size: 14px; justify-content: center; }
+
+@media (max-width: 1100px) {
+  .qs-grid { grid-template-columns: minmax(0, 1fr); }
+  .qs-aside { position: static; }
+}
+@media (max-width: 560px) {
+  .qs-schedule { grid-template-columns: 1fr; }
+  .qs-template .select { max-width: 160px; }
+}

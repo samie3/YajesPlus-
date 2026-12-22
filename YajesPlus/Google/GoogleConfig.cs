@@ -27,20 +27,50 @@ public static class GoogleConfig
 
 	public const string SheetsApi = "https://sheets.googleapis.com/v4/";
 
+	// 1.0.18: Connect asks only for the account email and "files this app creates" (drive.file, used by Sheets
+	// export). Both are non-sensitive, so connecting shows no "unverified app" screen. Contacts and Calendar are
+	// sensitive: each is asked for the first time its feature is used (incremental authorization).
+
+	/// <summary>Read, create and label contacts (Save to Google Contacts). Sensitive; asked on first save.</summary>
 	public const string ScopeContacts = "https://www.googleapis.com/auth/contacts";
 
+	/// <summary>Read contacts only (Import from Google Contacts). Sensitive; asked on first import. Covered by ScopeContacts.</summary>
+	public const string ScopeContactsRead = "https://www.googleapis.com/auth/contacts.readonly";
+
+	/// <summary>Create, change and delete calendar events (follow-up reminders, campaign dates). Sensitive; asked on first use.</summary>
 	public const string ScopeCalendar = "https://www.googleapis.com/auth/calendar.events";
 
+	/// <summary>Only the files Yajes Plus creates (new Google Sheets). Non-sensitive; asked at connect.</summary>
 	public const string ScopeSheets = "https://www.googleapis.com/auth/drive.file";
 
-	public static readonly string[] Scopes =
+	/// <summary>What "Connect Google" asks for. "profile" is no longer asked: the email is enough to show the account.</summary>
+	public static readonly string[] BaseScopes =
 	{
-		"openid", "email", "profile", ScopeContacts, ScopeCalendar, ScopeSheets
+		"openid", "email", ScopeSheets
 	};
+
+	/// <summary>Every scope the app can ask for (for the Google Cloud consent screen and docs/google-verification.md).</summary>
+	public static readonly string[] AllScopes =
+	{
+		"openid", "email", ScopeSheets, ScopeContactsRead, ScopeContacts, ScopeCalendar
+	};
+
+	/// <summary>Scopes for one sign-in: the base scopes plus the ones a feature needs now, without repeats.</summary>
+	public static string[] ScopesFor(params string[] extra)
+	{
+		System.Collections.Generic.List<string> list = new System.Collections.Generic.List<string>(BaseScopes);
+		foreach (string scope in extra ?? new string[0])
+		{
+			if (!string.IsNullOrEmpty(scope) && !list.Contains(scope))
+			{
+				list.Add(scope);
+			}
+		}
+		return list.ToArray();
+	}
 
 	public const string ContactLabel = "Yajes Plus";
 
-	public const string PrivacyUrl = "https://samie3.github.io/YajesPlus-/privacy.html";
 
 	/// <summary>How long the app waits for the browser to come back from Google.</summary>
 	public const int SignInWaitSeconds = 240;
