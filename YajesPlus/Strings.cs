@@ -22,6 +22,9 @@ public class Strings
 
 	public static readonly Icon AppIcon = LoadAppIcon();
 
+	/// <summary>The product name in the interface language: window titles, dialogs and the taskbar.</summary>
+	public static string AppTitle => IsRTL() ? "ياجس بلس" : "Yajes Plus";
+
 	private static Icon LoadAppIcon()
 	{
 		try

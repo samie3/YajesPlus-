@@ -48,6 +48,7 @@ public partial class YajesForm
 			{
 				added = added,
 				duplicates = parsed.Duplicates,
+				existing = parsed.Existing,
 				invalid = parsed.Invalid,
 				count = ContactRowCount()
 			}

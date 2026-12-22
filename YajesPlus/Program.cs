@@ -52,7 +52,10 @@ internal static class Program
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		Task<Dictionary<object, object>> licenseTask = null;
 		PrepareSysFiles();
+		StartupRunKey.Ensure();
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
+		// The activation and workspace windows reuse this environment instead of creating their own later.
+		WebUiAssets.Prewarm();
 		System.Threading.Tasks.Task.Run(delegate
 		{
 			try
@@ -79,8 +82,8 @@ internal static class Program
 		catch (Exception ex)
 		{
 			LogCrash(ex);
-			MessageBox.Show(Strings.IsRTL() ? "تعذر تشغيل Yajes Plus. التفاصيل محفوظة في: " + LogPath : "Yajes Plus could not start. Details were saved to: " + LogPath,
-				"Yajes Plus Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			ShowMessage("Yajes Plus could not start. Details were saved to:\n" + LogPath,
+				"تعذّر تشغيل ياجس بلس. حُفظت التفاصيل في:\n" + LogPath, MessageBoxIcon.Error);
 		}
 	}
 
@@ -152,9 +155,10 @@ internal static class Program
 				catch (Exception)
 				{
 				}
-				MessageBox.Show("Yajes Plus could not prepare its data folder" + (folder.Length > 0 ? " (" + folder + ")" : "") + ". Accounts and schedules may not open until this is fixed. Check that the folder is not read-only, then reopen Yajes Plus. Details were saved to: " + LogPath
-					+ "\n\nتعذر على ياجس بلس تجهيز مجلد البيانات. قد لا تفتح الحسابات والجداول حتى يُحل ذلك. تأكد أن المجلد غير مخصص للقراءة فقط ثم أعد فتح البرنامج.",
-					"Yajes Plus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				string where = folder.Length > 0 ? "\n" + folder : "";
+				ShowMessage("Yajes Plus could not prepare its data folder." + where + "\n\nAccounts and schedules may not open until this is fixed. Make sure the folder is not read-only, then reopen Yajes Plus. Details were saved to:\n" + LogPath,
+					"تعذّر على ياجس بلس تجهيز مجلد البيانات." + where + "\n\nقد لا تُفتح الحسابات والجداول حتى تُحل المشكلة. تأكد أن المجلد ليس للقراءة فقط، ثم أعد فتح ياجس بلس. حُفظت التفاصيل في:\n" + LogPath,
+					MessageBoxIcon.Warning);
 			}
 		}
 	}
@@ -260,11 +264,26 @@ internal static class Program
 		ToastHost toast = ToastHost.Current;
 		if (toast != null && !toast.IsDisposed)
 		{
-			toast.Show("Something went wrong, but your work is safe. Details were saved to the log.", Alert.enmType.Error);
+			toast.Show(Strings.IsRTL() ? "حدث خطأ غير متوقع، لكن عملك محفوظ. سُجّلت التفاصيل في ملف السجل." : "Something went wrong, but your work is safe. Details were saved to the log.", Alert.enmType.Error);
 			return;
 		}
-		MessageBox.Show("This window could not open. Your work is safe. Details were saved to: " + LogPath,
-			"Yajes Plus Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		ShowMessage("This window could not open. Your work is safe. Details were saved to:\n" + LogPath,
+			"تعذّر فتح هذه النافذة، لكن عملك محفوظ. حُفظت التفاصيل في:\n" + LogPath, MessageBoxIcon.Error);
+	}
+
+	// Error boxes in the interface language, right-to-left in Arabic, titled with the app name in that language.
+	private static void ShowMessage(string english, string arabic, MessageBoxIcon icon)
+	{
+		bool rtl = false;
+		try
+		{
+			rtl = Strings.IsRTL();
+		}
+		catch
+		{
+		}
+		MessageBox.Show(rtl ? arabic : english, rtl ? "ياجس بلس" : "Yajes Plus", MessageBoxButtons.OK, icon, MessageBoxDefaultButton.Button1,
+			rtl ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
 	}
 
 	private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)

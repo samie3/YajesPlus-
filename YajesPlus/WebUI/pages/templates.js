@@ -56,7 +56,7 @@
     "templates.language": "Language",
     "templates.text": "Message text",
     "templates.textPlaceholder": "Hello [NAME], ...",
-    "templates.variablesHint": "Variables: [NAME] [PHONE] [DATE] [TIME] [DAY] [RANDOM], and choices such as [good|great].",
+    "templates.variablesHint": "Variables: [NAME] [FIRST_NAME] [PHONE] [DATE] [TIME] [DAY] [RANDOM], and choices such as {good|great}.",
     "templates.nameRequired": "Enter a template name.",
     "templates.textRequired": "Write the template message.",
     "templates.saved": "Template saved.",
@@ -80,7 +80,7 @@
     "templates.importSkipped": "{count} rows were skipped.",
     "templates.importNone": "No templates were added. Check the format and try again.",
     "templates.exported": "Exported {count} templates.",
-    "templates.note": "Your templates are saved on this computer. Built-in templates are available in English and Arabic.",
+    "templates.note": "Built-in templates come in English and Arabic. Your language is shown first.",
     "templates.copySuffix": "Copy"
   });
 
@@ -135,7 +135,7 @@
     "templates.language": "اللغة",
     "templates.text": "نص الرسالة",
     "templates.textPlaceholder": "مرحبًا [NAME]، ...",
-    "templates.variablesHint": "المتغيرات: [NAME] [PHONE] [DATE] [TIME] [DAY] [RANDOM]، وخيارات مثل [جيد|ممتاز].",
+    "templates.variablesHint": "المتغيرات: [NAME] [الاسم الأول] [PHONE] [DATE] [TIME] [DAY] [RANDOM]، وخيارات مثل {جيد|ممتاز}.",
     "templates.nameRequired": "أدخل اسم القالب.",
     "templates.textRequired": "اكتب نص القالب.",
     "templates.saved": "تم حفظ القالب.",
@@ -159,7 +159,7 @@
     "templates.importSkipped": "تم تجاهل {count} صفًا.",
     "templates.importNone": "لم تتم إضافة أي قالب. تحقق من الصيغة وحاول مجددًا.",
     "templates.exported": "تم تصدير {count} قالبًا.",
-    "templates.note": "تُحفظ قوالبك على هذا الجهاز. القوالب الجاهزة متاحة بالإنجليزية والعربية.",
+    "templates.note": "القوالب الجاهزة متوفرة بالعربية والإنجليزية، وتظهر لغتك أولًا.",
     "templates.copySuffix": "نسخة"
   });
 
@@ -178,6 +178,7 @@
     query: "",
     category: "all",
     lang: "all",
+    langChosen: false,
     audience: "contacts",
     variant: 0
   };
@@ -260,11 +261,39 @@
     return null;
   }
 
+  // The language filter starts on the interface language; under "All" that language comes first.
+  function uiLang() {
+    return isRtl() ? "ar" : "en";
+  }
+
+  function activeLang() {
+    return state.langChosen ? state.lang : uiLang();
+  }
+
+  function languageFirst(items) {
+    var first = uiLang();
+    return items.map(function (item, index) { return { item: item, index: index }; }).sort(function (a, b) {
+      var rank = (a.item.lang === first ? 0 : 1) - (b.item.lang === first ? 0 : 1);
+      return rank || a.index - b.index;
+    }).map(function (entry) { return entry.item; });
+  }
+
+  // Share of Arabic letters outside [VARIABLES]: "ar" from 30%, "en" when there are Latin letters, else "".
+  function detectLang(text) {
+    var clean = String(text || "").replace(/\[[^\]]*\]/g, " ");
+    var arabic = (clean.match(/[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/g) || []).length;
+    var latin = (clean.match(/[A-Za-z]/g) || []).length;
+    if (!arabic && !latin) return "";
+    return arabic * 10 >= (arabic + latin) * 3 ? "ar" : "en";
+  }
+  YAJES.detectTextLang = detectLang;
+
   function filteredItems() {
     var query = state.query.trim().toLowerCase();
-    return allItems().filter(function (item) {
+    var lang = activeLang();
+    return languageFirst(allItems()).filter(function (item) {
       if (state.category !== "all" && item.category !== state.category) return false;
-      if (state.lang !== "all" && item.lang !== state.lang) return false;
+      if (lang !== "all" && item.lang !== lang) return false;
       if (!query) return true;
       return [item.name, item.text, categoryLabel(item.category), item.lang === "ar" ? t("templates.lang.ar") : t("templates.lang.en")].some(function (value) {
         return String(value == null ? "" : value).toLowerCase().indexOf(query) >= 0;
@@ -274,7 +303,8 @@
 
   function chipsHtml() {
     var languageItems = allItems().filter(function (item) {
-      return state.lang === "all" || item.lang === state.lang;
+      var lang = activeLang();
+      return lang === "all" || item.lang === lang;
     });
     var chips = [{ id: "all", label: t("templates.allCategories"), count: languageItems.length }];
     CATEGORIES.forEach(function (category) {
@@ -297,7 +327,7 @@
       { id: "ar", short: "ع", label: t("templates.lang.ar") }
     ];
     return options.map(function (option) {
-      return '<button type="button" data-action="templates-lang" data-lang="' + esc(option.id) + '" class="' + (state.lang === option.id ? "active" : "") + '" title="' + esc(option.label) + '">' + esc(option.short) + "</button>";
+      return '<button type="button" data-action="templates-lang" data-lang="' + esc(option.id) + '" class="' + (activeLang() === option.id ? "active" : "") + '" title="' + esc(option.label) + '">' + esc(option.short) + "</button>";
     }).join("");
   }
 
@@ -441,9 +471,25 @@
         '<label class="field"><span>' + esc(t("templates.language")) + '</span><select id="tpl-lang">' + langOptions(draft.lang) + "</select></label>" +
       "</div>" +
       '<label class="field mt-12"><span>' + esc(t("templates.text")) + '</span><textarea id="tpl-text" class="tpl-textarea" maxlength="8000" dir="auto" spellcheck="false" placeholder="' + esc(t("templates.textPlaceholder")) + '">' + esc(draft.text) + "</textarea></label>" +
+      '<div id="tpl-kit"></div>' +
       '<p class="muted text-xs mt-8">' + esc(t("templates.variablesHint")) + "</p>" +
       '<p class="tpl-error" id="tpl-error"></p>' +
     "</div>";
+    // Phrase library, uniqueness hint and sample variations (composer-kit.js).
+    if (YAJES.composerKit) YAJES.composerKit.mount(body.querySelector("#tpl-kit"), body.querySelector("#tpl-text"));
+    // Language follows the text (Arabic letter share) until the user picks one.
+    var langSelect = body.querySelector("#tpl-lang");
+    var textArea = body.querySelector("#tpl-text");
+    if (langSelect && textArea) {
+      var langPicked = !!editing;
+      langSelect.title = t("templates.autoLang");
+      langSelect.addEventListener("change", function () { langPicked = true; });
+      textArea.addEventListener("input", function () {
+        if (langPicked) return;
+        var found = detectLang(textArea.value);
+        if (found && langSelect.value !== found) langSelect.value = found;
+      });
+    }
     var nameInput = body.querySelector("#tpl-name");
     if (nameInput) nameInput.focus();
   }
@@ -758,6 +804,7 @@
       },
       "templates-lang": function (element) {
         state.lang = element.getAttribute("data-lang") || "all";
+        state.langChosen = true;
         paint();
       },
       "templates-copy": function (element) {

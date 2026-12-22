@@ -1,0 +1,95 @@
+/* UX 2.0 Tools hub: tools grouped by job in compact sections, a wide search, favorites/recent strips.
+   Scoped to .tools20 (the Tools page); uses the app's own tokens, so light, dark and every accent follow. */
+.tools20 .page-header { margin-bottom: 6px; }
+.tools20-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.tools20-pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.tools20-pill .icon { width: 13px; height: 13px; color: var(--brand); }
+
+.tools20-toolbar { margin-bottom: 10px; }
+.tools20-toolbar .toolbar-left { flex: 1 1 320px; min-width: 0; }
+.tools20-search { flex: 1 1 auto; max-width: 560px; }
+.tools20-search input { width: 100%; height: 38px; font-size: 13px; padding-inline-end: 34px; }
+html[dir="rtl"] .tools20-search input { padding: 0 32px 0 34px; }
+.tools20-search kbd { position: absolute; inset-inline-end: 9px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-soft); color: var(--subtle); font: 600 10.5px/1 ui-monospace, Consolas, monospace; pointer-events: none; }
+.tools20-search input:focus + kbd, .tools20-search input:not(:placeholder-shown) + kbd { display: none; }
+.tools20-search input::-webkit-search-cancel-button { cursor: pointer; }
+
+.tools20 .tool-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tools20 .category-chip { display: inline-flex; align-items: center; gap: 6px; }
+.tools20-chip-count { min-width: 18px; height: 17px; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 999px; background: var(--surface-strong); color: var(--muted); font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tools20 .category-chip.active .tools20-chip-count { background: rgba(255, 255, 255, 0.2); color: inherit; }
+.tools20 .button.primary .tools20-chip-count { background: rgba(255, 255, 255, 0.2); color: inherit; margin-inline-start: 2px; }
+.tools20 .button.secondary .tools20-chip-count { margin-inline-start: 2px; }
+
+/* Favorites / recent strips */
+.tools20-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; min-width: 0; }
+.tools20-strip-label { flex: none; display: inline-flex; align-items: center; gap: 5px; min-width: 92px; color: var(--muted); font-size: 11.5px; font-weight: 650; }
+.tools20-strip-label .icon { width: 14px; height: 14px; }
+.tools20-strip.favorites .tools20-strip-label .icon { color: #f79009; }
+.tools20-strip .recent-tools { flex: 1; min-width: 0; }
+.tools20-strip + .tools20-groups, .tools20-strip + .section-heading { margin-top: 16px; }
+
+/* Grouped sections */
+.tools20-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.tools20-group { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+.tools20-group-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+.tools20-group-icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--brand-soft); color: var(--brand); }
+.tools20-group-icon .icon { width: 16px; height: 16px; }
+.tools20-group-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tools20-group-copy h2 { margin: 0; font-size: 13.5px; font-weight: 650; line-height: 1.3; }
+.tools20-group-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools20-count { flex: none; height: 22px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
+.tools20-count:hover { border-color: var(--brand-line); color: var(--brand-ink); }
+.tools20-rows { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; }
+/* An odd last section spans the row and lays its tools out in two columns. */
+.tools20-groups > .tools20-group:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tools20-groups > .tools20-group:last-child:nth-child(odd) .tools20-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* One tool: a compact row */
+.tool-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 8px 7px 10px; border-radius: 9px; min-width: 0; }
+html[dir="rtl"] .tool-row { padding: 7px 10px 7px 8px; }
+.tool-row:hover { background: var(--brand-wash); }
+.tool-row .tool-tile { flex: none; width: 32px; height: 32px; }
+.tool-row:hover .tool-tile, .tool-row:focus-within .tool-tile { background: var(--brand-soft); color: var(--brand); }
+.tool-row-copy { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: start; }
+.tool-row-copy strong { font-size: 12.5px; font-weight: 650; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-row-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools20-job-tag { justify-self: start; margin-top: 2px; padding: 1px 7px; border-radius: 999px; background: var(--surface-strong); color: var(--muted); font-size: 10px; font-style: normal; font-weight: 600; }
+.tool-row .favorite-button { flex: none; opacity: 0; transition: opacity 100ms ease-out; }
+.tool-row:hover .favorite-button, .tool-row:focus-within .favorite-button, .tool-row .favorite-button.active, .tool-row .favorite-button:focus-visible { opacity: 1; }
+.tool-row-go { flex: none; display: grid; place-items: center; width: 16px; color: var(--subtle); opacity: 0.55; }
+.tool-row-go .icon { width: 14px; height: 14px; }
+html[dir="rtl"] .tool-row-go .icon { transform: scaleX(-1); }
+.tool-row:hover .tool-row-go { color: var(--brand); opacity: 1; }
+.tool-row .tool-card-open { position: absolute; inset: 0; z-index: 1; border: 0; border-radius: 9px; background: transparent; cursor: pointer; }
+.tool-row .tool-card-open:focus-visible { outline: 2px solid rgba(var(--brand-rgb), 0.45); outline-offset: -2px; }
+.tool-row .favorite-button { z-index: 2; }
+.tools20-enter { flex: none; padding: 2px 6px; border: 1px solid var(--brand-line); border-radius: 5px; background: var(--surface); color: var(--brand-ink); font: 600 10px/1.3 ui-monospace, Consolas, monospace; }
+
+/* Search results / one group / favorites */
+.tools20-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tools20-results .tool-row { border: 1px solid var(--line); background: var(--surface); }
+.tools20-results .tool-row:hover { border-color: var(--brand-line); background: var(--surface); box-shadow: var(--shadow-sm); }
+.tools20-results .tool-row.first-match { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+
+body.compact .tool-row { min-height: 44px; padding-block: 5px; }
+
+@media (max-width: 1180px) {
+  .tools20-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .tools20-groups { grid-template-columns: minmax(0, 1fr); }
+  .tools20-groups > .tools20-group:last-child:nth-child(odd) .tools20-rows { grid-template-columns: minmax(0, 1fr); }
+  .tools20-strip { align-items: flex-start; flex-direction: column; gap: 6px; }
+}
+@media (max-width: 640px) {
+  .tools20-results { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Dark */
+body.dark .tool-row:hover { background: rgba(var(--brand-rgb), 0.12); }
+body.dark .tools20-results .tool-row:hover { background: var(--surface); }
+body.dark .tools20-group-icon, body.dark .tool-row:hover .tool-tile { background: rgba(var(--brand-rgb), 0.18); color: var(--brand-ink); }
+body.dark .tools20 .category-chip.active .tools20-chip-count { background: rgba(var(--brand-rgb), 0.25); }
+.tools20-search input:not(:placeholder-shown) { padding-inline-end: 10px; }
+html[dir="rtl"] .tools20-search input:not(:placeholder-shown) { padding-left: 10px; }

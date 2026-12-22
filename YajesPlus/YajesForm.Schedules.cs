@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Models;
 using Newtonsoft.Json;
@@ -46,20 +47,144 @@ public partial class YajesForm
 		return value.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
 	}
 
-	private static bool IsScheduleCheckerRunning()
+	// ----- In-app scheduler ------------------------------------------------------------------------------------
+	// Due schedules are started by the app itself while it is open (window or minimized). The old helper
+	// ScheduleChecker.exe is never started any more; it stays installed only so upgrades and uninstall of older
+	// versions keep working.
+
+	private const string LegacyCheckerRunValue = "RUnONStartUpScheduleChecker";
+
+	private const int SchedulerIntervalMs = 15000;
+
+	/// <summary>Minutes after its time a pending schedule still starts; later ones are marked missed (same rule as
+	/// PCUtils.checkSchedule).</summary>
+	private const double ScheduleGraceMinutes = 3.0;
+
+	private Timer inAppScheduler;
+
+	private readonly HashSet<string> schedulesStarted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+	private bool schedulerBusy;
+
+	private bool IsScheduleCheckerRunning()
 	{
-		Process[] processes = Process.GetProcessesByName("ScheduleChecker");
+		return inAppScheduler != null && inAppScheduler.Enabled;
+	}
+
+	private void StartInAppScheduler()
+	{
+		if (inAppScheduler == null)
+		{
+			inAppScheduler = new Timer { Interval = SchedulerIntervalMs };
+			inAppScheduler.Tick += delegate { SchedulerTick(); };
+		}
+		if (!inAppScheduler.Enabled)
+		{
+			inAppScheduler.Start();
+		}
+	}
+
+	private void KickInAppScheduler()
+	{
 		try
 		{
-			return processes.Length > 0;
+			if (IsHandleCreated && !IsDisposed)
+			{
+				BeginInvoke((Action)SchedulerTick);
+			}
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	/// <summary>Remembers a schedule that was started (also by the command line) so it never starts twice.</summary>
+	internal void MarkScheduleStarted(string id)
+	{
+		if (!string.IsNullOrWhiteSpace(id))
+		{
+			schedulesStarted.Add(id);
+		}
+	}
+
+	private void SchedulerTick()
+	{
+		if (schedulerBusy || IsDisposed)
+		{
+			return;
+		}
+		schedulerBusy = true;
+		try
+		{
+			if (FindRunningCampaign() != null)
+			{
+				// One campaign at a time; the due schedule starts on a later tick (or is marked missed after 3 minutes,
+				// as before).
+				return;
+			}
+			DateTime now = DateTime.Now;
+			SchedulesModel due = LoadSchedules()
+				.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Id) && !schedulesStarted.Contains(item.Id))
+				.Where(item => string.Equals(item.status, "PENDING", StringComparison.OrdinalIgnoreCase))
+				.Where(item => item.scheduleDatetime <= now && (now - item.scheduleDatetime).TotalMinutes <= ScheduleGraceMinutes)
+				.OrderBy(item => item.scheduleDatetime)
+				.FirstOrDefault();
+			if (due == null)
+			{
+				return;
+			}
+			schedulesStarted.Add(due.Id);
+			runSceduleById(due.Id);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Schedules", ex);
 		}
 		finally
 		{
-			foreach (Process process in processes)
-			{
-				process.Dispose();
-			}
+			schedulerBusy = false;
 		}
+	}
+
+	/// <summary>Stops a ScheduleChecker.exe left running by an earlier version (it showed an old-style window) and
+	/// removes its Windows startup entry so it does not come back at sign-in.</summary>
+	private static void StopLegacyScheduleChecker()
+	{
+		Task.Run(delegate
+		{
+			try
+			{
+				foreach (Process process in Process.GetProcessesByName("ScheduleChecker"))
+				{
+					using (process)
+					{
+						try
+						{
+							process.Kill();
+						}
+						catch (Exception)
+						{
+						}
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+			try
+			{
+				using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true))
+				{
+					if (key != null && key.GetValue(LegacyCheckerRunValue) != null)
+					{
+						key.DeleteValue(LegacyCheckerRunValue, throwOnMissingValue: false);
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+		});
 	}
 
 	private WebCommandResult ExecuteSchedulesCommand(string type, JObject payload)
