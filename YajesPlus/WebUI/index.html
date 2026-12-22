@@ -23,6 +23,10 @@
   <link rel="stylesheet" href="ux20-overview.css">
   <link rel="stylesheet" href="ux20-control.css">
   <link rel="stylesheet" href="send20.css">
+  <link rel="stylesheet" href="design21-scale.css" data-d21>
+  <link rel="stylesheet" href="design21.css" data-d21>
+  <!-- 1.0.21 design pass: the two design21 sheets stay last, also after the styles tool pages add later. -->
+  <script>(function(){var h=document.head;new MutationObserver(function(list){var first=h.querySelector("link[data-d21]");if(!first)return;list.forEach(function(m){m.addedNodes.forEach(function(n){if((n.tagName==="STYLE"||(n.tagName==="LINK"&&n.rel==="stylesheet"))&&!n.hasAttribute("data-d21")&&(first.compareDocumentPosition(n)&4))h.insertBefore(n,first);});});}).observe(h,{childList:true});})();</script>
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
