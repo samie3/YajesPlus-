@@ -2,15 +2,17 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
-## Current state (updated 22 Dec 2026)
+## Current state (updated 23 Dec 2026)
 
-- **1.0.21 (Arabic-first six-screen UI)**: branch `hark/ui-rtl-6`, PR into `release/1.0.0`, released as a pre-release (not latest). Section "1.0.21" below.
+- **1.0.21 released as a PRE-RELEASE** (23 Dec 2026): PR #28 `hark/ui-rtl-6` -> `release/1.0.0` merged as merge commit `b99f88f` (parents `40b0c75` = #29 Mac preview, `1d6fbe1` = PR head), tag `v1.0.21` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.21 (YajesPlus-1.0.21.msi, YajesPlus-1.0.21.zip, YajesPlus-MapsEngine-1.30.1-1248-63ac9915.zip, SHA256SUMS.txt, update.json), `prerelease: true`, not latest: **v1.0.20 is still `releases/latest`**, so installed copies are not offered 1.0.21 (the `docs/release-notes/1.0.21.prerelease` switch worked; nothing had to be patched). CI: PR head `6ebcc93` run 51168385672 green, PR head `1d6fbe1` (polish) run 51177183530 green; `release/1.0.0` push run 51179381262 green; tag run 51179401049 green (build + release). To make 1.0.21 the public update later: PATCH the release `prerelease: false`, `make_latest: "true"` (or ship 1.0.22 without the marker). Section "1.0.21" below; its real-PC checks are open.
+- **Mac preview** (#29, `40b0c75`): `mac/`, `build-mac.yml` (own `mac-v*` tags), `docs/MAC.md`. Not part of the Windows release.
+- **dev/1.1.0 synced with v1.0.21**: PR #30 `hark/sync-1.0.21-into-1.1.0` (see the 1.1.0 section on `dev/1.1.0`).
 
 - **1.0.20 released** (22 Dec 2026): PR #25 `hark/ux-1.0.20` -> `release/1.0.0` squash-merged as `3dcf304`, tag `v1.0.20` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.20 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `fbc682c` run 51059425775 green; `release/1.0.0` push run 51061700910 green; tag run 51061713394 green (build + release). The real-PC checks at the end of the 1.0.20 section are still open. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
 
 ### 1.0.21: Arabic-first six-screen UI (keep current on every push)
 
-State: branch `hark/ui-rtl-6` (from `release/1.0.0` at `f0b569d`, = v1.0.20), PR into `release/1.0.0`. Version 1.0.21 (csproj, AssemblyInfo, README). Notes `docs/release-notes/1.0.21.md` (EN + AR). Published as a **pre-release** (not latest): `docs/release-notes/1.0.21.prerelease` makes the release job set `prerelease: true`, `make_latest: false` (`build-msi.yml` step "Pre-release or latest"), so installed copies (ReleaseFeed reads `releases/latest/download/update.json`) are not offered it. Remove the marker file in the next version to publish normally. CI and release ids: see the PR.
+State: merged (PR #28, `b99f88f`), tagged `v1.0.21`, published as a pre-release. Branch `hark/ui-rtl-6` (from `release/1.0.0` at `f0b569d`, = v1.0.20). Version 1.0.21 (csproj, AssemblyInfo, README). Notes `docs/release-notes/1.0.21.md` (EN + AR). Published as a **pre-release** (not latest): `docs/release-notes/1.0.21.prerelease` makes the release job set `prerelease: true`, `make_latest: false` (`build-msi.yml` step "Pre-release or latest"), so installed copies (ReleaseFeed reads `releases/latest/download/update.json`) are not offered it. Remove the marker file in the next version to publish normally. CI and release ids: "Current state" above.
 
 Design target: Google Stitch export "compact RTL icon interface" (six screens: compact_overview, quick_send_import, audience_leads, automation_reply, 26_compact_tools_grid, accounts_settings). Offline: no CDN, icons are the inline SVG `ICONS` map, Cairo is bundled.
 
