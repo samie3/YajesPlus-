@@ -214,7 +214,7 @@ public class RunWarmer : MyMaterialPopOp
 						catch (Exception)
 						{
 						}
-						await WPPHelper.SendMessageFullWithReply(fromAccount.webview, toAccount.Number, rInt, randomMessage);
+						await WPPHelper.SendMessageFullWithReply(fromAccount.webview, toAccount.Number, rInt, YajesForm.EscapeJsTemplate(randomMessage));
 						dataGridView1.Invoke((MethodInvoker)delegate
 						{
 							DateTime now = DateTime.Now;
@@ -254,7 +254,7 @@ public class RunWarmer : MyMaterialPopOp
 							catch (Exception)
 							{
 							}
-							await WPPHelper.SendMessageFull(fromAccount.webview, toAccount2.Number, rInt, randomMessage2);
+							await WPPHelper.SendMessageFull(fromAccount.webview, toAccount2.Number, rInt, YajesForm.EscapeJsTemplate(randomMessage2));
 							dataGridView1.Invoke((MethodInvoker)delegate
 							{
 								DateTime now = DateTime.Now;
@@ -284,7 +284,7 @@ public class RunWarmer : MyMaterialPopOp
 							catch (Exception)
 							{
 							}
-							await WPPHelper.SendMessageFull(toAccount2.webview, fromAccount.Number, rInt, randomMessage3);
+							await WPPHelper.SendMessageFull(toAccount2.webview, fromAccount.Number, rInt, YajesForm.EscapeJsTemplate(randomMessage3));
 							dataGridView1.Invoke((MethodInvoker)delegate
 							{
 								DateTime now = DateTime.Now;

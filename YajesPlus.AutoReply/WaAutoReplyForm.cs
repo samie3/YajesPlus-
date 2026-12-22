@@ -829,7 +829,7 @@ public class WaAutoReplyForm : MyMaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendVideoAsync(wv, number, text3, "", fileName);
+							WPPHelper.SendVideoAsync(wv, number, text3, "", AuditRules.JsTemplate(fileName));
 						}
 					}
 					catch (Exception ex2)
@@ -846,7 +846,7 @@ public class WaAutoReplyForm : MyMaterialForm
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendAttachmentAsync(wv, number, text3, fileName, "");
+							WPPHelper.SendAttachmentAsync(wv, number, text3, AuditRules.JsTemplate(fileName), "");
 						}
 						Thread.Sleep(2000);
 						break;
@@ -892,7 +892,7 @@ public class WaAutoReplyForm : MyMaterialForm
 					{
 						if (generalSettingsModel.browserType != 1 && generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.sendCreatePollMessageToNumber(wv, number, poll);
+							WPPHelper.sendCreatePollMessageToNumber(wv, number, YajesForm.EscapePoll(poll));
 						}
 					}
 					catch (Exception)
@@ -916,7 +916,7 @@ public class WaAutoReplyForm : MyMaterialForm
 				}
 				else if (generalSettingsModel.browserType == 2)
 				{
-					WPPHelper.sendTextMessage(wv, number, text5);
+					WPPHelper.sendTextMessage(wv, number, AuditRules.JsTemplate(text5));
 				}
 			}
 			else if (generalSettingsModel.browserType == 1)
@@ -925,7 +925,7 @@ public class WaAutoReplyForm : MyMaterialForm
 			}
 			else if (generalSettingsModel.browserType == 2)
 			{
-				WPPHelper.SendMessage(wv, number, text5);
+				WPPHelper.SendMessage(wv, number, AuditRules.JsTemplate(text5));
 			}
 			Thread.Sleep(300);
 			if (generalSettingsModel.browserType == 1)
