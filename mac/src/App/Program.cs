@@ -51,9 +51,9 @@ internal static class Program
 		}
 	}
 
-	private static string WebRoot => Path.Combine(AppContext.BaseDirectory, "WebUI");
+	private static string WebRoot => Path.Combine(MacPaths.Resources, "WebUI");
 
-	private static string MacRoot => Path.Combine(AppContext.BaseDirectory, "mac-web");
+	private static string MacRoot => Path.Combine(MacPaths.Resources, "mac-web");
 
 	/// <summary>Checks the saved licence in the background while the window opens (the page waits for it).</summary>
 	private static Task<bool> StartLicenseCheck()
@@ -188,7 +188,7 @@ internal static class Program
 		}
 		foreach (string file in new[] { "WebUI/index.html", "WebUI/activate.html", "WebUI/app.js", "WebUI/pages/quick-send.js", "wa/wppconnect-wa.js", "wa/wa-bridge.js", "wa/wa-probe.js", "mac-web/mac-shim.js", "mac-web/mac.css" })
 		{
-			Check(File.Exists(Path.Combine(AppContext.BaseDirectory, file)), "file " + file);
+			Check(File.Exists(Path.Combine(MacPaths.Resources, file)), "file " + file);
 		}
 		using WebServer server = new WebServer(WebRoot, MacRoot);
 		server.Start();

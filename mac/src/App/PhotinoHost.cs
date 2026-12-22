@@ -28,7 +28,7 @@ internal sealed class PhotinoHost : IAppHost
 
 	public PhotinoWindow Create(string url, string title)
 	{
-		string icon = Path.Combine(AppContext.BaseDirectory, "mac-web", "AppIcon.png");
+		string icon = Path.Combine(MacPaths.Resources, "mac-web", "AppIcon.png");
 		window = new PhotinoWindow()
 			.SetTitle(title)
 			.SetUseOsDefaultSize(false)

@@ -30,6 +30,9 @@ cp -R "$PUBLISH/." "$APP/Contents/MacOS/"
 rm -f "$APP/Contents/MacOS/"*.pdb
 # Selenium Manager for the other systems is not needed in a Mac app.
 rm -rf "$APP/Contents/MacOS/selenium-manager/windows" "$APP/Contents/MacOS/selenium-manager/linux"
+# The interface and page scripts are not code: they go to Contents/Resources (the app finds them there, MacPaths.Resources),
+# so Contents/MacOS holds only the executable, its libraries and the .NET assemblies, as codesign expects.
+for dir in WebUI wa mac-web; do mv "$APP/Contents/MacOS/$dir" "$APP/Contents/Resources/$dir"; done
 chmod +x "$APP/Contents/MacOS/YajesPlus" "$APP/Contents/MacOS/selenium-manager/macos/selenium-manager"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" "$MAC_DIR/packaging/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"

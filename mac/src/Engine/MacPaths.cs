@@ -12,6 +12,26 @@ public static class MacPaths
 
 	public static bool IsMac => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 
+	private static string resources;
+
+	/// <summary>Where the app's own files (WebUI, wa, mac-web) are: in the .app bundle Contents/Resources (next to
+	/// Contents/MacOS, which holds only code so the bundle can be signed), otherwise next to the executable (dotnet run,
+	/// tests, --serve).</summary>
+	public static string Resources
+	{
+		get
+		{
+			if (resources != null)
+			{
+				return resources;
+			}
+			string baseDir = AppContext.BaseDirectory;
+			string bundle = Path.GetFullPath(Path.Combine(baseDir, "..", "Resources"));
+			resources = !Directory.Exists(Path.Combine(baseDir, "WebUI")) && Directory.Exists(Path.Combine(bundle, "WebUI")) ? bundle : baseDir;
+			return resources;
+		}
+	}
+
 	public static string DataFolder
 	{
 		get

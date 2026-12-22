@@ -15,7 +15,7 @@ internal static class WaScripts
 
 	private static string probe;
 
-	internal static string Folder => Path.Combine(AppContext.BaseDirectory, "wa");
+	internal static string Folder => Path.Combine(MacPaths.Resources, "wa");
 
 	private static string Read(string name)
 	{
