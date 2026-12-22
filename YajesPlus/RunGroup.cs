@@ -354,6 +354,8 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		ChangeCampStatus(CampaignStatusEnum.NotStarted);
 	}
 
+	// 1.0.21 (audit): every text, caption, file name, location and contact card this old path hands the vendor helper is
+	// escaped for the script literal it sits in (YajesForm.EscapeJsTemplate / EscapeJsSingleQuote, AuditRules.JsAnyQuote).
 	/// <param name="recordText">False when the text was already kept for the run's results (RunGroup.WaJs.cs), so it is
 	/// never listed twice.</param>
 	private void SendMessagetoGroup(MesageModel mesageModel, GroupModel item, WebView2 wv, bool isFirstMessage, bool recordText = true)
@@ -425,7 +427,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 							}
 							else if (generalSettingsModel.browserType == 2)
 							{
-								WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, text, file.fileName, wASenderGroupTransModel.tagAll);
+								WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, YajesForm.EscapeJsTemplate(text), AuditRules.JsAnyQuote(file.fileName), wASenderGroupTransModel.tagAll);
 							}
 							flag = false;
 						}
@@ -437,7 +439,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, file.Caption, file.fileName, wASenderGroupTransModel.tagAll);
+							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, YajesForm.EscapeJsTemplate(file.Caption), AuditRules.JsAnyQuote(file.fileName), wASenderGroupTransModel.tagAll);
 						}
 					}
 					catch (Exception)
@@ -465,7 +467,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 							}
 							if (generalSettingsModel.browserType == 2)
 							{
-								WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, text, null, wASenderGroupTransModel.tagAll);
+								WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, YajesForm.EscapeJsTemplate(text), null, wASenderGroupTransModel.tagAll);
 							}
 							flag = false;
 						}
@@ -477,7 +479,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, file.Caption, null, wASenderGroupTransModel.tagAll);
+							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, YajesForm.EscapeJsTemplate(file.Caption), null, wASenderGroupTransModel.tagAll);
 						}
 					}
 					catch (Exception ex2)
@@ -510,7 +512,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 						}
 						else if (generalSettingsModel.browserType == 2)
 						{
-							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, text, file.fileName, wASenderGroupTransModel.tagAll);
+							WPPHelper.SendVideoToGroup2(wv, item.GroupId, text4, YajesForm.EscapeJsTemplate(text), AuditRules.JsAnyQuote(file.fileName), wASenderGroupTransModel.tagAll);
 						}
 						flag = false;
 						flag2 = true;
@@ -523,7 +525,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 					}
 					else if (generalSettingsModel.browserType == 2)
 					{
-						WPPHelper.SendAttachmentToGroup(wv, item.GroupId, text4, fileName, file.Caption);
+						WPPHelper.SendAttachmentToGroup(wv, item.GroupId, text4, AuditRules.JsAnyQuote(fileName), YajesForm.EscapeJsTemplate(file.Caption));
 					}
 				}
 				if (isFirstMessage)
@@ -584,7 +586,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				}
 				else if (generalSettingsModel.browserType == 2)
 				{
-					bool flag10 = WPPHelper.SendLocationMessageSync(wv, item.GroupId, file.locationMessageModel.lat, file.locationMessageModel.lng, file.locationMessageModel.name, file.locationMessageModel.address, file.locationMessageModel.url);
+					bool flag10 = WPPHelper.SendLocationMessageSync(wv, item.GroupId, AuditRules.JsNumber(file.locationMessageModel.lat), AuditRules.JsNumber(file.locationMessageModel.lng), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.name), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.address), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.url));
 				}
 			}
 			else if (file.type == StaticMethods.contact && file.contactMessageModel != null)
@@ -595,7 +597,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				}
 				else if (generalSettingsModel.browserType == 2)
 				{
-					bool flag12 = WPPHelper.SendsendVCardContactMessageSync(wv, item.GroupId, file.contactMessageModel.number, file.contactMessageModel.name);
+					bool flag12 = WPPHelper.SendsendVCardContactMessageSync(wv, item.GroupId, YajesForm.EscapeJsSingleQuote(file.contactMessageModel.number), YajesForm.EscapeJsSingleQuote(file.contactMessageModel.name));
 				}
 			}
 			Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
@@ -623,11 +625,11 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 					{
 						try
 						{
-							WPPHelper.sendTextMessageWithPreview(wv, item.GroupId, text, isGroup: true, wASenderGroupTransModel.tagAll);
+							WPPHelper.sendTextMessageWithPreview(wv, item.GroupId, YajesForm.EscapeJsTemplate(text), isGroup: true, wASenderGroupTransModel.tagAll);
 						}
 						catch (Exception)
 						{
-							WPPHelper.SendMessage(wv, item.GroupId, text, isGroup: true, wASenderGroupTransModel.tagAll);
+							WPPHelper.SendMessage(wv, item.GroupId, YajesForm.EscapeJsTemplate(text), isGroup: true, wASenderGroupTransModel.tagAll);
 						}
 					}
 				}
@@ -637,7 +639,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				}
 				else if (generalSettingsModel.browserType == 2)
 				{
-					WPPHelper.SendMessage(wv, item.GroupId, text, isGroup: true, wASenderGroupTransModel.tagAll);
+					WPPHelper.SendMessage(wv, item.GroupId, YajesForm.EscapeJsTemplate(text), isGroup: true, wASenderGroupTransModel.tagAll);
 				}
 			}
 		}
@@ -662,7 +664,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				}
 				else if (generalSettingsModel.browserType == 2)
 				{
-					WPPHelper.sendCreatePollMessageToGroup(wv, item.GroupId, poll);
+					WPPHelper.sendCreatePollMessageToGroup(wv, item.GroupId, YajesForm.EscapePoll(poll));
 					Thread.Sleep(500);
 				}
 			}

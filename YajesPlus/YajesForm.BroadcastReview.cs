@@ -324,7 +324,7 @@ namespace YajesPlus
 					if (status)
 					{
 						string caption = BroadcastRender(campaign.Message, campaign.Name, "");
-						sent = await WPPHelper.SendAttachmentsync(view, own, campaign.Attach.Base64, campaign.Attach.FileName, caption, null);
+						sent = await WPPHelper.SendAttachmentsync(view, EscapeJsSingleQuote(own), campaign.Attach.Base64, AuditRules.JsAnyQuote(campaign.Attach.FileName), EscapeJsTemplate(caption), null);
 					}
 					else
 					{

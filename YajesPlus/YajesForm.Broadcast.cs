@@ -2304,7 +2304,8 @@ namespace YajesPlus
 			bool sent;
 			try
 			{
-				sent = await WPPHelper.SendAttachmentsync(view, "status@broadcast", campaign.Attach.Base64, campaign.Attach.FileName, caption, null);
+				// 1.0.21 (audit): the vendor helper puts the caption and the file name in a script; escaped so they stay text.
+				sent = await WPPHelper.SendAttachmentsync(view, "status@broadcast", campaign.Attach.Base64, AuditRules.JsAnyQuote(campaign.Attach.FileName), EscapeJsTemplate(caption), null);
 			}
 			catch (Exception ex)
 			{
@@ -2355,20 +2356,22 @@ namespace YajesPlus
 
 		private async Task<bool> BroadcastDeliver(WebView2 view, BroadcastCampaign campaign, string target, string attachKind, string name, string number)
 		{
+			// 1.0.21 (audit): the vendor helper builds a script from the target, the text, the caption and the file name;
+			// each one is escaped for the quotes it sits in (AuditRules), so a message can never run as script.
 			string text = BroadcastRender(campaign.Message, name, number);
 			bool isGroup = string.Equals(campaign.Kind, "group", StringComparison.Ordinal);
 			string sendTarget = !isGroup && target.StartsWith("+", StringComparison.Ordinal) ? target.Substring(1) : target;
 			if (attachKind == "image" || attachKind == "file")
 			{
-				return await WPPHelper.SendAttachmentsync(view, sendTarget, campaign.Attach.Base64, campaign.Attach.FileName, text, null);
+				return await WPPHelper.SendAttachmentsync(view, EscapeJsSingleQuote(sendTarget), campaign.Attach.Base64, AuditRules.JsAnyQuote(campaign.Attach.FileName), EscapeJsTemplate(text), null);
 			}
 			if (attachKind == "audio")
 			{
 				string mime = string.IsNullOrWhiteSpace(campaign.Attach.Mime) ? "audio/ogg" : campaign.Attach.Mime;
 				string data = "data:" + mime + ";base64," + campaign.Attach.Base64;
-				return WPPHelper.sendAudioFileSync(view, sendTarget, data);
+				return WPPHelper.sendAudioFileSync(view, EscapeJsSingleQuote(sendTarget), data);
 			}
-			return await WPPHelper.SendMessageSync(view, sendTarget, text, isGroup, false, null);
+			return await WPPHelper.SendMessageSync(view, EscapeJsSingleQuote(sendTarget), EscapeJsTemplate(text), isGroup, false, null);
 		}
 	}
 }

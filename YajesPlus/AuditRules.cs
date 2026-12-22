@@ -91,6 +91,53 @@ internal static class AuditRules
 		return builder.ToString();
 	}
 
+	/// <summary>Text the vendor helper puts between backticks in one script and between single quotes in another (file
+	/// names: `filename: `...`` for videos and documents, `filename: '...'` for images). Escaped for both, so it stays
+	/// text either way: backslash, both quotes, backtick, "${", line breaks.</summary>
+	public static string JsAnyQuote(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return value;
+		}
+		StringBuilder builder = new StringBuilder(value.Length + 8);
+		for (int index = 0; index < value.Length; index++)
+		{
+			char character = value[index];
+			switch (character)
+			{
+			case '\\':
+				builder.Append("\\\\");
+				break;
+			case '\'':
+				builder.Append("\\'");
+				break;
+			case '`':
+				builder.Append("\\`");
+				break;
+			case '$':
+				builder.Append(index + 1 < value.Length && value[index + 1] == '{' ? "\\$" : "$");
+				break;
+			case '\r':
+				builder.Append("\\r");
+				break;
+			case '\n':
+				builder.Append("\\n");
+				break;
+			case '\u2028':
+				builder.Append("\\u2028");
+				break;
+			case '\u2029':
+				builder.Append("\\u2029");
+				break;
+			default:
+				builder.Append(character);
+				break;
+			}
+		}
+		return builder.ToString();
+	}
+
 	/// <summary>A coordinate the vendor helper puts in a script as a bare number: a number, or null when it is not one.</summary>
 	public static string JsNumber(string value)
 	{

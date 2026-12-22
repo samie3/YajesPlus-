@@ -24,6 +24,109 @@ internal static class Program
 		}
 	}
 
+	private static readonly string[] RawArguments =
+	{
+		"text", "caption", "fileName", "file.fileName", "file.Caption", "campaign.Attach.FileName", "poll", "sendTarget", "own",
+		"file.locationMessageModel.lat", "file.locationMessageModel.lng", "file.locationMessageModel.name",
+		"file.locationMessageModel.address", "file.locationMessageModel.url", "file.contactMessageModel.number",
+		"file.contactMessageModel.name",
+	};
+
+	private static string FindRepoFile(string relative)
+	{
+		string dir = System.IO.Directory.GetCurrentDirectory();
+		for (int up = 0; up < 8 && dir != null; up++)
+		{
+			string path = System.IO.Path.Combine(dir, relative);
+			if (System.IO.File.Exists(path))
+			{
+				return path;
+			}
+			dir = System.IO.Path.GetDirectoryName(dir);
+		}
+		return null;
+	}
+
+	/// <summary>Arguments of a call, split at top-level commas (strings and nested calls kept whole).</summary>
+	private static System.Collections.Generic.List<string> CallArguments(string source, int open)
+	{
+		var args = new System.Collections.Generic.List<string>();
+		int depth = 0;
+		bool inString = false;
+		var current = new StringBuilder();
+		for (int i = open + 1; i < source.Length; i++)
+		{
+			char ch = source[i];
+			if (inString)
+			{
+				current.Append(ch);
+				if (ch == '\\')
+				{
+					current.Append(source[++i]);
+				}
+				else if (ch == '"')
+				{
+					inString = false;
+				}
+				continue;
+			}
+			if (ch == '"')
+			{
+				inString = true;
+			}
+			else if (ch == '(')
+			{
+				depth++;
+			}
+			else if (ch == ')')
+			{
+				if (depth == 0)
+				{
+					args.Add(current.ToString().Trim());
+					return args;
+				}
+				depth--;
+			}
+			else if (ch == ',' && depth == 0)
+			{
+				args.Add(current.ToString().Trim());
+				current.Clear();
+				continue;
+			}
+			current.Append(ch);
+		}
+		return args;
+	}
+
+	private static void VendorCallsEscaped(string relative, int minimumCalls)
+	{
+		string path = FindRepoFile(relative);
+		if (path == null)
+		{
+			Check("vendor calls: " + relative + " found", false, "run from the repository");
+			return;
+		}
+		string source = System.IO.File.ReadAllText(path);
+		var call = new System.Text.RegularExpressions.Regex(@"WPPHelper\.(?:[Ss]end\w*)\(");
+		int calls = 0;
+		var raw = new System.Collections.Generic.List<string>();
+		foreach (System.Text.RegularExpressions.Match match in call.Matches(source))
+		{
+			calls++;
+			foreach (string argument in CallArguments(source, match.Index + match.Length - 1))
+			{
+				string value = argument.Contains(':') && !argument.Contains('(') ? argument.Substring(argument.IndexOf(':') + 1).Trim() : argument;
+				if (Array.IndexOf(RawArguments, value) >= 0)
+				{
+					int line = source.Substring(0, match.Index).Split('\n').Length;
+					raw.Add(match.Value + value + " (line " + line + ")");
+				}
+			}
+		}
+		Check("vendor calls: " + relative + " read (" + calls + " send calls)", calls >= minimumCalls, "expected at least " + minimumCalls);
+		Check("vendor calls: " + relative + " never pass raw text to a script", raw.Count == 0, string.Join("; ", raw));
+	}
+
 	private static int Main()
 	{
 		// Script literals: what the vendor helper puts between backticks / single quotes must stay text.
@@ -39,6 +142,15 @@ internal static class Program
 		Check("quote: breakout payload neutralised", AuditRules.JsSingleQuote("x');alert(1);//") == "x\\');alert(1);//");
 		Check("quote: backslash before quote", AuditRules.JsSingleQuote("\\'") == "\\\\\\'");
 		Check("quote: newlines escaped", AuditRules.JsSingleQuote("a\nb\r") == "a\\nb\\r");
+		Check("any quote: single quote escaped", AuditRules.JsAnyQuote("it's.pdf") == "it\\'s.pdf");
+		Check("any quote: backtick escaped", AuditRules.JsAnyQuote("a`b.jpg") == "a\\`b.jpg");
+		Check("any quote: ${} cannot run", AuditRules.JsAnyQuote("${alert(1)}.png") == "\\${alert(1)}.png");
+		Check("any quote: lone $ kept", AuditRules.JsAnyQuote("price $5.pdf") == "price $5.pdf");
+		Check("any quote: backslash first", AuditRules.JsAnyQuote("\\'") == "\\\\\\'");
+		Check("any quote: line breaks escaped", AuditRules.JsAnyQuote("a\nb\r\u2028") == "a\\nb\\r\\u2028");
+		Check("any quote: breakout payload neutralised", AuditRules.JsAnyQuote("x`);alert(1);//'") == "x\\`);alert(1);//\\'");
+		Check("any quote: Arabic file name unchanged", AuditRules.JsAnyQuote("عرض الشتاء.pdf") == "عرض الشتاء.pdf");
+		Check("any quote: null stays null", AuditRules.JsAnyQuote(null) == null);
 		Check("number: plain", AuditRules.JsNumber("24.7136") == "24.7136");
 		Check("number: negative", AuditRules.JsNumber(" -46.6753 ") == "-46.6753");
 		Check("number: script refused", AuditRules.JsNumber("1);alert(1);(") == "null");
@@ -140,6 +252,13 @@ internal static class Program
 		}
 		var surplus = AuditRules.ErrorLogsToDelete(many, now);
 		Check("logs: newest 2000 kept", surplus.Count == 500 && !surplus.Contains(many[0].Key) && surplus.Contains(many[2499].Key));
+
+		// 1.0.21: the Broadcast send step and the old group path (vendor helper) never hand it raw text. Every vendor
+		// send call in these files is read from the source; an argument that is a message, caption, file name, target,
+		// poll, location or contact card must go through an escape helper.
+		VendorCallsEscaped("YajesPlus/YajesForm.Broadcast.cs", 4);
+		VendorCallsEscaped("YajesPlus/YajesForm.BroadcastReview.cs", 1);
+		VendorCallsEscaped("YajesPlus/RunGroup.cs", 12);
 
 		Console.WriteLine();
 		Console.WriteLine("Audit rules: " + passed + " passed, " + failures + " failed");
