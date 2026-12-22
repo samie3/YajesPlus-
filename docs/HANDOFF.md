@@ -4,7 +4,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 22 Dec 2026)
 
-- **1.0.20 (bulk send in one page)**: branch `hark/ux-1.0.20` from `release/1.0.0` (v1.0.19), PR into `release/1.0.0`, tag `v1.0.20`. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
+- **1.0.20 released** (22 Dec 2026): PR #25 `hark/ux-1.0.20` -> `release/1.0.0` squash-merged as `3dcf304`, tag `v1.0.20` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.20 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `fbc682c` run 51059425775 green; `release/1.0.0` push run 51061700910 green; tag run 51061713394 green (build + release). The real-PC checks at the end of the 1.0.20 section are still open. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
 
 ### 1.0.20 (keep current on every push)
 
