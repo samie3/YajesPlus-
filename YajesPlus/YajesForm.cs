@@ -617,6 +617,7 @@ public partial class YajesForm : MaterialForm
 		StartupTrace.Mark("YajesForm ctor body start");
 		InitializeComponent();
 		StartupTrace.Mark("InitializeComponent done");
+		Current = this;
 		base.Icon = Strings.AppIcon;
 		checkBrowserType();
 		ValidatorOptions.LanguageManager.Enabled = false;
@@ -664,16 +665,8 @@ public partial class YajesForm : MaterialForm
 		_browser8 = webBrowser8;
 		_browser9 = webBrowser9;
 		_browser10 = webBrowser10;
-		setBrowserDefaultHtml(webBrowser1);
-		setBrowserDefaultHtml(webBrowser2);
-		setBrowserDefaultHtml(webBrowser3);
-		setBrowserDefaultHtml(webBrowser4);
-		setBrowserDefaultHtml(webBrowser5);
-		setBrowserDefaultHtml(webBrowser6);
-		setBrowserDefaultHtml(webBrowser7);
-		setBrowserDefaultHtml(webBrowser8);
-		setBrowserDefaultHtml(webBrowser9);
-		setBrowserDefaultHtml(webBrowser10);
+		// The ten poll previews belong to the hidden classic editor; each one starts an Internet Explorer engine, so
+		// their page is written when a poll is first generated (CommonGeneratePolls), not at startup.
 		_browser1.DocumentCompleted += browser1_DocumentCompleted;
 		_browser2.DocumentCompleted += browser2_DocumentCompleted;
 		_browser3.DocumentCompleted += browser3_DocumentCompleted;
@@ -703,39 +696,16 @@ public partial class YajesForm : MaterialForm
 		StartupTrace.Mark("YajesForm_Load start");
 		try
 		{
-			List<string> list = new List<string>();
-			list.Add("Green");
-			list.Add(Strings.ScheduleChecker);
-			list.Add(Strings.Running);
-			list.Add(Strings.TryingtoruntheScheduleBut);
-			list.Add(Strings.alreadyrunning);
-			list.Add(Strings.IwillstayhereutillyourallSchedulesarecompleted);
-			list.Add(Strings.Exit);
-			list.Add(Strings.Days);
-			list.Add(Strings.Hours);
-			list.Add(Strings.Minutes);
-			list.Add(Strings.NextSchedulein);
-			list.Add(Application.StartupPath);
-			string sCParamsFile = Config.getSCParamsFile();
-			File.WriteAllText(sCParamsFile, JsonConvert.SerializeObject(list));
-			Process[] processesByName = Process.GetProcessesByName("ScheduleChecker");
-			if (processesByName.Length == 0)
-			{
-				string text = Path.Combine(Application.StartupPath, "ScheduleChecker.exe");
-				if (File.Exists(text))
-				{
-					Process.Start(new ProcessStartInfo(text)
-					{
-						WindowStyle = ProcessWindowStyle.Hidden,
-						UseShellExecute = true,
-						WorkingDirectory = Application.StartupPath
-					});
-				}
-			}
-			HideScheduleCheckerWindow();
+			// Schedules are checked by the app itself (StartInAppScheduler). The old helper ScheduleChecker.exe is never
+			// started: it showed an old-style window at sign-in. A copy still running from an earlier version is
+			// stopped and its Windows startup entry removed.
+			StartupRunKey.Ensure();
+			StopLegacyScheduleChecker();
+			StartInAppScheduler();
 		}
-		catch (Exception)
+		catch (Exception ex)
 		{
+			Utils.LogError("Schedules", ex);
 		}
 		StartupTrace.Mark("YajesForm_Load end");
 	}
@@ -744,74 +714,16 @@ public partial class YajesForm : MaterialForm
 	{
 		try
 		{
-			CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
 			materialSkinManager = MaterialSkinManager.Instance;
 			materialSkinManager.AddFormToManage(this);
-			customFormConfig.ApplyToMaterialSkinManager(materialSkinManager);
-			Text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName);
-			LoadCustomIcon();
+			CustomFormConfig.LoadConfig().ApplyToMaterialSkinManager(materialSkinManager);
 		}
 		catch (Exception)
 		{
 			materialSkinManager = Utils.SetColorScheme(materialSkinManager, this, ColorSchemeenum.Green);
-			Text = "Yajes Plus";
 		}
-	}
-
-	private void LoadCustomIcon()
-	{
-		try
-		{
-			string text = Path.Combine(Application.StartupPath, "icon.png");
-			if (File.Exists(text))
-			{
-				using (Bitmap bitmap = new Bitmap(text))
-				{
-					IntPtr hicon = bitmap.GetHicon();
-					try
-					{
-						using (Icon tmp = Icon.FromHandle(hicon))
-						{
-							base.Icon = (Icon)tmp.Clone();
-						}
-					}
-					finally
-					{
-						DestroyIcon(hicon);
-					}
-					return;
-				}
-			}
-			base.Icon = Strings.AppIcon;
-		}
-		catch (Exception)
-		{
-			base.Icon = Strings.AppIcon;
-		}
-	}
-
-	public void OpenCustomizationForm()
-	{
-		FrmCustomization frmCustomization = new FrmCustomization();
-		if (frmCustomization.ShowDialog(this) == DialogResult.OK)
-		{
-			LoadCustomTheme();
-		}
-	}
-
-	protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-	{
-		if (keyData == (Keys.N | Keys.Control))
-		{
-			OpenCustomizationForm();
-			return true;
-		}
-		return base.ProcessCmdKey(ref msg, keyData);
-	}
-
-	private void setBrowserDefaultHtml(WebBrowser _WebBrowser)
-	{
-		_WebBrowser.DocumentText = Storage.DocumentHtmlString;
+		Text = Strings.AppTitle;
+		base.Icon = Strings.AppIcon;
 	}
 
 	private void browser1_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e)
@@ -1219,6 +1131,8 @@ public partial class YajesForm : MaterialForm
 	private void runSchedule(bool forceScheduleRun = false)
 	{
 		schedulesModel = PCUtils.getScheduleById(ScheduleId);
+		MarkScheduleStarted(ScheduleId);
+		QueueNextRepeat(schedulesModel);
 		if (schedulesModel.Type == "SINGLE")
 		{
 			wASenderSingleTransModel = JsonConvert.DeserializeObject<WASenderSingleTransModel>(schedulesModel.JsonString);
@@ -1234,13 +1148,17 @@ public partial class YajesForm : MaterialForm
 				}
 			}
 			RunSingle runSingle = new RunSingle(wASenderSingleTransModel, this, schedulesModel, forceScheduleRun);
-			OpenTool(runSingle, runSingle.Text);
+			StartRunInApp(runSingle);
 		}
 		if (schedulesModel.Type == "GROUP")
 		{
 			wASenderGroupTransModel = JsonConvert.DeserializeObject<WASenderGroupTransModel>(schedulesModel.JsonString);
+			if (Utils.waSenderBrowser != null && Utils.waSenderBrowser.IsDisposed)
+			{
+				Utils.waSenderBrowser = null;
+			}
 			RunGroup runGroup = new RunGroup(wASenderGroupTransModel, this, schedulesModel, forceScheduleRun);
-			OpenTool(runGroup, runGroup.Text);
+			StartRunInApp(runGroup);
 		}
 	}
 
@@ -1483,15 +1401,7 @@ public partial class YajesForm : MaterialForm
 
 	private void initLanguage()
 	{
-		try
-		{
-			CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-			Text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName.Trim());
-		}
-		catch
-		{
-			Text = "Yajes Plus";
-		}
+		Text = Strings.AppTitle;
 		label1.Text = "Version " + new Version(Application.ProductVersion).ToString(3);
 		tabMain.TabPages[0].Text = Strings.ContectSender;
 		tabMain.TabPages[1].Text = Strings.GroupSender;
@@ -1724,113 +1634,14 @@ public partial class YajesForm : MaterialForm
 
 	private void btnUploadExcel_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
-		openFileDialog.Title = Strings.SelectExcel;
-		openFileDialog.DefaultExt = "xlsx";
-		openFileDialog.Filter = "Excel Files|*.xlsx;";
-		openFileDialog.Multiselect = false;
-		if (openFileDialog.ShowDialog() != DialogResult.OK)
-		{
-			return;
-		}
-		string fileName = openFileDialog.FileName;
-		FileInfo fileInfo = new FileInfo(fileName);
-		if (fileInfo.Extension != ".xlsx")
-		{
-			Utils.showAlert(Strings.PleaseselectExcelfilesformatonly, Alert.enmType.Error);
-			return;
-		}
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage excelPackage = new ExcelPackage(fileInfo);
+		// Same import as the web page (any file type, results in the page); YajesForm.FileImport.cs.
 		try
 		{
-			ExcelWorksheet excelWorksheet = excelPackage.Workbook.Worksheets.FirstOrDefault();
-			if (excelWorksheet == null || excelWorksheet.Dimension == null || excelWorksheet.Dimension.Rows < 2)
-			{
-				Utils.showAlert("No phone numbers found in this file.", Alert.enmType.Error);
-				return;
-			}
-			int num = gridTargets.Rows.Count - 1;
-			int columns = excelWorksheet.Dimension.Columns;
-			if (columns > 2)
-			{
-				for (int i = 3; i <= columns; i++)
-				{
-					try
-					{
-						string headerText = excelWorksheet.Cells[1, i].Value.ToString();
-						gridTargets.Columns.Add("NewColumn" + i, headerText);
-					}
-					catch (Exception)
-					{
-					}
-				}
-			}
-			SuspendMainRefresh();
-			try
-			{
-				for (int j = 1; j < excelWorksheet.Dimension.Rows; j++)
-				{
-					try
-					{
-						gridTargets.Rows.Add();
-						string text2 = excelWorksheet.Cells[j + 1, 1].Value.ToString();
-						try
-						{
-							text2 = text2.Replace("+", "");
-							text2 = text2.Replace(" ", "");
-							text2 = text2.Replace(" ", "");
-							long num2 = Convert.ToInt64(text2);
-						}
-						catch (Exception)
-						{
-						}
-						string value = "";
-						try
-						{
-							value = excelWorksheet.Cells[j + 1, 2].Value.ToString();
-						}
-						catch (Exception)
-						{
-						}
-						gridTargets.Rows[num].Cells[0].Value = text2;
-						gridTargets.Rows[num].Cells[1].Value = value;
-						try
-						{
-							if (columns > 1)
-							{
-								for (int k = 2; k <= columns; k++)
-								{
-									try
-									{
-										string value2 = excelWorksheet.Cells[j + 1, k].Value.ToString();
-										gridTargets.Rows[num].Cells[k - 1].Value = value2;
-									}
-									catch (Exception)
-									{
-									}
-								}
-							}
-						}
-						catch (Exception)
-						{
-						}
-					}
-					catch (Exception)
-					{
-					}
-					num++;
-				}
-			}
-			finally
-			{
-				ResumeMainRefresh();
-			}
+			ImportWebContactsFile();
 		}
-		catch (Exception ex7)
+		catch (InvalidOperationException ex)
 		{
-			Utils.LogError("YajesForm", ex7);
-			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
+			Notice("Import", "الاستيراد", ex.Message, ex.Message);
 		}
 	}
 
@@ -1941,147 +1752,21 @@ public partial class YajesForm : MaterialForm
 
 	private void ValidateControlsGroup(bool isValidateOnly = false)
 	{
-		if (wASenderGroupTransModel == null)
-		{
-			wASenderGroupTransModel = new WASenderGroupTransModel();
-		}
-		wASenderGroupTransModel.groupList = new List<GroupModel>();
-		GroupModel groupModel = new GroupModel();
-		for (int i = 0; i < gridTargetsGroup.Rows.Count; i++)
-		{
-			if (gridTargetsGroup.Rows[i].Cells[0].Value == null)
-			{
-				continue;
-			}
-			groupModel = new GroupModel();
-			groupModel.Name = ((gridTargetsGroup.Rows[i].Cells[0].Value == null) ? "" : gridTargetsGroup.Rows[i].Cells[0].Value.ToString());
-			groupModel.GroupId = ((gridTargetsGroup.Rows[i].Cells[1].Value == null) ? "" : gridTargetsGroup.Rows[i].Cells[1].Value.ToString());
-			try
-			{
-				if (gridTargetsGroup.Rows[i].Cells[2].Value.ToString() == "True")
-				{
-					groupModel.CanSend = true;
-				}
-				else if (gridTargetsGroup.Rows[i].Cells[2].Value.ToString() == "False")
-				{
-					groupModel.CanSend = false;
-				}
-				else
-				{
-					groupModel.CanSend = null;
-				}
-			}
-			catch (Exception)
-			{
-				groupModel.CanSend = null;
-			}
-			groupModel.sendStatusModel = new SendStatusModel
-			{
-				isDone = false
-			};
-			groupModel.validationFailures = new GroupModelValidator().Validate(groupModel).Errors;
-			wASenderGroupTransModel.groupList.Add(groupModel);
-		}
-		wASenderGroupTransModel.settings = new SingleSettingModel();
-		wASenderGroupTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessagesGroup.Text, out int delayAfterMessagesGroup) ? delayAfterMessagesGroup : 1;
-		wASenderGroupTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFromGroup.Text, out int delayAfterMessagesFromGroup) ? delayAfterMessagesFromGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesToGroup.Text, out int delayAfterMessagesToGroup) ? delayAfterMessagesToGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFromGroup.Text, out int delayAfterEveryMessageFromGroup) ? delayAfterEveryMessageFromGroup : 0;
-		wASenderGroupTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageToGroup.Text, out int delayAfterEveryMessageToGroup) ? delayAfterEveryMessageToGroup : 0;
-		wASenderGroupTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderGroupTransModel.settings).Errors;
-		wASenderGroupTransModel.messages = new List<MesageModel>();
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOneGroup, dataGridView6, pollModelList6));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTwoGroup, dataGridView7, pollModelList7));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTHreeGroup, dataGridView8, pollModelList8));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFourGroup, dataGridView9, pollModelList9));
-		wASenderGroupTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFiveGroup, dataGridView10, pollModelList10));
-		wASenderGroupTransModel.validationFailures = new WASenderGroupTransModelValidator().Validate(wASenderGroupTransModel).Errors;
+		wASenderGroupTransModel = BuildGroupCampaignModel(wASenderGroupTransModel);
 		if (showValidationErrorIfAnyGroup() && !isValidateOnly)
 		{
-			GroupLauncher groupLauncher = new GroupLauncher(wASenderGroupTransModel, this, schedulesModel);
-			OpenTool(groupLauncher, groupLauncher.Text);
+			OpenCampaignLaunch("groups");
 		}
-		dataGridView1.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-		dataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-	}
-
-	public void receiveFriendlyNumbersData(List<string> friendlyNumbers, int sendTofriendlyNumbersAfterMessages)
-	{
-		wASenderSingleTransModel.friendlyNumbers = friendlyNumbers;
-		wASenderSingleTransModel.sendTofriendlyNumbersAfterMessages = sendTofriendlyNumbersAfterMessages;
 	}
 
 	private void ValidateControls(bool onlySave = false)
 	{
-		if (wASenderSingleTransModel == null)
-		{
-			wASenderSingleTransModel = new WASenderSingleTransModel();
-		}
-		wASenderSingleTransModel.contactList = new List<ContactModel>();
-		for (int i = 0; i < gridTargets.Rows.Count; i++)
-		{
-			if (gridTargets.Rows[i].Cells[0].Value == null && gridTargets.Rows[i].Cells[1].Value == null)
-			{
-				continue;
-			}
-			ContactModel contactModel = new ContactModel
-			{
-				number = ((gridTargets.Rows[i].Cells[0].Value == null) ? "" : gridTargets.Rows[i].Cells[0].Value.ToString()),
-				name = ((gridTargets.Rows[i].Cells[1].Value == null) ? "" : gridTargets.Rows[i].Cells[1].Value.ToString()),
-				sendStatusModel = new SendStatusModel
-				{
-					isDone = false
-				}
-			};
-			if (gridTargets.ColumnCount > 1)
-			{
-				contactModel.parameterModelList = new List<ParameterModel>();
-				for (int j = 2; j <= gridTargets.ColumnCount; j++)
-				{
-					try
-					{
-						string parameterValue = gridTargets.Rows[i].Cells[j - 1].Value.ToString();
-						string headerText = gridTargets.Columns[j - 1].HeaderText;
-						ParameterModel parameterModel = new ParameterModel();
-						parameterModel.ParameterName = headerText;
-						parameterModel.ParameterValue = parameterValue;
-						contactModel.parameterModelList.Add(parameterModel);
-					}
-					catch (Exception)
-					{
-					}
-				}
-			}
-			contactModel.validationFailures = new ContactModelValidator().Validate(contactModel).Errors;
-			wASenderSingleTransModel.contactList.Add(contactModel);
-		}
-		wASenderSingleTransModel.settings = new SingleSettingModel();
-		wASenderSingleTransModel.settings.delayAfterMessages = int.TryParse(txtdelayAfterMessages.Text, out int delayAfterMessages) ? delayAfterMessages : 1;
-		wASenderSingleTransModel.settings.delayAfterMessagesFrom = int.TryParse(txtdelayAfterMessagesFrom.Text, out int delayAfterMessagesFrom) ? delayAfterMessagesFrom : 0;
-		wASenderSingleTransModel.settings.delayAfterMessagesTo = int.TryParse(txtdelayAfterMessagesTo.Text, out int delayAfterMessagesTo) ? delayAfterMessagesTo : 0;
-		wASenderSingleTransModel.settings.delayAfterEveryMessageFrom = int.TryParse(txtdelayAfterEveryMessageFrom.Text, out int delayAfterEveryMessageFrom) ? delayAfterEveryMessageFrom : 0;
-		wASenderSingleTransModel.settings.delayAfterEveryMessageTo = int.TryParse(txtdelayAfterEveryMessageTo.Text, out int delayAfterEveryMessageTo) ? delayAfterEveryMessageTo : 0;
-		wASenderSingleTransModel.settings.validationFailures = new SingleSettingModelValidator().Validate(wASenderSingleTransModel.settings).Errors;
-		wASenderSingleTransModel.messages = new List<MesageModel>();
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgOne, dataGridView1, pollModelList1, buttonsModelList1));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgTwo, dataGridView2, pollModelList2, buttonsModelList2));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgThree, dataGridView3, pollModelList3, buttonsModelList3));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFour, dataGridView4, pollModelList4, buttonsModelList4));
-		wASenderSingleTransModel.messages.Add(CheckAndSendtoMessageModel(txtMsgFive, dataGridView5, pollModelList5, buttonsModelList5));
-		foreach (MesageModel message in wASenderSingleTransModel.messages)
-		{
-			if (message != null)
-			{
-				message.validationFailures = new MesageModelValidator().Validate(message).Errors;
-			}
-		}
-		wASenderSingleTransModel.validationFailures = new WASenderSingleTransModelValidator().Validate(wASenderSingleTransModel).Errors;
+		wASenderSingleTransModel = BuildSingleCampaignModel(wASenderSingleTransModel);
 		wASenderSingleTransModel.friendlyNumbers = tmpfriendlyNumbers;
 		wASenderSingleTransModel.sendTofriendlyNumbersAfterMessages = tmpsendTofriendlyNumbersAfterMessages;
 		if (showValidationErrorIfAny() && !onlySave)
 		{
-			SingleLauncher singleLauncher = new SingleLauncher(wASenderSingleTransModel, this, schedulesModel);
-			OpenTool(singleLauncher, singleLauncher.Text);
+			OpenCampaignLaunch("contacts");
 		}
 	}
 
@@ -2261,52 +1946,13 @@ public partial class YajesForm : MaterialForm
 
 	private void btnUploadExcelGroup_Click(object sender, EventArgs e)
 	{
-		OpenFileDialog openFileDialog = DialogHelper.Prepare(new OpenFileDialog());
-		openFileDialog.Title = Strings.SelectExcel;
-		openFileDialog.DefaultExt = "xlsx";
-		openFileDialog.Filter = "Excel Files|*.xlsx;";
-		openFileDialog.Multiselect = false;
-		if (openFileDialog.ShowDialog() != DialogResult.OK)
-		{
-			return;
-		}
-		string fileName = openFileDialog.FileName;
-		FileInfo fileInfo = new FileInfo(fileName);
-		if (fileInfo.Extension != ".xlsx")
-		{
-			Utils.showAlert(Strings.PleaseselectExcelfilesformatonly, Alert.enmType.Error);
-			return;
-		}
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage excelPackage = new ExcelPackage(fileInfo);
 		try
 		{
-			ExcelWorksheet excelWorksheet = excelPackage.Workbook.Worksheets.FirstOrDefault();
-			if (excelWorksheet == null || excelWorksheet.Dimension == null || excelWorksheet.Dimension.Rows < 2)
-			{
-				Utils.showAlert("No groups found in this file.", Alert.enmType.Error);
-				return;
-			}
-			int num = gridTargetsGroup.Rows.Count - 1;
-			for (int i = 1; i < excelWorksheet.Dimension.Rows; i++)
-			{
-				gridTargetsGroup.Rows.Add();
-				gridTargetsGroup.Rows[num].Cells[0].Value = excelWorksheet.Cells[i + 1, 1].Value.ToString();
-				gridTargetsGroup.Rows[num].Cells[1].Value = excelWorksheet.Cells[i + 1, 2].Value.ToString();
-				try
-				{
-					gridTargetsGroup.Rows[num].Cells[2].Value = excelWorksheet.Cells[i + 1, 3].Value.ToString();
-				}
-				catch (Exception)
-				{
-				}
-				num++;
-			}
+			ImportWebGroupsFile();
 		}
-		catch (Exception ex2)
+		catch (InvalidOperationException ex)
 		{
-			Utils.LogError("YajesForm", ex2);
-			Utils.showAlert(Strings.IsRTL() ? "تعذرت قراءة الملف. يرجى التحقق من الملف والمحاولة مرة أخرى." : "The file could not be read. Please check the file and try again.", Alert.enmType.Error);
+			Notice("Import", "الاستيراد", ex.Message, ex.Message);
 		}
 	}
 
@@ -3597,10 +3243,10 @@ public partial class YajesForm : MaterialForm
 		}
 	}
 
+	// Settings open in the Web UI (Settings page, Arabic and English); the old Settings window is not shown any more.
 	private void materialButton31_Click_1(object sender, EventArgs e)
 	{
-		GeneralSettings generalSettings = new GeneralSettings(this);
-		generalSettings.ShowDialog();
+		OpenWebPage("settings");
 	}
 
 	private CaptionModel GetCurrent(DataGridView dataGridView1)
@@ -3721,18 +3367,12 @@ public partial class YajesForm : MaterialForm
 
 	public void OpenGeneralSettings()
 	{
-		try
-		{
-			GeneralSettings generalSettings = new GeneralSettings();
-			generalSettings.ShowDialog();
-		}
-		catch (Exception)
-		{
-		}
+		OpenWebPage("settings");
 	}
 
 	public void checkForPendingSchedules(bool forceRetart = false)
 	{
+		QueueMissedRepeats();
 		List<SchedulesModel> source = PCUtils.checkSchedule();
 		List<SchedulesModel> source2 = source.Where((SchedulesModel x) => x.scheduleDatetime >= DateTime.Now && x.status == "PENDING").ToList();
 		if (source2.Count() > 0)
@@ -3746,96 +3386,11 @@ public partial class YajesForm : MaterialForm
 		scheduleAdded(forceRetart: true);
 	}
 
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool DestroyIcon(IntPtr handle);
-
-	private static void HideScheduleCheckerWindow(Process started = null)
-	{
-		Task.Run(delegate
-		{
-			if (started != null)
-			{
-				try
-				{
-					started.WaitForInputIdle(5000);
-				}
-				catch (Exception)
-				{
-				}
-			}
-			else
-			{
-				Thread.Sleep(500);
-			}
-			try
-			{
-				foreach (Process process in Process.GetProcessesByName("ScheduleChecker"))
-				{
-					using (process)
-					{
-						IntPtr handle = process.MainWindowHandle;
-						if (handle != IntPtr.Zero)
-						{
-							ShowWindow(handle, 0);
-						}
-					}
-				}
-			}
-			catch (Exception)
-			{
-			}
-		});
-	}
-
-	private void runScheduleChecker()
-	{
-		string directoryName = Path.GetDirectoryName(Application.ExecutablePath);
-		string text = directoryName.Replace("\\", "~");
-		string text2 = Utils.currentColorscheme.ToString();
-		List<string> list = new List<string>();
-		list.Add("\"" + text2 + "\"");
-		list.Add("\"" + Strings.ScheduleChecker + "\"");
-		list.Add("\"" + Strings.Running + "\"");
-		list.Add("\"" + Strings.TryingtoruntheScheduleBut + "\"");
-		list.Add("\"" + Strings.alreadyrunning + "\"");
-		list.Add("\"" + Strings.IwillstayhereutillyourallSchedulesarecompleted + "\"");
-		list.Add("\"" + Strings.Exit + "\"");
-		list.Add("\"" + Strings.Days + "\"");
-		list.Add("\"" + Strings.Hours + "\"");
-		list.Add("\"" + Strings.Minutes + "\"");
-		list.Add("\"" + Strings.NextSchedulein + "\"");
-		list.Add("\"" + text + "\"");
-		string arguments = JsonConvert.SerializeObject(list);
-		Process process = new Process
-		{
-			StartInfo = new ProcessStartInfo(directoryName + "\\ScheduleChecker.exe", arguments)
-			{
-				WindowStyle = ProcessWindowStyle.Hidden,
-				WorkingDirectory = directoryName
-			}
-		};
-		process.Start();
-		HideScheduleCheckerWindow(process);
-	}
-
+	/// <summary>A schedule was added, changed or removed: check right away instead of waiting for the next tick.</summary>
 	public void scheduleAdded(bool forceRetart = false)
 	{
-		Process[] processesByName = Process.GetProcessesByName("ScheduleChecker");
-		if (forceRetart)
-		{
-			if (processesByName.Count() > 0)
-			{
-				processesByName[0].Kill();
-			}
-			runScheduleChecker();
-		}
-		else if (processesByName.Count() == 0)
-		{
-			runScheduleChecker();
-		}
+		StartInAppScheduler();
+		KickInAppScheduler();
 	}
 
 	public void EditSchedule(SchedulesModel _schedulesModel)

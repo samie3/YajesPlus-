@@ -76,8 +76,6 @@
     "broadcast.schedule.once": "Once",
     "broadcast.schedule.daily": "Daily",
     "broadcast.schedule.weekly": "Weekly",
-    "broadcast.minDelay": "Minimum delay",
-    "broadcast.maxDelay": "Maximum delay",
     "broadcast.logs": "Log",
     "broadcast.export": "Export report",
     "broadcast.selectForLog": "Select a campaign to see its activity.",
@@ -111,7 +109,7 @@
     "broadcast.targetsPlaceholder": "Paste numbers here…",
     "broadcast.groupsPlaceholder": "Paste group links here…",
     "broadcast.import": "Normalize & dedupe",
-    "broadcast.importCsv": "Import CSV",
+    "broadcast.importCsv": "Import file",
     "broadcast.imported": "{count} numbers ready",
     "broadcast.importedDuplicates": "{count} duplicates removed",
     "broadcast.importedInvalid": "{count} invalid lines skipped",
@@ -164,9 +162,9 @@
     "broadcast.limitsTitle": "Safety limits",
     "broadcast.limitsSubtitle": "These limits apply to every campaign.",
     "broadcast.limitsCapHint": "Maximum successful messages per day (1–1000).",
-    "broadcast.limitsDelayHint": "Random wait in seconds between each message (5–600).",
-    "broadcast.limitsInvalid": "Check the limits: minimum delay cannot exceed maximum delay.",
-    "broadcast.note": "Campaigns are saved on this computer. Status posting depends on the current WhatsApp Web version.",
+    "broadcast.limitsPace": "The wait between messages follows the sending pace in Settings.",
+    "broadcast.limitsPaceChange": "Change sending pace",
+    "broadcast.limitsInvalid": "Enter a daily cap between 1 and 1000.",
     "broadcast.statusCaveat": "Status posting does not work on every WhatsApp Web version. If it fails, the campaign stops and shows the error.",
     "broadcast.listSeparator": ", ",
     "broadcast.day.sun": "Sun",
@@ -249,8 +247,6 @@
     "broadcast.schedule.once": "مرة واحدة",
     "broadcast.schedule.daily": "يوميًا",
     "broadcast.schedule.weekly": "أسبوعيًا",
-    "broadcast.minDelay": "أدنى فاصل",
-    "broadcast.maxDelay": "أقصى فاصل",
     "broadcast.logs": "السجل",
     "broadcast.export": "تصدير التقرير",
     "broadcast.selectForLog": "اختر حملة لعرض سجلها.",
@@ -284,7 +280,7 @@
     "broadcast.targetsPlaceholder": "الصق الأرقام هنا…",
     "broadcast.groupsPlaceholder": "الصق روابط المجموعات هنا…",
     "broadcast.import": "تنسيق وإزالة التكرار",
-    "broadcast.importCsv": "استيراد CSV",
+    "broadcast.importCsv": "استيراد ملف",
     "broadcast.imported": "{count} رقمًا جاهزًا",
     "broadcast.importedDuplicates": "أُزيل {count} مكررًا",
     "broadcast.importedInvalid": "تُخطّي {count} سطرًا غير صالح",
@@ -337,9 +333,9 @@
     "broadcast.limitsTitle": "حدود الأمان",
     "broadcast.limitsSubtitle": "تُطبّق هذه الحدود على كل الحملات.",
     "broadcast.limitsCapHint": "أقصى عدد رسائل ناجحة في اليوم (1–1000).",
-    "broadcast.limitsDelayHint": "فاصل عشوائي بالثواني بين كل رسالتين (5–600).",
-    "broadcast.limitsInvalid": "تحقق من الحدود: لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى.",
-    "broadcast.note": "تُحفظ الحملات على هذا الجهاز. يعتمد نشر الحالة على إصدار واتساب ويب الحالي.",
+    "broadcast.limitsPace": "الانتظار بين الرسائل يتبع سرعة الإرسال المحددة في الإعدادات.",
+    "broadcast.limitsPaceChange": "تغيير سرعة الإرسال",
+    "broadcast.limitsInvalid": "أدخل حدًا يوميًا بين 1 و1000.",
     "broadcast.statusCaveat": "نشر الحالة لا يعمل على كل إصدارات واتساب ويب. إذا فشل، تتوقف الحملة وتعرض الخطأ.",
     "broadcast.listSeparator": "، ",
     "broadcast.day.sun": "الأحد",
@@ -662,12 +658,22 @@
     document.head.appendChild(style);
   }
 
+  // WhatsApp's live state from the app (the snapshot's copy is only a fallback for older hosts).
+  function waConnected() {
+    if (ui.whatsapp) return ui.whatsapp().connected;
+    return !state.loaded || state.connected;
+  }
+
+  window.addEventListener("yajes:connection", function () {
+    if (activeRoute()) paint();
+  });
+
   function safetyHtml() {
     var settings = settingsValue();
     var daily = dailyValue();
     var paused = !!(state.safety && state.safety.paused);
     var centerPaused = !!(state.safety && state.safety.centerPaused);
-    var connected = !state.loaded || state.connected;
+    var connected = waConnected();
     var cap = Number(settings.dailyCap) || 80;
     var sent = Number(daily.sent) || 0;
     var remaining = Math.max(0, cap - sent);
@@ -682,7 +688,8 @@
       notices += '<div class="notice warning bc-notice">' + icon("pause") + "<span>" + esc(t("broadcast.safetyPaused")) + "</span></div>";
     }
     if (!connected) {
-      notices += '<div class="notice warning bc-notice">' + icon("wifi") + "<span>" + esc(t("broadcast.offline")) + ' <button class="text-link" data-action="connect">' + esc(t("broadcast.connect")) + "</button></span></div>";
+      // Said once, with the button that fixes it (the flags below do not repeat it).
+      notices += ui.whatsappNotice ? ui.whatsappNotice("broadcast.offline").replace('class="notice warning', 'class="notice warning bc-notice') : '<div class="notice warning bc-notice">' + icon("wifi") + "<span>" + esc(t("broadcast.offline")) + ' <button class="text-link" data-action="connect">' + esc(t("broadcast.connect")) + "</button></span></div>";
     }
     if (capReached) {
       notices += '<div class="notice warning bc-notice">' + icon("alert") + "<span>" + esc(t("broadcast.capReached")) + "</span></div>";
@@ -703,7 +710,7 @@
         '<div class="bc-metric"><span>' + esc(t("broadcast.remainingLabel")) + "</span><strong>" + esc(t("broadcast.remaining", { count: num(remaining) })) + "</strong></div>" +
       "</div>" +
       '<div class="bc-flags">' +
-        '<span class="bc-flag ' + (connected ? "on" : "off") + '">' + icon("wifi") + esc(connected ? t("broadcast.connected") : t("broadcast.offline")) + "</span>" +
+        (connected ? '<span class="bc-flag on">' + icon("wifi") + esc(t("broadcast.connected")) + "</span>" : "") +
         '<span class="bc-flag ' + (validateOn ? "on" : "off") + '">' + icon("check") + esc(validateOn ? t("broadcast.validateOn") : t("broadcast.validateOff")) + "</span>" +
         '<span class="bc-flag ' + (disconnectOn ? "on" : "off") + '">' + icon("pause") + esc(disconnectOn ? t("broadcast.pauseOnDisconnectOn") : t("broadcast.pauseOnDisconnectOff")) + "</span>" +
       "</div>" +
@@ -1042,8 +1049,9 @@
           ["[NAME]", "[PHONE]", "[DATE]", "[TIME]", "[DAY]", "[RANDOM]"].map(function (token) {
             return '<button type="button" class="bc-chip" data-token="' + esc(token) + '">' + esc(token) + "</button>";
           }).join("") +
-          '<button type="button" class="bc-chip" data-token="[a|b]" data-label="' + esc(t("broadcast.varChoice")) + '">[a|b]</button>' +
+          '<button type="button" class="bc-chip" data-token="{a|b}" data-label="' + esc(t("broadcast.varChoice")) + '">{a|b}</button>' +
         "</div>" +
+        '<div id="bc-kit"></div>' +
         '<div class="bc-inline"><span class="text-xs subtle">' + esc(t("broadcast.template")) + '</span><select id="bc-f-template">' + templateOptionsHtml() + "</select></div>" +
       "</div>" +
       '<div class="bc-form-section">' +
@@ -1218,7 +1226,7 @@
   }
 
   function importCsv(body, editor) {
-    ui.bridge.send("broadcast.pick-file", { purpose: "csv" }, 600000).then(function (data) {
+    ui.bridge.send("broadcast.pick-file", { purpose: "csv", kind: editor.kind }, 600000).then(function (data) {
       if (!data || data.cancelled) return;
       var textarea = body.querySelector("#bc-f-targets");
       if (!textarea || !data.text) return;
@@ -1257,6 +1265,19 @@
         insertAtCursor(message, token);
       };
     });
+    // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the sample recipient.
+    if (YAJES.composerKit) {
+      YAJES.composerKit.mount(body.querySelector("#bc-kit"), body.querySelector("#bc-f-message"), {
+        context: function () {
+          var sampleName = body.querySelector("#bc-preview-name");
+          var samplePhone = body.querySelector("#bc-preview-phone");
+          var result = {};
+          if (sampleName && sampleName.value.trim()) result.name = sampleName.value.trim();
+          if (samplePhone && samplePhone.value.trim()) result.number = samplePhone.value.trim();
+          return result;
+        }
+      });
+    }
     var templateSelect = body.querySelector("#bc-f-template");
     if (templateSelect) {
       templateSelect.onchange = function () {
@@ -1473,17 +1494,13 @@
         kind: "primary",
         onClick: function () {
           var cap = Number(readValue(body, "#bc-l-cap"));
-          var min = Number(readValue(body, "#bc-l-min"));
-          var max = Number(readValue(body, "#bc-l-max"));
-          if (!cap || cap < 1 || cap > 1000 || !min || min < 5 || min > 600 || !max || max < 5 || max > 600 || min > max) {
+          if (!cap || cap < 1 || cap > 1000) {
             ui.toast(t("broadcast.limitsInvalid"), "warning");
             return false;
           }
           ui.bridge.send("broadcast.save", {
             settings: {
               dailyCap: Math.round(cap),
-              minDelay: Math.round(min),
-              maxDelay: Math.round(max),
               validateNumbers: readCheckbox(body, "#bc-l-validate"),
               pauseOnDisconnect: readCheckbox(body, "#bc-l-disconnect")
             }
@@ -1502,11 +1519,7 @@
     if (modal) modal.classList.add("bc-modal", "bc-limits-modal");
     body.innerHTML = '<div class="bc-editor">' +
       '<label class="field"><span>' + esc(t("broadcast.dailyCap")) + '</span><input id="bc-l-cap" type="number" min="1" max="1000" step="1" value="' + esc(settings.dailyCap) + '"><small class="bc-hint">' + esc(t("broadcast.limitsCapHint")) + "</small></label>" +
-      '<div class="bc-editor-row mt-12">' +
-        '<label class="field"><span>' + esc(t("broadcast.minDelay")) + '</span><input id="bc-l-min" type="number" min="5" max="600" step="1" value="' + esc(settings.minDelay) + '"></label>' +
-        '<label class="field"><span>' + esc(t("broadcast.maxDelay")) + '</span><input id="bc-l-max" type="number" min="5" max="600" step="1" value="' + esc(settings.maxDelay) + '"></label>' +
-      "</div>" +
-      '<p class="bc-hint">' + esc(t("broadcast.limitsDelayHint")) + "</p>" +
+      '<div class="bc-pace-row mt-12"><span>' + esc(t("broadcast.delay")) + ": <strong>" + esc(t("broadcast.delayValue", { min: num(settings.minDelay), max: num(settings.maxDelay) })) + "</strong><small>" + esc(t("broadcast.limitsPace")) + '</small></span><button type="button" class="text-link" data-action="open-pace-settings">' + esc(t("broadcast.limitsPaceChange")) + "</button></div>" +
       '<label class="bc-switch-row mt-12"><input id="bc-l-validate" type="checkbox"' + (settings.validateNumbers ? " checked" : "") + '><span><strong>' + esc(t("broadcast.validateNumbers")) + "</strong><small>" + esc(settings.validateNumbers ? t("broadcast.validateOn") : t("broadcast.validateOff")) + "</small></span></label>" +
       '<label class="bc-switch-row mt-12"><input id="bc-l-disconnect" type="checkbox"' + (settings.pauseOnDisconnect ? " checked" : "") + '><span><strong>' + esc(t("broadcast.pauseOnDisconnect")) + "</strong><small>" + esc(settings.pauseOnDisconnect ? t("broadcast.pauseOnDisconnectOn") : t("broadcast.pauseOnDisconnectOff")) + "</small></span></label>" +
     "</div>";
@@ -1542,7 +1555,7 @@
       ui.toast(t("broadcast.safetyPaused"), "warning");
       return;
     }
-    if (state.loaded && !state.connected) {
+    if (!waConnected()) {
       ui.toast(t("broadcast.offline"), "warning");
       return;
     }
@@ -1593,7 +1606,6 @@
       '<div class="bc-list-head"><div><h2>' + esc(t("broadcast.campaignsTitle")) + "</h2><p>" + esc(t("broadcast.campaignsSubtitle")) + '</p></div><span class="badge proxy" id="bc-count">' + esc(t("broadcast.campaignCount", { count: num(state.campaigns.length) })) + "</span></div>" +
       '<div id="bc-list">' + listHtml() + "</div>" +
       '<div id="bc-log-card">' + logHtml() + "</div>" +
-      '<p class="muted text-xs mt-12">' + esc(t("broadcast.note")) + "</p>" +
     "</div>";
   }
 

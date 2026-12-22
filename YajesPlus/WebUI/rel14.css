@@ -1,0 +1,11 @@
+/* 1.0.14: block list (Settings > Sending) and campaigns to resume (Home, campaign page). */
+.blocklist-box { width: 100%; min-height: 128px; padding: 9px 10px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; outline: none; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.6; }
+.blocklist-box:focus { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+.resume-row .button svg, .hm-next-actions .button svg { flex-shrink: 0; }
+.resume-card { margin-bottom: 16px; }
+.resume-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.resume-row + .resume-row { border-top: 1px solid var(--border, rgba(127, 127, 127, .18)); }
+.resume-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.resume-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-copy small { color: var(--muted, #667085); }
+.resume-actions { display: flex; gap: 8px; flex-shrink: 0; }

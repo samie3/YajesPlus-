@@ -13,7 +13,7 @@
     "groupJoiner.open": "Open WhatsApp",
     "groupJoiner.linksTitle": "Group links",
     "groupJoiner.linksCount": "{count} links loaded",
-    "groupJoiner.import": "Import Excel",
+    "groupJoiner.import": "Import file",
     "groupJoiner.clear": "Clear",
     "groupJoiner.pasteTitle": "Paste group links",
     "groupJoiner.pastePlaceholder": "One invite link per line, e.g. https://chat.whatsapp.com/...",
@@ -25,7 +25,9 @@
     "groupJoiner.colStatus": "Status",
     "groupJoiner.colTime": "Time",
     "groupJoiner.colReason": "Details",
-    "groupJoiner.delaysTitle": "Delay settings",
+    "groupJoiner.delaysTitle": "Pace",
+    "groupJoiner.paceGap": "between joins",
+    "groupJoiner.paceUnit": "groups",
     "groupJoiner.delaysHint": "Random pauses keep your account safe.",
     "groupJoiner.delayEvery": "Pause after every",
     "groupJoiner.groups": "groups",
@@ -59,13 +61,12 @@
     "groupJoiner.statusInvalid": "Invalid link",
     "groupJoiner.showing": "Showing {count} of {total} links.",
     "groupJoiner.imported": "Imported {count} links.",
-    "groupJoiner.importEmpty": "No links were found in that Excel file.",
+    "groupJoiner.importEmpty": "No links were found in that file.",
     "groupJoiner.added": "Added {count} links.",
     "groupJoiner.duplicates": "{count} duplicates skipped.",
     "groupJoiner.invalidDelays": "Check the delay values: the end value must be greater than or equal to the start value.",
     "groupJoiner.invalidEvery": "Pause after every N groups must be between 1 and 86400.",
     "groupJoiner.invalidDelay": "Delays must be whole numbers between 0 and 86400 seconds.",
-    "groupJoiner.digitsHint": "Arabic and English numbers are both accepted.",
     "groupJoiner.waitingReconnect": "WhatsApp disconnected. Waiting for it to reconnect…",
     "groupJoiner.started": "Joining started.",
     "groupJoiner.resumed": "Joining resumed.",
@@ -85,7 +86,7 @@
     "groupJoiner.open": "فتح واتساب",
     "groupJoiner.linksTitle": "روابط المجموعات",
     "groupJoiner.linksCount": "{count} رابطًا محمّلًا",
-    "groupJoiner.import": "استيراد Excel",
+    "groupJoiner.import": "استيراد ملف",
     "groupJoiner.clear": "مسح",
     "groupJoiner.pasteTitle": "الصق روابط المجموعات",
     "groupJoiner.pastePlaceholder": "رابط دعوة واحد في كل سطر، مثل https://chat.whatsapp.com/...",
@@ -97,7 +98,9 @@
     "groupJoiner.colStatus": "الحالة",
     "groupJoiner.colTime": "الوقت",
     "groupJoiner.colReason": "التفاصيل",
-    "groupJoiner.delaysTitle": "إعدادات التأخير",
+    "groupJoiner.delaysTitle": "وتيرة الانضمام",
+    "groupJoiner.paceGap": "بين كل انضمام وآخر",
+    "groupJoiner.paceUnit": "المجموعات",
     "groupJoiner.delaysHint": "الفترات العشوائية تحافظ على أمان حسابك.",
     "groupJoiner.delayEvery": "توقف بعد كل",
     "groupJoiner.groups": "مجموعة",
@@ -131,13 +134,12 @@
     "groupJoiner.statusInvalid": "رابط غير صالح",
     "groupJoiner.showing": "عرض {count} من {total} رابطًا.",
     "groupJoiner.imported": "تم استيراد {count} رابطًا.",
-    "groupJoiner.importEmpty": "لم يتم العثور على روابط في ملف Excel هذا.",
+    "groupJoiner.importEmpty": "لم يتم العثور على روابط في هذا الملف.",
     "groupJoiner.added": "تمت إضافة {count} رابطًا.",
     "groupJoiner.duplicates": "تم تجاهل {count} رابطًا مكررًا.",
     "groupJoiner.invalidDelays": "تحقق من قيم التأخير: يجب أن تكون القيمة النهائية أكبر من أو تساوي قيمة البداية.",
     "groupJoiner.invalidEvery": "التوقف بعد كل عدد من المجموعات يجب أن يكون بين 1 و86400.",
     "groupJoiner.invalidDelay": "يجب أن تكون قيم التأخير أرقامًا صحيحة بين 0 و86400 ثانية.",
-    "groupJoiner.digitsHint": "تُقبل الأرقام العربية والإنجليزية.",
     "groupJoiner.waitingReconnect": "انقطع اتصال واتساب. في انتظار إعادة الاتصال…",
     "groupJoiner.started": "بدأ الانضمام.",
     "groupJoiner.resumed": "تم استئناف الانضمام.",
@@ -195,7 +197,7 @@
       ".gj-badge.success { background: var(--success-soft); color: var(--success); }",
       ".gj-badge.failed, .gj-badge.invalid { background: var(--danger-soft); color: var(--danger); }",
       ".gj-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }",
-      ".gj-delays { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }",
+      ".gj-delays { display: grid; grid-template-columns: 1fr; gap: 12px; }",
       "@media (max-width: 700px) { .gj-delays { grid-template-columns: 1fr; } }",
       ".gj-delay-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }",
       ".gj-delay-row input { width: 84px; }",
@@ -292,11 +294,11 @@
 
   function delaysCard() {
     const d = state.delays;
-    const input = (id, key, value) => `<input id="${id}" type="text" inputmode="numeric" dir="ltr" data-gj-delay="${key}" value="${esc(value)}">`;
+    const input = (id, key, value) => `<input id="${id}" type="text" inputmode="numeric" dir="ltr" data-gj-delay="${key}" data-pace="${key}" value="${esc(value)}">`;
     return `<div class="section-head" style="margin-top:0">
         <div><h2>${esc(t("groupJoiner.delaysTitle"))}</h2><p>${esc(t("groupJoiner.delaysHint"))}</p></div>
       </div>
-      <div class="gj-delays">
+      <div class="gj-delays" data-pace-normal='{"pauseEvery":10,"pauseFrom":10,"pauseTo":20,"waitFrom":4,"waitTo":8}' data-pace-gap="${esc(t("groupJoiner.paceGap"))}" data-pace-unit="${esc(t("groupJoiner.paceUnit"))}">
         <label class="field"><span>${esc(t("groupJoiner.delayEvery"))}</span>
           <div class="gj-delay-row">${input("gj-delay-every", "pauseEvery", d.pauseEvery)}<span>${esc(t("groupJoiner.groups"))}</span></div>
         </label>
@@ -316,8 +318,7 @@
             <span>${esc(t("groupJoiner.secondsBetween"))}</span>
           </div>
         </label>
-      </div>
-      <p class="text-xs subtle mt-8">${esc(t("groupJoiner.digitsHint"))}</p>`;
+      </div>`;
   }
 
   function runCard() {

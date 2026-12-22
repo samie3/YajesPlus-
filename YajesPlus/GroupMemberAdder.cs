@@ -269,20 +269,11 @@ public class GroupMemberAdder : MaterialForm
 			ChangeInitStatus(InitStatusEnum.Unable);
 			if (ex3.Message.Contains("session not created"))
 			{
-				DialogResult dialogResult = MessageBox.Show("Your Chrome Driver and Google Chrome Version Is not same, Click 'Yes botton' to Update it from Settings", "Error ", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Hand);
-				if (dialogResult == DialogResult.Yes)
-				{
-					Hide();
-					waSenderForm.Show();
-					GeneralSettings generalSettings = new GeneralSettings();
-					generalSettings.ShowDialog();
-				}
+				Utils.ChromeDriverOutOfDate();
 			}
 			else if (ex3.Message.Contains("invalid argument: user data directory is already in use"))
 			{
-				_Config.KillChromeDriverProcess();
-				MaterialSnackBar materialSnackBar = new MaterialSnackBar("Please Close All Previous Sessions and Browsers if open, Then try again", Strings.OK, UseAccentColor: true);
-				materialSnackBar.Show(this);
+				Utils.ChromeProfileBusy();
 			}
 		}
 	}

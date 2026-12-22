@@ -18,6 +18,8 @@ public partial class YajesForm
 			return;
 		}
 		backgroundServicesStarted = true;
+		// Campaigns left unfinished by a crash, power loss or restart: offered for resume on Home and the campaign page.
+		RefreshInterruptedCampaigns();
 		try
 		{
 			InboxEnsureStarted();

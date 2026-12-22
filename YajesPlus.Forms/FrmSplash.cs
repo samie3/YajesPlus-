@@ -40,7 +40,8 @@ public class FrmSplash : Form
 
 	private readonly Action prepareData;
 
-	public bool CompletadoSucc { get; set; }
+	/// <summary>True once this run holds a valid activation (LicenseSession); the main window checks it again itself.</summary>
+	public bool CompletadoSucc => LicenseSession.IsActive;
 
 	public FrmSplash(Task<Dictionary<object, object>> _licenseTask, Action _prepareData)
 	{
@@ -148,7 +149,7 @@ public class FrmSplash : Form
 			{
 				try
 				{
-					valid = LicenseGate.IsValid(await check);
+					valid = LicenseSession.Accept(await check);
 				}
 				catch (Exception)
 				{
@@ -179,13 +180,12 @@ public class FrmSplash : Form
 		}
 		if (valid)
 		{
-			CompletadoSucc = true;
 			Close();
 			return;
 		}
 		try
 		{
-			ActivateOnline activateOnline = new ActivateOnline(this);
+			using ActivateOnline activateOnline = new ActivateOnline();
 			Hide();
 			activateOnline.ShowDialog();
 		}

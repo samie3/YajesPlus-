@@ -41,6 +41,16 @@ public sealed class GoogleTokens
 	{
 		return (Scope ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Contains(scope, StringComparer.Ordinal);
 	}
+
+	/// <summary>True when the grant allows what <paramref name="scope"/> allows (full Contacts covers read-only Contacts).</summary>
+	public bool Covers(string scope)
+	{
+		if (string.IsNullOrEmpty(scope) || HasScope(scope))
+		{
+			return true;
+		}
+		return scope == GoogleConfig.ScopeContactsRead && HasScope(GoogleConfig.ScopeContacts);
+	}
 }
 
 /// <summary>Keeps the Google tokens in one file encrypted for the current Windows user (DPAPI on Windows).
