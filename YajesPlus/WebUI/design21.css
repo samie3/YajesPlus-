@@ -385,3 +385,11 @@ body.activate .act-card-icon { display: none; }
 .rv-stat small { order: -1; font-size: var(--fs-1); }
 .rv-stat strong { font-size: var(--fs-3); font-weight: 600; }
 .rv-reasons li { border-bottom-style: solid; }
+/* 1.0.21: Broadcast campaign list without icon tiles; status as a dot and a word (the light tiles and pills also showed
+   as bright boxes in dark mode). */
+.bc-page .bc-kind-icon { display: none; }
+.bc-page .bc-campaign { grid-template-columns: minmax(0, 1fr) auto; }
+.bc-page .bc-status, .bc-page .bc-status.running, .bc-page .bc-status.done, .bc-page .bc-status.paused, .bc-page .bc-status.error { background: transparent; padding: 0; border-radius: 0; font-size: var(--fs-1); }
+.bc-page .bc-status.done { color: var(--success); }
+.bc-page .bc-status.paused { color: var(--warning); }
+.bc-page .bc-status.error { color: var(--danger); }
