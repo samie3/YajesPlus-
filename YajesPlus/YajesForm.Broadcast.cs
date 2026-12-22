@@ -524,6 +524,13 @@ namespace YajesPlus
 				return BroadcastExportReport(payload ?? new JObject());
 			case "broadcast.preview":
 				return BroadcastPreview(payload ?? new JObject());
+			case "broadcast.review":
+				return new WebCommandResult { Data = BroadcastReview(payload ?? new JObject()) };
+			case "broadcast.test-send":
+			{
+				JObject request = payload ?? new JObject();
+				return new WebCommandResult { Async = () => BroadcastTestSendAsync(request) };
+			}
 			case "broadcast.templates":
 				return new WebCommandResult { Data = new { templates = BroadcastTemplates() } };
 			default:
@@ -1988,6 +1995,8 @@ namespace YajesPlus
 					campaign.Cursor = 0;
 				}
 				int attempts = 0;
+				// 1.0.21: the opt-out list is respected here too (the review counts it), as in Campaigns and Send.
+				HashSet<string> optOuts = string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) ? BroadcastOptOuts() : new HashSet<string>(StringComparer.Ordinal);
 				for (int index = campaign.Cursor; index < total; index++)
 				{
 					if (IsDisposed || Disposing)
@@ -2044,6 +2053,21 @@ namespace YajesPlus
 						campaign.Skipped++;
 						campaign.Cursor = index + 1;
 						BroadcastLog(campaign, BroadcastText("Skipped an empty target.", "تم تجاوز هدف فارغ."));
+						BroadcastPersist();
+						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
+						{
+							BroadcastPersist();
+							break;
+						}
+						continue;
+					}
+					if (string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) && (!UsableTarget(target) || BroadcastIsOptedOut(optOuts, target)))
+					{
+						campaign.Skipped++;
+						campaign.Cursor = index + 1;
+						BroadcastLog(campaign, UsableTarget(target)
+							? BroadcastText("Skipped ", "تم تجاوز ") + target + BroadcastText(": on the block list (opted out).", ": في قائمة الحظر.")
+							: BroadcastText("Skipped invalid number ", "تم تجاوز رقم غير صالح ") + target);
 						BroadcastPersist();
 						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
 						{
