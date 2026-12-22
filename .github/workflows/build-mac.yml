@@ -30,10 +30,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: arm64
-            runner: macos-15          # Apple Silicon (macos-latest = macOS 26 sat queued for 20+ min)
+          # Both disk images are built on the Intel runner: the Apple Silicon runners (macos-latest, macos-15) never picked
+          # up this repository's jobs (queued 30+ min, Dec 2026). .NET cross-publishes osx-arm64 and codesign/hdiutil
+          # work the same, so the arm64 bundle and image are checked here too; only running it needs Apple Silicon
+          # (the "arm64-native" job below, started by hand).
           - arch: x64
-            runner: macos-15-intel    # Intel
+            runner: macos-15-intel
+            native: true
+          - arch: arm64
+            runner: macos-15-intel
+            native: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -82,12 +88,14 @@ jobs:
           hdiutil detach "$MNT"
 
       - name: Smoke test (files, page server)
+        if: matrix.native
         run: |
           APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
           "$APP/Contents/MacOS/YajesPlus" --version
           "$APP/Contents/MacOS/YajesPlus" --smoke
 
       - name: Smoke test (real window, page <-> app bridge) with a screenshot
+        if: matrix.native
         run: |
           APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
           mkdir -p shots
@@ -104,6 +112,7 @@ jobs:
           exit $CODE
 
       - name: Probe WhatsApp Web in Chrome (informational)
+        if: matrix.native
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -122,6 +131,46 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: smoke-${{ matrix.arch }}
+          path: shots/
+          if-no-files-found: ignore
+
+  arm64-native:
+    # Runs the Apple Silicon build on Apple Silicon. Manual (Actions > Build Yajes Plus for Mac > Run workflow), because
+    # Apple Silicon runners did not start for this repository; the release does not wait for it.
+    name: Mac arm64 (run on Apple Silicon)
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg-arm64
+          path: dist
+      - name: Install from the disk image and run the smoke tests
+        run: |
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" dist/*.dmg
+          cp -R "$MNT/Yajes Plus.app" "$RUNNER_TEMP/"
+          hdiutil detach "$MNT"
+          APP="$RUNNER_TEMP/Yajes Plus.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          "$APP/Contents/MacOS/YajesPlus" --smoke
+          mkdir -p shots
+          YAJES_SMOKE_HOLD_MS=12000 "$APP/Contents/MacOS/YajesPlus" --smoke-window > shots/smoke-window.log 2>&1 &
+          PID=$!
+          sleep 10
+          screencapture -x shots/window-arm64.png || true
+          wait $PID
+          cat shots/smoke-window.log
+      - name: Probe WhatsApp Web in Chrome (informational)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: '"$RUNNER_TEMP/Yajes Plus.app/Contents/MacOS/YajesPlus" --probe-whatsapp 90'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-arm64-native
           path: shots/
           if-no-files-found: ignore
 

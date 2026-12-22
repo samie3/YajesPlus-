@@ -101,9 +101,12 @@ ways; macOS only), `--probe-whatsapp [seconds]` (opens real WhatsApp Web in Chro
 
 - Runs on pull requests that touch `mac/**` or the workflow, on pushes to branch `mac`, and on tags `mac-v*`.
   It never runs for the Windows `v*` tags.
-- Two jobs: Apple Silicon (`macos-15`) and Intel (`macos-15-intel`). Each runs the engine tests, builds the app and
-  the `.dmg`, checks the bundle and the disk image, runs `--smoke` and `--smoke-window` (with a screenshot, uploaded as
-  an artifact), and `--probe-whatsapp` for information only.
+- Two jobs on the Intel runner (`macos-15-intel`), one per architecture. Each runs the engine tests, builds the app
+  and the `.dmg`, and checks the bundle (architecture, Info.plist, signature) and the disk image (including the signature
+  of the app inside it). The Intel build is also run: `--smoke`, `--smoke-window` (with a screenshot, uploaded as an
+  artifact) and `--probe-whatsapp` (information only). The Apple Silicon build is cross-built there, because Apple
+  Silicon runners (`macos-latest`, `macos-15`) did not start this repository's jobs; to run it on Apple Silicon, start
+  the workflow by hand (Actions > Build Yajes Plus for Mac > Run workflow), which adds the `arm64-native` job.
 - **Releasing:** set `<Version>` in `mac/Directory.Build.props`, merge, then tag the commit `mac-v<version>`. The tag
   run publishes a GitHub **prerelease** (never marked latest, so the Windows release stays the main download and the
   Windows auto update is not affected) with both `.dmg` files and `SHA256SUMS.txt`.
