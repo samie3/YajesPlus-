@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the Mac engine: run with `dotnet run -c Release` from this folder (exit code 1 on any failure).
+       They use the pretend WhatsApp page (FakeWhatsApp), never a real account. Run on every Mac CI build. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>YajesPlus.Mac.Engine.Tests</AssemblyName>
+    <RootNamespace>YajesPlus.Mac.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine/YajesPlus.Mac.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(RepoRoot)/assets/wa/*" LinkBase="wa" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

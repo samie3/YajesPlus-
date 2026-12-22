@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Yajes Plus for Mac: a native macOS window (Photino: WKWebView) showing the same web interface as the Windows app
+       (YajesPlus/WebUI, used as it is), with the Mac bridge in src/Engine. Build the .app with mac/scripts/build-app.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>YajesPlus.Mac.App</RootNamespace>
+    <AssemblyName>YajesPlus</AssemblyName>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <UseAppHost>true</UseAppHost>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Engine/YajesPlus.Mac.Engine.csproj" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared interface, the WhatsApp page scripts and the Mac additions, next to the app. -->
+    <Content Include="$(WinSrc)/WebUI/**/*" LinkBase="WebUI" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(RepoRoot)/assets/wa/*" LinkBase="wa" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../web/**/*" LinkBase="mac-web" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
