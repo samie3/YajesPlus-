@@ -761,6 +761,10 @@
     var runButton = running
       ? '<button class="button secondary" data-action="broadcast-stop" data-id="' + esc(campaign.id) + '" title="' + esc(t("broadcast.pause")) + '">' + icon("pause") + esc(t("broadcast.pause")) + "</button>"
       : '<button class="button primary" data-action="broadcast-run" data-id="' + esc(campaign.id) + '" title="' + esc(runTitle) + '"' + (safetyPaused ? " disabled" : "") + ">" + icon("play", "bc-play") + esc(t("broadcast.run")) + "</button>";
+    // 1.0.21: "Send a test to me" (ux19.js), the rendered message to your own WhatsApp number.
+    var testButton = YAJES.ux19
+      ? '<button class="button ghost icon-only" data-action="broadcast-test" data-id="' + esc(campaign.id) + '" title="' + esc(t("ux19.test")) + '" aria-label="' + esc(t("ux19.test")) + '"' + (running ? " disabled" : "") + ">" + icon("device") + "</button>"
+      : "";
     var retryButton = status === "paused" && campaign.nextRun
       ? '<button class="button ghost" data-action="broadcast-stop" data-id="' + esc(campaign.id) + '" title="' + esc(t("broadcast.cancelRetry")) + '">' + icon("x") + esc(t("broadcast.cancelRetry")) + "</button>"
       : "";
@@ -787,6 +791,7 @@
       '<div class="bc-campaign-actions">' +
         runButton +
         retryButton +
+        testButton +
         '<button class="button ghost" data-action="broadcast-edit" data-id="' + esc(campaign.id) + '" title="' + esc(editTitle) + '"' + (canEdit ? "" : " disabled") + ">" + icon("compose") + esc(t("broadcast.edit")) + "</button>" +
         '<button class="button ghost" data-action="broadcast-log" data-id="' + esc(campaign.id) + '" title="' + esc(t("broadcast.logs")) + '">' + icon("message") + esc(t("broadcast.logs")) + "</button>" +
         '<button class="button ghost icon-only" data-action="broadcast-export" data-id="' + esc(campaign.id) + '" title="' + esc(t("broadcast.export")) + '" aria-label="' + esc(t("broadcast.export")) + '">' + icon("download") + "</button>" +
@@ -1089,6 +1094,7 @@
           '<button type="button" class="button secondary" id="bc-preview-button">' + icon("spark") + esc(t("broadcast.previewButton")) + "</button>" +
         "</div>" +
         '<div class="bc-preview-out empty" id="bc-preview-out" dir="auto">' + esc(t("broadcast.previewEmpty")) + "</div>" +
+        (YAJES.ux19 ? '<div class="mt-8"><button type="button" class="button secondary" id="bc-test-button">' + icon("device") + esc(t("ux19.test")) + "</button></div>" : "") +
       "</div>" +
       '<p class="bc-hint bc-status-caveat">' + esc(t("broadcast.statusCaveat")) + "</p>" +
     "</div>";
@@ -1294,6 +1300,8 @@
     }
     var previewButton = body.querySelector("#bc-preview-button");
     if (previewButton) previewButton.onclick = function () { previewMessage(body, editor); };
+    var testButton = body.querySelector("#bc-test-button");
+    if (testButton) testButton.onclick = function () { testFromEditor(body, editor, testButton); };
     bindAttachBox(body, editor);
     synchronizeKindUi(body, editor);
     synchronizeScheduleUi(body);
@@ -1330,6 +1338,24 @@
     }).catch(function (error) {
       ui.toast(error.message || t("toast.error"), "error");
     });
+  }
+
+  // "Send a test to me" from the editor: what is typed now (message, attachment), filled for the sample name and number.
+  function testFromEditor(body, editor, button) {
+    var message = body.querySelector("#bc-f-message");
+    var name = body.querySelector("#bc-preview-name");
+    var phone = body.querySelector("#bc-preview-phone");
+    var request = {
+      id: editor.campaign.id || "",
+      kind: editor.kind,
+      name: readValue(body, "#bc-f-name"),
+      message: message ? message.value : "",
+      sampleName: name ? name.value.trim() : "",
+      sampleNumber: phone ? phone.value.trim() : ""
+    };
+    if (editor.newAttach) request.attach = { base64: editor.newAttach.base64, fileName: editor.newAttach.fileName, mime: editor.newAttach.mime };
+    else if (editor.removeAttach) request.removeAttachment = true;
+    YAJES.ux19.test(request, button, null, "broadcast.test-send");
   }
 
   function openEditor(campaign) {
@@ -1559,6 +1585,15 @@
       ui.toast(t("broadcast.offline"), "warning");
       return;
     }
+    // 1.0.21: the same review as Campaigns and Send (ux19.js): who gets it, who is skipped and why, how long, a preview.
+    if (YAJES.ux19) {
+      YAJES.ux19.review({ id: campaign.id }, { command: "broadcast.review", onStart: function () { startCampaign(campaign); } });
+      return;
+    }
+    startCampaign(campaign);
+  }
+
+  function startCampaign(campaign) {
     state.selectedId = campaign.id;
     state.scrollLogBottom = true;
     ui.bridge.send("broadcast.run", { id: campaign.id }, 20000).then(function () {
@@ -1656,6 +1691,7 @@
       "broadcast-new": function () { openEditor(null); },
       "broadcast-refresh": function () { refreshState(false); },
       "broadcast-run": function (element) { var campaign = campaignById(element.getAttribute("data-id")); if (campaign) runCampaign(campaign); },
+      "broadcast-test": function (element) { var campaign = campaignById(element.getAttribute("data-id")); if (campaign && YAJES.ux19) YAJES.ux19.test({ id: campaign.id }, element, null, "broadcast.test-send"); },
       "broadcast-stop": function (element) { var campaign = campaignById(element.getAttribute("data-id")); if (campaign) stopCampaign(campaign); },
       "broadcast-edit": function (element) { var campaign = campaignById(element.getAttribute("data-id")); if (campaign) openEditor(campaign); },
       "broadcast-delete": function (element) { var campaign = campaignById(element.getAttribute("data-id")); if (campaign) confirmDelete(campaign); },

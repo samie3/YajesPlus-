@@ -2,7 +2,7 @@
   "use strict";
 
   // 1.0.19: "Send a test to me", the review before a campaign starts, and "/" saved replies in message boxes.
-  // Used by the composer and Campaigns (app.js) and Quick send (pages/quick-send.js) through YAJES.ux19.
+  // Used by the composer and Campaigns (app.js), Quick send (pages/quick-send.js) and Broadcast (pages/broadcast.js) through YAJES.ux19.
   // Ideas from Listmonk/Mautic ("send test", pre-launch summary) and Chatwoot (canned responses); no code taken.
   var YAJES = window.YAJES;
   if (!YAJES || !YAJES.ui) return;
@@ -16,14 +16,15 @@
   var testBusy = false;
 
   // request: { audience, variant, recipients? }; before: optional function returning a promise (save unsaved text first).
-  function sendTest(request, button, before) {
+  // command: the bridge command, "testsend.send" unless given (Broadcast uses "broadcast.test-send").
+  function sendTest(request, button, before, command) {
     if (testBusy) return Promise.resolve(null);
     testBusy = true;
     if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
     ui.toast(t("ux19.testSending"), "info");
     var ready = typeof before === "function" ? Promise.resolve().then(before).catch(function () {}) : Promise.resolve();
     return ready.then(function () {
-      return ui.bridge.send("testsend.send", request || {}, 6 * 60 * 1000);
+      return ui.bridge.send(command || "testsend.send", request || {}, 6 * 60 * 1000);
     }).then(function (data) {
       var to = (data && data.to) || "";
       ui.toast(data && data.sample ? t("ux19.testSentAs", { to: to, name: data.sample }) : t("ux19.testSent", { to: to }), "success");
@@ -92,6 +93,7 @@
     return '<div class="rv">' +
       (data.paused ? '<div class="notice warning">' + icon("pause") + "<span>" + esc(t("ux19.review.paused")) + "</span></div>" : "") +
       (!data.sendable ? '<div class="notice warning">' + icon("alert") + "<span>" + esc(t("ux19.review.nobody")) + "</span></div>" : "") +
+      (Array.isArray(data.notes) ? data.notes.map(function (note) { return '<div class="notice">' + icon("info") + "<span>" + esc(note) + "</span></div>"; }).join("") : "") +
       '<div class="rv-stats">' +
         '<div class="rv-stat"><strong>' + esc(num(data.total || 0)) + "</strong><small>" + esc(t("ux19.review.recipients")) + "</small></div>" +
         '<div class="rv-stat ok"><strong>' + esc(num(data.sendable || 0)) + "</strong><small>" + esc(t("ux19.review.willGet")) + "</small></div>" +
@@ -110,7 +112,8 @@
     "</div>";
   }
 
-  // payload: what campaign.start gets. options: { later, at, onStart(payload) }.
+  // payload: what campaign.start gets. options: { later, at, onStart(payload), command }.
+  // command: the bridge command that prepares the review, "review.campaign" unless given (Broadcast: "broadcast.review").
   function review(payload, options) {
     var opts = options || {};
     var later = !!opts.later;
@@ -129,7 +132,7 @@
     var primary = modal ? modal.querySelector(".modal-actions .button.primary") : null;
     if (primary) primary.disabled = true;
     body.innerHTML = '<div class="rv-loading">' + esc(t("ux19.review.loading")) + "</div>";
-    ui.bridge.send("review.campaign", payload, 60000).then(function (data) {
+    ui.bridge.send(opts.command || "review.campaign", payload, 60000).then(function (data) {
       if (!body.isConnected) return;
       ready = true;
       canStart = !!(data && data.sendable);
