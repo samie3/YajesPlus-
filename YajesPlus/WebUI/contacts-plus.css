@@ -47,7 +47,7 @@
 .cp-spacer td { height: auto !important; padding: 0 !important; border: 0 !important; }
 .cp-tags { display: inline-flex; gap: 4px; overflow: hidden; }
 .cp-tag { padding: 1px 7px; border-radius: 999px; background: var(--surface-strong); color: var(--ink-soft); font-size: 11px; white-space: nowrap; }
-.lx-vt tbody tr:not(.cp-spacer) { height: 58px; }
-.cp-vt.lx-vt tbody td { height: 58px; overflow: hidden; }
+.lx-vt tbody tr:not(.cp-spacer) { height: 36px; }
+.cp-vt.lx-vt tbody td { height: 36px; overflow: hidden; }
 .lx-vt .lx-address { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lx-contacted { margin-inline-start: 6px; }

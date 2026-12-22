@@ -38,7 +38,7 @@
     { index: 1, sender: "الموقع", type: "Contains", fallback: false, active: true, messageCount: 1, message: "موقعنا: الرياض - حي العليا، طريق الملك فهد.", attachments: 0 },
     { index: 2, sender: "التوصيل", type: "Contains", fallback: false, active: true, messageCount: 1, message: "التوصيل متاح لجميع مدن المملكة خلال 24-48 ساعة.", attachments: 0 }
   ];
-  function leadsRows(n) { var r = []; for (var i = 0; i < n; i++) r.push({ id: i, name: "مطعم " + i, phone: "9661" + (1000000 + i), phoneKind: i % 4 ? "mobile" : "landline", category: "مطاعم", city: "الرياض", rating: 4.2, reviews: 30 + i, contacted: i % 7 === 0 }); return r; }
+  function leadsRows(n) { var r = []; for (var i = 0; i < n; i++) r.push({ key: "p" + i, title: ["مطعم السنبلة", "مطعم البيك", "مطعم الرومانسية", "مطعم النخيل"][i % 4] + " " + (i + 1), phone: "+9665" + (10000000 + i * 7919), phoneKind: i % 4 ? "mobile" : "landline", category: "مطاعم", address: "حي العليا، الرياض", city: "الرياض", rating: 4.2, reviews: 30 + i, latitude: 24.69 + (i % 20) / 200, longitude: 46.67 + (i % 13) / 200, contacted: i % 7 === 0 }); return r; }
   function answer(type, payload) {
     switch (type) {
       case "ready": return { state: state };
@@ -60,7 +60,7 @@
       case "auto-reply.list": return { path: "C:\\ProgramData\\WaAutoreplyRules.json", rules: rules };
       case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
       case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
-      case "ai-reply.state": return { config: { provider: "openai", apiKey: "sk-••••", model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر." }, prompts: [], models: [] };
+      case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };
       case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240 }, { id: "l2", name: "VIP", count: 86 }], last: null, total: all.length };
       case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0]; }), lists: [] };
       case "views.list": return { views: [] };

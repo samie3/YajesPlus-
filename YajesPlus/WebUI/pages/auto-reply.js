@@ -96,6 +96,12 @@
     "autoReply.voiceReplyHint": "Uses the AI voice from AI Reply. Falls back to text when unavailable.",
     "autoReply.groups": "Reply in groups",
     "autoReply.groupsHint": "Off by default. Rules and AI replies are skipped in group chats.",
+    "autoReply.senderShort": "Trigger word",
+    "autoReply.short.ai": "AI fallback",
+    "autoReply.short.save": "Save numbers",
+    "autoReply.short.voice": "Voice notes",
+    "autoReply.short.groups": "Groups",
+    "autoReply.addShort": "Add",
     "autoReply.advancedLimits": "Advanced limits",
     "autoReply.aiLink": "AI settings",
     "autoReply.savedLink": "Saved numbers",
@@ -196,6 +202,12 @@
     "autoReply.voiceReplyHint": "يستخدم صوت الذكاء الاصطناعي من إعدادات AI. يعود إلى النص عند عدم توفره.",
     "autoReply.groups": "الرد في المجموعات",
     "autoReply.groupsHint": "معطّل افتراضيًا. تُتجاوز القواعد وردود الذكاء الاصطناعي في محادثات المجموعات.",
+    "autoReply.senderShort": "كلمة التشغيل",
+    "autoReply.short.ai": "رد ذكي احتياطي",
+    "autoReply.short.save": "حفظ الأرقام",
+    "autoReply.short.voice": "رسائل صوتية",
+    "autoReply.short.groups": "المجموعات",
+    "autoReply.addShort": "إضافة",
     "autoReply.advancedLimits": "الحدود المتقدمة",
     "autoReply.aiLink": "إعدادات الذكاء الاصطناعي",
     "autoReply.savedLink": "الأرقام المحفوظة",
@@ -371,10 +383,14 @@
       '<button class="button primary" data-action="auto-reply-add">' + icon("plus") + esc(t("autoReply.add")) + "</button>";
   }
 
-  function engineToggleHtml(setting, titleKey, hintKey) {
+  // 1.0.21: one compact row of toggles: an icon and a 1-2 word label; the full name and hint are the tooltip and the
+  // switch's accessible name.
+  function engineToggleHtml(setting, titleKey, hintKey, shortKey, iconName) {
     var settings = engineSettings();
-    return '<div class="ar-toggle"><div class="ar-toggle-copy"><strong>' + esc(t(titleKey)) + "</strong><small>" + esc(t(hintKey)) + "</small></div>" +
-      '<label class="switch"><input type="checkbox" data-engine-toggle="' + setting + '"' + (settings[setting] ? " checked" : "") + "><span></span></label></div>";
+    var full = t(titleKey) + " — " + t(hintKey);
+    return '<label class="ar-toggle" title="' + esc(full) + '">' + (iconName ? '<span class="ar-toggle-icon">' + icon(iconName) + "</span>" : "") +
+      '<span class="ar-toggle-copy"><strong>' + esc(t(shortKey || titleKey)) + '</strong><small>' + esc(t(hintKey)) + "</small></span>" +
+      '<span class="switch"><input type="checkbox" data-engine-toggle="' + setting + '" aria-label="' + esc(t(titleKey)) + '"' + (settings[setting] ? " checked" : "") + "><span></span></span></label>";
   }
 
   function enginePanelHtml() {
@@ -392,10 +408,10 @@
         '<button class="button ghost small icon-only ar-summary-check" data-action="inbox-engine-check" title="' + esc(t("autoReply.engineCheck")) + '" aria-label="' + esc(t("autoReply.engineCheck")) + '">' + icon("refresh") + "</button>" +
       "</div>" +
       '<div class="ar-toggle-grid">' +
-        engineToggleHtml("aiEnabled", "autoReply.aiToggle", "autoReply.aiHint") +
-        engineToggleHtml("autoSave", "autoReply.autoSave", "autoReply.autoSaveHint") +
-        engineToggleHtml("voiceReply", "autoReply.voiceReply", "autoReply.voiceReplyHint") +
-        engineToggleHtml("replyToGroups", "autoReply.groups", "autoReply.groupsHint") +
+        engineToggleHtml("aiEnabled", "autoReply.aiToggle", "autoReply.aiHint", "autoReply.short.ai", "spark") +
+        engineToggleHtml("autoSave", "autoReply.autoSave", "autoReply.autoSaveHint", "autoReply.short.save", "contacts") +
+        engineToggleHtml("voiceReply", "autoReply.voiceReply", "autoReply.voiceReplyHint", "autoReply.short.voice", "audio") +
+        engineToggleHtml("replyToGroups", "autoReply.groups", "autoReply.groupsHint", "autoReply.short.groups", "group") +
       "</div>" +
       '<div class="ar-links">' +
         '<button class="text-link" data-action="inbox-engine-open-recent">' + icon("message") + esc(t("autoReply.recentLink")) + "</button>" +
@@ -648,11 +664,11 @@
       '<div class="notice warning ar-form-error" id="ar-form-error"></div>' +
       '<div class="ar-inline-row">' +
         '<span class="ar-inline-icon">' + icon("plus") + "</span>" +
-        '<label class="ar-inline-field ar-inline-key"><span class="sr-only">' + esc(t("autoReply.sender")) + '</span><input id="ar-sender" type="text" maxlength="50" dir="auto" placeholder="' + esc(t("autoReply.sender")) + '"><small class="ar-error" id="ar-sender-error"></small></label>' +
+        '<label class="ar-inline-field ar-inline-key"><span class="sr-only">' + esc(t("autoReply.sender")) + '</span><input id="ar-sender" type="text" maxlength="50" dir="auto" placeholder="' + esc(t("autoReply.senderShort")) + '" title="' + esc(t("autoReply.sender")) + '"><small class="ar-error" id="ar-sender-error"></small></label>' +
         '<label class="ar-inline-field ar-inline-type"><span class="sr-only">' + esc(t("autoReply.type")) + '</span><select id="ar-type">' + options + "</select></label>" +
         '<label class="ar-inline-field ar-inline-msg"><span class="sr-only">' + esc(t("autoReply.message")) + '</span><input id="ar-message" type="text" dir="auto" placeholder="' + esc(t("autoReply.message")) + '"><small class="ar-error" id="ar-message-error"></small></label>' +
         '<label class="ar-check ar-inline-fb" title="' + esc(t("autoReply.fallbackHint")) + '"><input id="ar-fallback" type="checkbox"><span>' + esc(t("autoReply.fallbackName")) + "</span></label>" +
-        '<button type="submit" class="button primary small" data-keep-label>' + icon("plus") + esc(t("autoReply.add")) + "</button>" +
+        '<button type="submit" class="button primary small ar-inline-add" data-keep-label title="' + esc(t("autoReply.add")) + '">' + icon("plus") + esc(t("autoReply.addShort")) + "</button>" +
       "</div></form>";
   }
 

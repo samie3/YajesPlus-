@@ -591,7 +591,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) {
-      contactCount.textContent = compactNum(state.counts.contacts);
+      // 1.0.21: the side bar is 192px; from 1,000 the badge reads 2K so the screen name stays on one line.
+      const contacts = Number(state.counts.contacts) || 0;
+      contactCount.textContent = contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts);
+      contactCount.title = num(contacts);
       contactCount.hidden = !state.counts.contacts;
     }
     const toolCount = document.getElementById("nav-tool-count");
@@ -903,8 +906,46 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const side = document.createElement("aside");
     side.className = "x21-split-side";
     side.id = "x21-sandbox";
-    side.innerHTML = sandboxHtml();
+    side.innerHTML = aiCardHtml() + sandboxHtml();
     wrap.appendChild(side);
+    loadAiCard();
+  }
+  // The smart reply's key and style at a glance (ai-reply.state, read only); "Key & style" opens them on the AI page.
+  const aiCard = { config: null };
+  function aiCardBody() {
+    const c = aiCard.config;
+    if (!c) return `<div class="x21-ai-rows muted text-xs">${esc(t("common.loading"))}</div>`;
+    const provider = String(c.provider || "").trim();
+    const hasKey = !!(c.hasApiKey || c.apiKeyMasked || c.apiKey);
+    const style = String(c.systemPrompt || "").trim();
+    return `<dl class="x21-ai-rows">
+      <div><dt>${icon("plug")}${esc(t("x21.ai.key"))}</dt><dd class="${hasKey ? "ok" : "warn"}">${esc(hasKey ? t("x21.ai.keySet", { provider: provider || "AI" }) : t("x21.ai.keyMissing"))}</dd></div>
+      <div><dt>${icon("message")}${esc(t("x21.ai.style"))}</dt><dd class="x21-ai-style" dir="auto">${esc(style || t("x21.ai.styleDefault"))}</dd></div>
+    </dl>`;
+  }
+  function aiCardHtml() {
+    return `<section class="card x21-sb x21-ai" id="x21-ai-card">
+      <header class="x21-card-head">${icon("spark")}<h2>${esc(t("x21.ai.title"))}</h2>
+        <button type="button" class="button ghost small x21-ai-edit" data-action="x21-ai-open" data-keep-label>${icon("settings")}${esc(t("x21.ai.edit"))}</button></header>
+      <div id="x21-ai-body">${aiCardBody()}</div>
+    </section>`;
+  }
+  function loadAiCard() {
+    bridge.send("ai-reply.state", {}, 15000).then((data) => {
+      aiCard.config = (data && (data.config || data)) || {};
+      const host = document.getElementById("x21-ai-body");
+      if (host) host.innerHTML = aiCardBody();
+    }).catch(() => { const host = document.getElementById("x21-ai-body"); if (host) host.innerHTML = ""; });
+  }
+  function openAiSettings() {
+    navigate("ai-reply");
+    let tries = 0;
+    const focus = () => {
+      const key = document.getElementById("ai-key");
+      if (key) { key.scrollIntoView({ block: "center" }); key.focus(); return; }
+      if (++tries < 20) setTimeout(focus, 100);
+    };
+    setTimeout(focus, 50);
   }
   function sandboxResultHtml() {
     const r = sandbox.result;
@@ -4860,6 +4901,7 @@ ${parts.editor}${parts.side}
     }
     switch (action) {
       case "x21-sb-run": runSandbox(); break;
+      case "x21-ai-open": openAiSettings(); break;
       case "x21-update-now": checkForUpdates(false, true); break;
       case "toggle-sidebar":
         if (window.innerWidth > 1000) {
