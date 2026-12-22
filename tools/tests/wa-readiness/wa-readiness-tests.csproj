@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The readiness rules for the WhatsApp Web page (YajesPlus/WaReadiness.cs) against a simulated page: signed out,
+       QR scan, chats loading, wa-js loaded and lost again on reload, open in another window, probes that fail.
+       Run: dotnet run -c Release (from this folder). Exit code 1 on any failure. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/WaReadiness.cs" Link="src/WaReadiness.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

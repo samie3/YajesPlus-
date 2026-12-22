@@ -8,6 +8,9 @@
     [Parameter(Mandatory = $true)][string]$EngineId
 )
 $ErrorActionPreference = 'Stop'
+# Page opened after a real uninstall: read from YajesPlus\AppLinks.cs, the one place every app link is named.
+$linksFile = Join-Path $PSScriptRoot '..\YajesPlus\AppLinks.cs'
+$GoodbyeUrl = if ((Get-Content -LiteralPath $linksFile -Raw -Encoding UTF8) -match 'const string Goodbye = "(https://[^"]+)"') { $Matches[1] } else { throw "No Goodbye URL in $linksFile." }
 $src = $Src
 $out = $Out
 $icon = $Icon
@@ -85,14 +88,17 @@ $xml = @'
     <!-- ScheduleChecker adds itself to HKCU\...\Run as RUnONStartUpScheduleChecker; remove it on a real uninstall. -->
     <SetProperty Action="SetYajesRemoveRunCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v RUnONStartUpScheduleChecker /f" Before="YajesRemoveRunEntry" Sequence="execute" />
     <CustomAction Id="YajesRemoveRunEntry" BinaryRef="Wix4UtilCA_X86" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
-    <!-- The Google Maps engine downloaded on first use lives outside the install folder; remove it on a real uninstall. -->
-    <SetProperty Action="SetYajesRemoveMapsEngineCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]cmd.exe&quot; /d /c rd /s /q &quot;[LocalAppDataFolder]YajesPlus\maps-engine&quot;" Before="YajesRemoveMapsEngine" Sequence="execute" />
+    <!-- The Google Maps engine downloaded on first use lives outside the install folder; remove it on a real uninstall.
+         A hidden PowerShell pass first ends anything still running from it (google-maps-scraper, node, Chrome headless
+         shell, also when only their command line points into it), then deletes the folder, retrying for a few seconds
+         while Windows releases files of processes that just ended. Bounded and Return="ignore", like the close step. -->
+    <SetProperty Action="SetYajesRemoveMapsEngineCmd" Id="WixQuietExecCmdLine" Value="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand __REMOVEENGINESCRIPT__" Before="YajesRemoveMapsEngine" Sequence="execute" />
     <CustomAction Id="YajesRemoveMapsEngine" BinaryRef="Wix4UtilCA_X86" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
     <!-- After a real uninstall (not an upgrade, not a silent /qn uninstall), open a short goodbye page in the browser.
          Fire and forget: asynchronous, after InstallFinalize, result ignored, so it can never slow or fail the uninstall. -->
     <StandardDirectory Id="SystemFolder" />
-    <CustomAction Id="YajesGoodbye" Directory="SystemFolder" ExeCommand="&quot;[SystemFolder]rundll32.exe&quot; url.dll,FileProtocolHandler https://samie3.github.io/YajesPlus-/goodbye.html?v=__VERSION__" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+    <CustomAction Id="YajesGoodbye" Directory="SystemFolder" ExeCommand="&quot;[SystemFolder]rundll32.exe&quot; url.dll,FileProtocolHandler __GOODBYE__?v=__VERSION__" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <!-- After an interactive install or upgrade, open Yajes Plus. Started through explorer.exe so it runs as the signed-in
          user at normal (not elevated) integrity with the normal environment; asyncNoWait so setup never waits on it.
          Silent installs (/qn) and YAJES_NO_LAUNCH=1 skip it. -->
@@ -179,8 +185,33 @@ if ((Test-Path -LiteralPath (Join-Path $bundled 'google-maps-scraper.exe')) -and
 exit 0
 '@
 $closeScript = $closeScript.Replace('__ENGINEID__', $EngineId)
+$removeEngineScript = @'
+$ErrorActionPreference = 'SilentlyContinue'
+$root = Join-Path $env:LOCALAPPDATA 'YajesPlus\maps-engine'
+if (-not (Test-Path -LiteralPath $root)) { exit 0 }
+$prefix = $root.TrimEnd('\') + '\'
+$names = @('google-maps-scraper.exe', 'node.exe', 'chrome-headless-shell.exe', 'chrome.exe', 'chrome_crashpad_handler.exe')
+$deadline = (Get-Date).AddSeconds(12)
+do {
+    $procs = @(Get-CimInstance Win32_Process -OperationTimeoutSec 5 | Where-Object {
+        ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) -or
+        ($_.CommandLine -and ($names -contains $_.Name.ToLowerInvariant()) -and $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) })
+    foreach ($p in $procs) { Write-Output ('Closing ' + $p.Name + ' ' + $p.ProcessId); Stop-Process -Id $p.ProcessId -Force }
+    if ($procs.Count) { Start-Sleep -Milliseconds 300 }
+    & "$env:SystemRoot\System32\cmd.exe" /d /c rd /s /q $root 2>$null
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+    # Paths deeper than 260 characters (Chrome headless shell, Playwright) need the long-path form.
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath ('\\?\' + $root) -Recurse -Force }
+    if (-not (Test-Path -LiteralPath $root)) { Write-Output ('Removed ' + $root); exit 0 }
+    Write-Output 'Google Maps engine folder still in use, retrying'
+    Start-Sleep -Milliseconds 500
+} while ((Get-Date) -lt $deadline)
+Write-Output ('Could not remove ' + $root)
+exit 0
+'@
+$removeEngineEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($removeEngineScript))
 $closeEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($closeScript))
 $sameVersion = 'Yajes Plus ' + $Version + ' is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;ياجس بلس ' + $Version + ' مثبت بالفعل على هذا الجهاز. لم يتم تغيير أي شيء.'
-$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
+$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__GOODBYE__', $GoodbyeUrl).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__REMOVEENGINESCRIPT__', $removeEngineEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
 [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
 Write-Output ('wrote ' + $out + ' components=' + $script:comps.Count)

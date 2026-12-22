@@ -12,7 +12,7 @@ namespace YajesPlus.UI;
 
 public sealed class WebShell : UserControl
 {
-	private const string HostName = "yajes.local";
+	private const string HostName = WebUiAssets.HostName;
 
 	private WebView2 webView = new WebView2();
 
@@ -69,6 +69,8 @@ public sealed class WebShell : UserControl
 
 	public WebShell()
 	{
+		// Start the WebView2 environment now; InitializeAsync picks it up once the window is shown.
+		WebUiAssets.Prewarm();
 		BackColor = BrandVisuals.Canvas;
 		webView.Dock = DockStyle.Fill;
 		webView.DefaultBackgroundColor = Color.FromArgb(245, 246, 248);
@@ -145,7 +147,7 @@ public sealed class WebShell : UserControl
 		fallbackRetry.Visible = false;
 		fallbackHelp.Visible = false;
 		fallbackRetry.Click += (sender, e) => RetryStartup();
-		fallbackHelp.Click += (sender, e) => OpenExternal("https://yaajes.com");
+		fallbackHelp.Click += (sender, e) => OpenExternal(AppLinks.Site);
 		startupWatchdog.Tick += StartupWatchdogTick;
 		fallback.Controls.Add(fallbackTitle);
 		fallback.Controls.Add(fallbackDetail);
@@ -185,7 +187,12 @@ public sealed class WebShell : UserControl
 			Directory.CreateDirectory(userData);
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userData);
 			SetStage("creating the WebView2 environment (" + userData + ")");
-			CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData, null);
+			// No environment options here on purpose: this user data folder is shared with the activation window and with
+			// tool WebViews created from WEBVIEW2_USER_DATA_FOLDER, and WebView2 refuses a second environment on the same
+			// folder whose options (Language included) differ. Digits and dates are made locale-proof in the page
+			// itself instead (Latin digits, explicit Gregorian formats, text fields for numbers, times and dates).
+			// The environment started early by WebUiAssets.Prewarm() is reused on a normal start; a recovery retry makes its own.
+			CoreWebView2Environment environment = await WebUiAssets.GetEnvironmentAsync(userData, startupAttempts == 0);
 			if (view != webView)
 			{
 				return;
@@ -214,10 +221,15 @@ public sealed class WebShell : UserControl
 			core.NavigationStarting += CoreNavigationStarting;
 			core.NewWindowRequested += CoreNewWindowRequested;
 			core.ProcessFailed += CoreProcessFailed;
-			core.SetVirtualHostNameToFolderMapping(HostName, Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+			SetStage("preparing the workspace files");
+			await WebUiAssets.AttachAsync(core, userData, "workspace");
+			if (view != webView)
+			{
+				return;
+			}
 			initialized = true;
 			SetStage("loading the workspace page");
-			core.Navigate("https://" + HostName + "/index.html");
+			core.Navigate(WebUiAssets.PageUrl("index.html"));
 		}
 		catch (Exception ex)
 		{
@@ -289,7 +301,7 @@ public sealed class WebShell : UserControl
 
 	private void CoreNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
 	{
-		if (e.Uri.StartsWith("https://" + HostName + "/", StringComparison.OrdinalIgnoreCase))
+		if (WebUiAssets.IsAppUrl(e.Uri))
 		{
 			return;
 		}
@@ -305,7 +317,13 @@ public sealed class WebShell : UserControl
 
 	private static void OpenExternal(string uri)
 	{
-		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target) || (target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps))
+		if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri target))
+		{
+			return;
+		}
+		// Mail links only for the support address; everything else must be a web page.
+		bool supportMail = target.Scheme == Uri.UriSchemeMailto && string.Equals(target.UserInfo + "@" + target.Host, AppLinks.SupportEmail, StringComparison.OrdinalIgnoreCase);
+		if (!supportMail && target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps)
 		{
 			return;
 		}
@@ -409,6 +427,11 @@ public sealed class WebShell : UserControl
 		{
 			return;
 		}
+		// The one-time local storage migration page (old host) is never shown.
+		if (WebUiAssets.IsLegacyUrl(webView.CoreWebView2?.Source))
+		{
+			return;
+		}
 		if (e.IsSuccess)
 		{
 			if (!pageResponded)
@@ -420,6 +443,11 @@ public sealed class WebShell : UserControl
 			webView.BringToFront();
 			bootWatchdog.Stop();
 			bootWatchdog.Start();
+			return;
+		}
+		// A navigation replaced by the next one (for example the storage copy page cut short) is not a failure.
+		if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+		{
 			return;
 		}
 		ShowFallback(Strings.IsRTL() ? "تعذر فتح مساحة العمل." : "The workspace could not be opened.", Strings.IsRTL() ? "تعذر تحميل الواجهة. جرّب إعادة فتح التطبيق." : "The local interface failed to load. Try reopening the app.");

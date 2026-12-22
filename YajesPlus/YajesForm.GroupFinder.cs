@@ -553,6 +553,11 @@ public partial class YajesForm
 				groupFinderPendingDispose = false;
 				GroupFinderDisposeBrowser();
 			}
+			else if (!groupFinderRunning && groupFinderBrowser != null && !groupFinderBrowser.IsDisposed)
+			{
+				// 1.0.19: no search running, so the off-screen browser sleeps until the next one.
+				_ = global::YajesPlus.UI.ToolBrowserIdle.ParkAsync(groupFinderBrowser.webView2Configured);
+			}
 		}
 	}
 
@@ -980,6 +985,8 @@ public partial class YajesForm
 			WebView2 existing = groupFinderBrowser.webView2Configured;
 			if (existing != null && !existing.IsDisposed && existing.CoreWebView2 != null)
 			{
+				// 1.0.19: parked (suspended) after the last search.
+				global::YajesPlus.UI.ToolBrowserIdle.Wake(existing);
 				return existing;
 			}
 		}
