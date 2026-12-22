@@ -375,3 +375,4 @@ body.activate .act-card-icon { display: none; }
   .tool-row-copy strong { flex: 0 0 auto; white-space: nowrap; }
   .tool-row-copy small { flex: 1 1 auto; min-width: 0; }
 }
+.bc-page .bc-stat span.bc-stat-icon { display: none; }
