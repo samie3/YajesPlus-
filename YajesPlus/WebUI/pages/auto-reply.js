@@ -639,10 +639,28 @@
     return icon(allActive ? "x" : "check") + esc(allActive ? t("autoReply.toggleAllOff") : t("autoReply.toggleAllOn"));
   }
 
+  // 1.0.21: add a rule in one row on the page (same fields, checks and auto-reply.save as the dialog).
+  function inlineHtml() {
+    var options = TYPES.map(function (item) {
+      return '<option value="' + item + '"' + (item === "Contains" ? " selected" : "") + ">" + esc(t("autoReply.type." + item)) + "</option>";
+    }).join("");
+    return '<form class="card ar-inline" id="ar-inline" autocomplete="off">' +
+      '<div class="notice warning ar-form-error" id="ar-form-error"></div>' +
+      '<div class="ar-inline-row">' +
+        '<span class="ar-inline-icon">' + icon("plus") + "</span>" +
+        '<label class="ar-inline-field ar-inline-key"><span class="sr-only">' + esc(t("autoReply.sender")) + '</span><input id="ar-sender" type="text" maxlength="50" dir="auto" placeholder="' + esc(t("autoReply.sender")) + '"><small class="ar-error" id="ar-sender-error"></small></label>' +
+        '<label class="ar-inline-field ar-inline-type"><span class="sr-only">' + esc(t("autoReply.type")) + '</span><select id="ar-type">' + options + "</select></label>" +
+        '<label class="ar-inline-field ar-inline-msg"><span class="sr-only">' + esc(t("autoReply.message")) + '</span><input id="ar-message" type="text" dir="auto" placeholder="' + esc(t("autoReply.message")) + '"><small class="ar-error" id="ar-message-error"></small></label>' +
+        '<label class="ar-check ar-inline-fb" title="' + esc(t("autoReply.fallbackHint")) + '"><input id="ar-fallback" type="checkbox"><span>' + esc(t("autoReply.fallbackName")) + "</span></label>" +
+        '<button type="submit" class="button primary small" data-keep-label>' + icon("plus") + esc(t("autoReply.add")) + "</button>" +
+      "</div></form>";
+  }
+
   function pageHtml() {
     return '<div class="page ar-page">' +
       headerHtml() +
       '<div id="ar-engine" class="ar-engine">' + enginePanelHtml() + "</div>" +
+      inlineHtml() +
       toolbarHtml() +
       '<div id="ar-content">' + contentHtml() + "</div>" +
       '<p class="muted text-xs mt-12">' + esc(t("autoReply.note")) + "</p>" +
@@ -826,7 +844,16 @@
     if (index >= 0) payload.index = index;
     body.setAttribute("data-saving", "1");
     ui.bridge.send("auto-reply.save", payload).then(function () {
-      ui.closeModal();
+      if (body.id === "ar-inline") {
+        // 1.0.21: the inline add row stays on the page, emptied for the next rule.
+        body.removeAttribute("data-saving");
+        if (senderInput) senderInput.value = "";
+        if (messageInput) messageInput.value = "";
+        if (fallbackInput) { fallbackInput.checked = false; if (senderInput) senderInput.disabled = false; }
+        if (senderInput) senderInput.focus();
+      } else {
+        ui.closeModal();
+      }
       ui.toast(t("autoReply.saved"), "success");
       reload(true);
     }).catch(function (error) {
@@ -906,6 +933,21 @@
             state.query = "";
             paint();
           }
+        });
+      }
+      var inline = document.getElementById("ar-inline");
+      if (inline) {
+        inline.addEventListener("submit", function (event) { event.preventDefault(); saveEditor(-1, inline); });
+        var inlineFallback = inline.querySelector("#ar-fallback");
+        var inlineSender = inline.querySelector("#ar-sender");
+        if (inlineFallback && inlineSender) {
+          inlineFallback.addEventListener("change", function () {
+            inlineSender.disabled = inlineFallback.checked;
+            if (inlineFallback.checked) { inlineSender.value = ""; clearFieldError(inlineSender, inline.querySelector("#ar-sender-error")); }
+          });
+        }
+        [inlineSender, inline.querySelector("#ar-message")].forEach(function (input) {
+          if (input) input.addEventListener("input", function () { clearFieldError(input, inline.querySelector(input.id === "ar-sender" ? "#ar-sender-error" : "#ar-message-error")); clearFormError(inline); });
         });
       }
       reload(false);

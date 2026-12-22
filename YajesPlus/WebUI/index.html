@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="ux20-overview.css">
   <link rel="stylesheet" href="ux20-control.css">
   <link rel="stylesheet" href="send20.css">
+  <link rel="stylesheet" href="ux21.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -39,25 +40,16 @@
       </div>
 
       <nav class="nav" data-i18n-aria="nav.main" aria-label="Main">
+        <!-- 1.0.21: six destinations. Every older route still opens (app.js SCREENS / ROUTE_ALIASES). -->
         <div class="nav-group">
-          <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
-          <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span></button>
-          <button class="nav-item" data-route="quick-send"><span class="icon" data-icon="bolt"></span><span data-i18n="nav.send">Send</span></button>
-          <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
-          <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
-          <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span><span class="nav-badge nav-live" aria-hidden="true"></span></button>
-          <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
-          <button class="nav-item" data-route="ai-reply"><span class="icon" data-icon="spark"></span><span data-i18n="nav.ai">AI Reply</span></button>
-        </div>
-        <div class="nav-group" id="nav-favorites" hidden>
-          <div class="nav-label" data-i18n="nav.favorites">Favorites</div>
-          <div id="nav-favorites-items"></div>
+          <button class="nav-item" data-route="home" data-screen="overview"><span class="icon" data-icon="home"></span><span data-i18n="x21.nav.overview">Overview</span></button>
+          <button class="nav-item" data-route="quick-send" data-screen="send"><span class="icon" data-icon="bolt"></span><span data-i18n="x21.nav.send">Send</span><span class="nav-badge nav-live" aria-hidden="true"></span></button>
+          <button class="nav-item" data-route="contacts" data-screen="audience"><span class="icon" data-icon="contacts"></span><span data-i18n="x21.nav.audience">Audience</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
+          <button class="nav-item" data-route="auto-reply" data-screen="automation"><span class="icon" data-icon="spark"></span><span data-i18n="x21.nav.automation">Automation</span></button>
         </div>
         <div class="nav-group">
-          <div class="nav-label" data-i18n="nav.toolbox">Toolbox</div>
-          <button class="nav-item" data-route="tools"><span class="icon" data-icon="tools"></span><span data-i18n="nav.tools">Tools</span><span class="nav-badge subtle" id="nav-tool-count" hidden></span></button>
-          <button class="nav-item" data-route="accounts"><span class="icon" data-icon="device"></span><span data-i18n="nav.accounts">Accounts</span></button>
-          <button class="nav-item" data-route="settings"><span class="icon" data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
+          <button class="nav-item" data-route="tools" data-screen="tools"><span class="icon" data-icon="tools"></span><span data-i18n="x21.nav.tools">Tools</span><span class="nav-badge subtle" id="nav-tool-count" hidden></span></button>
+          <button class="nav-item" data-route="settings" data-screen="settings"><span class="icon" data-icon="settings"></span><span data-i18n="x21.nav.settings">Accounts &amp; settings</span></button>
         </div>
       </nav>
 
@@ -86,10 +78,11 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-button mobile-menu" data-action="toggle-sidebar" data-i18n-aria="nav.menu" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
-          <div class="breadcrumb"><button type="button" class="crumb-home" data-route="home" data-i18n="app.name">Yajes Plus</button><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
+          <div class="breadcrumb x21-title"><span class="x21-title-icon" id="screen-icon" aria-hidden="true"></span><strong id="page-crumb">Overview</strong></div>
+          <div class="x21-tabs" id="screen-tabs" role="tablist" hidden></div>
         </div>
         <div class="topbar-actions">
-          <button class="search-trigger" data-action="search" data-i18n-aria="top.search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
+          <button class="search-trigger" data-action="search" data-i18n-aria="top.search"><span class="icon" data-icon="search"></span><span class="sr-only" data-i18n="top.search">Search anything</span><kbd dir="ltr">Ctrl K</kbd></button>
           <div class="lang-switch" role="group" data-i18n-aria="top.language" aria-label="Language">
             <button data-lang="en" class="lang-button" title="English" aria-label="English">EN</button>
             <button data-lang="ar" class="lang-button" title="العربية" aria-label="العربية">ع</button>
@@ -108,7 +101,7 @@
           <div class="spinner"></div>
           <p id="boot-text">Preparing your workspace…</p>
         </div>
-        <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).language==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl";document.getElementById("boot-text").textContent="جارٍ تجهيز مساحة العمل…";}}catch(e){}</script>
+        <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).language==="en"){document.documentElement.lang="en";document.documentElement.dir="ltr";}else{document.getElementById("boot-text").textContent="جارٍ التجهيز…";}}catch(e){}</script>
       </div>
     </main>
   </div>
@@ -133,6 +126,7 @@
   <script src="i18n-ux20-audience.js"></script>
   <script src="i18n-ux20-control.js"></script>
   <script src="i18n-send20.js"></script>
+  <script src="i18n-ux21.js"></script>
   <script src="message-variables.js"></script>
   <script src="composer-kit.js"></script>
   <script src="app.js"></script>

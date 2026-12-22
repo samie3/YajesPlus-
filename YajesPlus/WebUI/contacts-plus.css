@@ -41,8 +41,8 @@
 .cp-wrap { overflow: hidden; }
 .cp-scroll { max-height: calc(100vh - 290px); min-height: 220px; overflow: auto; overscroll-behavior: contain; }
 .cp-vt thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
-.cp-vt tbody tr:not(.cp-spacer) { height: 46px; }
-.cp-vt tbody td { height: 46px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-vt tbody tr:not(.cp-spacer) { height: 36px; }
+.cp-vt tbody td { height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-vt .cell-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-spacer td { height: auto !important; padding: 0 !important; border: 0 !important; }
 .cp-tags { display: inline-flex; gap: 4px; overflow: hidden; }

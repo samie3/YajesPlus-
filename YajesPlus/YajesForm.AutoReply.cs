@@ -39,6 +39,8 @@ public partial class YajesForm
 			return AutoReplyToggleAll(payload ?? new JObject());
 		case "auto-reply.delete":
 			return AutoReplyDelete(payload ?? new JObject());
+		case "auto-reply.test":
+			return AutoReplyTest(payload ?? new JObject());
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
@@ -286,6 +288,28 @@ public partial class YajesForm
 				}
 			};
 		}
+	}
+
+	// 1.0.21: the Automation screen's test box. Runs a typed message through the same matcher the inbox uses
+	// (AutoReplyMatchRule on the saved rules); read-only, nothing is sent or saved.
+	private WebCommandResult AutoReplyTest(JObject payload)
+	{
+		string body = payload.Value<string>("text") ?? "";
+		List<RuleTransactionModel> rules = AutoReplyRulesSnapshot();
+		RuleTransactionModel rule = AutoReplyMatchRule(rules, body);
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				matched = rule != null,
+				index = rule != null ? rules.IndexOf(rule) : -1,
+				keyword = rule != null && !rule.IsFallBack ? (rule.userInput ?? "") : "",
+				type = rule != null ? rule.operatorsEnum.ToString() : "",
+				fallback = rule != null && rule.IsFallBack,
+				reply = rule != null ? AutoReplyRuleMessage(rule) : "",
+				attachments = rule != null && AutoReplyRuleHasAttachments(rule)
+			}
+		};
 	}
 
 	internal static List<RuleTransactionModel> AutoReplyRulesSnapshot()

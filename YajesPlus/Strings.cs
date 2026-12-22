@@ -59,7 +59,7 @@ public class Strings
 		return Resources.LogoWA;
 	}
 
-	public static string selectedLanguage = getLanguage(LanguagesEnum.English);
+	public static string selectedLanguage = getLanguage(LanguagesEnum.Arabic); // 1.0.21: Arabic first (a saved choice wins)
 
 	public static bool EnableButtons = false;
 

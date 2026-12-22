@@ -523,7 +523,7 @@
 
   // ---- Contacts grid ----
 
-  var ROW = 46;
+  var ROW = 36; // 1.0.21: compact rows (contacts-plus.css .cp-vt rows match)
   var CG = {
     rows: null, hasCity: false, hasTags: false, lists: [], loading: false, failed: false, sig: "",
     filter: { q: "", city: "", tag: "", list: "", messaged: "", sort: "name" },

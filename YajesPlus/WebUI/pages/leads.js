@@ -2494,7 +2494,17 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     // UX 2.0: read the number of places once for the Audience chips on Contacts, without toasts.
     loadStats: function () { if (!S.loaded) loadState(false, true); else publishStats(); },
     query: function () { return S.exportJob ? "" : S.query; },
-    jobId: function () { return S.exportJob || ""; }
+    jobId: function () { return S.exportJob || ""; },
+    // 1.0.21: the Audience screen's one-line Maps search; fills the quick search and runs it as if typed here.
+    quickStart: function (what, where) {
+      S.quickWhat = String(what || "");
+      S.quickWhere = String(where || "");
+      var whatField = document.getElementById("m20-what");
+      var whereField = document.getElementById("m20-where");
+      if (whatField) whatField.value = S.quickWhat;
+      if (whereField) whereField.value = S.quickWhere;
+      quickSearch();
+    }
   };
 
   YAJES.registerToolPage("leads", {
