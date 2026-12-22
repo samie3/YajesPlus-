@@ -64,6 +64,7 @@
 .cmp-files:not(:empty), .qs-files.att-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 10px; }
 .att-card { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 8px; padding-inline-end: 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .att-card.missing { border-color: #fedf89; background: var(--warning-soft); }
+body.dark .att-card.missing { border-color: rgba(253, 176, 34, 0.38); }
 .att-thumb { position: relative; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); }
 .att-thumb.kind-video { background: #1d2939; color: #fff; }
 .att-thumb.kind-document { background: #eaf2ff; color: #1f5fc9; }

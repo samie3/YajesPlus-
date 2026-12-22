@@ -712,6 +712,7 @@ body.dark .attach-icon.kind-audio { background: rgba(50, 213, 131, 0.14); color:
 .attach-list:not(:empty) { margin-top: 12px; }
 .attach-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
 .attach-item.missing { border-color: #fedf89; background: var(--warning-soft); }
+body.dark .attach-item.missing { border-color: rgba(253, 176, 34, 0.38); }
 .attach-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .attach-name { display: flex; flex-direction: column; min-width: 0; }
 .attach-name strong { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
