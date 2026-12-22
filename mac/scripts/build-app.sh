@@ -45,13 +45,14 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 
-# Ad hoc signature: every Mach-O file first, then the bundle. (A Developer ID build replaces "-" with the identity and
+# Ad hoc signature: every file in Contents/MacOS first (the .NET assemblies and the interface files sit next to the
+# executable, and codesign treats everything there as code, so each one needs its own signature; for files that are not
+# Mach-O it is kept in extended attributes), then the bundle. (A Developer ID build replaces "-" with the identity and
 # adds --options runtime and the entitlements; see docs/MAC.md.)
 SIGN_ID="${MAC_SIGN_IDENTITY:--}"
 while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q "Mach-O"; then
-    codesign --force --sign "$SIGN_ID" --timestamp=none "$file" >/dev/null
-  fi
+  codesign --force --sign "$SIGN_ID" --timestamp=none "$file" >/dev/null 2>&1 \
+    || { echo "codesign failed: $file" >&2; codesign --force --sign "$SIGN_ID" --timestamp=none "$file"; }
 done < <(find "$APP/Contents/MacOS" -type f -print0)
 codesign --force --sign "$SIGN_ID" --timestamp=none "$APP"
 codesign --verify --verbose=2 "$APP"
