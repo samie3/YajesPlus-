@@ -12,6 +12,7 @@
 
 ## ✨ What it does
 
+- ⚡ **Send in one page** – paste or import the numbers, write the message, press Send. Progress, pause / stop and "send again to the ones not sent" stay on the same page.
 - 📣 **Campaigns** – write one message and send it to many customers or groups, at a safe pace. Send now, or schedule it once, daily or weekly.
 - 👥 **Contacts** – bring numbers in from Excel or CSV, paste them, or pull them from WhatsApp. Repeated numbers are removed for you.
 - 🗺️ **Leads** – search Google Maps by business type and city, and add the numbers to your contacts.
@@ -72,6 +73,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 
 ### ✨ ماذا يفعل
 
+- ⚡ **الإرسال في صفحة واحدة**: الصق الأرقام أو استوردها، واكتب الرسالة، واضغط إرسال. التقدم والإيقاف و«أعد الإرسال لمن لم تصلهم» في الصفحة نفسها.
 - 📣 **الحملات**: اكتب رسالة واحدة وأرسلها لعملاء أو مجموعات كثيرة بسرعة آمنة. الآن، أو بموعد مرة أو يوميًا أو أسبوعيًا.
 - 👥 **جهات الاتصال**: استورد من Excel أو CSV، أو الصق الأرقام، أو اسحبها من واتساب. تُحذف الأرقام المكررة تلقائيًا.
 - 🗺️ **العملاء المحتملون**: ابحث في خرائط Google حسب النشاط والمدينة، وأضف الأرقام إلى جهات الاتصال.
@@ -125,7 +127,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-1.0.19-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.20-0b7265)
 
 Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -167,8 +169,8 @@ The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.19 -EngineId 1.30.1-1248
-wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.19.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.20 -EngineId 1.30.1-1248
+wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.20.msi -arch x86
 ```
 
 The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, Google Maps engine zip, checksums and update manifest as artifacts.

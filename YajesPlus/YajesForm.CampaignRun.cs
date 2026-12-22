@@ -32,6 +32,10 @@ public partial class YajesForm
 
 	private bool runNeedsNavigate;
 
+	// 1.0.20: the page a run shows its progress on: "campaign-run", or "quick-send" for a run started from the Send page
+	// (progress, pause / stop and "send again to the ones not sent" stay on that page).
+	private string runHomeRoute = "campaign-run";
+
 	private bool runCancelled;
 
 	private readonly List<CampaignRunRow> runRows = new List<CampaignRunRow>();
@@ -47,8 +51,9 @@ public partial class YajesForm
 	// ----- Starting a run --------------------------------------------------------------------------------
 
 	/// <summary>Starts a campaign in the main window's run page. Replaces OpenTool(run window).</summary>
-	internal void StartRunInApp(Form engineForm)
+	internal void StartRunInApp(Form engineForm, string homeRoute = null)
 	{
+		runHomeRoute = homeRoute == "quick-send" ? "quick-send" : "campaign-run";
 		if (!(engineForm is ICampaignRunEngine engine))
 		{
 			OpenTool(engineForm, engineForm.Text);
@@ -172,7 +177,7 @@ public partial class YajesForm
 		if (runNeedsNavigate && webShell != null && webShell.IsReady && (toolHost == null || !toolHost.Visible))
 		{
 			runNeedsNavigate = false;
-			OpenWebPage("campaign-run");
+			OpenWebPage(runHomeRoute);
 		}
 		// 1.0.17: signed out in the middle of a campaign: show WhatsApp (QR code) once; when it is signed in again the
 		// run continues by itself and the run page comes back (below).
@@ -212,7 +217,7 @@ public partial class YajesForm
 				runBrowserShown = false;
 				if (toolHost != null && toolHost.Visible && toolHost.Current == engine.Browser)
 				{
-					OpenWebPage("campaign-run");
+					OpenWebPage(runHomeRoute);
 				}
 			}
 		}
@@ -287,6 +292,25 @@ public partial class YajesForm
 			Reason = status,
 			Texts = texts
 		};
+	}
+
+	private static List<object> RunNotSentTargets(ICampaignRunEngine engine)
+	{
+		List<object> list = new List<object>();
+		if (engine == null || engine.IsGroups)
+		{
+			return list;
+		}
+		foreach (CampaignRunTarget target in engine.Targets())
+		{
+			CampaignRunRow row = BuildRunRow(engine, target);
+			if (row.Outcome == "sent" || row.Outcome == "skipped" || row.Reason == "ContactNotFound" || row.Reason == "NotAvailable" || string.IsNullOrWhiteSpace(row.Target))
+			{
+				continue;
+			}
+			list.Add(new { target = row.Target, name = row.Name ?? "" });
+		}
+		return list;
 	}
 
 	private static object RowView(CampaignRunRow row)
@@ -594,6 +618,10 @@ public partial class YajesForm
 		{
 		case "campaign-run.state":
 			return new WebCommandResult { Data = new { run = engine == null ? (object)new { active = false, lastReportId = runLastReportId } : RunSummary(engine), rows = runRows.Select(RowView).ToList() } };
+		case "campaign-run.not-sent":
+			// 1.0.20: "Send again to the ones not sent" on the Send page: failed and never reached recipients of the
+			// current run. Not on WhatsApp, skipped (block list, safety, interrupted) and sent ones are left out.
+			return new WebCommandResult { Data = new { targets = RunNotSentTargets(engine) } };
 		case "campaign-run.ticks":
 			// ux20: the highest WhatsApp tick per recipient of the running campaign, for the ticks on the live table.
 			return new WebCommandResult { Data = new { ticks = RunTargetTicks(engine) } };

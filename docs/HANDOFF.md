@@ -2,7 +2,28 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
-## Current state (updated 21 Dec 2026)
+## Current state (updated 22 Dec 2026)
+
+- **1.0.20 (bulk send in one page)**: branch `hark/ux-1.0.20` from `release/1.0.0` (v1.0.19), PR into `release/1.0.0`, tag `v1.0.20`. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
+
+### 1.0.20 (keep current on every push)
+
+- Send page (`WebUI/pages/quick-send.js`, rewritten; `send20.css`, `i18n-send20.js` EN + AR, both in `index.html`): one column, three cards. (1) Numbers box: fills itself from the clipboard when it holds 2+ numbers (`numbers.clipboard` + `numbers.parse`, same as the paste dialog), live count / repeats / invalid, country code hint from `state.advanced`; Import file = new bridge `numbers.file` (`YajesForm.Numbers.cs`: `PickImportFile` + `ImportContactsFromFile`, returns "+number name" lines). With the box empty the audience picker (`audience-picker.js`, unchanged) is the audience and is shown open. (2) Message card unchanged. (3) Send: Send to N (Ctrl+Enter in either box), Test to me, WhatsApp line, folded More options with the defaults on its summary (account(s), pace, when, name, skip-sent via `save-skip-sent`, safe mode, rotate versions).
+- Audience from the box: `recipients.text` in `campaign.start` / `review.campaign` / `testsend.send` (`YajesForm.Audience.cs` `ApplyContactAudience` -> `AudienceFromText`, `ContactTextParser` with `PhoneRules`). Not written to the contacts, lists or the remembered choice. A known contact keeps its columns for variables.
+- Progress in place: `campaign.start` payload `stay: "quick-send"` -> `StartRunInApp(run, homeRoute)` sets `runHomeRoute`; `RunTick` opens that route instead of `campaign-run` (first open and after the QR view). `app.js` re-sends every `campaign-run` message as the `yajes:campaign-run` window event; the Send page draws a run card (bar, sent / failed / skipped / left / delivered, current, ETA, Pause / Resume / Stop / Skip check / Show WhatsApp). Schedules, Resume and Campaigns still use the run page.
+- Retry: new `campaign-run.not-sent` (`YajesForm.CampaignRun.cs` `RunNotSentTargets`, via `BuildRunRow`): failed + never reached, minus sent, skipped (block list, safe mode, interrupted) and not on WhatsApp (`ContactNotFound`, `NotAvailable`). The page closes the finished run, puts those numbers in the box and opens the review. The box is emptied when a send starts.
+- Welcome dialog (`app.js` `maybeShowOnboarding`): primary button "Send a message" opens the Send page; the five steps stay listed.
+- `pages/campaign-run.js`: no finished toast while the Send page is open. New `send` icon in `app.js` `ICONS`.
+- Sending engine, queue, safety guard and review unchanged.
+
+Only a real PC can confirm (1.0.20):
+1. Copy numbers from Excel, open Send: the box is filled, the count and the +966 handling are right; Import file with a real Excel / CSV puts the numbers (and names for [NAME]) in the box.
+2. Send to the two test numbers with WhatsApp not linked: QR view, scan, the app returns to the Send page and the run card shows progress; Pause / Resume / Stop work.
+3. A number without WhatsApp and one that fails: the finished card offers "Send again to the ones not sent" with only the failed one; the review opens; nobody gets the message twice.
+4. The pasted numbers are not added to Contacts; with the box empty, a saved list from the picker is used.
+5. Arabic: the page, the run card and the review read right-to-left with numbers left-to-right.
+
+### Before 1.0.20
 
 - **1.0.19 released** (21 Dec 2026): PR #24 `ux-1.0.19` -> `release/1.0.0` merged as merge commit `24dd906` (parents `eeb27e6`, `2193d29`), tag `v1.0.19` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.19 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `2193d29` run 50890135249 green; `release/1.0.0` push run 50890290170 green; tag run 50890292386 green (build + release). Contents: round 3 + A + B + C, the eight UX 2.0 PRs (#16 to #23), `release/1.0.0` README merged back, skip-sent default restored to ON, Yaajes Data import names. Section "1.0.19" right below; the real-PC checks at its end are still open.
 

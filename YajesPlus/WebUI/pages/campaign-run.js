@@ -269,7 +269,8 @@
     lastState = info.state || "";
     if (info.active && previous && previous !== lastState && (lastState === "finished" || lastState === "stopped")) {
       results.loaded = false;
-      if (!isRoute("campaign-run")) {
+      // 1.0.20: the Send page shows the finished run in place, so no toast there.
+      if (!isRoute("campaign-run") && !isRoute("quick-send")) {
         ui.toast(t(lastState === "finished" ? "run.finishedToast" : "run.stoppedToast", { name: info.name || "", sent: num(info.sent), failed: num(info.failed) }), lastState === "finished" ? "success" : "info");
       }
     }

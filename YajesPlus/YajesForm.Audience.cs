@@ -341,9 +341,26 @@ public partial class YajesForm
 		{
 			return;
 		}
+		// 1.0.20: numbers typed or pasted in the Send page's box (recipients.text) are the audience by themselves: read
+		// with the paste parser (any layout, names, Arabic digits, country code), not saved to the contacts or lists.
+		string boxText = recipients.Value<string>("text");
+		bool fromBox = !string.IsNullOrWhiteSpace(boxText);
 		ContactListData data = AudienceData();
-		AudienceSelection selection = ContactLists.Clean(ParseSelection(recipients), data);
-		List<ContactListMember> chosen = ContactLists.Resolve(selection, AudienceContacts(), data);
+		AudienceSelection selection = null;
+		List<ContactListMember> chosen;
+		if (fromBox)
+		{
+			chosen = AudienceFromText(boxText);
+			if (chosen.Count == 0)
+			{
+				throw new InvalidOperationException(AudienceText("No phone numbers were found in the box.", "لم يُعثر على أرقام هواتف في المربع."));
+			}
+		}
+		else
+		{
+			selection = ContactLists.Clean(ParseSelection(recipients), data);
+			chosen = ContactLists.Resolve(selection, AudienceContacts(), data);
+		}
 		if (chosen.Count == 0)
 		{
 			throw new InvalidOperationException(AudienceText("Choose who gets this message: a list, some contacts, or all contacts.", "اختر من سيستلم الرسالة: قائمة أو بعض جهات الاتصال أو كل جهات الاتصال."));
@@ -383,7 +400,17 @@ public partial class YajesForm
 		}
 		model.contactList = result;
 		model.validationFailures = new WASenderSingleTransModelValidator().Validate(model).Errors;
-		RememberAudience("contacts", selection);
+		if (!fromBox)
+		{
+			RememberAudience("contacts", selection);
+		}
+	}
+
+	/// <summary>The numbers (and names next to them) in pasted text, each once, in the order they appear.</summary>
+	private static List<ContactListMember> AudienceFromText(string text)
+	{
+		ContactParseResult parsed = ContactTextParser.Parse(text ?? "", null, ContactLists.MaxMembers, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+		return parsed.Contacts.Select(contact => new ContactListMember { Phone = contact.Number, Name = contact.Name ?? "" }).ToList();
 	}
 
 	/// <summary>Narrows a group campaign to the chosen groups (by group id, or name when a row has no id).</summary>
