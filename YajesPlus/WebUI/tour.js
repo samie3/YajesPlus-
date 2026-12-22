@@ -7,17 +7,17 @@
   // Every page and tool has a short guide (2 to 6 steps; English and Arabic texts in i18n-shell.js).
   // Step 1 of a tool guide is a centred summary (""), so a guide never shows fewer than 2 steps.
   var TOURS = {
-    home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="campaigns"]', ".ytour-btn"],
+    home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="quick-send"]', ".ytour-btn"],
     accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
     contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
     campaigns: [".panel-tabs", ".card:has(.steps)", "#launch-panel", ".pace-card", ".card:has([data-action=stop-campaign])"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
     // UX 2.0: Settings opens on the Control center; its Workspace card stands in for the profile card of General.
-    settings: [".settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
+    settings: ["#screen-tabs .x21-seg|.settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
     // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
-    integrations: ['.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
-    tools: ["#tool-search", ".tool-categories", ".tools20-group .tool-row|.tools20-results .tool-row|.tool-grid .tool-card", ".tool-row .favorite-button|.tool-grid .favorite-button"],
+    integrations: ['#screen-tabs [data-settings-tab="integrations"]|.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
+    tools: ["#tool-search", ".tool-categories", ".x21-tool-grid .tool-row|.tools20-group .tool-row|.tools20-results .tool-row|.tool-grid .tool-card", ".x21-tool .favorite-button|.tool-row .favorite-button|.tool-grid .favorite-button"],
     "contact-csv": ["", '[data-action="contact-csv-upload"]|[data-action="contact-csv-paste"]', '[data-action="contact-csv-generate"]', '[data-action="contact-csv-export"]'],
     "group-members": ["", '[data-action="group-members-load"]', '[data-action="group-members-extract"]', '[data-action="group-members-save"]'],
     "active-members": ["", '[data-action="active-members-groups"]|#am-group-list', '[data-action="active-members-extract"]', '[data-action="active-members-export"]'],
@@ -45,7 +45,7 @@
     "web-contacts": ["", "#wc-urls|#wc-paste", "#wc-depth", '[data-action="web-contacts-start"]']
   };
   function tourKey(route) {
-    if (route === "settings" && document.querySelector('.settings-nav [data-settings-tab="integrations"].active')) return "integrations";
+    if (route === "settings" && document.querySelector('.settings-nav [data-settings-tab="integrations"].active, #screen-tabs [data-settings-tab="integrations"].active')) return "integrations";
     return route;
   }
   var CSS = ".ytour-btn{gap:6px}.ytour-btn svg{width:14px;height:14px}" +

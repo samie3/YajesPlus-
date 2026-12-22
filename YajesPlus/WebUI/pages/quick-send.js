@@ -423,6 +423,8 @@
       '<div class="s20-numbers-foot"><span id="qs-num-status">' + numbersStatus() + "</span>" +
         '<span class="s20-to-actions">' +
           '<button type="button" class="button secondary small" data-action="qs-import" data-keep-label' + (qs.importing ? " disabled" : "") + ">" + icon("upload") + esc(t("qs.import")) + "</button>" +
+          (boxUsed() ? '<button type="button" class="button ghost small" data-action="qs-clean" data-keep-label>' + icon("check") + esc(t("x21.clean")) + "</button>" : "") +
+          '<button type="button" class="button ghost small" data-action="qs-paste" data-keep-label>' + icon("paste") + esc(t("x21.paste")) + "</button>" +
           (boxUsed() ? '<button type="button" class="button ghost small" data-action="qs-box-clear" data-keep-label>' + icon("x") + esc(t("paste.clear")) + "</button>" : "") +
         "</span></div>" +
       '<div id="qs-preview">' + previewHtml() + "</div>" +
@@ -749,6 +751,151 @@
     });
   }
 
+  // ----- 1.0.21: preview, now / later, clean -----
+
+  function firstRecipient() {
+    var p = qs.parsed;
+    if (boxUsed() && p && p.numbers.length) return { name: String(p.numbers[0].name || ""), number: String(p.numbers[0].number || "") };
+    return { name: "", number: "" };
+  }
+
+  function previewWho() {
+    var who = firstRecipient();
+    if (!who.number) return "";
+    var formatted = YAJES.pasteNumbers && YAJES.pasteNumbers.format ? YAJES.pasteNumbers.format(who.number) : who.number;
+    return (who.name ? '<span dir="auto">' + esc(who.name) + "</span> · " : "") + '<bdi dir="ltr">' + esc(formatted) + "</bdi>";
+  }
+
+  function previewBubble() {
+    var text = messageText();
+    var files = attachments();
+    if (!text.trim() && !files.length) return '<span class="x21-wa-empty">' + esc(t("x21.previewEmpty")) + "</span>";
+    var variables = YAJES.messageVariables;
+    var who = firstRecipient();
+    var arabic = app().language === "ar";
+    var filled = text;
+    try {
+      if (variables && typeof variables.fill === "function") {
+        filled = variables.fill(text, { name: who.name, number: who.number, params: [], now: new Date(), random: function () { return 1234; },
+          sample: function (kind, isArabic) {
+            if ((kind === "FullName" || kind === "FirstName") && !who.name) return isArabic || arabic ? "أحمد" : "Ahmed";
+            if (kind === "Phone" && !who.number) return "+966551234567";
+            if (kind === "City") return isArabic || arabic ? "الرياض" : "Riyadh";
+            return undefined;
+          } });
+      }
+    } catch (error) { filled = text; }
+    var body = typeof ui.formatWhatsApp === "function" ? ui.formatWhatsApp(filled) : esc(filled).replace(/\n/g, "<br>");
+    var clip = files.length ? '<div class="x21-wa-files">' + files.map(function (item) { return '<span class="x21-wa-file">' + icon(item.kind === "image" ? "image" : item.kind === "video" ? "video" : item.kind === "audio" ? "audio" : "file") + '<bdi dir="auto">' + esc(item.name || "") + "</bdi></span>"; }).join("") + "</div>" : "";
+    var now = new Date();
+    var time = (now.getHours() < 10 ? "0" : "") + now.getHours() + ":" + (now.getMinutes() < 10 ? "0" : "") + now.getMinutes();
+    return clip + (text.trim() ? '<div class="x21-wa-text" dir="auto">' + body + "</div>" : "") + '<span class="x21-wa-time" dir="ltr">' + esc(time) + " ✓✓</span>";
+  }
+
+  function paintPreview() {
+    var bubble = document.getElementById("qs-wa-bubble");
+    if (bubble) bubble.innerHTML = previewBubble();
+    var who = document.getElementById("qs-wa-who");
+    if (who) who.innerHTML = previewWho();
+  }
+
+  function whenDock() {
+    var later = qs.when === "later";
+    return '<div class="x21-when"><span class="x21-when-label">' + icon("clock") + esc(t("x21.when")) + "</span>" +
+      '<div class="segmented" role="radiogroup" aria-label="' + esc(t("x21.when")) + '">' +
+        '<button type="button" role="radio" aria-checked="' + !later + '" class="' + (later ? "" : "active") + '" data-action="qs-when" data-value="now">' + esc(t("x21.now")) + "</button>" +
+        '<button type="button" role="radio" aria-checked="' + later + '" class="' + (later ? "active" : "") + '" data-action="qs-when" data-value="later">' + esc(t("x21.later")) + "</button>" +
+      "</div></div>";
+  }
+
+  function paintWhen() {
+    var slot = document.getElementById("qs-when-slot");
+    if (slot) slot.innerHTML = whenDock();
+  }
+
+  // One click: drop repeated and unreadable lines. With the whole list read back (up to 60 numbers) the box is
+  // rewritten as one clean number per line (with its name); longer lists only lose repeated and empty lines.
+  function cleanBox() {
+    if (!boxUsed()) return;
+    var p = qs.parsed;
+    var text;
+    if (p && p.numbers.length && p.numbers.length >= p.count) {
+      text = p.numbers.map(function (item) {
+        var formatted = YAJES.pasteNumbers && YAJES.pasteNumbers.format ? YAJES.pasteNumbers.format(item.number || "") : (item.number || "");
+        return (formatted + " " + String(item.name || "")).trim();
+      }).join("\n");
+    } else {
+      var seen = {};
+      text = qs.box.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(function (line) {
+        if (!line || seen[line]) return false;
+        seen[line] = true;
+        return true;
+      }).join("\n");
+    }
+    var removed = (p ? (p.duplicates || 0) + (p.invalid || 0) : 0);
+    setBox(text, false);
+    ui.toast(removed ? t("x21.cleaned", { count: num(removed) }) : t("x21.cleanNone"), removed ? "success" : "info");
+  }
+
+  // Drop a file or text on the page: text goes into the box; .txt / .csv / .vcf / .json are read here, any other
+  // file (Excel) opens Import file, which reads it in the app.
+  function onDrop(event) {
+    if (!isActive()) return;
+    var data = event.dataTransfer;
+    if (!data) return;
+    event.preventDefault();
+    var page = document.querySelector("[data-page='" + ROUTE + "']");
+    if (page) page.classList.remove("x21-dragging");
+    var file = data.files && data.files[0];
+    var add = function (text) { if (String(text || "").trim()) setBox(boxUsed() ? qs.box.replace(/\s+$/, "") + "\n" + text : String(text), false); };
+    if (file) {
+      if (/\.(txt|csv|vcf|json|tsv)$/i.test(file.name || "") && file.size < 20 * 1024 * 1024 && typeof FileReader !== "undefined") {
+        var reader = new FileReader();
+        reader.onload = function () { add(String(reader.result || "")); ui.toast(t("send20.fileLoaded", { count: "…", name: file.name }).replace("… ", ""), "success"); };
+        reader.readAsText(file);
+      } else {
+        ui.toast(t("x21.dropExcel"), "info");
+        importFile();
+      }
+      return;
+    }
+    add(data.getData("text/plain") || "");
+  }
+
+  // The clipboard's text joins the numbers already in the box (unless the box already has it, e.g. filled on open).
+  function addClipboard(text) {
+    if (boxUsed() && qs.box.indexOf(String(text).trim()) >= 0) return;
+    setBox(boxUsed() ? qs.box.replace(/\s+$/, "") + "\n" + text : text, true);
+  }
+
+  // Ctrl+V anywhere on the page (not inside a field) puts the clipboard's numbers in the box.
+  function onGlobalPaste(event) {
+    if (!isActive() || !(event.ctrlKey || event.metaKey) || String(event.key).toLowerCase() !== "v") return;
+    var target = event.target;
+    if (target && (target.closest && target.closest("input, textarea, select, [contenteditable=true], .modal"))) return;
+    event.preventDefault();
+    ui.bridge.send("numbers.clipboard", {}, 15000).then(function (data) {
+      var text = data && typeof data.text === "string" ? data.text : "";
+      if (!text.trim()) { ui.toast(t("x21.clipEmpty"), "info"); return; }
+      addClipboard(text);
+      var area = document.getElementById("qs-numbers");
+      if (area) area.focus();
+    }).catch(function () { });
+  }
+  document.addEventListener("keydown", onGlobalPaste);
+  document.addEventListener("dragover", function (event) {
+    if (!isActive()) return;
+    event.preventDefault();
+    var page = document.querySelector("[data-page='" + ROUTE + "']");
+    if (page) page.classList.add("x21-dragging");
+  });
+  document.addEventListener("dragleave", function (event) {
+    if (event.relatedTarget) return;
+    var page = document.querySelector("[data-page='" + ROUTE + "']");
+    if (page) page.classList.remove("x21-dragging");
+  });
+  document.addEventListener("drop", onDrop);
+
   // ----- Page -----
 
   function render() {
@@ -757,16 +904,22 @@
     if (!qs.run.loaded) loadRun();
     if (boxUsed() && !qs.parsed && !qs.parsing) parseBox(0);
     setTimeout(tryClipboard, 0);
-    return '<div class="page qs-page s20-page" data-page="' + ROUTE + '">' +
-      ui.header("qs.title", "send20.subtitle", "") +
-      '<div class="s20-wrap">' +
-        '<div id="qs-run-slot">' + runCard() + "</div>" +
-        toCard() +
-        messageCard() +
-        '<section class="card qs-card s20-send"><div class="s20-title"><span class="s20-step">3</span>' + icon("send") + "<span>" + esc(t("send20.sendTitle")) + "</span></div>" +
-          '<div class="qs-footer s20-footer" id="qs-footer">' + footerHtml() + "</div>" +
-          '<div id="qs-advanced-slot">' + advancedBlock() + "</div>" +
-        "</section>" +
+    // 1.0.21: two columns. Numbers and message on the main side; the live WhatsApp preview and the send dock
+    // (now / later, Send, Test to me, More options) beside them. Same cards, ids and actions as 1.0.20.
+    return '<div class="page qs-page s20-page x21-send" data-page="' + ROUTE + '">' +
+      '<h1 class="sr-only">' + esc(t("qs.title")) + "</h1>" +
+      '<div id="qs-run-slot">' + runCard() + "</div>" +
+      '<div class="x21-send-grid">' +
+        '<div class="x21-send-main">' + toCard() + messageCard() + "</div>" +
+        '<aside class="x21-send-side">' +
+          '<section class="card x21-wa" aria-label="' + esc(t("x21.preview")) + '"><div class="x21-wa-head">' + icon("message") + "<span>" + esc(t("x21.preview")) + '</span><span class="x21-wa-who" id="qs-wa-who">' + previewWho() + "</span></div>" +
+            '<div class="x21-wa-body"><div class="x21-wa-bubble" id="qs-wa-bubble">' + previewBubble() + "</div></div></section>" +
+          '<section class="card qs-card s20-send x21-dock">' +
+            '<div id="qs-when-slot">' + whenDock() + "</div>" +
+            '<div class="qs-footer s20-footer" id="qs-footer">' + footerHtml() + "</div>" +
+            '<div id="qs-advanced-slot">' + advancedBlock() + "</div>" +
+          "</section>" +
+        "</aside>" +
       "</div></div>";
   }
 
@@ -805,10 +958,13 @@
     var actions = document.querySelector("#qs-to .s20-to-actions");
     if (actions) {
       actions.innerHTML = '<button type="button" class="button secondary small" data-action="qs-import" data-keep-label' + (qs.importing ? " disabled" : "") + ">" + icon("upload") + esc(t("qs.import")) + "</button>" +
-        (boxUsed() ? '<button type="button" class="button ghost small" data-action="qs-box-clear" data-keep-label>' + icon("x") + esc(t("paste.clear")) + "</button>" : "");
+        (boxUsed() ? '<button type="button" class="button ghost small" data-action="qs-clean" data-keep-label>' + icon("check") + esc(t("x21.clean")) + "</button>" : "") +
+          '<button type="button" class="button ghost small" data-action="qs-paste" data-keep-label>' + icon("paste") + esc(t("x21.paste")) + "</button>" +
+          (boxUsed() ? '<button type="button" class="button ghost small" data-action="qs-box-clear" data-keep-label>' + icon("x") + esc(t("paste.clear")) + "</button>" : "");
     }
     paintContacts();
     paintFooter();
+    paintPreview();
   }
 
   function paintContacts() {
@@ -820,6 +976,7 @@
   function paintFiles() {
     var slot = document.getElementById("qs-files-slot");
     if (slot) slot.innerHTML = filesHtml();
+    paintPreview();
   }
 
   // Called by app.js instead of a full redraw when the app's state changes, so typing is never interrupted.
@@ -848,7 +1005,7 @@
   function bind() {
     var box = document.getElementById("qs-text");
     if (box) {
-      box.addEventListener("input", function () { queueSave(box.value); updateCount(); });
+      box.addEventListener("input", function () { queueSave(box.value); updateCount(); paintPreview(); });
       box.addEventListener("blur", function () { if (qs.saveTimer) flushSave().catch(function () {}); });
       box.addEventListener("keydown", function (event) {
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); go(); }
@@ -1079,11 +1236,23 @@
         if (value !== "custom") savePrefs({ pace: value });
         paintAdvanced();
       },
+      "qs-clean": function () { cleanBox(); },
+      "qs-paste": function () {
+        ui.bridge.send("numbers.clipboard", {}, 15000).then(function (data) {
+          var text = data && typeof data.text === "string" ? data.text : "";
+          if (!text.trim()) { ui.toast(t("x21.clipEmpty"), "info"); return; }
+          addClipboard(text);
+        }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+      },
       "qs-when": function (element) {
         qs.when = element.getAttribute("data-value") === "later" ? "later" : "now";
+        // The day and time are under More options; open it so they show.
+        paintWhen();
         paintAdvanced();
         paintFooter();
         if (qs.when === "later") {
+          var details = document.getElementById("qs-advanced");
+          if (details) { details.open = true; qs.advancedOpen = true; }
           var input = document.getElementById("qs-at");
           if (input) input.focus();
         }
