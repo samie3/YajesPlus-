@@ -619,6 +619,11 @@ public partial class YajesForm
 				campaign.Targets.Count.ToString(CultureInfo.InvariantCulture), campaign.LastRun ?? "", campaign.NextRun ?? "", campaign.Message ?? ""
 			}).ToList();
 		}
+		else if (source == "delivery")
+		{
+			// rpt: delivery reports - per-recipient report of one campaign run; "id" is the report run id.
+			ReportsSheetData(payload, stamp, out title, out tab, out header, out rows);
+		}
 		else
 		{
 			title = GoogleText("Yajes Plus contacts ", "جهات اتصال ياجس بلس ") + stamp;

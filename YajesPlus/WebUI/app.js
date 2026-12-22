@@ -757,12 +757,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const crumb = document.getElementById("page-crumb");
     if (crumb) crumb.textContent = (external[route] && external[route].titleKey) ? t(external[route].titleKey) : routeTitle(route);
     if (route === "accounts" && accountsCache === null && !loadingAccounts) loadAccounts();
+    if (route === "home") bindHomeTiles();
     if (route === "settings") bindSettings();
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
     if (route === "contact-csv" && !contactCsvState.loaded && !contactCsvState.loading) loadContactCsv();
 
     if (window.YAJES.tour) window.YAJES.tour.onRender(route, state.language);
+  }
+
+  // Home tiles added by page scripts through window.YAJES.registerHomeTile({ render, bind }) (1.1.0, feat/reports).
+  const homeTiles = [];
+  function homeTilesHtml() {
+    return homeTiles.map((tile) => { try { return tile.render() || ""; } catch (_) { return ""; } }).join("");
+  }
+  function bindHomeTiles() {
+    homeTiles.forEach((tile) => { try { if (typeof tile.bind === "function") tile.bind(); } catch (_) { } });
   }
 
   function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
@@ -964,6 +974,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
             <div class="hm-campaigns">${campaignRows}</div>
           </section>
+          ${homeTilesHtml() /* 1.1.0: tiles from page scripts (feat/reports) */}
         </div>
         <div class="hm-side">
           <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
@@ -5531,7 +5542,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     openLaunch: (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts"),
     googleBadge: betaBadge,
     googleLogo: GOOGLE_LOGO,
+    googleExportSheet,
     openIntegrations
+  };
+  // 1.1.0 (feat/reports): Home tiles from page scripts.
+  window.YAJES.registerHomeTile = function (definition) {
+    const def = definition || {};
+    if (typeof def.render !== "function") throw new Error("registerHomeTile needs a render function");
+    homeTiles.push(def);
   };
   // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
   window.YAJES.ui.audienceHeader = audienceHeader;

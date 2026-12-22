@@ -46,6 +46,7 @@
           <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
           <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
           <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span><span class="nav-badge nav-live" aria-hidden="true"></span></button>
+          <button class="nav-item" data-route="reports"><span class="icon" data-icon="activity"></span><span data-i18n="rpt.nav">Reports</span></button>
           <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
           <button class="nav-item" data-route="ai-reply"><span class="icon" data-icon="spark"></span><span data-i18n="nav.ai">AI Reply</span></button>
         </div>
@@ -142,6 +143,8 @@
   <script src="pages/paste-numbers.js"></script>
   <script src="pages/leads.js"></script>
   <script src="pages/campaign-run.js"></script>
+  <!-- 1.1.0 pages (feat/maps, feat/reports, feat/crm) load at start: they register their routes, Home tiles and Settings tabs. -->
+  <script src="pages/reports.js"></script>
   <script src="tour.js"></script>
   <script src="shell.js"></script>
 </body>
