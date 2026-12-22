@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The portable part of Yajes Plus for Mac: the bridge the web interface talks to, the bulk send run, WhatsApp Web
+       through Chrome (Selenium + DevTools), the licence check. No window code here, so it builds and is tested on any OS.
+       The phone parser, file import, message variables, spintax and the WhatsApp page rules are the Windows app's own
+       source files, linked (not copied) from ../../../YajesPlus, so both apps behave the same. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>YajesPlus.Mac</RootNamespace>
+    <AssemblyName>YajesPlus.Mac.Engine</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WinSrc)/Contacts/PhoneNormalizer.cs" Link="Shared/PhoneNormalizer.cs" />
+    <Compile Include="$(WinSrc)/Contacts/PhoneMetadata.cs" Link="Shared/PhoneMetadata.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactTextParser.cs" Link="Shared/ContactTextParser.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactFileReader.cs" Link="Shared/ContactFileReader.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactFileImporter.cs" Link="Shared/ContactFileImporter.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactLists.cs" Link="Shared/ContactLists.cs" />
+    <Compile Include="$(WinSrc)/RunOnce.cs" Link="Shared/RunOnce.cs" />
+    <Compile Include="$(WinSrc)/MessageSpin.cs" Link="Shared/MessageSpin.cs" />
+    <Compile Include="$(WinSrc)/MessageVariables.cs" Link="Shared/MessageVariables.cs" />
+    <Compile Include="$(WinSrc)/WaReadiness.cs" Link="Shared/WaReadiness.cs" />
+    <Compile Include="$(WinSrc)/WaJsResult.cs" Link="Shared/WaJsResult.cs" />
+    <Compile Include="$(WinSrc)/AppLinks.cs" Link="Shared/AppLinks.cs" />
+    <Compile Include="$(WinSrc)/LicenseGate.cs" Link="Shared/LicenseGate.cs" />
+    <Compile Include="$(WinSrc)/LicenseConstants.cs" Link="Shared/LicenseConstants.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Selenium.WebDriver" Version="4.27.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="YajesPlus.Mac.Engine.Tests" />
+    <InternalsVisibleTo Include="YajesPlus" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,227 @@
+name: Build Yajes Plus for Mac
+
+# The macOS app lives in mac/ and has its own release line (tags mac-v*). It never runs for the Windows tags (v*),
+# and the Windows workflow (build-msi.yml) never runs for mac-v* tags.
+on:
+  push:
+    branches: [mac]
+    tags: ['mac-v*']
+  pull_request:
+    paths:
+      - 'mac/**'
+      - '.github/workflows/build-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mac-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  build:
+    name: Mac ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Both disk images are built on the Intel runner: the Apple Silicon runners (macos-latest, macos-15) never picked
+          # up this repository's jobs (queued 30+ min, Dec 2026). .NET cross-publishes osx-arm64 and codesign/hdiutil
+          # work the same, so the arm64 bundle and image are checked here too; only running it needs Apple Silicon
+          # (the "arm64-native" job below, started by hand).
+          - arch: x64
+            runner: macos-15-intel
+            native: true
+          - arch: arm64
+            runner: macos-15-intel
+            native: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' mac/Directory.Build.props | head -1)"
+          test -n "$VERSION" || { echo "::error::No <Version> in mac/Directory.Build.props"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/mac-v* && "$GITHUB_REF_NAME" != "mac-v$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match mac/Directory.Build.props version $VERSION"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Yajes Plus for Mac $VERSION, $(uname -m), macOS $(sw_vers -productVersion)"
+
+      - name: Engine tests
+        working-directory: mac/tests/Engine.Tests
+        run: dotnet run -c Release
+
+      - name: Build the app and the disk image
+        run: bash mac/scripts/build-app.sh ${{ matrix.arch }}
+
+      - name: Check the bundle
+        run: |
+          APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
+          EXPECT=$([ "${{ matrix.arch }}" = arm64 ] && echo arm64 || echo x86_64)
+          ARCHS="$(lipo -archs "$APP/Contents/MacOS/YajesPlus")"
+          echo "Executable architectures: $ARCHS"
+          [[ "$ARCHS" == *"$EXPECT"* ]] || { echo "::error::Expected $EXPECT"; exit 1; }
+          plutil -lint "$APP/Contents/Info.plist"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          DMG="mac/out/YajesPlus-mac-$VERSION-${{ matrix.arch }}.dmg"
+          test -f "$DMG"
+          hdiutil verify "$DMG"
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"
+          ls -la "$MNT"
+          test -x "$MNT/Yajes Plus.app/Contents/MacOS/YajesPlus"
+          codesign --verify --deep --strict --verbose=2 "$MNT/Yajes Plus.app"
+          hdiutil detach "$MNT"
+
+      - name: Smoke test (files, page server)
+        if: matrix.native
+        run: |
+          APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
+          "$APP/Contents/MacOS/YajesPlus" --version
+          "$APP/Contents/MacOS/YajesPlus" --smoke
+
+      - name: Smoke test (real window, page <-> app bridge) with a screenshot
+        if: matrix.native
+        run: |
+          APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
+          mkdir -p shots
+          export YAJES_SMOKE_HOLD_MS=12000
+          "$APP/Contents/MacOS/YajesPlus" --smoke-window > shots/smoke-window.log 2>&1 &
+          PID=$!
+          sleep 10
+          screencapture -x "shots/window-${{ matrix.arch }}.png" || echo "::warning::screencapture failed"
+          set +e
+          wait $PID
+          CODE=$?
+          set -e
+          cat shots/smoke-window.log
+          exit $CODE
+
+      - name: Probe WhatsApp Web in Chrome (informational)
+        if: matrix.native
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          APP="mac/out/${{ matrix.arch }}/Yajes Plus.app"
+          "$APP/Contents/MacOS/YajesPlus" --probe-whatsapp 90
+
+      - name: Upload the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: mac/out/YajesPlus-mac-*-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+
+      - name: Upload screenshot and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.arch }}
+          path: shots/
+          if-no-files-found: ignore
+
+  arm64-native:
+    # Runs the Apple Silicon build on Apple Silicon. Manual (Actions > Build Yajes Plus for Mac > Run workflow), because
+    # Apple Silicon runners did not start for this repository; the release does not wait for it.
+    name: Mac arm64 (run on Apple Silicon)
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg-arm64
+          path: dist
+      - name: Install from the disk image and run the smoke tests
+        run: |
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" dist/*.dmg
+          cp -R "$MNT/Yajes Plus.app" "$RUNNER_TEMP/"
+          hdiutil detach "$MNT"
+          APP="$RUNNER_TEMP/Yajes Plus.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          "$APP/Contents/MacOS/YajesPlus" --smoke
+          mkdir -p shots
+          YAJES_SMOKE_HOLD_MS=12000 "$APP/Contents/MacOS/YajesPlus" --smoke-window > shots/smoke-window.log 2>&1 &
+          PID=$!
+          sleep 10
+          screencapture -x shots/window-arm64.png || true
+          wait $PID
+          cat shots/smoke-window.log
+      - name: Probe WhatsApp Web in Chrome (informational)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: '"$RUNNER_TEMP/Yajes Plus.app/Contents/MacOS/YajesPlus" --probe-whatsapp 90'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-arm64-native
+          path: shots/
+          if-no-files-found: ignore
+
+  release:
+    name: Prerelease
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/mac-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dmg-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          echo "MAC_VERSION=${GITHUB_REF_NAME#mac-v}" >> "$GITHUB_ENV"
+          ls -la
+          test "$(ls *.dmg | wc -l)" -eq 2
+          sha256sum *.dmg > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          **Yajes Plus for Mac — first preview.** Not signed by Apple yet, so macOS asks once before opening it.
+
+          - **Apple Silicon (M1 and later):** `YajesPlus-mac-*-arm64.dmg`
+          - **Intel Macs:** `YajesPlus-mac-*-x64.dmg`
+
+          First open: drag the app to Applications, then right-click it and choose **Open**. On macOS 15 or later open
+          **System Settings > Privacy & Security** and press **Open Anyway**. Google Chrome must be installed.
+
+          This preview covers the core bulk send (QR link, progress, send again, Arabic/English, licence activation).
+          Contacts and lists, templates, attachments, scheduling and the other tools are still Windows only.
+          Full details: [docs/MAC.md](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/MAC.md).
+          The Windows app is unchanged; its latest release stays the main download.
+          NOTES
+          sed -i 's/^          //' notes.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Yajes Plus for Mac ${{ env.MAC_VERSION }} (preview)
+          body_path: notes.md
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt

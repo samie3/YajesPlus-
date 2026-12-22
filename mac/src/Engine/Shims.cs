@@ -1,0 +1,74 @@
+using System;
+using YajesPlus.Mac;
+
+// The Windows app's shared source files (linked into this project) use a few types from its vendor libraries and its
+// settings. These are the Mac stand-ins: same names, only what the linked files need.
+
+namespace WASender.Models
+{
+	/// <summary>A per-recipient column value ({{column}} markers in MessageVariables). The Mac send page has no columns yet.</summary>
+	public class ParameterModel
+	{
+		public string ParameterName { get; set; }
+
+		public string ParameterValue { get; set; }
+	}
+
+	/// <summary>An attachment, only copied by MessageVariables.CloneFiles. Attachments are not in the Mac version yet.</summary>
+	public class FilesModel
+	{
+		public string Id { get; set; }
+
+		public string filePath { get; set; }
+
+		public string fileName { get; set; }
+
+		public string Caption { get; set; }
+
+		public string type { get; set; }
+	}
+}
+
+namespace YajesPlus
+{
+	/// <summary>Country code and the "local numbers get the country code" rule, read from the Mac settings (the Windows
+	/// app reads the same two values from its general settings file). Same rules as YajesPlus/PhoneRules.cs.</summary>
+	public static class PhoneRules
+	{
+		public static string CountryCode => MacSettings.Current.CountryCodeDigits;
+
+		public static bool AutoPrefix => MacSettings.Current.AutoPrefixLocalNumbers;
+
+		public static string NormalizeNumber(string value)
+		{
+			string input = (value ?? "").Trim();
+			if (input.Length == 0)
+			{
+				return "";
+			}
+			bool plus = Contacts.PhoneNormalizer.StartsWithPlus(input);
+			string digits = Contacts.PhoneNormalizer.Digits(input);
+			if (digits.StartsWith("00", StringComparison.Ordinal) && digits.Length > 8)
+			{
+				digits = digits.Substring(2);
+			}
+			string country = CountryCode;
+			if (AutoPrefix)
+			{
+				if (digits.StartsWith("0", StringComparison.Ordinal) && digits.Length >= 9)
+				{
+					digits = country + digits.Substring(1);
+				}
+				else if (digits.Length == 9 && digits.StartsWith("5", StringComparison.Ordinal))
+				{
+					digits = country + digits;
+				}
+			}
+			if (digits.Length < 6 || digits.Length > 20)
+			{
+				return "";
+			}
+			return plus ? "+" + digits : digits;
+		}
+	}
+}

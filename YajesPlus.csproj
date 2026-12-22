@@ -204,6 +204,11 @@
   <ItemGroup>
     <Compile Remove="tools\**" />
     <None Remove="tools\**" />
+    <!-- mac/ is the separate macOS app (.NET 8 + Photino); the Windows build must not pick up its files. -->
+    <Compile Remove="mac\**" />
+    <None Remove="mac\**" />
+    <Content Remove="mac\**" />
+    <EmbeddedResource Remove="mac\**" />
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" />
