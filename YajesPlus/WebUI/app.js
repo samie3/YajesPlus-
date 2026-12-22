@@ -2815,7 +2815,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const count = blockList ? blockList.length : 0;
     const body = blockList === null
       ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
-      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
+      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="4" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
         <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
     return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
   }
@@ -3500,11 +3500,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
           + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent")))
           + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
-        + settingsCard(t("settings.phoneNumbers"), "",
+        + `<div class="d21-stack">` + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + `</div>`
-        + blockListCard();
+        + blockListCard() + `</div>`
+        + `</div>`;
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",

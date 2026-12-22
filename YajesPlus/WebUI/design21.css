@@ -231,3 +231,94 @@ html[dir="rtl"] .cc-more > summary .icon { transform: scaleX(-1); }
 .cc-card .notice .icon { display: none; }
 html[lang="ar"] .tool-row-copy > *, html[lang="ar"] .ov-health-copy > *, html[lang="ar"] .setting-copy > * { line-height: 1.45; }
 .tools20-toolbar { flex-wrap: nowrap; }
+
+/* ---- shared: notices, empty states, badges ----------------------------------------------------------- */
+.notice { border: 0; background: transparent; padding: var(--sp-1) 0; border-radius: 0; font-size: var(--fs-1); }
+.notice.warning { background: transparent; color: var(--warning); }
+.notice.success { background: transparent; color: var(--success); }
+.notice.shell-fix { padding: var(--sp-2) var(--sp-3); background: var(--warning-soft); border-radius: 6px; }
+.empty-state { padding: var(--sp-6) var(--sp-5); }
+.empty-icon { display: none; }
+.empty-state h3 { font-size: var(--fs-2); font-weight: 400; color: var(--muted); margin: 0 0 var(--sp-3); }
+.empty-state p { display: none; }
+.empty-state .header-actions { justify-content: center; }
+.empty-state .button.ghost, .empty-state .button.secondary { border: 0; background: transparent; color: var(--brand); padding-inline: var(--sp-2); }
+.badge { border-radius: 4px; font-weight: 500; }
+.pace-badge { background: transparent; border: 0; padding: 0; }
+
+/* ---- Campaigns: the launch form left; message, pace and status as one quiet side panel --------------------- */
+.campaign-grid { gap: var(--sp-4); }
+.campaign-grid > div:last-child { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.campaign-grid > div:last-child > .card { border: 0; border-radius: 0; margin: 0; background: transparent; }
+.campaign-grid > div:last-child > .card + .card { border-top: 1px solid var(--line); }
+.campaign-grid > div:first-child > .card:not(:last-child) { margin-bottom: var(--sp-4); }
+.launch-section { padding-block: var(--sp-2); }
+
+/* ---- Accounts: status as one line, shortcuts as plain links ----------------------------------------------- */
+.health-strip { border: 0; background: transparent; padding: 0; margin-bottom: var(--sp-4); box-shadow: none; }
+.health-strip .account-avatar { display: none; }
+.cc-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-4); }
+.cc-tile { width: auto; padding: 0; border: 0; background: transparent; }
+.cc-tile .cc-link-icon, .cc-tile .cc-link-copy small, .cc-tile > .icon:last-child { display: none; }
+.cc-tile .cc-link-copy strong { color: var(--brand); font-weight: 500; font-size: var(--fs-2); }
+.cc-link-icon { background: transparent; }
+.section-heading h2 { font-size: var(--fs-2); font-weight: 600; }
+
+/* ---- Broadcast Studio: limits as one line of figures, counts as text, the list is the page ---------------- */
+.bc-page .bc-safety { padding: var(--sp-4); }
+.bc-page .bc-safety-mark, .bc-page .bc-flags, .bc-page .bc-cap { display: none; }
+.bc-page .bc-safety-top { margin-bottom: var(--sp-2); }
+.bc-page .bc-safety-title h2 { font-size: var(--fs-2); font-weight: 600; }
+.bc-page .bc-safety-grid { gap: var(--sp-5); display: flex; flex-wrap: wrap; }
+.bc-page .bc-metric { border: 0; background: transparent; padding: 0; min-width: 0; }
+.bc-page .bc-metric span { font-size: var(--fs-1); }
+.bc-page .bc-metric strong { font-size: var(--fs-2); font-weight: 600; margin-top: 0; }
+.bc-page .bc-stats { display: flex; gap: var(--sp-5); margin: var(--sp-4) 0; }
+.bc-page .bc-stat { border: 0; background: transparent; padding: 0; min-height: 0; box-shadow: none; }
+.bc-page .bc-stat-icon { display: none; }
+.bc-page .bc-stat strong { font-size: var(--fs-2); font-weight: 600; }
+.bc-page .bc-stat > div { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: var(--sp-1); }
+.bc-page .bc-stat:nth-child(4) { display: none; }
+.bc-page .bc-list-head h2, .bc-page .bc-log-head h2 { font-size: var(--fs-2); font-weight: 600; }
+#bc-count.badge { background: transparent; border: 0; color: var(--muted); }
+
+/* ---- AI Reply desk ----------------------------------------------------------------------------------------- */
+.ux20-desk .ux20-card-head .icon, .ux20-desk .ux20-label .icon { display: none; }
+.ux20-desk .ux20-card-head h2 { font-size: var(--fs-2); font-weight: 600; }
+.ux20-desk #ai-desk-mode .ux20-hint, .ux20-desk .ux20-follow + p.text-xs { display: none; }
+.ux20-desk .ux20-block { padding-block: var(--sp-2); }
+.ux20-desk #ai-prompt { min-height: 72px; height: 72px; }
+.ux20-desk .ux20-label { font-size: var(--fs-2); font-weight: 500; }
+.ux20-chip { font-weight: 500; }
+.ux20-desk .ai-setup textarea#ai-prompt.paste-area { min-height: 64px; height: 64px; }
+.ux20-desk .ux20-label { font-weight: 600; }
+.ux20-desk .ux20-save, .settings-body .d21-sticky-save { position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding-block: var(--sp-3); margin-bottom: calc(-1 * var(--sp-4)); }
+
+/* ---- Settings tabs ------------------------------------------------------------------------------------------ */
+.settings-body { gap: var(--sp-4); }
+.settings-card .card-body { padding-bottom: var(--sp-3); }
+.setting-row { min-height: 44px; padding: var(--sp-2) 0; gap: var(--sp-4); }
+.setting-copy strong { font-size: var(--fs-2); font-weight: 500; }
+.setting-copy small { font-size: var(--fs-1); }
+.settings-pair { gap: var(--sp-4); }
+.d21-stack { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.pace-options { gap: var(--sp-2); }
+.pace-option { padding: var(--sp-2) var(--sp-3); border-radius: 6px; gap: 2px; }
+.pace-option.active { box-shadow: 0 0 0 1px var(--brand); }
+.pace-option > small { display: none; }
+.pace-option-detail { margin-top: 0; color: var(--muted); font-size: var(--fs-1); }
+.pace-option-head .badge { background: transparent; padding: 0; color: var(--success); }
+.settings-card .launch-hint { display: none; }
+.settings-card .launch-advanced { margin-top: var(--sp-2); }
+.blocklist-box { min-height: 0; }
+.blocklist-box + * { margin-top: var(--sp-2); }
+.about-head { gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.about-mark { width: 40px; height: 40px; }
+.avatar-picker { border: 0; background: transparent; padding: 0; }
+label.field:has(> #blocklist-numbers) > span { display: none; }
+.settings-nav button .icon, .panel-tab > .icon, .aud-tab > .icon { display: none; }
+.google-card .g-mark { width: 24px; height: 24px; border: 0; background: transparent; }
+.google-card .g-features { gap: 0 var(--sp-5); }
+.google-card .g-feature { border: 0; background: transparent; padding: var(--sp-1) 0; }
+.google-card .g-feature-icon { display: none; }
+.google-card .g-foot { border-top: 0; padding-top: 0; }
