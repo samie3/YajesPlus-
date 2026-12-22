@@ -53,7 +53,9 @@ rm -rf "$ICONSET"
 # Mach-O it is kept in extended attributes), then the bundle. (A Developer ID build replaces "-" with the identity and
 # adds --options runtime and the entitlements; see docs/MAC.md.)
 SIGN_ID="${MAC_SIGN_IDENTITY:--}"
+# The main executable is signed with the bundle (signing it alone already checks the whole bundle), so it is skipped here.
 while IFS= read -r -d '' file; do
+  [ "$file" = "$APP/Contents/MacOS/YajesPlus" ] && continue
   codesign --force --sign "$SIGN_ID" --timestamp=none "$file" >/dev/null 2>&1 \
     || { echo "codesign failed: $file" >&2; codesign --force --sign "$SIGN_ID" --timestamp=none "$file"; }
 done < <(find "$APP/Contents/MacOS" -type f -print0)
