@@ -40,9 +40,15 @@ public class LicenseControl
 				return MakeFalse("00.00.00.05");
 			}
 
-			string licenseKey = File.ReadAllText(LicenseConstants.licenseFilePath).Trim();
+			// The token is kept encrypted for the Windows user (DPAPI); a plain token from an older version is encrypted here.
+			string stored = File.ReadAllText(LicenseConstants.licenseFilePath).Trim();
+			string licenseKey = YajesPlus.Utils.UnprotectSecret(stored).Trim();
+			if (licenseKey.Length > 0 && !stored.StartsWith("dpapi:", StringComparison.Ordinal))
+			{
+				SaveLicenseToken(licenseKey);
+			}
 
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			string payload = Newtonsoft.Json.JsonConvert.SerializeObject(new { product_id = LicenseConstants.myServerProductId, license_file = licenseKey });
 			HttpWebRequest httpWebRequest = CreateRequest(LicenseConstants.myServerUrl + "/api/verify_license");
 			byte[] body = Encoding.UTF8.GetBytes(payload);
@@ -70,12 +76,25 @@ public class LicenseControl
 		}
 	}
 
+	private static void SaveLicenseToken(string token)
+	{
+		try
+		{
+			Directory.CreateDirectory(LicenseConstants.licenseFolderPath);
+			File.WriteAllText(LicenseConstants.licenseFilePath, YajesPlus.Utils.ProtectSecret((token ?? "").Trim()) + Environment.NewLine);
+		}
+		catch (Exception ex)
+		{
+			YajesPlus.Utils.LogError("License.Save", ex);
+		}
+	}
+
 	public static Dictionary<object, object> CheckLicense(string licenseKey, string clientName = null)
 	{
 		LastError = "";
 		try
 		{
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			string payload = Newtonsoft.Json.JsonConvert.SerializeObject(new { product_id = LicenseConstants.myServerProductId, license_code = licenseKey, client_name = clientName ?? "", verify_type = "non_envato" });
 			HttpWebRequest httpWebRequest = CreateRequest(LicenseConstants.myServerUrl + "/api/activate_license");
 			byte[] body = Encoding.UTF8.GetBytes(payload);
@@ -99,10 +118,7 @@ public class LicenseControl
 					string token = parts.Length > 3 ? parts[3].Split(':')[1] : "";
 					try
 					{
-						using (StreamWriter streamWriter = new StreamWriter(LicenseConstants.licenseFilePath))
-						{
-							streamWriter.WriteLine(token);
-						}
+						SaveLicenseToken(token);
 					}
 					catch
 					{
@@ -130,7 +146,7 @@ public class LicenseControl
 	{
 		try
 		{
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			HttpWebRequest request = (HttpWebRequest)WebRequest.Create(serverUrl);
 			request.Method = "HEAD";
 			request.Timeout = HTTP_TIMEOUT;
