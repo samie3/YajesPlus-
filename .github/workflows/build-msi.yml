@@ -85,6 +85,15 @@ jobs:
           dotnet run --project tools\tests\phone-parser\phone-parser-tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw "Phone parser tests failed ($LASTEXITCODE)" }
 
+      - name: Audit rules tests (script escaping, update and driver checks, TLS, AI address, incoming media)
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'audit-rules-tests.txt'
+          $env:AUDIT_RULES_TEST_REPORT = $report
+          dotnet run --project tools\tests\audit-rules\audit-rules-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "Audit rules tests failed ($code)" }
+
       - name: Contacts import wizard tests (column guess, mapping, counts, opt-out)
         run: |
           dotnet run --project tools\tests\contact-import\contact-import-tests.csproj -c Release
