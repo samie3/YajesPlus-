@@ -74,6 +74,11 @@ public partial class YajesForm
 		{
 			list.Members = list.Members ?? new List<ContactListMember>();
 		}
+		data.GroupLists = (data.GroupLists ?? new List<GroupList>()).Where(list => list != null && !string.IsNullOrEmpty(list.Id)).ToList();
+		foreach (GroupList list in data.GroupLists)
+		{
+			list.Groups = (list.Groups ?? new List<GroupListItem>()).Where(group => group != null && !string.IsNullOrWhiteSpace(group.Id)).ToList();
+		}
 		data.Last = data.Last != null ? new Dictionary<string, AudienceSelection>(data.Last, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, AudienceSelection>(StringComparer.OrdinalIgnoreCase);
 		audienceData = data;
 		return data;
@@ -150,6 +155,45 @@ public partial class YajesForm
 		{
 			ContactList list = RequireList(data, payload.Value<string>("id"));
 			data.Lists.Remove(list);
+			foreach (string kind in data.Last.Keys.ToList())
+			{
+				data.Last[kind] = ContactLists.Clean(data.Last[kind], data);
+			}
+			SaveAudienceData();
+			return new WebCommandResult { Data = new { state = AudienceState() } };
+		}
+		case "audience.group-list-create":
+		{
+			// 1.0.21: the groups picked for a group campaign, saved under a name.
+			string name = ContactLists.CleanName(payload.Value<string>("name"));
+			if (name.Length == 0)
+			{
+				throw new InvalidOperationException(AudienceText("Give the list a name.", "اكتب اسمًا للقائمة."));
+			}
+			if (ContactLists.GroupListNameTaken(data, name, null))
+			{
+				throw new InvalidOperationException(AudienceText("A list with this name already exists.", "توجد قائمة بهذا الاسم."));
+			}
+			if (data.GroupLists.Count >= ContactLists.MaxLists)
+			{
+				throw new InvalidOperationException(AudienceText("You have the most lists allowed. Delete one first.", "وصلت إلى الحد الأقصى للقوائم. احذف قائمة أولًا."));
+			}
+			List<GroupListItem> groups = payload["groups"] is JArray array
+				? array.OfType<JObject>().Select(item => new GroupListItem { Id = item.Value<string>("id") ?? "", Name = item.Value<string>("name") ?? "" }).ToList()
+				: new List<GroupListItem>();
+			GroupList list = ContactLists.CreateGroupList(data, name, groups, now);
+			if (list.Groups.Count == 0)
+			{
+				data.GroupLists.Remove(list);
+				throw new InvalidOperationException(AudienceText("Choose at least one group, or all groups.", "اختر مجموعة واحدة على الأقل أو كل المجموعات."));
+			}
+			SaveAudienceData();
+			return new WebCommandResult { Data = new { id = list.Id, count = list.Groups.Count, state = AudienceState() } };
+		}
+		case "audience.group-list-delete":
+		{
+			GroupList list = ContactLists.FindGroupList(data, payload.Value<string>("id")) ?? throw new InvalidOperationException(AudienceText("That list was deleted.", "تم حذف هذه القائمة."));
+			data.GroupLists.Remove(list);
 			foreach (string kind in data.Last.Keys.ToList())
 			{
 				data.Last[kind] = ContactLists.Clean(data.Last[kind], data);
@@ -306,6 +350,13 @@ public partial class YajesForm
 			}).ToList(),
 			contacts = AudienceContacts().Select(contact => new { phone = contact.Phone, name = contact.Name }).ToList(),
 			groups,
+			groupLists = data.GroupLists.Select(list => new
+			{
+				id = list.Id,
+				name = list.Name,
+				count = list.Groups.Count,
+				groups = list.Groups.Select(group => group.Id).ToList()
+			}).ToList(),
 			last = new
 			{
 				contacts = data.Last.TryGetValue("contacts", out AudienceSelection contacts) ? ContactLists.Clean(contacts, data) : null,
@@ -424,7 +475,7 @@ public partial class YajesForm
 		AudienceSelection selection = ContactLists.Clean(ParseSelection(recipients), AudienceData());
 		if (!selection.IsAll)
 		{
-			HashSet<string> ids = new HashSet<string>(selection.Groups, StringComparer.Ordinal);
+			HashSet<string> ids = new HashSet<string>(ContactLists.ResolveGroups(selection, AudienceData()), StringComparer.Ordinal);
 			model.groupList = (model.groupList ?? new List<GroupModel>()).Where(group => ids.Contains(string.IsNullOrEmpty(group.GroupId) ? group.Name : group.GroupId)).ToList();
 			if (model.groupList.Count == 0)
 			{
