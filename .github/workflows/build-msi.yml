@@ -114,6 +114,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($_.Name)" }
           }
 
+      # feat/maps (1.1.0): Google Maps lead rules (phones, duplicates, website parsing, grid, export filters).
+      - name: Test Google Maps lead rules
+        run: |
+          dotnet run --project tools\mapsplus-tests\MapsPlus.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Google Maps lead rule tests failed ($LASTEXITCODE)" }
+
       - name: Verify build output
         run: |
           $out = 'bin\Release\net48'
@@ -231,7 +237,13 @@ jobs:
           try {
             $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:RELEASES_REPO/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
             $asset = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
-            if ($asset) { $previous = $asset.browser_download_url }
+            if ($asset) {
+              # The upgrade test needs an OLDER release. A development line behind the latest release (dev/1.1.0 at
+              # 1.0.9 while 1.0.20 is out) would be a downgrade, which the MSI blocks by design; skip it then.
+              $prevVersion = [version]($asset.name -replace '^YajesPlus-(.+)\.msi$', '$1')
+              if ($prevVersion -lt [version]$env:VERSION) { $previous = $asset.browser_download_url }
+              else { Write-Host "Latest release $prevVersion is not older than $env:VERSION; no upgrade test." }
+            }
           } catch { Write-Host "No previous release to upgrade from: $($_.Exception.Message)" }
           Write-Host "Previous release MSI: $previous"
           $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test", '-EngineZip', "tools\gosom\out\$env:ENGINE_ASSET")

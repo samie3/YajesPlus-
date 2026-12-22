@@ -91,6 +91,11 @@ public partial class YajesForm
 		case "maps-schedule-set":
 			return SetMapsSchedule(payload);
 		default:
+			// feat/maps (1.1.0): duplicates, enrichment, whole-city grid and filtered export (YajesForm.MapsPlus.cs).
+			if (type.StartsWith("maps-plus-", StringComparison.Ordinal))
+			{
+				return ExecuteMapsPlusCommand(type, payload);
+			}
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
 	}
@@ -149,6 +154,7 @@ public partial class YajesForm
 			throw new InvalidOperationException(MapsJobRules.Text("Pause or cancel this search before deleting it.", "أوقف هذا البحث مؤقتًا أو ألغه قبل حذفه."));
 		}
 		MapsDb.DeleteJob(id);
+		MapsPlusForgetJob(id); // feat/maps (1.1.0)
 		return new WebCommandResult { Data = new { state = BuildMapsState() } };
 	}
 
@@ -688,6 +694,9 @@ public partial class YajesForm
 			inserted = snapshot.Inserted,
 			updated = snapshot.Updated,
 			unchanged = snapshot.Unchanged,
+			tile = snapshot.Tile, // feat/maps (1.1.0)
+			tiles = snapshot.TileCount,
+			merged = snapshot.Merged,
 			points = (snapshot.Points ?? new List<MapsLivePoint>()).Select(MapsPointToWeb).ToList()
 		})));
 	}
@@ -708,6 +717,8 @@ public partial class YajesForm
 			inserted = outcome.Inserted,
 			updated = outcome.Updated,
 			unchanged = outcome.Unchanged,
+			merged = outcome.Merged, // feat/maps (1.1.0)
+			enriched = outcome.Enriched,
 			error = outcome.Error
 		})));
 	}

@@ -1442,7 +1442,11 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       ? '<button class="button ' + (engineFirst ? "secondary" : "primary") + '" data-leads-action="campaign" data-tip="' + esc(t("maps20.campaignTip")) + '">' + icon("campaigns") + esc(t("maps20.campaign")) + "</button>"
       : "";
     // New search stays secondary: the quick search bar right below is the way in.
-    return '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" + campaign;
+    // feat/maps (1.1.0): Maps tools page (duplicates, enrichment, whole-city grid, filtered export).
+    var mapsPlus = window.YAJES.toolPages && window.YAJES.toolPages["maps-plus"]
+      ? '<button class="button secondary" data-action="maps-plus-open" title="' + esc(t("mapsPlus.openTip")) + '">' + icon("layers") + esc(t("mapsPlus.open")) + "</button>"
+      : "";
+    return mapsPlus + '<button class="button secondary" data-leads-action="new">' + icon("plus") + esc(t("leads.newJob")) + "</button>" + campaign;
   }
 
   var PRESETS = ["dental", "restaurants", "realEstate", "carRepair", "coffee", "salons"];
