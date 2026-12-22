@@ -136,79 +136,36 @@ public partial class YajesForm
 		return Strings.IsRTL() ? ar : en;
 	}
 
+	private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> inboxMessageTypes = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+
+	/// <summary>WhatsApp's type of an incoming message (chat, image, ptt ...), kept briefly so the reply engine knows what it got.</summary>
+	private void InboxRememberType(string id, string type)
+	{
+		string key = (id ?? "").Trim();
+		if (key.Length == 0)
+		{
+			return;
+		}
+		if (inboxMessageTypes.Count > 2000)
+		{
+			inboxMessageTypes.Clear();
+		}
+		inboxMessageTypes[key] = (type ?? "").Trim();
+	}
+
+	private string InboxTypeOf(string id)
+	{
+		return inboxMessageTypes.TryGetValue((id ?? "").Trim(), out string type) ? type : "";
+	}
+
 	internal static string EscapeJsTemplate(string value)
 	{
-		if (string.IsNullOrEmpty(value))
-		{
-			return value;
-		}
-		StringBuilder builder = new StringBuilder(value.Length + 8);
-		for (int index = 0; index < value.Length; index++)
-		{
-			char character = value[index];
-			switch (character)
-			{
-			case '\\':
-				builder.Append("\\\\");
-				break;
-			case '`':
-				builder.Append("\\`");
-				break;
-			case '$':
-				builder.Append(index + 1 < value.Length && value[index + 1] == '{' ? "\\$" : "$");
-				break;
-			case '\r':
-				builder.Append("\\r");
-				break;
-			case '\u2028':
-				builder.Append("\\u2028");
-				break;
-			case '\u2029':
-				builder.Append("\\u2029");
-				break;
-			default:
-				builder.Append(character);
-				break;
-			}
-		}
-		return builder.ToString();
+		return AuditRules.JsTemplate(value);
 	}
 
 	internal static string EscapeJsSingleQuote(string value)
 	{
-		if (string.IsNullOrEmpty(value))
-		{
-			return value;
-		}
-		StringBuilder builder = new StringBuilder(value.Length + 8);
-		foreach (char character in value)
-		{
-			switch (character)
-			{
-			case '\\':
-				builder.Append("\\\\");
-				break;
-			case '\'':
-				builder.Append("\\'");
-				break;
-			case '\r':
-				builder.Append("\\r");
-				break;
-			case '\n':
-				builder.Append("\\n");
-				break;
-			case '\u2028':
-				builder.Append("\\u2028");
-				break;
-			case '\u2029':
-				builder.Append("\\u2029");
-				break;
-			default:
-				builder.Append(character);
-				break;
-			}
-		}
-		return builder.ToString();
+		return AuditRules.JsSingleQuote(value);
 	}
 
 	internal static ButtonHolderModel EscapeButtonHolder(ButtonHolderModel holder)
@@ -247,6 +204,28 @@ public partial class YajesForm
 			}
 		}
 		return escaped;
+	}
+
+	/// <summary>A poll for the vendor helper, which puts the question between backticks and each choice between single quotes.</summary>
+	internal static PollModel EscapePoll(PollModel poll)
+	{
+		if (poll == null)
+		{
+			return null;
+		}
+		List<string> options = new List<string>();
+		foreach (string option in poll.Options ?? new List<string>())
+		{
+			options.Add(EscapeJsSingleQuote(option));
+		}
+		return new PollModel
+		{
+			id = poll.id,
+			PollName = EscapeJsTemplate(poll.PollName),
+			Options = options,
+			selectableCount = poll.selectableCount,
+			editMode = poll.editMode
+		};
 	}
 
 	private static string InboxSettingsPath()
@@ -834,7 +813,7 @@ public partial class YajesForm
 	{
 		string script = "(async () => { try { if (typeof FMARK === 'undefined' || !FMARK.getUnreadChats) return 'no-fmark'; const messages = await FMARK.getUnreadChats();"
 			+ " const out = (messages || []).map(m => { const id = m && m.id ? String(m.id) : '';"
-			+ " return { id: id, body: (m && m.body) || '', chatId: (m && m.chatId) || '', isPoll: !!(m && m.isPoll) }; }).filter(m => m.id);"
+			+ " return { id: id, body: (m && m.body) || '', caption: (m && m.caption) || '', type: (m && m.type) || '', chatId: (m && m.chatId) || '', isPoll: !!(m && m.isPoll) }; }).filter(m => m.id);"
 			+ " return JSON.stringify(out); } catch (e) { return 'error'; } })()";
 		Task<string> run = view.ExecuteScriptAsync(script);
 		if (await Task.WhenAny(run, Task.Delay(15000)) != run)
@@ -884,10 +863,12 @@ public partial class YajesForm
 			{
 				continue;
 			}
+			string rowType = row.Value<string>("type") ?? "";
+			InboxRememberType(row.Value<string>("id"), rowType);
 			result.Add(new UnReadMessagesModel
 			{
 				id = row.Value<string>("id") ?? "",
-				body = row.Value<string>("body") ?? "",
+				body = AuditRules.InboxMessageText(rowType, row.Value<string>("body"), row.Value<string>("caption")),
 				chatId = row.Value<string>("chatId") ?? "",
 				isPoll = row.Value<bool?>("isPoll") ?? false
 			});
@@ -966,6 +947,10 @@ public partial class YajesForm
 			}
 		}
 		string body = message.body ?? "";
+		if (AuditRules.LooksLikeBase64Preview(body))
+		{
+			body = "";
+		}
 		if (!isGroup && settings.AutoSave)
 		{
 			string name = InboxSavedName(number);
@@ -977,7 +962,8 @@ public partial class YajesForm
 		}
 		if (string.IsNullOrWhiteSpace(body))
 		{
-			if (!settings.Enabled)
+			// Pictures, files and stickers without a caption are not sent to speech-to-text (only voice notes and audio).
+			if (!settings.Enabled || !AuditRules.InboxMayBeVoice(InboxTypeOf(id)))
 			{
 				return;
 			}

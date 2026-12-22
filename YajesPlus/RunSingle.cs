@@ -753,7 +753,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 								}
 								else if (generalSettingsModel.browserType == 2)
 								{
-									WPPHelper.sendCreatePollMessageToNumber(wv, item.number, poll);
+									WPPHelper.sendCreatePollMessageToNumber(wv, item.number, YajesForm.EscapePoll(poll));
 									Thread.Sleep(500);
 								}
 							}
@@ -1067,7 +1067,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					}
 					else if (generalSettingsModel.browserType == 2)
 					{
-						await WPPHelper.SendLocationMessage(wv, item.number, file.locationMessageModel.lat, file.locationMessageModel.lng, file.locationMessageModel.name, file.locationMessageModel.address, file.locationMessageModel.url);
+						await WPPHelper.SendLocationMessage(wv, item.number, AuditRules.JsNumber(file.locationMessageModel.lat), AuditRules.JsNumber(file.locationMessageModel.lng), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.name), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.address), YajesForm.EscapeJsSingleQuote(file.locationMessageModel.url));
 					}
 				}
 				else if (file.type == StaticMethods.contact && file.contactMessageModel != null)
@@ -1078,7 +1078,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					}
 					else if (generalSettingsModel.browserType == 2)
 					{
-						await WPPHelper.SendsendVCardContactMessage(wv, item.number, file.contactMessageModel.number, file.contactMessageModel.name);
+						await WPPHelper.SendsendVCardContactMessage(wv, item.number, YajesForm.EscapeJsSingleQuote(file.contactMessageModel.number), YajesForm.EscapeJsSingleQuote(file.contactMessageModel.name));
 					}
 				}
 			}
@@ -1152,7 +1152,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 								}
 								else if (generalSettingsModel.browserType == 2)
 								{
-									await WPPHelper.sendCreatePollMessageToNumberSync(wv, item.number, poll);
+									await WPPHelper.sendCreatePollMessageToNumberSync(wv, item.number, YajesForm.EscapePoll(poll));
 									await Task.Delay(500);
 								}
 							}

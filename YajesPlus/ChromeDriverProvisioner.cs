@@ -20,6 +20,15 @@ internal static class ChromeDriverProvisioner
 
 	public static string EnsureDriverFolder()
 	{
+		return EnsureDriverFolder(allowDownload: true);
+	}
+
+	/// <summary>
+	/// Picks the chromedriver that matches the installed Chrome. With <paramref name="allowDownload"/> false (app start)
+	/// nothing is downloaded: the driver is fetched only when a Chrome based tool actually needs it.
+	/// </summary>
+	public static string EnsureDriverFolder(bool allowDownload)
+	{
 		lock (Gate)
 		{
 			if (attempted && !string.IsNullOrWhiteSpace(resolvedFolder))
@@ -49,6 +58,12 @@ internal static class ChromeDriverProvisioner
 				}
 				resolvedFolder = Path.GetDirectoryName(bundled);
 				return resolvedFolder;
+			}
+			if (!allowDownload)
+			{
+				// Nothing chosen yet: the first real use runs this again with downloads allowed.
+				attempted = false;
+				return File.Exists(target) ? driverFolder : (File.Exists(bundled) ? Path.GetDirectoryName(bundled) : driverFolder);
 			}
 			try
 			{
@@ -241,6 +256,14 @@ internal static class ChromeDriverProvisioner
 		{
 			return "";
 		}
+		// Google publishes no checksum for these files and chromedriver.exe is not code-signed, so no SHA-256 can be
+		// pinned for a driver that follows the user's Chrome. What is enforced: https, Chrome for Testing on Google's own
+		// storage only, and the storage's MD5 (x-goog-hash) must match the bytes received.
+		if (!AuditRules.IsTrustedDriverUrl(url))
+		{
+			Utils.LogError("ChromeDriverProvisioner", new InvalidOperationException("Refused driver download from an unexpected address: " + url));
+			return "";
+		}
 		string tempZip = Path.Combine(Path.GetTempPath(), "yajes-chromedriver-" + Guid.NewGuid().ToString("N") + ".zip");
 		string tempDir = Path.Combine(Path.GetTempPath(), "yajes-chromedriver-" + Guid.NewGuid().ToString("N"));
 		try
@@ -302,14 +325,34 @@ internal static class ChromeDriverProvisioner
 
 	private static void DownloadFile(string url, string path)
 	{
+		ServicePointManager.SecurityProtocol = AuditRules.HardenTls(ServicePointManager.SecurityProtocol);
 		HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
 		request.Timeout = 30000;
 		request.ReadWriteTimeout = 30000;
 		request.UserAgent = "YajesPlus/1.0";
+		request.AllowAutoRedirect = false;
 		using HttpWebResponse response = (HttpWebResponse)request.GetResponse();
-		using Stream input = response.GetResponseStream();
-		using FileStream output = File.Create(path);
-		input.CopyTo(output);
+		if (response.StatusCode != HttpStatusCode.OK)
+		{
+			throw new InvalidDataException("chromedriver download answered " + (int)response.StatusCode);
+		}
+		string googHash = response.Headers["x-goog-hash"];
+		using (Stream input = response.GetResponseStream())
+		using (FileStream output = File.Create(path))
+		{
+			input.CopyTo(output);
+		}
+		byte[] md5;
+		using (System.Security.Cryptography.MD5 hasher = System.Security.Cryptography.MD5.Create())
+		using (FileStream check = File.OpenRead(path))
+		{
+			md5 = hasher.ComputeHash(check);
+		}
+		if (AuditRules.GoogHashMatches(googHash, md5) != true)
+		{
+			File.Delete(path);
+			throw new InvalidDataException("chromedriver download does not match the storage checksum (x-goog-hash: " + (googHash ?? "none") + ")");
+		}
 	}
 }
 

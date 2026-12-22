@@ -362,3 +362,4 @@ Expect 0 errors. Source files keep the line endings they already have (most C# f
 - Do not publish until a real send works on the owner's PC (test installer `test/YajesPlus-1.0.15.msi` on branch `test-builds`).
 - Owner decisions still open: OV code-signing certificate (SSL.com eSigner, ~$129/yr, needs his ID) or the free Microsoft Store route (PR #5); moving user data from %ProgramData% to %LocalAppData%; Velopack bridge release.
 - Other repos: site `samie3/yajes-plus-site` (plus.yaajes.com, live). Owner's second account `yaj3es-netizen` has Umal.ai, wazifati-ai, fursa-job-assistant.
+- Security / stability re-audit of 1.0.20 (22 Dec 2026): branch `ux21/audit` from `f0b569d`, not merged. Every item of the 14 Dec audit with its status, the fixes and what only a real PC can confirm: `docs/AUDIT-2026-12-22.md`. Pure rules in `YajesPlus/AuditRules.cs`, tests `tools/tests/audit-rules` (CI step "Audit rules tests").

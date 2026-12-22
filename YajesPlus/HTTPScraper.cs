@@ -56,7 +56,7 @@ public static class HTTPScraper
 		{
 			ServicePointManager.Expect100Continue = false;
 			ServicePointManager.DefaultConnectionLimit = 7000;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(Url);
 			httpWebRequest.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/67.0.3396.99 Safari/537.36";
 			httpWebRequest.KeepAlive = false;
@@ -86,8 +86,7 @@ public static class HTTPScraper
 		{
 			ServicePointManager.Expect100Continue = false;
 			ServicePointManager.DefaultConnectionLimit = 7000;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Ssl3;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(Url);
 			httpWebRequest.MaximumAutomaticRedirections = 15;
 			httpWebRequest.AllowAutoRedirect = true;
@@ -122,7 +121,7 @@ public static class HTTPScraper
 		{
 			ServicePointManager.Expect100Continue = false;
 			ServicePointManager.DefaultConnectionLimit = 7000;
-			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+			ServicePointManager.SecurityProtocol = YajesPlus.AuditRules.HardenTls(ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12);
 			HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(Url);
 			httpWebRequest.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/67.0.3396.99 Safari/537.36";
 			httpWebRequest.KeepAlive = false;

@@ -791,7 +791,7 @@ public partial class YajesForm
 		warmUpCurrentMessage = message;
 		try
 		{
-			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFull(from.View, to.Number, delayMs, message), token);
+			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFull(from.View, to.Number, delayMs, EscapeJsTemplate(message)), token);
 			if (generation == warmUpGeneration)
 			{
 				warmUpSent++;
@@ -833,7 +833,7 @@ public partial class YajesForm
 		warmUpCurrentMessage = message;
 		try
 		{
-			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFullGroupRT(from.View, warmUpGroupId, delayMs, message, ""), token);
+			await WarmUpAwaitOrCancel(WPPHelper.SendMessageFullGroupRT(from.View, EscapeJsSingleQuote(warmUpGroupId), delayMs, EscapeJsTemplate(message), ""), token);
 			if (generation == warmUpGeneration)
 			{
 				warmUpSent++;

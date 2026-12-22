@@ -77,10 +77,13 @@ public partial class YajesForm
 			{
 				continue;
 			}
-			if (view == null || view.IsDisposed || view.CoreWebView2 == null || inboxHookHandlers.ContainsKey(view))
+			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 			{
 				continue;
 			}
+			// Already hooked views are checked again: a reload of WhatsApp Web (sign-in, reconnect) drops the page
+			// script, and the guard in the script keeps a second run from adding a second listener.
+			bool hooked = inboxHookHandlers.ContainsKey(view);
 			bool injected = false;
 			try
 			{
@@ -93,14 +96,17 @@ public partial class YajesForm
 			{
 				continue;
 			}
-			EventHandler<CoreWebView2WebMessageReceivedEventArgs> handler = (sender, args) => InboxHookMessageReceived(view, args);
-			view.CoreWebView2.WebMessageReceived += handler;
-			inboxHookHandlers[view] = handler;
+			if (!hooked)
+			{
+				EventHandler<CoreWebView2WebMessageReceivedEventArgs> handler = (sender, args) => InboxHookMessageReceived(view, args);
+				view.CoreWebView2.WebMessageReceived += handler;
+				inboxHookHandlers[view] = handler;
+			}
 			string script = "(async () => { try { if (window.__yajesInboxHook) return 'ok'; window.__yajesInboxHook = true;"
 				+ " Store.Msg.on('add', (msg) => { try { const id = msg.id || {}; const serialized = String(id); const fromMe = !!id.fromMe;"
 				+ " const chat = id.remote || (msg.chat && msg.chat.id ? String(msg.chat.id) : (msg.from || ''));"
 				+ " let groupName = ''; let participant = ''; try { const chatStr = String(chat || ''); if (chatStr.indexOf('@g.us') >= 0) { participant = String(id.participant || msg.author || ''); const list = Store.Chat.getModelsArray() || []; const gc = list.find(c => String(c.id) === chatStr); groupName = gc ? (gc.formattedTitle || gc.name || '') : ''; } } catch (e) {}"
-				+ " const data = { id: serialized, fromMe: fromMe, chatId: String(chat || ''), type: msg.type || '', t: msg.t || 0, body: msg.body || '', name: msg.notifyName || '', participant: participant, groupName: groupName };"
+				+ " const data = { id: serialized, fromMe: fromMe, chatId: String(chat || ''), type: msg.type || '', t: msg.t || 0, body: msg.body || '', caption: msg.caption || '', name: msg.notifyName || '', participant: participant, groupName: groupName };"
 				+ " chrome.webview.postMessage({ type: 'yajes-inbox', _data: JSON.stringify(data) }); } catch (e) {} }); return 'ok'; } catch (e) { return 'error'; } })()";
 			try
 			{
@@ -117,6 +123,11 @@ public partial class YajesForm
 	{
 		try
 		{
+			// Only WhatsApp Web itself may report incoming messages.
+			if (!(e.Source ?? "").StartsWith("https://web.whatsapp.com/", StringComparison.OrdinalIgnoreCase))
+			{
+				return;
+			}
 			JObject message = JObject.Parse(e.WebMessageAsJson);
 			if (!string.Equals(message.Value<string>("type"), "yajes-inbox", StringComparison.Ordinal))
 			{
@@ -168,10 +179,11 @@ public partial class YajesForm
 				&& type != "reaction" && type != "poll_creation" && type != "call_log" && type != "revoked";
 			if (recent && isMessage && idValue.Length > 0 && at > 0 && view != null && !view.IsDisposed && view.CoreWebView2 != null)
 			{
+				InboxRememberType(idValue, type);
 				UnReadMessagesModel direct = new UnReadMessagesModel
 				{
 					id = idValue,
-					body = data.Value<string>("body") ?? "",
+					body = AuditRules.InboxMessageText(type, data.Value<string>("body"), data.Value<string>("caption")),
 					chatId = chatRaw,
 					isPoll = false
 				};

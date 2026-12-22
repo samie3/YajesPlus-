@@ -109,13 +109,13 @@ public partial class YajesForm
 			Reply(id, result.Data ?? new { ok = true });
 			if (result.After != null)
 			{
-				BeginInvoke(result.After);
+				BeginInvoke(WebCommandAfter(result.After));
 			}
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
-			ReplyError(id, WebFriendlyError(ex));
+			ReplyErrorSafely(id, ex);
 		}
 	}
 
@@ -125,15 +125,44 @@ public partial class YajesForm
 		{
 			object data = await work();
 			Reply(id, data ?? new { ok = true });
-			if (after != null)
+			if (after != null && !IsDisposed && !Disposing)
 			{
-				BeginInvoke(after);
+				BeginInvoke(WebCommandAfter(after));
 			}
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
+			ReplyErrorSafely(id, ex);
+		}
+	}
+
+	/// <summary>The follow-up of a bridge command runs later on the UI thread; its error is logged, never an app-wide crash.</summary>
+	private static Action WebCommandAfter(Action after)
+	{
+		return delegate
+		{
+			try
+			{
+				after();
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("WebBridge.After", ex);
+			}
+		};
+	}
+
+	/// <summary>Answering an error must not throw again (the window may be closing).</summary>
+	private void ReplyErrorSafely(string id, Exception ex)
+	{
+		try
+		{
 			ReplyError(id, WebFriendlyError(ex));
+		}
+		catch (Exception replyEx)
+		{
+			Utils.LogError("WebBridge.Reply", replyEx);
 		}
 	}
 
