@@ -78,6 +78,7 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"
           ls -la "$MNT"
           test -x "$MNT/Yajes Plus.app/Contents/MacOS/YajesPlus"
+          codesign --verify --deep --strict --verbose=2 "$MNT/Yajes Plus.app"
           hdiutil detach "$MNT"
 
       - name: Smoke test (files, page server)
