@@ -15,3 +15,6 @@ packages/
 *.log
 # Packed Google Maps engine (tools/gosom/pack-engine.py)
 tools/gosom/out/
+# Local test harness build output
+tools/tests/**/bin/
+tools/tests/**/obj/

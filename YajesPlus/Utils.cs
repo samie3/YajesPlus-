@@ -98,6 +98,39 @@ public static class Utils
 		MessageBox.Show(messgae, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Hand);
 	}
 
+	/// <summary>Chrome was updated and the driver no longer matches: fetch the matching driver in the background and say so in the app.</summary>
+	public static void ChromeDriverOutOfDate()
+	{
+		if (!ChromeDriverProvisioner.RefreshInBackground(delegate(bool ok)
+		{
+			if (ok)
+			{
+				YajesForm.Toast("Chrome support is up to date. Start again.", "تم تحديث دعم Google Chrome. ابدأ من جديد.", "success");
+			}
+			else
+			{
+				YajesForm.Notice("Could not update Chrome support", "تعذّر تحديث دعم Google Chrome",
+					"Check your internet connection, make sure Google Chrome is up to date, then start again.",
+					"تحقق من اتصالك بالإنترنت وأن Google Chrome محدَّث، ثم ابدأ من جديد.");
+			}
+		}))
+		{
+			return;
+		}
+		YajesForm.Notice("Google Chrome was updated", "تم تحديث Google Chrome",
+			"Yajes Plus is getting the matching Chrome support now. This takes about a minute. Start again when you see that it is ready.",
+			"يجهّز ياجس بلس الآن ما يتوافق مع إصدار Google Chrome الجديد، ويستغرق ذلك نحو دقيقة. ابدأ من جديد عند ظهور رسالة الجاهزية.", "info");
+	}
+
+	/// <summary>The Chrome profile of this account is still held by another window or an earlier run that did not close.</summary>
+	public static void ChromeProfileBusy()
+	{
+		_Config.KillChromeDriverProcess();
+		YajesForm.Notice("This account is still open", "هذا الحساب ما زال مفتوحًا",
+			"An earlier session of this WhatsApp account was still running and has now been closed. If Google Chrome is open with this account, close it, then start again.",
+			"كانت جلسة سابقة لحساب واتساب هذا ما زالت تعمل وقد أُغلقت الآن. إن كان Google Chrome مفتوحًا بهذا الحساب فأغلقه، ثم ابدأ من جديد.");
+	}
+
 	public const string WebView2RuntimeMissingMessage = "Microsoft Edge WebView2 Runtime is not installed. Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and restart Yajes Plus.";
 
 	private const string SecretDpapiPrefix = "dpapi:";
@@ -634,42 +667,10 @@ public static class Utils
 		return materialSkinManager;
 	}
 
-	[System.Runtime.InteropServices.DllImport("user32.dll")]
-	private static extern bool DestroyIcon(IntPtr handle);
-
 	public static void ApplyBranding(Form form, string titleSuffix = null)
 	{
-		CustomFormConfig customFormConfig = CustomFormConfig.LoadConfig();
-		string text = (string.IsNullOrWhiteSpace(customFormConfig.AppName) ? "Yajes Plus" : customFormConfig.AppName.Trim());
-		form.Text = (string.IsNullOrWhiteSpace(titleSuffix) ? text : (text + " " + titleSuffix));
-		try
-		{
-			string text2 = Path.Combine(Application.StartupPath, "icon.png");
-			if (File.Exists(text2))
-			{
-				using (Bitmap bitmap = new Bitmap(text2))
-				{
-					IntPtr hicon = bitmap.GetHicon();
-					try
-					{
-						using (Icon tmp = Icon.FromHandle(hicon))
-						{
-							form.Icon = (Icon)tmp.Clone();
-						}
-					}
-					finally
-					{
-						DestroyIcon(hicon);
-					}
-					return;
-				}
-			}
-			form.Icon = Strings.AppIcon;
-		}
-		catch
-		{
-			form.Icon = Strings.AppIcon;
-		}
+		form.Text = string.IsNullOrWhiteSpace(titleSuffix) ? Strings.AppTitle : (Strings.AppTitle + " " + titleSuffix);
+		form.Icon = Strings.AppIcon;
 	}
 }
 

@@ -8,6 +8,11 @@
   const modalLayer = document.getElementById("modal-layer");
   const palette = document.getElementById("command-palette");
 
+  // The only external site the app links to. Terms and privacy live on one page; change it here only.
+  // Web addresses come from the app (AppLinks.cs) in state.links; nothing here names a page.
+  const appLinks = () => (state && state.links) || {};
+  const siteUrl = () => appLinks().site || "";
+  const termsUrl = () => (state && state.language === "ar" ? appLinks().termsAr : appLinks().termsEn) || "";
   const PREFS_KEY = "yajes.prefs.v1";
   const ACTIVITY_KEY = "yajes.activity.v1";
   const FAVORITES_KEY = "yajes.favorites.v1";
@@ -28,18 +33,17 @@
     groups: [],
     recentChats: [],
     messages: { contacts: blank(), groups: blank() },
-    pacing: {
-      contacts: { pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 },
-      groups: { pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 }
-    },
     running: false,
-    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2 },
-    tools: []
+    advanced: { disableLinkPreview: true, filterNumbers: true, mapsLayout: 1, scrollDelay: 2, browserType: 2, typingIndicator: false },
+    tools: [],
+    campaign: { attachments: {}, pace: { preset: "safe", waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 } }
   };
 
   let route = "home";
   let audience = "contacts";
   let variant = 0;
+  // Extra variation slots the user opened with "Add variation" this session, per audience.
+  const extraVariants = { contacts: 0, groups: 0 };
   let contactsAudience = "contacts";
   let contactsQuery = "";
   let recentSyncInFlight = false;
@@ -48,7 +52,7 @@
   let toolQuery = "";
   let toolCategory = "all";
   let toolFavoritesOnly = false;
-  let settingsTab = "general";
+  let settingsTab = "overview";
   let accountsCache = null;
   let loadingAccounts = false;
   const CONTACT_CSV_PAGE_SIZE = 50;
@@ -60,11 +64,16 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let paletteFocusBefore = null;
   let composerSaveTimer = null;
   let composerButtons = {};
+  let composerButtonMeta = {};
   let composerButtonsRestored = false;
   let previewExpanded = false;
+  const previewRandom = 1000 + Math.floor(Math.random() * 9000);
+  const captionTimers = {};
+  const launch = { audience: "", info: null, loading: false, failed: false, advancedOpen: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: "", time: "", repeat: "once", name: "", busy: false };
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
   let reportsCampaignsLoading = false;
+  let reportsCampaignsAt = 0;
   let stateReceived = false;
   let updateInfo = null;
   let updateCheckInFlight = false;
@@ -88,6 +97,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let recentTools = loadJson(RECENT_KEY, []);
   let favorites = loadJson(FAVORITES_KEY, []);
   let templates = loadJson(TEMPLATES_KEY, []);
+  // Built-in and saved templates from the Templates page (C# templates.state), shown in the composer dropdown.
+  let libraryTemplates = [];
+  let libraryLoadedAt = 0;
   let activity = loadJson(ACTIVITY_KEY, []);
 
   const ICONS = {
@@ -95,6 +107,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     compose: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
     contacts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     campaigns: '<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    paperclip: '<path d="m21 11.5-8.6 8.6a5.4 5.4 0 0 1-7.6-7.6l8.6-8.6a3.6 3.6 0 0 1 5.1 5.1l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>',
+    video: '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5Z"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    audio: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M18.5 11a6.5 6.5 0 0 1-13 0"/><path d="M12 17.5V21"/>',
+    gauge: '<path d="M4.9 18a9 9 0 1 1 14.2 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.2"/>',
     tools: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     accounts: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     activity: '<path d="M3 12h4l2.5-7 5 14L17 12h4"/>',
@@ -132,7 +150,32 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     layers: '<path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
     server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',
-    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>'
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>',
+    device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+    bolt: '<path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12Z"/>',
+    send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>',
+    group: '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="4.8" cy="10" r="2.2"/><circle cx="19.2" cy="10" r="2.2"/><path d="M1.5 18.5a3.6 3.6 0 0 1 4-3.3M22.5 18.5a3.6 3.6 0 0 0-4-3.3"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    // 1.0.12: one icon per tool instead of one per category.
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    link: '<path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+    "link-check": '<path d="M9.5 12.5a4 4 0 0 0 5.7.4l2.7-2.7a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M12.5 9.5a4 4 0 0 0-5.7-.4l-2.7 2.7a4 4 0 0 0 5.7 5.7l.7-.7"/><path d="m14 18.5 2.2 2.2 4.8-4.8"/>',
+    shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2 2 4-4"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.01M15 13h.01"/><path d="M9.5 16.5h5"/>',
+    flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-2.5 2-5 4.5-5 8-1-.5-1.8-1.6-2-3-1.6 1.7-1.5 3.9-1.5 6A6.5 6.5 0 0 0 12 21Z"/>',
+    "user-plus": '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/>',
+    "group-plus": '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M15.5 4.8a3.2 3.2 0 0 1 0 6.2"/><path d="M19 15v6M16 18h6"/>',
+    poll: '<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="5" width="3" height="12" rx="1"/><rect x="16" y="8" width="3" height="9" rx="1"/>',
+    join: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
+    "phone-check": '<rect x="4.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M8.5 18.5h3"/><path d="m15.5 12.5 2.2 2.2 4.3-4.3"/>',
+    template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+    // 1.0.16: help (Guide) and reply buttons (composer).
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>',
+    buttons: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="11" height="6" rx="2"/><path d="M19 14v6M16 17h6"/>'
   };
 
   const ACTIVITY_TEXT = {
@@ -145,19 +188,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     messageCleared: { en: "Message cleared", ar: "تم مسح الرسالة" },
     templateSaved: { en: "Template saved", ar: "تم حفظ القالب" },
     templateApplied: { en: "Template applied", ar: "تم تطبيق القالب" },
-    pacingSaved: { en: "Sending pace saved", ar: "تم حفظ وتيرة الإرسال" },
+    pacingSaved: { en: "Sending pace saved", ar: "تم حفظ سرعة الإرسال" },
     toolOpened: { en: "Tool opened", ar: "تم فتح أداة" },
     languageChanged: { en: "Language changed", ar: "تم تغيير اللغة" },
-    campaignLaunched: { en: "Campaign launcher opened", ar: "تم فتح نافذة إطلاق الحملة" },
+    campaignLaunched: { en: "Campaign started", ar: "تم بدء الحملة" },
+    campaignScheduled: { en: "Campaign scheduled", ar: "تمت جدولة الحملة" },
     browserOpened: { en: "WhatsApp browser opened", ar: "تم فتح متصفح واتساب" },
     accountsOpened: { en: "Accounts opened", ar: "تم فتح الحسابات" },
     settingsOpened: { en: "Advanced settings opened", ar: "تم فتح الإعدادات المتقدمة" },
     folderOpened: { en: "Data folder opened", ar: "تم فتح مجلد البيانات" },
-    googleConnected: { en: "Google connected", ar: "تم ربط قوقل" },
-    googleContactsSaved: { en: "Contacts saved to Google", ar: "تم حفظ جهات الاتصال في قوقل" },
-    googleContactsImported: { en: "Contacts imported from Google", ar: "تم استيراد جهات الاتصال من قوقل" },
-    googleSheetExported: { en: "Exported to Google Sheets", ar: "تم التصدير إلى جداول قوقل" },
-    googleFollowUp: { en: "Follow-up added to Google Calendar", ar: "تمت إضافة متابعة إلى تقويم قوقل" }
+    googleConnected: { en: "Google connected", ar: "تم ربط Google" },
+    googleContactsSaved: { en: "Contacts saved to Google", ar: "تم حفظ جهات الاتصال في Google" },
+    googleContactsImported: { en: "Contacts imported from Google", ar: "تم استيراد جهات الاتصال من Google" },
+    googleSheetExported: { en: "Exported to Google Sheets", ar: "تم التصدير إلى جداول Google" },
+    googleFollowUp: { en: "Follow-up added to Google Calendar", ar: "تمت إضافة متابعة إلى تقويم Google" }
   };
 
   const bridge = {
@@ -191,8 +235,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         toast(message.message, message.kind || "info");
         return;
       }
+      if (message.type === "notice") {
+        // Sent by background work in the language already chosen by the app (campaign windows, Chrome support).
+        showModal(String(message.title || ""), String(message.body || ""), [{ label: t("common.close"), kind: "primary" }]);
+        return;
+      }
       if (message.type === "maps") {
-        handleMapsEvent(message);
+        if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        return;
+      }
+      if (message.type === "campaign-run") {
+        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
+        // 1.0.20: the Send page shows the progress of a run in place.
+        try { window.dispatchEvent(new CustomEvent("yajes:campaign-run", { detail: message })); } catch (error) { }
         return;
       }
       if (message.type === "google") {
@@ -201,6 +256,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       if (message.type === "navigate" && typeof message.route === "string") {
         navigate(message.route);
+        return;
+      }
+      if (message.type === "campaign-launch") {
+        openLaunchPanel(message.audience === "groups" ? "groups" : "contacts");
         return;
       }
       if (message.type === "bridgeResponse") {
@@ -229,6 +288,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<svg class="icon icon-${name} ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
   }
 
+  // 1.0.16: a short explanation shown as an info icon with a tooltip (and read by screen readers) instead of a
+  // line of text under a title. The words are the same translated text the line used to show.
+  function tip(text) {
+    const value = String(text == null ? "" : text).trim();
+    if (!value) return "";
+    return `<span class="info-tip" tabindex="0" role="img" aria-label="${esc(value)}" data-tip="${esc(value)}">${icon("info")}</span>`;
+  }
+
   function esc(value) {
     return String(value == null ? "" : value)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -252,6 +319,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return state.language === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-US";
   }
 
+  // The page, not Windows, decides the locale: any formatting call without a locale uses the app language, and any
+  // Arabic locale is pinned to Latin digits and the Gregorian calendar (ar-SA would otherwise give ١٢ and Hijri dates).
+  (function pinLocale() {
+    const fix = (locales) => {
+      if (locales === undefined || locales === null || locales === "") return locale();
+      if (typeof locales === "string" && /^ar(\b|-|_)/i.test(locales) && locales.indexOf("-u-") < 0) return locales + "-u-ca-gregory-nu-latn";
+      return locales;
+    };
+    ["NumberFormat", "DateTimeFormat"].forEach((name) => {
+      const Original = Intl[name];
+      const Pinned = function (locales, options) { return new Original(fix(locales), options); };
+      Pinned.prototype = Original.prototype;
+      Pinned.supportedLocalesOf = Original.supportedLocalesOf.bind(Original);
+      Intl[name] = Pinned;
+    });
+    ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"].forEach((name) => {
+      const original = Date.prototype[name];
+      Date.prototype[name] = function (locales, options) { return original.call(this, fix(locales), options); };
+    });
+    const numberLocale = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function (locales, options) { return numberLocale.call(this, fix(locales), options); };
+  })();
+
   function formatPhone(value) {
     let text = String(value === null || value === undefined ? "" : value).trim();
     if (!text) return "";
@@ -264,20 +354,23 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return (plus ? "+" : "") + digits;
   }
 
+  // 36,756 -> 36.8K (badges and tight spots only; tables keep the full number).
+  function compactNum(value) {
+    const number = Number(value) || 0;
+    if (number < 10000) return num(number);
+    try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(number)); } catch (error) { return num(number); }
+  }
+
   function num(value) {
     return new Intl.NumberFormat(locale()).format(Number(value) || 0);
   }
 
   function formatTime(timestamp) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(timestamp));
-    } catch (_) { return ""; }
+    return formatDate(timestamp, "time");
   }
 
   function formatDay(timestamp) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric" }).format(new Date(timestamp));
-    } catch (_) { return ""; }
+    return formatDate(timestamp, "day");
   }
 
   function greetingKey() {
@@ -298,6 +391,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       title: t("connection." + (key === "connected" ? "connected" : key === "qr" ? "qr" : key === "connecting" ? "connecting" : "disconnected")),
       sub: t("connection." + (key === "connected" ? "connectedSub" : key === "qr" ? "qrSub" : key === "connecting" ? "connectingSub" : "disconnectedSub"))
     };
+  }
+
+  // The one live answer to "is WhatsApp connected?" for every page (ui.whatsapp()).
+  function whatsappInfo() {
+    const key = connectionKey();
+    return { key, connected: key === "connected", busy: key === "connecting" || key === "qr", title: connectionCopy().title, sub: connectionCopy().sub, value: connectionValue() };
+  }
+
+  // A page's own idea of the connection only counts while the app's check is still unsure (connecting); once the app
+  // knows WhatsApp is connected, or that it is not, every page says the same thing.
+  function whatsappConnected(pageValue) {
+    const key = connectionKey();
+    if (key === "connected") return true;
+    if (key === "disconnected" || key === "qr") return false;
+    return !!pageValue;
+  }
+
+  // One "WhatsApp is not connected" line with the button that fixes it; empty when connected.
+  function whatsappNotice(textKey) {
+    const info = whatsappInfo();
+    if (info.connected) return "";
+    const busy = info.busy;
+    return `<div class="notice warning wa-offline" role="status">${icon(busy ? "qr" : "wifi")}<span>${esc(textKey ? t(textKey) : info.title + " · " + info.sub)}</span><button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t(busy ? "sending2.openWhatsapp" : "home.quick.connect"))}</button></div>`;
   }
 
   function connectionValue() {
@@ -323,8 +439,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     state.webviewVersion = next.webview || state.versions.webview || "";
     state.dataFolder = next.dataFolder || "";
     state.license = next.license || "";
+    const previousConnection = state.connection;
     state.connection = typeof next.connection === "string" ? next.connection : (next.connected ? "connected" : "disconnected");
     state.connected = state.connection === "connected";
+    // Pages that show WhatsApp's state listen for this instead of keeping their own copy.
+    if (previousConnection !== state.connection) {
+      try { window.dispatchEvent(new CustomEvent("yajes:connection", { detail: whatsappInfo() })); } catch (error) { /* old engines */ }
+    }
     state.counts = {
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
@@ -338,19 +459,22 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     };
     if (!composerButtonsRestored) {
       composerButtonsRestored = true;
-      restoreComposerButtons(next.savedButtons);
+      restoreComposerButtons(next.savedButtons, next.savedButtonMeta);
     }
-    state.pacing = normalizePacing(next.pacing);
+    state.campaign = normalizeCampaign(next.campaign);
     state.running = !!next.running;
+    state.interrupted = Array.isArray(next.interrupted) ? next.interrupted : [];
     if (next.advanced && typeof next.advanced === "object") {
       state.advanced = Object.assign({}, state.advanced, next.advanced);
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
+    if (next.links && typeof next.links === "object") state.links = next.links;
     applyPreferences();
     applyStaticText();
     renderChrome();
-    if (route === "leads") {
-      renderLeadsLive();
+    const statePage = window.YAJES.toolPages && window.YAJES.toolPages[route];
+    if (statePage && typeof statePage.onState === "function") {
+      statePage.onState();
       return;
     }
     const typing = document.activeElement && content.contains(document.activeElement) && isEditable(document.activeElement);
@@ -369,7 +493,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return result;
   }
 
-  function restoreComposerButtons(saved) {
+  function restoreComposerButtons(saved, meta) {
+    if (meta && typeof meta === "object") {
+      Object.keys(meta).forEach((key) => {
+        const item = meta[key] || {};
+        composerButtonMeta[key] = { title: String(item.title || ""), footer: String(item.footer || "") };
+      });
+    }
     if (!saved || typeof saved !== "object") return;
     Object.keys(saved).forEach((key) => {
       const buttons = saved[key];
@@ -377,24 +507,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
-  function normalizePacing(value) {
-    const base = () => ({ pauseEvery: 1, pauseFrom: 0, pauseTo: 0, waitFrom: 0, waitTo: 0 });
-    const pick = (item) => {
-      const result = base();
-      if (!item) return result;
-      result.pauseEvery = Math.max(1, Number(item.pauseEvery || item.pauseAfter) || 1);
-      result.pauseFrom = Number(item.pauseFrom) || 0;
-      result.pauseTo = Number(item.pauseTo) || 0;
-      result.waitFrom = Number(item.waitFrom) || 0;
-      result.waitTo = Number(item.waitTo) || 0;
-      return result;
-    };
-    return { contacts: pick(value && value.contacts), groups: pick(value && value.groups) };
+  // Mirrors SendingPace.FromPreset in CampaignLogic.cs. Seconds, except pauseEvery (messages).
+  const PACE_PRESETS = {
+    safe: { waitFrom: 25, waitTo: 45, pauseEvery: 10, pauseFrom: 300, pauseTo: 600 },
+    normal: { waitFrom: 12, waitTo: 25, pauseEvery: 20, pauseFrom: 120, pauseTo: 300 },
+    fast: { waitFrom: 6, waitTo: 12, pauseEvery: 40, pauseFrom: 60, pauseTo: 120 }
+  };
+
+  // One pace vocabulary in the whole app: the campaign preset "safe" is shown as Careful, like the tool pages.
+  function paceName(preset) {
+    return t("pace." + (preset === "safe" ? "careful" : preset));
+  }
+
+  function normalizePace(value) {
+    const preset = value && ["safe", "normal", "fast", "custom"].indexOf(value.preset) >= 0 ? value.preset : "normal";
+    if (preset !== "custom") return Object.assign({ preset }, PACE_PRESETS[preset]);
+    const read = (key) => Math.max(0, Math.round(Number(value[key]) || 0));
+    return { preset, waitFrom: read("waitFrom"), waitTo: read("waitTo"), pauseEvery: Math.max(1, read("pauseEvery")), pauseFrom: read("pauseFrom"), pauseTo: read("pauseTo") };
+  }
+
+  function normalizeCampaign(value) {
+    const attachments = {};
+    const source = value && value.attachments && typeof value.attachments === "object" ? value.attachments : {};
+    Object.keys(source).forEach((key) => { if (Array.isArray(source[key])) attachments[key] = source[key]; });
+    return { attachments, pace: normalizePace(value && value.pace) };
   }
 
   function applyPreferences() {
-    document.documentElement.classList.toggle("reduce-motion", !!prefs.reduceMotion);
-    document.body.classList.toggle("compact", !!prefs.compact);
+    // Compact tables and Reduce motion were removed from Settings (1.0.12); an old saved choice no longer applies.
+    document.documentElement.classList.remove("reduce-motion");
+    document.body.classList.remove("compact");
     document.body.classList.toggle("dark", prefs.theme === "dark");
     document.documentElement.setAttribute("data-accent", accentId(prefs.accent));
     const app = document.getElementById("app");
@@ -447,7 +589,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       card.setAttribute("data-tip", conn.title);
     }
     const contactCount = document.getElementById("nav-contact-count");
-    if (contactCount) contactCount.textContent = num(state.counts.contacts);
+    if (contactCount) {
+      contactCount.textContent = compactNum(state.counts.contacts);
+      contactCount.hidden = !state.counts.contacts;
+    }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
       toolCount.textContent = num(state.tools.length);
@@ -459,7 +604,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
       favoritesGroup.hidden = items.length === 0;
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
@@ -477,7 +622,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     document.querySelectorAll(".nav-item").forEach((item) => {
       item.classList.toggle("active", item.getAttribute("data-route") === route || (route === "activity" && item.getAttribute("data-route") === "settings"));
       const label = item.querySelector("span:not(.icon):not(.nav-badge)");
-      if (label) item.setAttribute("data-tip", label.textContent.trim());
+      // ux20: Campaigns shows a live dot while a campaign is sending; its tooltip says so.
+      const live = item.getAttribute("data-route") === "campaigns" && !!state.running;
+      item.classList.toggle("is-live", live);
+      if (label) item.setAttribute("data-tip", label.textContent.trim() + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -494,7 +642,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function avatarHtml() {
     if (prefs.avatar) return `<img src="${esc(prefs.avatar)}" alt="" draggable="false">`;
     const letters = initials(prefs.profileName);
-    return `<span class="avatar-initials">${letters ? esc(letters) : icon("accounts")}</span>`;
+    // No photo and no name yet: the workspace's initial (never a person icon, which is the Accounts symbol).
+    return `<span class="avatar-initials">${esc(letters || initials(t("app.name")))}</span>`;
   }
 
   function routeTitle(key) {
@@ -517,9 +666,71 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const CORE_ROUTES = ["home", "composer", "contacts", "campaigns", "leads", "ai-reply", "contact-csv", "group-members", "tools", "accounts", "activity", "settings"];
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
+  // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
+  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  const LAZY_PAGES = {
+    "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
+    broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
+    "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
+    "group-warm-up": "group-warm-up", "number-checker": "number-checker", "poll-results": "poll-results", "quick-send": "quick-send",
+    safety: "safety", "save-contacts": "save-contacts", "saved-numbers": "saved-numbers", schedules: "schedules",
+    "social-finder": "social-finder", templates: "templates", "warm-up": "warm-up", "web-contacts": "web-contacts"
+  };
+  const lazyLoads = {};
+  // The page was opened as index.html?v=STAMP (UI/WebUiAssets.cs); scripts added later carry the same stamp, so the
+  // browser cache can never hand back a page script from an older build.
+  const ASSET_STAMP = (function () { try { return new URLSearchParams(location.search).get("v") || ""; } catch (error) { return ""; } })();
+
+  function lazyPending(name) {
+    return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      lazyLoads[file] = new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.async = false;
+        script.onload = () => resolve(!lazyPending(name));
+        script.onerror = () => {
+          delete lazyLoads[file];
+          script.remove();
+          resolve(false);
+        };
+        document.body.appendChild(script);
+      });
+    }
+    return lazyLoads[file];
+  }
+
+  // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
+  function renderLazy(name) {
+    const crumb = document.getElementById("page-crumb");
+    if (crumb && routeTitle(name) !== t("nav.home")) crumb.textContent = routeTitle(name);
+    const spinner = setTimeout(() => {
+      if (route === name && lazyPending(name)) content.innerHTML = `<div class="boot-screen page-loading"><div class="spinner"></div></div>`;
+    }, 150);
+    loadPage(name).then((ok) => {
+      clearTimeout(spinner);
+      if (route !== name) return;
+      if (ok) {
+        render();
+        return;
+      }
+      toast(t("lazy.failed"), "error");
+      route = "home";
+      history.replaceState(null, "", "#home");
+      render();
+    });
+  }
+
   function knownRoute(name) {
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name];
+    return CORE_ROUTES.indexOf(name) >= 0 || TOOL_ROUTE_IDS.indexOf(name) >= 0 || !!external[name] || !!LAZY_PAGES[name];
   }
 
   function render() {
@@ -531,8 +742,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     applyStaticText();
     renderChrome();
+    if (lazyPending(route)) {
+      renderLazy(route);
+      return;
+    }
     const external = (window.YAJES && window.YAJES.toolPages) || {};
-    const pages = { home, composer, contacts, campaigns, leads, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
+    const pages = { home, composer, contacts, campaigns, "contact-csv": contactCsv, "group-members": groupMembers, tools, accounts, settings };
     if (external[route]) {
       content.innerHTML = external[route].render();
       if (typeof external[route].bind === "function") external[route].bind();
@@ -542,11 +757,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const crumb = document.getElementById("page-crumb");
     if (crumb) crumb.textContent = (external[route] && external[route].titleKey) ? t(external[route].titleKey) : routeTitle(route);
     if (route === "accounts" && accountsCache === null && !loadingAccounts) loadAccounts();
-    if (route === "leads") {
-      loadLeads();
-      bindLeads();
-      if (!leadsState.resultsLoaded && !leadsState.resultsLoading) loadLeadsResults();
-    }
+    if (route === "home") bindHomeTiles();
     if (route === "settings") bindSettings();
     if (route === "composer") bindComposer();
     if (route === "contacts") bindContactsSearch();
@@ -555,155 +766,381 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (window.YAJES.tour) window.YAJES.tour.onRender(route, state.language);
   }
 
+  // Home tiles added by page scripts through window.YAJES.registerHomeTile({ render, bind }) (1.1.0, feat/reports).
+  const homeTiles = [];
+  function homeTilesHtml() {
+    return homeTiles.map((tile) => { try { return tile.render() || ""; } catch (_) { return ""; } }).join("");
+  }
+  function bindHomeTiles() {
+    homeTiles.forEach((tile) => { try { if (typeof tile.bind === "function") tile.bind(); } catch (_) { } });
+  }
+
   function header(titleKey, subtitleKey, actionsHtml, eyebrowHtml) {
     return `<div class="page-header">
-      <div>${eyebrowHtml ? `<div class="eyebrow">${eyebrowHtml}</div>` : ""}<h1>${esc(t(titleKey))}</h1><p>${esc(t(subtitleKey))}</p></div>
+      <div>${eyebrowHtml ? `<div class="eyebrow">${eyebrowHtml}</div>` : ""}<h1>${esc(t(titleKey))}${subtitleKey ? tip(t(subtitleKey)) : ""}</h1></div>
       <div class="header-actions">${actionsHtml || ""}</div>
     </div>`;
+  }
+
+  // 1.0.18: icon button that opens the paste dialog (filled from the clipboard when it holds numbers).
+  function pasteIconButton(className) {
+    const label = t("home.pasteNumbers");
+    return `<button type="button" class="${className}" data-action="paste-contacts" data-keep-label aria-label="${esc(label)}" data-tip="${esc(label)}" title="${esc(label)}">${icon("paste")}</button>`;
+  }
+
+  // 2.0 Overview: account health reads the Safety Center and the account list the app already keeps. Each is asked
+  // for at most every 15 s while Home is open, and Home redraws only when an answer changes.
+  let homeSafety = null;
+  let homeSafetyAt = 0;
+  let homeAccountsAt = 0;
+  function loadHomeHealth() {
+    if (!bridge.available) return;
+    if (Date.now() - homeSafetyAt > 15000) {
+      homeSafetyAt = Date.now();
+      bridge.send("safety.state", {}, 15000).then((data) => {
+        const next = data ? { paused: !!data.paused, sentToday: Number(data.sentToday) || 0, dailyCap: Number(data.dailyCap) || 0 } : null;
+        const changed = JSON.stringify(next) !== JSON.stringify(homeSafety);
+        homeSafety = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeSafetyAt = 0; });
+    }
+    if (!loadingAccounts && Date.now() - homeAccountsAt > 15000) {
+      homeAccountsAt = Date.now();
+      bridge.send("list-accounts", {}, 15000).then((data) => {
+        const next = Array.isArray(data && data.accounts) ? data.accounts : [];
+        const changed = JSON.stringify(next) !== JSON.stringify(accountsCache);
+        accountsCache = next;
+        if (changed && route === "home") render();
+      }).catch(() => { homeAccountsAt = 0; });
+    }
+  }
+
+  // Campaign status words for Home; the Campaigns page's own words load with that page.
+  function homeStatusLabel(status, lastRun) {
+    if (status === "idle") return t(lastRun ? "home.campaigns.stopped" : "home.campaigns.idle");
+    const key = "ov20.status." + status;
+    const label = t(key);
+    return label === key ? reportStatusLabel(status) : label;
+  }
+
+  // One row of the account health card: a tone (ok, warn, bad, live, idle), what it is, what it says, a short chip.
+  function healthRow(row) {
+    return `<button type="button" class="ov-health-row ${row.tone}" ${row.attrs}>
+      <span class="ov-health-icon">${icon(row.icon)}</span>
+      <span class="ov-health-copy"><strong>${esc(row.label)}</strong><small dir="auto">${row.detailHtml || esc(row.detail)}</small></span>
+      <span class="ov-chip ${row.tone}"><span class="ov-chip-dot"></span>${esc(row.chip)}</span>
+    </button>`;
+  }
+
+  function homeHealthRows(key, unfinished) {
+    const conn = connectionCopy();
+    const rows = [];
+    rows.push({
+      tone: key === "connected" ? "ok" : key === "disconnected" ? "bad" : "warn",
+      icon: "wifi", label: t("ov20.health.whatsapp"), detail: conn.sub, chip: connectionValue(),
+      attrs: key === "connected" ? 'data-route="accounts"' : key === "qr" ? 'data-action="open-browser"' : 'data-action="connect"'
+    });
+    if (accountsCache === null) {
+      rows.push({ tone: "idle", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="accounts"' });
+    } else if (!accountsCache.length) {
+      rows.push({ tone: "warn", icon: "device", label: t("ov20.health.accounts"), detail: t("ov20.health.noAccounts"), chip: t("ov20.health.add"), attrs: 'data-route="accounts"' });
+    } else {
+      const def = accountsCache.find((account) => account.isDefault) || accountsCache[0];
+      const name = def.name || def.sessionName || "—";
+      rows.push({
+        tone: "ok", icon: "device", label: t("ov20.health.accounts"),
+        detailHtml: esc(t("ov20.health.defaultIs")).replace("{name}", `<bdi>${esc(name)}</bdi>`),
+        chip: accountsCache.length === 1 ? t("ov20.health.accountOne") : t("ov20.health.accountCount", { count: num(accountsCache.length) }), attrs: 'data-route="accounts"'
+      });
+    }
+    if (state.running) {
+      rows.push({ tone: "live", icon: "gauge", label: t("ov20.health.queue"), detail: t("home.next.running"), chip: t("ov20.health.sending"), attrs: 'data-route="campaigns"' });
+    } else if (unfinished.length) {
+      rows.push({ tone: "warn", icon: "gauge", label: t("ov20.health.queue"), detail: unfinished.length === 1 ? t("ov20.health.unfinishedOne") : t("ov20.health.unfinished", { count: num(unfinished.length) }), chip: t("ov20.health.waiting"), attrs: 'data-route="campaigns"' });
+    } else {
+      rows.push({ tone: "ok", icon: "gauge", label: t("ov20.health.queue"), detail: t("ov20.health.queueEmpty"), chip: t("ov20.health.clear"), attrs: 'data-route="campaigns"' });
+    }
+    const safety = homeSafety;
+    if (!safety) {
+      rows.push({ tone: "idle", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.checking"), chip: "…", attrs: 'data-route="safety"' });
+    } else {
+      const today = t("ov20.health.today", { sent: num(safety.sentToday), cap: num(safety.dailyCap) });
+      if (safety.paused) rows.push({ tone: "bad", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.paused"), chip: t("ov20.health.pausedChip"), attrs: 'data-route="safety"' });
+      else if (safety.dailyCap > 0 && safety.sentToday >= safety.dailyCap) rows.push({ tone: "warn", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.capReached") + " · " + today, chip: t("ov20.health.capChip"), attrs: 'data-route="safety"' });
+      else rows.push({ tone: "ok", icon: "shield", label: t("ov20.health.safety"), detail: today, chip: t("ov20.health.okChip"), attrs: 'data-route="safety"' });
+    }
+    return rows;
   }
 
   function home() {
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
-    const hasMessage = state.messages.contacts.some((m) => m.trim()) || state.messages.groups.some((m) => m.trim());
-    const connected = connectionKey() === "connected";
-    const done = [contacts > 0, hasMessage, connected].filter(Boolean).length;
-    const total = 3;
-    const pct = Math.round((done / total) * 100);
-    const circumference = 2 * Math.PI * 31;
-    const offset = circumference - (circumference * pct) / 100;
-    const ready = done === total;
-    // The hero's one button is always the next unfinished step.
-    const nextStep = contacts <= 0
-      ? `<button class="button primary" data-route="contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>`
-      : !hasMessage
-        ? `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("home.hero.compose"))}</button>`
-        : !connected
-          ? `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`
-          : `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button>`;
-    const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const logRows = activity.slice(0, 4).map(activityRow).join("") || `<div class="empty-inline">${esc(t("home.activityEmpty"))}</div>`;
-    const recentChips = recent.length
-      ? recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category))}<span>${esc(toolTitle(tool))}</span></button>`).join("")
-      : `<div class="empty-inline">${esc(t("home.recentToolsEmpty"))}</div>`;
+    const key = connectionKey();
+    const connected = key === "connected";
+    // 1.0.19: getting-started checklist; each step ticks itself from the app's real state.
+    loadGetStarted(false);
+    loadHomeHealth();
+    const gs = getStarted || {};
+    const templateCount = Number(gs.templates || 0) + templates.length;
+    const sentCampaign = reportsCampaigns.some((campaign) => Number(campaign.sent) > 0);
+    const steps = [
+      { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), state: connected ? t("ov20.step.connected") : "", button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
+      { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), state: contacts > 0 ? t("ov20.step.contacts", { count: num(contacts) }) : groups > 0 ? t("ov20.step.groups", { count: num(groups) }) : "", button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
+      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), state: templateCount > 0 ? t("ov20.step.templates", { count: num(templateCount) }) : "", button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
+      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), state: gs.testSent ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
+      { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), state: sentCampaign ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
+    ];
+    const done = steps.filter((step) => step.done).length;
+    const next = steps.find((step) => !step.done);
+    const unfinished = Array.isArray(state.interrupted) ? state.interrupted : [];
+    // The next best action: an unfinished campaign first, then a running one, then the first open step, then launch.
+    let nextCard;
+    let nextTone = "";
+    let nextIcon = "campaigns";
+    if (!state.running && unfinished.length) {
+      // A campaign left unfinished by a crash, power cut or restart comes first: resume it or put it away.
+      const c = unfinished[0];
+      nextTone = "warn";
+      nextIcon = "alert";
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("rel14.resumeEyebrow"))}</span>
+          <h2 dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</h2><p>${esc(resumeSummary(c))}${unfinished.length > 1 ? esc(t("rel14.resumeSep")) + esc(t("rel14.resumeMore", { count: num(unfinished.length - 1) })) : ""}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button class="button ghost" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>`;
+    } else if (state.running) {
+      nextTone = "live";
+      nextIcon = "gauge";
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow live"><span class="hm-pulse"></span>${esc(t("home.next.runningEyebrow"))}</span>
+          <h2>${esc(t("home.next.running"))}</h2><p>${esc(t("home.next.runningBody"))}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.next.viewProgress"))}</button></div>`;
+    } else if (next) {
+      nextIcon = next.icon;
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow">${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}</span>
+          <h2>${esc(next.title)}</h2><p>${esc(next.sub)}</p></div>
+        <div class="hm-next-actions">${next.button}</div>`;
+    } else {
+      nextTone = "ok";
+      nextCard = `<div class="hm-next-copy"><span class="hm-eyebrow ok">${icon("check")}${esc(t("home.next.readyEyebrow"))}</span>
+          <h2>${esc(t("home.next.ready"))}</h2><p>${esc(t("home.next.readyBody", { count: num(contacts || groups) }))}</p></div>
+        <div class="hm-next-actions"><button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("home.hero.review"))}</button></div>`;
+    }
+    const progress = Math.round(done / steps.length * 100);
+    // Shown until every step is done; then it can be hidden (Hide checklist).
+    const showSteps = !state.running && !(gs.hidden && !next) && getStarted !== null;
+    const stepList = !showSteps ? "" : `<div class="ov-steps-wrap"><div class="ov-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}"><span style="width:${progress}%"></span></div>
+      <ol class="hm-steps gs5 ov-steps" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
+        <span class="hm-step-mark">${step.done ? icon("check") : icon(step.icon)}</span><span class="ov-step-copy"><span class="hm-step-title">${esc(step.title)}</span><small>${esc(step.done ? step.state || t("ov20.step.done") : step === next ? t("ov20.step.next") : t("ov20.step.number", { n: num(index + 1) }))}</small></span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol></div>`;
 
-    return `<div class="page">
-      ${header(greetingKey(), "home.subtitle", "", `${icon("spark")}<span>${esc(formatDay(Date.now()))}</span>`)}
+    // Account health: WhatsApp, accounts, the send queue and the Safety Center, each a tap away from its page.
+    const healthRows = homeHealthRows(key, unfinished);
+    const attention = healthRows.filter((row) => row.tone === "warn" || row.tone === "bad").length;
+    const healthChip = attention
+      ? `<span class="ov-chip warn"><span class="ov-chip-dot"></span>${esc(t("ov20.health.attention", { count: num(attention) }))}</span>`
+      : healthRows.some((row) => row.tone === "idle") ? "" : `<span class="ov-chip ok"><span class="ov-chip-dot"></span>${esc(t("ov20.health.allGood"))}</span>`;
 
-      <section class="hero">
-        <div class="hero-copy">
-          <div class="eyebrow">${icon(ready ? "check" : "target")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.notReady"))}</span></div>
-          <h2>${esc(t(ready ? "home.hero.title" : "home.hero.titleSetup"))}</h2>
-          <p>${esc(t(ready ? "home.hero.body" : "home.hero.bodySetup"))}</p>
-          <div class="hero-actions">${nextStep}</div>
+    if (Date.now() - reportsCampaignsAt > 30000) loadReportsCampaigns(true);
+    const recent = reportsCampaigns.slice().sort((x, y) => String(y.lastRun || "").localeCompare(String(x.lastRun || ""))).slice(0, 4);
+    const campaignRows = recent.length
+      ? recent.map((campaign) => {
+        const status = String(campaign.status || "idle").toLowerCase();
+        const tone = status === "error" ? "danger" : status === "running" ? "live" : status === "done" ? "ok" : "";
+        const label = homeStatusLabel(status, campaign.lastRun);
+        const when = campaign.lastRun ? formatDate(campaign.lastRun, "auto") : t("home.campaigns.notRun");
+        return `<button type="button" class="hm-campaign" data-route="broadcast">
+          <span class="ov-campaign-icon ${tone}">${icon(status === "error" ? "alert" : status === "done" ? "check" : "campaigns")}</span>
+          <span class="hm-campaign-copy"><strong dir="auto">${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+          <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small></span>
+          <span class="hm-campaign-side"><span class="hm-status ${tone}">${esc(label)}</span><small>${esc(when)}</small></span>
+        </button>`;
+      }).join("")
+      : !reportsCampaignsLoaded
+        ? `<div class="hm-empty">${esc(t("reports.loading"))}</div>`
+        : `<div class="ov-empty"><span class="ov-empty-icon">${icon("campaigns")}</span>
+          <div class="ov-empty-copy"><strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ov20.campaigns.emptyReady", { count: num(contacts || groups) }) : t("home.campaigns.empty"))}</p></div>
+          ${contacts || groups ? `<button type="button" class="button secondary small" data-route="campaigns">${icon("play")}${esc(t("ov20.campaigns.start"))}</button>` : ""}</div>`;
+
+    const quick = [
+      ["compose", "home.quick.compose", 'data-route="quick-send"'],
+      ["upload", "home.quick.import", 'data-action="import-contacts"'],
+      ["map", "home.quick.leads", 'data-route="leads"'],
+      ["tools", "home.quick.tools", 'data-route="tools"']
+    ];
+
+    return `<div class="page home-page ov20">
+      ${header(greetingKey(), "", `<button type="button" class="button secondary" data-route="quick-send" data-keep-label>${icon("bolt")}${esc(t("ov20.quickSend"))}</button>`, `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+      <div class="hm-grid">
+        <div class="hm-main">
+          <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
+            <span class="ov-next-icon">${icon(nextIcon)}</span>${nextCard}${stepList}</section>
+          <section class="card">
+            <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="hm-campaigns">${campaignRows}</div>
+          </section>
+          ${homeTilesHtml() /* 1.1.0: tiles from page scripts (feat/reports) */}
         </div>
-        <div class="hero-side">
-          <div class="readiness-ring">
-            <svg width="76" height="76" viewBox="0 0 76 76">
-              <circle class="ring-track" cx="38" cy="38" r="31"></circle>
-              <circle class="ring-value" cx="38" cy="38" r="31" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle>
-            </svg>
-            <span>${done}/${total}</span>
-          </div>
-          <div class="readiness-label"><strong>${esc(t("home.readiness"))}</strong><small>${esc(t("home.readinessSub", { done: done, total: total }))}</small></div>
-        </div>
-      </section>
-
-      <div class="stat-grid">
-        ${statCard("contacts", t("home.stats.contacts"), num(contacts), t("home.stats.contactsFoot"), "contacts")}
-        ${statCard("campaigns", t("home.stats.groups"), num(groups), t("home.stats.groupsFoot"), "campaigns")}
-        ${statCard("message", t("home.stats.message"), hasMessage ? "1" : "0", hasMessage ? t("home.stats.messageFoot") : t("home.stats.noMessageFoot"), "composer")}
-        ${statCard("wifi", t("home.stats.connection"), connectionValue(), connected ? t("home.stats.connectedFoot") : t("home.stats.disconnectedFoot"), connected ? "accounts" : "accounts")}
-      </div>
-
-      <div class="home-grid">
-        <div class="card">
-          <div class="card-header"><div><h2>${esc(t("home.quick.title"))}</h2><p>${esc(t("home.quick.subtitle"))}</p></div></div>
-          <div class="card-body quick-list">
-            ${quickRow("upload", t("home.quick.import"), t("home.quick.importSub"), "import-contacts", "", contacts > 0)}
-            ${quickRow("compose", t("home.quick.compose"), t("home.quick.composeSub"), "", "composer", hasMessage)}
-            ${quickRow("plug", t("home.quick.connect"), t("home.quick.connectSub"), connected ? "" : "connect", connected ? "accounts" : "", connected)}
-            ${quickRow("campaigns", t("home.quick.launch"), t("home.quick.launchSub"), "", "campaigns", false)}
-          </div>
-        </div>
-        <div>
-          <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("home.recentTools"))}</h2></div><button class="text-link" data-route="tools">${esc(t("common.viewAll"))}</button></div>
-            <div class="card-body"><div class="recent-tools">${recentChips}</div></div>
-          </div>
-          <div class="card">
-            <div class="card-header"><div><h2>${esc(t("home.activity"))}</h2></div><button class="text-link" data-action="open-activity">${esc(t("home.viewActivity"))}</button></div>
-            <div class="card-body activity-list">${logRows}</div>
-          </div>
+        <div class="hm-side">
+          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
+            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
+          </section>
+          <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
+            <div class="hm-wa-foot ov-metrics">
+              <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
+              <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+            </div>
+          </section>
+          <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title">${icon("tools")}<h2>${esc(t("home.quick.title"))}</h2></div></div>
+            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
+              const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
+              // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
+              return label === "home.quick.import" ? `<div class="hm-tile-wrap">${tile}${pasteIconButton("hm-paste")}</div>` : tile;
+            }).join("")}</div>
+          </section>
         </div>
       </div>
     </div>`;
   }
 
-  function statCard(iconName, label, value, foot, action) {
-    return `<button class="stat" data-route="${action}">
-      <div class="stat-top"><span>${esc(label)}</span><span class="stat-icon">${icon(iconName)}</span></div>
-      <div class="stat-value">${esc(value)}</div>
-      <div class="stat-foot">${esc(foot)}</div>
-    </button>`;
+  // UX 2.0 Audience (i18n-ux20-audience.js, audience.css): one header for Contacts / Recent chats / Groups / Map leads
+  // with counts, a clear next action (Create campaign once there is an audience), source tabs with icons, a Can send
+  // filter for groups and "ways to add" cards when the list is empty. Map leads is the Leads page (same tabs on top).
+  let groupsSendFilter = "";
+
+  function audienceLeadsCount() {
+    const stats = window.YAJES.leadsStats;
+    return stats && typeof stats.places === "number" ? stats.places : null;
   }
 
-  function quickRow(iconName, title, sub, action, routeName, done) {
-    const routeAttribute = routeName ? ` data-route="${routeName}"` : "";
-    const actionAttribute = action ? ` data-action="${action}"` : "";
-    return `<button class="quick-row${done ? " done" : ""}"${routeAttribute}${actionAttribute}>
-      <span class="quick-icon">${icon(done ? "check" : iconName)}</span>
-      <span class="quick-copy"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></span>
-      ${icon("chevron", "chevron")}
-    </button>`;
+  function audienceTabs(active) {
+    const leads = audienceLeadsCount();
+    const tab = (kind, iconName, label, count) => {
+      const on = kind === active;
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="panel-tab aud-tab ${on ? "active" : ""}" role="tab" aria-selected="${on}" ${attrs}>${icon(iconName)}<span>${esc(label)}</span>${count == null ? `<span class="count" data-aud-count="${kind}" hidden></span>` : `<span class="count" data-aud-count="${kind}">${num(count)}</span>`}</button>`;
+    };
+    return `<div class="panel-tabs aud-tabs" role="tablist" aria-label="${esc(t("aud.sources"))}">
+      ${tab("contacts", "contacts", t("contacts.title"), state.counts.contacts)}
+      ${tab("recent", "clock", t("contacts.recent"), state.recentChats.length)}
+      ${tab("groups", "group", t("campaigns.groups"), state.counts.groups)}
+      ${tab("leads", "map", t("aud.tab.leads"), leads)}
+    </div>`;
+  }
+
+  // Count chips under the page title; each one opens its source.
+  function audienceStats(active) {
+    const leads = audienceLeadsCount();
+    const chip = (kind, iconName, key, count) => {
+      const attrs = kind === "leads" ? 'data-route="leads"' : (active === "leads" ? `data-action="aud-go" data-kind="${kind}"` : `data-audience="${kind}"`);
+      return `<button type="button" class="aud-stat ${kind === active ? "active" : ""}" ${attrs} data-aud-stat="${kind}"${count == null ? " hidden" : ""}>${icon(iconName)}<span>${esc(t(key, { count: num(count || 0) }))}</span></button>`;
+    };
+    return `<div class="aud-stats">
+      ${chip("contacts", "contacts", "aud.stat.contacts", state.counts.contacts)}
+      ${chip("groups", "group", "aud.stat.groups", state.counts.groups)}
+      ${chip("leads", "map", "aud.stat.leads", leads)}
+    </div>`;
+  }
+
+  function audienceHeader(active, titleKey, subtitleKey, actionsHtml) {
+    return `<div class="page-header aud-head">
+      <div class="aud-title"><span class="aud-mark" aria-hidden="true">${icon(active === "leads" ? "map" : active === "groups" ? "group" : active === "recent" ? "clock" : "contacts")}</span>
+        <div class="aud-title-copy"><h1>${esc(t(titleKey))}${subtitleKey ? tip(t(subtitleKey)) : ""}</h1>${audienceStats(active)}</div></div>
+      <div class="header-actions">${actionsHtml || ""}</div>
+    </div>`;
+  }
+
+  // The leads chip and tab learn the number of places once pages/leads.js has read it.
+  window.addEventListener("yajes:leads-stats", () => {
+    const leads = audienceLeadsCount();
+    if (leads == null) return;
+    document.querySelectorAll('[data-aud-count="leads"]').forEach((el) => { el.textContent = num(leads); el.hidden = false; });
+    document.querySelectorAll('[data-aud-stat="leads"]').forEach((el) => {
+      const label = el.querySelector("span");
+      if (label) label.textContent = t("aud.stat.leads", { count: num(leads) });
+      el.hidden = false;
+    });
+  });
+
+  function audienceWays() {
+    const way = (attrs, iconHtml, titleKey, bodyKey) => `<button type="button" class="aud-way" ${attrs}><span class="aud-way-icon">${iconHtml}</span><span class="aud-way-copy"><strong>${esc(t(titleKey))}</strong><small>${esc(t(bodyKey))}</small></span></button>`;
+    return `<div class="aud-ways"><h3>${esc(t("aud.ways.title"))}</h3><div class="aud-ways-grid">
+      ${way('data-action="import-contacts"', icon("upload"), "aud.ways.import", "aud.ways.importBody")}
+      ${way('data-action="paste-contacts"', icon("paste"), "aud.ways.paste", "aud.ways.pasteBody")}
+      ${way('data-action="google-menu" data-source="contacts"', GOOGLE_LOGO, "aud.ways.google", "aud.ways.googleBody")}
+      ${way('data-route="leads"', icon("map"), "aud.ways.leads", "aud.ways.leadsBody")}
+    </div></div>`;
+  }
+
+  function groupsShown() {
+    const f = groupsSendFilter;
+    if (!f) return state.groups;
+    return state.groups.filter((g) => f === "on" ? g.canSend === true : f === "off" ? g.canSend === false : g.canSend !== true && g.canSend !== false);
+  }
+
+  function groupsFooterText() {
+    return groupsSendFilter
+      ? t("aud.groupsShown", { shown: num(groupsShown().length), total: num(state.counts.groups) })
+      : t("contacts.groupCount", { count: num(state.counts.groups) });
+  }
+
+  // Opens Contacts on one of its tabs (used by the Map leads page tabs).
+  function showAudience(kind) {
+    const next = kind === "groups" || kind === "recent" ? kind : "contacts";
+    if (route === "contacts" && contactsAudience === next) return;
+    contactsAudience = next;
+    contactsQuery = "";
+    contactsSort = { key: "name", direction: 1 };
+    if (route === "contacts") { render(); autoSyncAudience(next); } else navigate("contacts");
   }
 
   function contacts() {
     const isGroups = contactsAudience === "groups";
     const isRecent = contactsAudience === "recent";
     const total = isRecent ? state.recentChats.length : (isGroups ? state.counts.groups : state.counts.contacts);
-    const list = isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts);
+    const list = isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts);
     const syncKey = isRecent ? "contacts.syncRecent" : (isGroups ? "contacts.syncGroups" : "contacts.syncContacts");
-    return `<div class="page">
-      ${header("contacts.title", "contacts.subtitle", `
-        <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
-        ${isRecent ? "" : `<button class="button primary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`)}
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <div class="panel-tabs">
-            <button class="panel-tab ${!isGroups && !isRecent ? "active" : ""}" data-audience="contacts">${esc(t("contacts.title"))}<span class="count">${num(state.counts.contacts)}</span></button>
-            <button class="panel-tab ${isRecent ? "active" : ""}" data-audience="recent">${esc(t("contacts.recent"))}<span class="count">${num(state.recentChats.length)}</span></button>
-            <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("campaigns.groups"))}<span class="count">${num(state.counts.groups)}</span></button>
-          </div>
-        </div>
+    const hasAudience = state.counts.contacts > 0 || state.counts.groups > 0;
+    const importButton = isRecent ? "" : `<button class="button ${hasAudience ? "secondary" : "primary"}" data-keep-label data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t(hasAudience ? "aud.import" : "contacts.import"))}</button>`;
+    const campaignButton = hasAudience && !isRecent ? `<button class="button primary" data-keep-label data-action="aud-campaign" data-kind="${isGroups ? "groups" : "contacts"}">${icon("campaigns")}${esc(t("aud.createCampaign"))}</button>` : "";
+    return `<div class="page aud-page">
+      ${audienceHeader(contactsAudience, "contacts.title", "contacts.subtitle", `
+        <button class="button secondary" data-action="open-browser">${icon("message")}${esc(t("contacts.openWhatsApp"))}</button>
+        ${importButton}${campaignButton}`)}
+      <div class="toolbar aud-toolbar">
+        <div class="toolbar-left">${audienceTabs(contactsAudience)}</div>
         <div class="toolbar-right">
-          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <label class="search-field">${icon("search")}<input id="contacts-search" type="search" value="${esc(contactsQuery)}" placeholder="${esc(t(isRecent ? "contacts.searchRecent" : isGroups ? "contacts.searchGroups" : "contacts.search"))}" autocomplete="off"></label>
+          ${isGroups && total > 0 ? `<select class="cp-select aud-send-filter" id="groups-send-filter" aria-label="${esc(t("aud.sendFilter"))}">
+            <option value=""${groupsSendFilter === "" ? " selected" : ""}>${esc(t("aud.send.all"))}</option>
+            <option value="on"${groupsSendFilter === "on" ? " selected" : ""}>${esc(t("aud.send.on"))}</option>
+            <option value="off"${groupsSendFilter === "off" ? " selected" : ""}>${esc(t("aud.send.off"))}</option>
+            <option value="unknown"${groupsSendFilter === "unknown" ? " selected" : ""}>${esc(t("aud.send.unknown"))}</option>
+          </select>` : ""}
+          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
         </div>
       </div>
-      ${isRecent ? "" : `<div class="list-actions">
-        <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("download")}${esc(t("contacts.template"))}</button>
+      ${isRecent || total === 0 ? "" : `<div class="list-actions">
+        <button class="button ghost small" data-action="${isGroups ? "download-group-template" : "download-template"}">${icon("file")}${esc(t("contacts.template"))}</button>
         <button class="button ghost small" data-action="export-contacts" ${isGroups ? "disabled" : ""}>${icon("download")}${esc(t("contacts.export"))}</button>
         ${isGroups ? "" : `<button class="button ghost small" data-action="paste-contacts">${icon("paste")}${esc(t("contacts.paste"))}</button>`}
         ${isGroups ? "" : `<button class="button ghost small g-button" data-action="google-menu" data-source="contacts" title="${esc(t("google.menuTip"))}">${GOOGLE_LOGO}Google</button>`}
         <span class="spacer"></span>
         <button class="button ghost small danger-text" data-action="${isGroups ? "clear-groups" : "clear-contacts"}">${icon("trash")}${esc(t("contacts.clear"))}</button>
       </div>`}
-      <div class="table-wrap">
-        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "campaigns" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
+      <div class="${!isGroups && !isRecent && total > 0 && window.YAJES.contactsGrid ? "cp-page" : "table-wrap"}${total === 0 ? " aud-empty-wrap" : ""}">
+        ${total === 0 ? emptyState(isRecent ? "clock" : (isGroups ? "group" : "contacts"), t(isRecent ? "contacts.recentEmptyTitle" : isGroups ? "contacts.emptyGroupsTitle" : "contacts.emptyTitle"), t(isRecent ? "contacts.recentEmptyBody" : isGroups ? "contacts.emptyGroupsBody" : "contacts.emptyBody"), isRecent ? "" : `
           <button class="button primary" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
           <button class="button secondary" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>
-          ${isGroups ? "" : `<button class="button secondary" data-action="${isGroups ? "import-groups" : "import-contacts"}">${icon("upload")}${esc(t("contacts.import"))}</button>`}`) : `
+          ${isGroups ? `<button class="button secondary" data-action="import-groups">${icon("upload")}${esc(t("contacts.import"))}</button>` : ""}`) + (!isGroups && !isRecent ? audienceWays() : "") : (!isGroups && !isRecent && window.YAJES.contactsGrid) ? window.YAJES.contactsGrid.html() : `
           <table>
             <thead><tr>
-              <th style="width:34%"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
+              <th style="width:${isGroups ? "60%" : "34%"}"><button class="th-sort ${contactsSort.key === "name" ? "active" : ""}" data-sort="name">${esc(t(isGroups ? "contacts.table.group" : "contacts.table.name"))}${contactsSort.key === "name" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>
               ${isGroups ? "" : `<th style="width:36%"><button class="th-sort ${contactsSort.key === "phone" ? "active" : ""}" data-sort="phone">${esc(t("contacts.table.number"))}${contactsSort.key === "phone" ? (contactsSort.direction > 0 ? " ↑" : " ↓") : ""}</button></th>`}
               <th>${esc(t(isGroups ? "contacts.table.sendable" : isRecent ? "contacts.table.type" : "contacts.table.status"))}</th>
               ${isGroups ? "" : `<th style="width:${isRecent ? "104px" : "120px"}">${esc(t("contacts.table.action"))}</th>`}
             </tr></thead>
             <tbody id="contacts-rows">${contactsRows(list, isGroups, isRecent)}</tbody>
           </table>
-          <div class="table-footer"><span id="contacts-footer">${esc(t(isRecent ? "contacts.recentCount" : isGroups ? "contacts.groupCount" : "contacts.count", { count: num(total) }))}</span></div>`}
+          <div class="table-footer"><span id="contacts-footer">${esc(isGroups ? groupsFooterText() : t(isRecent ? "contacts.recentCount" : "contacts.count", { count: num(total) }))}</span></div>`}
       </div>
     </div>`;
   }
@@ -720,7 +1157,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!query) return true;
       return [item.name, item.phone, item.id, item.groupId].some((value) => String(value || "").toLowerCase().includes(query));
     });
-    if (!list.length) return "";
+    if (!list.length) return isGroups && groupsSendFilter && state.groups.length ? `<tr><td colspan="2"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>` : "";
     if (!filtered.length) {
       return `<tr><td colspan="${isGroups ? 2 : 4}"><div class="empty-inline">${esc(t("common.empty"))}</div></td></tr>`;
     }
@@ -729,7 +1166,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const name = item.name || t("contacts.groupUnnamed");
         return `<tr>
           <td><div class="cell-main"><span class="row-avatar">${esc((name[0] || "G").toUpperCase())}</span><span class="cell-name">${esc(name)}</span></div></td>
-          <td>${item.canSend === false ? `<span class="badge proxy">${esc(t("common.off"))}</span>` : `<span class="badge default">${icon("check")}${esc(t("common.on"))}</span>`}</td>
+          <td>${item.canSend === false ? `<span class="aud-can off" data-tip="${esc(t("aud.canOffTip"))}">${icon("x")}${esc(t("aud.canOff"))}</span>` : item.canSend === true ? `<span class="aud-can on">${icon("check")}${esc(t("aud.canOn"))}</span>` : `<span class="aud-can unknown" data-tip="${esc(t("aud.canUnknownTip"))}">${icon("clock")}${esc(t("aud.canUnknown"))}</span>`}</td>
         </tr>`;
       }
       if (isRecent) {
@@ -756,6 +1193,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function bindContactsSearch() {
+    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
@@ -764,6 +1202,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         }
       }).catch(() => { });
     }
+    if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
     input.addEventListener("input", () => {
@@ -771,7 +1210,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
-      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? state.groups : state.contacts), isGroups, isRecent);
+      if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
+    });
+    const sendFilter = document.getElementById("groups-send-filter");
+    if (sendFilter) sendFilter.addEventListener("change", () => {
+      groupsSendFilter = sendFilter.value;
+      const rows = document.getElementById("contacts-rows");
+      if (rows) rows.innerHTML = contactsRows(groupsShown(), true, false);
+      const footer = document.getElementById("contacts-footer");
+      if (footer) footer.textContent = groupsFooterText();
     });
   }
 
@@ -819,6 +1266,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // Variations: the engine keeps five message slots per audience (save-message variant 0-4). The page shows one
+  // editor; the other slots appear as small chips only when one holds text or files, or after "Add variation".
+  function usedVariants(audienceName) {
+    const texts = state.messages[audienceName] || blank();
+    let last = 0;
+    for (let i = 1; i < 5; i++) {
+      const files = (state.campaign.attachments[audienceName + ":" + i] || []).length;
+      if (String(texts[i] || "").trim() || files || (composerButtons[audienceName + ":" + i] || []).length) last = i;
+    }
+    return last + 1;
+  }
+
+  function shownVariants() {
+    const opened = extraVariants[audience] || 0;
+    return Math.min(5, Math.max(usedVariants(audience), opened, variant + 1));
+  }
+
+  function variationBarHtml() {
+    const shown = shownVariants();
+    if (shown <= 1) return "";
+    const chips = [];
+    for (let i = 0; i < shown; i++) {
+      const label = i === 0 ? t("compose3.main") : t("compose3.variation", { n: num(i + 1) });
+      const active = i === variant;
+      chips.push(`<span class="cmp-var${active ? " active" : ""}"><button type="button" class="cmp-var-pick" data-variant="${i}" aria-pressed="${active}">${esc(label)}</button>${i > 0 && active ? `<button type="button" class="cmp-var-x" data-action="compose3-remove-variation" data-index="${i}" title="${esc(t("compose3.removeVariation"))}" aria-label="${esc(t("compose3.removeVariation"))}">${icon("x")}</button>` : ""}</span>`);
+    }
+    return `<div class="cmp-vars" role="group" aria-label="${esc(t("compose3.variations"))}">${chips.join("")}<span class="cmp-vars-hint">${esc(t("compose3.variationsHint"))}</span></div>`;
+  }
+
   function composer() {
     const isGroups = audience === "groups";
     const texts = state.messages[audience] || blank();
@@ -827,65 +1303,63 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const segments = Math.max(1, Math.ceil(count / 153));
     const connected = connectionKey() === "connected";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
-    const templatesForAudience = templates.filter((item) => !item.audience || item.audience === audience);
-    const options = templatesForAudience.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("");
-    return `<div class="page">
-      ${header("composer.title", "composer.subtitle", `
-        <button class="button secondary" data-action="open-buttons">${icon("plus")}${esc(t("composer.buttons"))}</button>
-        <button class="button secondary" data-action="save-template">${icon("star")}${esc(t("composer.saveTemplate"))}</button>
+    const options = templateOptionsHtml();
+    const canAdd = shownVariants() < 5;
+    return `<div class="page page-compose3">
+      ${header("composer.title", "compose3.subtitle", `
+        <button class="button secondary" data-action="ux19-test-composer" title="${esc(t("ux19.test"))}" aria-label="${esc(t("ux19.test"))}">${icon("message")}${esc(t("ux19.test"))}</button>
         <button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("composer.openCampaign"))}</button>`)}
-      <div class="toolbar">
-        <div class="panel-tabs">
-          <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
-          <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
-        </div>
-        <div class="toolbar-right"><span class="notice compact ${connected ? "success" : ""}">${icon(connected ? "check" : "plug")}<span>${esc(connected ? t("composer.connectionReady") : t("composer.connectionNotReady"))}</span></span></div>
-      </div>
-      <div class="composer-grid">
-        <div class="card composer-card">
-          <div class="composer-head">
-            <div class="toolbar">
-              <div class="variant-bar">
-                ${[0, 1, 2, 3, 4].map((i) => `<button class="variant-tab ${i === variant ? "active" : ""}" data-variant="${i}">${esc(t("composer.variant", { n: i + 1 }))}</button>`).join("")}
+      <div class="cmp-grid">
+        <section class="card cmp-editor">
+          <div class="cmp-top">
+            <div class="cmp-audience-slot" id="composer-audience-slot" data-slot="audience-picker">
+              <div class="panel-tabs">
+                <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("composer.audienceContacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
+                <button class="panel-tab ${isGroups ? "active" : ""}" data-audience="groups">${esc(t("composer.audienceGroups"))}<span class="count">${num(state.counts.groups)}</span></button>
               </div>
-              <div class="toolbar-right">
-                <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
-                  <option value="">${esc(t("composer.templateNone"))}</option>${options}
-                </select>
-                <button class="button secondary small" data-action="delete-template" title="${esc(t("common.delete"))}">${icon("trash")}</button>
-              </div>
+            </div>
+            <div class="cmp-template">
+              <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
+                <option value="">${esc(t("compose3.templatePick"))}</option>${options}
+              </select>
+              <button type="button" class="icon-button" data-action="delete-template" title="${esc(t("compose3.deleteTemplate"))}" aria-label="${esc(t("compose3.deleteTemplate"))}">${icon("trash")}</button>
+              <button type="button" class="button secondary small" data-action="save-template">${icon("star")}${esc(t("compose3.saveTemplate"))}</button>
             </div>
           </div>
-          <div class="composer-body">
-            <div class="format-bar">
-              <button type="button" class="format-button" data-format="bold" title="Bold"><strong>B</strong></button>
-              <button type="button" class="format-button" data-format="italic" title="Italic"><em>I</em></button>
-              <button type="button" class="format-button" data-format="strike" title="Strikethrough"><s>S</s></button>
-              <button type="button" class="format-button" data-format="mono" title="Monospace"><code>{ }</code></button>
-              <div class="emoji-wrap">
-                <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
-                <div class="emoji-panel" id="emoji-panel">
-                  ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","🇸🇦","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔"].map((emoji) => `<button type="button" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
-                </div>
+          ${variationBarHtml()}
+          <div class="format-bar cmp-format">
+            <button type="button" class="format-button" data-format="bold" title="${esc(t("compose3.bold"))}" aria-label="${esc(t("compose3.bold"))}"><strong>B</strong></button>
+            <button type="button" class="format-button" data-format="italic" title="${esc(t("compose3.italic"))}" aria-label="${esc(t("compose3.italic"))}"><em>I</em></button>
+            <button type="button" class="format-button" data-format="strike" title="${esc(t("compose3.strike"))}" aria-label="${esc(t("compose3.strike"))}"><s>S</s></button>
+            <button type="button" class="format-button" data-format="mono" title="${esc(t("compose3.mono"))}" aria-label="${esc(t("compose3.mono"))}"><code>{ }</code></button>
+            <span class="cmp-sep" aria-hidden="true"></span>
+            <div class="attach-wrap">
+              <button type="button" class="format-button attach-button" data-action="attach-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu">${icon("paperclip")}<span>${esc(t("composer.attach"))}</span></button>
+              <div class="attach-menu" id="attach-menu" role="menu" aria-label="${esc(t("composer.attach"))}">
+                ${["image", "video", "document", "audio"].map((kind) => `<button type="button" role="menuitem" class="attach-option" data-action="attach-file" data-kind="${kind}"><span class="attach-icon kind-${kind}">${icon(attachmentIcon(kind))}</span><span class="attach-option-copy"><strong>${esc(t("composer.attachKind." + kind))}</strong><small>${esc(t("composer.attachHint." + kind))}</small></span></button>`).join("")}
               </div>
             </div>
-            <textarea id="composer-text" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
-            <div class="composer-meta"><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span><span id="composer-save-state" class="subtle"></span></div>
-            <div class="token-row">
+            <div class="emoji-wrap">
+              <button type="button" class="format-button emoji-button" data-action="emoji-toggle" title="${esc(t("composer.emoji"))}" aria-label="${esc(t("composer.emoji"))}">${icon("smile")}</button>
+              <div class="emoji-panel" id="emoji-panel" role="menu" data-grid-nav="8" aria-label="${esc(t("composer.emoji"))}">
+                ${["😊","👍","🙏","🌹","🎉","✅","🔥","💚","😍","😎","🤝","📞","📦","🚚","💳","⏰","📅","📍","🛍️","🎁","🌙","⭐","💬","📢","🚀","💡","❤️","😢","😅","🤲","🕌","☕","🍽️","🕋","🌴","💼","📊","🧾","🔔","🌸"].map((emoji) => `<button type="button" role="menuitem" class="emoji-cell" data-action="insert-emoji" data-emoji="${emoji}">${emoji}</button>`).join("")}
+              </div>
+            </div>
+            <button type="button" class="format-button attach-button" data-action="open-buttons">${icon("plus")}<span>${esc(t("composer.buttons"))}</span></button>
+            <button type="button" class="format-button cmp-clear" data-action="clear-message" title="${esc(t("composer.clear"))}" aria-label="${esc(t("composer.clear"))}">${icon("trash")}</button>
+          </div>
+          <div class="cmp-body">
+            <textarea id="composer-text" dir="auto" placeholder="${esc(t("composer.placeholder"))}">${esc(text)}</textarea>
+            <div class="composer-meta"><span><span id="composer-count">${esc(t("composer.characterCount", { count: num(count), segments: num(segments) }))}</span> <span id="composer-save-state" class="subtle"></span></span>${canAdd ? `<button type="button" class="cmp-link" data-action="compose3-add-variation">${icon("plus")}${esc(t("compose3.addVariation"))}</button>` : ""}</div>
+            <div class="attach-list cmp-files" id="attach-list">${attachmentListHtml()}</div>
+            <div class="token-row cmp-tokens">
               <span class="token-label">${esc(t("composer.variables"))}</span>
-              <button class="token" data-action="insert-var" data-token="[NAME]">${esc(t("composer.varName"))}</button>
-              <button class="token" data-action="insert-var" data-token="[PHONE]">${esc(t("composer.varPhone"))}</button>
-              <button class="token" data-action="insert-var" data-token="[DATE]">${esc(t("composer.varDate"))}</button>
-              <button class="token" data-action="insert-var" data-token="[RANDOM]">${esc(t("composer.varRandom"))}</button>
-              <button class="token" data-action="insert-var" data-token="[GREETING]">${esc(t("composer.varGreeting"))}</button>
+              ${variableChipsHtml()}
             </div>
+            <div id="composer-kit"></div>
           </div>
-          <div class="composer-actions">
-            <button class="button ghost" data-action="clear-message">${icon("trash")}${esc(t("composer.clear"))}</button>
-            <button class="button secondary small" data-route="campaigns">${esc(t("composer.openCampaign"))}${icon("arrow")}</button>
-          </div>
-        </div>
-        <div class="preview-column">
+        </section>
+        <aside class="cmp-side">
           <div class="phone-shell">
             <div class="phone-top">
               <div class="phone-avatar"><img src="logo.png" alt="Yajes" width="34" height="34"></div>
@@ -893,29 +1367,210 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               ${icon("more")}
             </div>
             <div class="phone-canvas" id="composer-preview">
-              <div class="wa-bubble" id="wa-bubble">${previewBubbleHtml(text)}</div>
+              <div class="wa-files" id="wa-files">${previewFilesHtml()}</div>
+              <div class="wa-bubble" id="wa-bubble"${!text.trim() && currentAttachments().length ? " hidden" : ""}>${previewBubbleHtml(text)}</div>
             </div>
-            <div class="phone-note">${esc(t("composer.previewNote"))}</div>
+            <div class="phone-note" id="preview-note">${esc(previewNote())}</div>
           </div>
-          <div class="card pad preview-side-card">
-            <div class="audience-row"><span>${esc(t("composer.audience"))}</span><strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></div>
-            <div class="notice mt-12">${icon("info")}<span>${esc(t("composer.deliveryNote"))}</span></div>
+          <div class="cmp-facts">
+            <span>${icon("contacts")}<strong>${esc(t("composer.recipients", { count: num(recipients) }))}</strong></span>
+            <span class="cmp-conn ${connected ? "ok" : ""}">${connected ? `<span class="status-dot connected"></span>${esc(t("composer.connectionReady"))}` : `${icon("plug")}<button type="button" class="cmp-link" data-action="connect">${esc(t("composer.connectionNotReady"))}</button>`}</span>
           </div>
-        </div>
+        </aside>
       </div>
     </div>`;
   }
 
   function previewText(text) {
     if (!text.trim()) return t("composer.placeholder");
-    const name = state.language === "ar" ? "أحمد" : "Ahmed";
-    const greeting = state.language === "ar" ? "السلام عليكم" : "Hello";
-    return text
-      .replace(/\[NAME\]/gi, name)
-      .replace(/\[PHONE\]/gi, "966 55 123 4567")
-      .replace(/\[DATE\]/gi, new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date()))
-      .replace(/\[RANDOM\]/gi, "4827")
-      .replace(/\[GREETING\]/gi, greeting);
+    return previewVariables(text);
+  }
+
+  // The first recipient of the open audience, so the preview fills in what that person receives.
+  function previewRecipient() {
+    if (audience === "groups") {
+      const group = (state.groups || []).find((item) => item && String(item.name || "").trim());
+      return { name: group ? String(group.name) : "", number: "", real: !!group };
+    }
+    const contact = (state.contacts || []).find((item) => item && String(item.phone || "").trim());
+    return { name: contact ? String(contact.name || "") : "", number: contact ? String(contact.phone || "") : "", real: !!contact };
+  }
+
+  // Same rules as sending (message-variables.js mirrors MessageVariables.cs). Only details the list does not
+  // hold are sampled, each in the language of its token.
+  function previewVariables(text) {
+    const variables = window.YAJES.messageVariables;
+    const recipient = previewRecipient();
+    // fill = {a|b} spintax + variables, the same as MessageVariables.Fill; with no rng the first option shows.
+    return variables.fill(text, {
+      name: recipient.name,
+      number: recipient.number,
+      params: [],
+      now: new Date(),
+      random: () => previewRandom,
+      sample: (kind, arabic) => {
+        if (kind === "City") return arabic ? "الرياض" : "Riyadh";
+        if (kind === "Company") return arabic ? "مؤسسة النخبة" : "Al Nukhba Trading";
+        if ((kind === "FullName" || kind === "FirstName") && !recipient.name.trim()) {
+          const sampleName = arabic ? "عبد الله القحطاني" : "Abdullah Alqahtani";
+          return kind === "FullName" ? sampleName : variables.firstName(sampleName);
+        }
+        if (kind === "Phone" && audience !== "groups" && !recipient.number) return "+966551234567";
+        return undefined;
+      }
+    });
+  }
+
+  function previewNote() {
+    const recipient = previewRecipient();
+    if (!recipient.real) return t("composer.previewNote");
+    const label = recipient.name.trim() || formatPhone(recipient.number);
+    return t(audience === "groups" ? "composer.previewForGroup" : "composer.previewFor", { name: label });
+  }
+
+  function variableChipsHtml() {
+    const variables = window.YAJES.messageVariables;
+    return variables.chips(state.language).map((name) => {
+      const token = "[" + name + "]";
+      return `<button type="button" class="token" data-action="insert-var" data-token="${esc(token)}" title="${esc(t("composer.varExample", { value: previewVariables(token) || "-" }))}">${esc(token)}</button>`;
+    }).join("");
+  }
+
+  function attachmentIcon(kind) {
+    return kind === "image" ? "image" : kind === "video" ? "video" : kind === "audio" ? "audio" : "file";
+  }
+
+  function currentAttachments() {
+    return (state.campaign.attachments[audience + ":" + variant] || []).filter(Boolean);
+  }
+
+  function fileSize(bytes) {
+    const value = Number(bytes) || 0;
+    const format = (amount) => new Intl.NumberFormat(locale(), { maximumFractionDigits: amount < 10 ? 1 : 0 }).format(amount);
+    if (value >= 1024 * 1024) return t("composer.sizeMb", { size: format(value / 1024 / 1024) });
+    return t("composer.sizeKb", { size: format(Math.max(1, value / 1024)) });
+  }
+
+  // One look for an attachment everywhere (composer list, Quick send): a real thumbnail for images, a poster tile
+  // for video, a file card with name, size and type for documents and audio, and a remove button.
+  function fileTypeLabel(item) {
+    const fromName = String(item.name || "").split(".").pop();
+    const type = String(item.type || (fromName && fromName !== item.name ? fromName : "") || "").toUpperCase();
+    return type.slice(0, 5);
+  }
+
+  function attachmentCardHtml(item, options) {
+    const opts = options || {};
+    const missing = item.exists === false;
+    const kind = item.kind || "document";
+    const type = fileTypeLabel(item);
+    const detail = missing ? t("composer.attachMissing") : [t("composer.attachKind." + kind), type, item.size ? fileSize(item.size) : ""].filter(Boolean).join(" · ");
+    const thumb = kind === "image" && item.thumb && !missing
+      ? `<img class="att-thumb-img" src="${esc(item.thumb)}" alt="" loading="lazy" decoding="async">`
+      : `<span class="att-glyph">${icon(attachmentIcon(kind))}</span>${kind === "video" ? `<span class="att-play">${icon("play")}</span>` : ""}${(kind === "document" || kind === "audio") && type ? `<span class="att-ext">${esc(type)}</span>` : ""}`;
+    const removeAction = opts.removeAction || "attach-remove";
+    const removeLabel = opts.removeLabel || t("composer.attachRemove");
+    const caption = opts.caption === false ? "" : (item.captionAllowed
+      ? `<input type="text" class="attach-caption" dir="auto" maxlength="1024" data-attachment-caption="${esc(item.id)}" value="${esc(item.caption || "")}" placeholder="${esc(t("composer.captionPlaceholder"))}" aria-label="${esc(t("composer.caption"))}">`
+      : (kind === "audio" ? `<small class="attach-note">${esc(t("composer.voiceNote"))}</small>` : ""));
+    return `<div class="att-card kind-${esc(kind)}${missing ? " missing" : ""}">
+      <div class="att-thumb kind-${esc(kind)}">${thumb}</div>
+      <div class="att-copy">
+        <strong title="${esc(item.name)}"><bdi dir="auto">${esc(item.name)}</bdi></strong>
+        <small>${esc(detail)}</small>
+        ${caption}
+      </div>
+      <button type="button" class="icon-button att-remove" data-action="${esc(removeAction)}" data-id="${esc(item.id)}" title="${esc(removeLabel)}" aria-label="${esc(removeLabel)}">${icon("x")}</button>
+    </div>`;
+  }
+
+  function attachmentListHtml() {
+    return currentAttachments().map((item) => attachmentCardHtml(item)).join("");
+  }
+
+  function previewFilesHtml() {
+    return currentAttachments().map((item) => {
+      const caption = item.captionAllowed && String(item.caption || "").trim() ? `<div class="wa-caption">${formatWhatsApp(previewVariables(item.caption))}</div>` : "";
+      const stamp = `<time>${formatClock()} <span class="tick">✓✓</span></time>`;
+      if (item.kind === "audio") {
+        return `<div class="wa-bubble wa-file wa-voice"><span class="wa-file-icon">${icon("audio")}</span><span class="wa-voice-wave" aria-hidden="true"></span>${stamp}</div>`;
+      }
+      if (item.kind === "image" && item.thumb && item.exists !== false) {
+        return `<div class="wa-bubble wa-file wa-media"><img class="wa-media-img" src="${esc(item.thumb)}" alt="${esc(item.name)}" decoding="async">${caption}${stamp}</div>`;
+      }
+      if (item.kind === "image" || item.kind === "video") {
+        const extra = item.kind === "video" ? `<span class="wa-play">${icon("play")}</span>` : "";
+        return `<div class="wa-bubble wa-file wa-media"><div class="wa-media-box kind-${esc(item.kind)}">${extra || icon(attachmentIcon(item.kind))}<span><bdi>${esc(item.name)}</bdi></span>${item.size ? `<small>${esc(fileSize(item.size))}</small>` : ""}</div>${caption}${stamp}</div>`;
+      }
+      const type = fileTypeLabel(item);
+      return `<div class="wa-bubble wa-file"><div class="wa-doc"><span class="wa-file-icon wa-doc-ext">${type ? esc(type) : icon("file")}</span><span class="wa-doc-copy"><strong><bdi>${esc(item.name)}</bdi></strong><small>${esc([type, fileSize(item.size)].filter(Boolean).join(" · "))}</small></span></div>${caption}${stamp}</div>`;
+    }).join("");
+  }
+
+  function refreshAttachmentViews() {
+    const list = document.getElementById("attach-list");
+    if (list) list.innerHTML = attachmentListHtml();
+    updatePreviewBubble();
+  }
+
+  function setAttachments(audienceName, variantIndex, items) {
+    const key = audienceName + ":" + variantIndex;
+    if (Array.isArray(items) && items.length) state.campaign.attachments[key] = items;
+    else delete state.campaign.attachments[key];
+  }
+
+  function attachMenu() { return document.getElementById("attach-menu"); }
+
+  // The attachment menu is a popover layer (Esc, click outside, focus back to the button), like the emoji picker.
+  function closeAttachMenu(restore) {
+    const menu = attachMenu();
+    if (!menu) return;
+    const entry = layerStack.find((item) => item.element === menu);
+    if (entry) {
+      if (!restore) entry.focusBefore = null;
+      entry.close("pick");
+    } else if (menu.classList.contains("open")) {
+      menu.classList.remove("open");
+    }
+  }
+
+  function toggleAttachMenu(button) {
+    const menu = attachMenu();
+    const trigger = button || document.querySelector('[data-action="attach-toggle"]');
+    if (!menu || !trigger) return;
+    popover(trigger, menu);
+  }
+
+  function attachFile(kind) {
+    closeAttachMenu(false);
+    const target = { audience, variant };
+    bridge.send("campaign.attach", { audience: target.audience, variant: target.variant, kind }, 30 * 60 * 1000).then((data) => {
+      if (!data || data.cancelled) return;
+      setAttachments(target.audience, target.variant, data.attachments);
+      if (route === "composer" && audience === target.audience && variant === target.variant) refreshAttachmentViews();
+      if (data.warning) toast(data.warning, "warning");
+      else toast(t("composer.attached"), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function removeAttachment(id) {
+    const target = { audience, variant };
+    bridge.send("campaign.attachment-remove", { audience: target.audience, variant: target.variant, id }).then((data) => {
+      setAttachments(target.audience, target.variant, data && data.attachments);
+      if (route === "composer") refreshAttachmentViews();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function saveCaption(id, caption) {
+    const target = { audience, variant };
+    const item = (state.campaign.attachments[target.audience + ":" + target.variant] || []).find((entry) => entry.id === id);
+    if (item) item.caption = caption;
+    updatePreviewBubble();
+    clearTimeout(captionTimers[id]);
+    captionTimers[id] = setTimeout(() => {
+      bridge.send("campaign.attachment-caption", { audience: target.audience, variant: target.variant, id, caption })
+        .catch((error) => toast(error.message || t("toast.error"), "error"));
+    }, 400);
   }
 
   function formatWhatsApp(text) {
@@ -969,21 +1624,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function openButtonsModal() {
     const key = audience + ":" + variant;
     const current = composerButtons[key] || [];
+    const meta = composerButtonMeta[key] || {};
     const body = showModal(t("composer.buttonsTitle"), t("composer.buttonsBody"), [
       { label: t("modal.cancel") },
       { label: t("composer.buttonsSave"), kind: "primary", onClick: (element) => {
-        const buttons = [];
-        for (let i = 0; i < 3; i += 1) {
-          const text = (element.querySelector("#btn-text-" + i)?.value || "").trim();
-          const type = element.querySelector("#btn-type-" + i)?.value || "url";
-          const value = (element.querySelector("#btn-value-" + i)?.value || "").trim();
-          if (!text || !value) continue;
-          buttons.push(type === "phone" ? { text, type: "phone", phone: value } : { text, type: "url", url: value });
-        }
+        // Call buttons take a phone number only, link buttons a valid web address (composer-kit.js); the dialog
+        // stays open with the error under the field until every filled row is valid.
+        const checked = window.YAJES.composerKit.validateButtonRows(element, 3);
+        if (!checked.ok) return false;
+        const buttons = checked.buttons;
         const title = (element.querySelector("#buttons-title")?.value || "").trim();
         const footer = (element.querySelector("#buttons-footer")?.value || "").trim();
         bridge.send("save-buttons", { audience, variant, title, footer, buttons }).then((data) => {
           composerButtons[key] = buttons;
+          composerButtonMeta[key] = data && data.count ? { title: title.slice(0, 60), footer: footer.slice(0, 60) } : { title: "", footer: "" };
           updatePreviewBubble();
           toast(data && data.count ? t("composer.buttonsSaved", { count: num(data.count) }) : t("composer.buttonsCleared"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -995,13 +1649,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="field-grid" style="grid-template-columns:1.1fr .7fr 1.6fr;gap:8px;margin-bottom:8px">
         <input id="btn-text-${i}" type="text" maxlength="60" placeholder="${esc(t("composer.buttonText"))}" value="${esc(existing.text || "")}">
         <select id="btn-type-${i}" class="select"><option value="url" ${existing.type === "phone" ? "" : "selected"}>${esc(t("composer.buttonLink"))}</option><option value="phone" ${existing.type === "phone" ? "selected" : ""}>${esc(t("composer.buttonCall"))}</option></select>
-        <input id="btn-value-${i}" type="text" dir="ltr" placeholder="https://example.com / +9665…" value="${esc(value)}">
+        <input id="btn-value-${i}" type="text" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(value)}">
       </div>`;
     }).join("");
     body.innerHTML = `<div class="field-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60"></label>
-      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60"></label>
+      <label class="field"><span>${esc(t("composer.buttonsTitleLabel"))}</span><input id="buttons-title" type="text" maxlength="60" dir="auto" value="${esc(meta.title || "")}"></label>
+      <label class="field"><span>${esc(t("composer.buttonsFooterLabel"))}</span><input id="buttons-footer" type="text" maxlength="60" dir="auto" value="${esc(meta.footer || "")}"></label>
     </div>${rows}<div class="text-xs subtle">${esc(t("composer.buttonsHint"))}</div>`;
+    window.YAJES.composerKit.bindButtonRows(body, 3);
   }
 
   function previewBubbleHtml(text) {
@@ -1012,7 +1667,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const moreHtml = long ? `<button type="button" class="wa-more" data-action="preview-expand">${esc(t(previewExpanded ? "composer.showLess" : "composer.expand"))}</button>` : "";
     const saved = composerButtons[audience + ":" + variant] || [];
     const buttonsHtml = saved.length ? `<div class="wa-buttons">${saved.map((item) => `<span class="wa-btn">${esc(item.text)}</span>`).join("")}</div>` : "";
-    return `${textHtml}${moreHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
+    // Title and footer of a button message (WhatsApp shows them above and below the text).
+    const meta = saved.length ? (composerButtonMeta[audience + ":" + variant] || {}) : {};
+    const titleHtml = meta.title ? `<div class="wa-title" dir="auto">${esc(meta.title)}</div>` : "";
+    const footerHtml = meta.footer ? `<div class="wa-footer" dir="auto">${esc(meta.footer)}</div>` : "";
+    return `${titleHtml}${textHtml}${moreHtml}${footerHtml}<time>${formatClock()} <span class="tick">✓✓</span></time>${buttonsHtml}`;
   }
 
   function updatePreviewBubble() {
@@ -1021,6 +1680,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const textarea = document.getElementById("composer-text");
     const text = textarea ? textarea.value : ((state.messages[audience] || [])[variant] || "");
     bubble.innerHTML = previewBubbleHtml(text);
+    bubble.hidden = !text.trim() && currentAttachments().length > 0;
+    const files = document.getElementById("wa-files");
+    if (files) files.innerHTML = previewFilesHtml();
+    const note = document.getElementById("preview-note");
+    if (note) note.textContent = previewNote();
   }
 
   function formatClock() {
@@ -1042,16 +1706,63 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (state.messages[audience]) state.messages[audience][variant] = text;
   }
 
+  // Dropdown: my quick templates, then the template library with the interface language first.
+  function templateOptionsHtml() {
+    const option = (item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`;
+    const mine = templates.filter((item) => !item.audience || item.audience === audience);
+    const first = state.language === "ar" ? "ar" : "en";
+    const own = libraryTemplates.filter((item) => item.lang === first);
+    const other = libraryTemplates.filter((item) => item.lang !== first);
+    if (!own.length && !other.length) return mine.map(option).join("");
+    let html = mine.length ? `<optgroup label="${esc(t("composer.tplMine"))}">${mine.map(option).join("")}</optgroup>` : "";
+    if (own.length) html += `<optgroup label="${esc(t("composer.tplLibrary"))}">${own.map(option).join("")}</optgroup>`;
+    if (other.length) html += `<optgroup label="${esc(t("composer.tplLibraryOther"))}">${other.map(option).join("")}</optgroup>`;
+    return html;
+  }
+
+  function findComposerTemplate(id) {
+    return templates.find((item) => item.id === id) || libraryTemplates.find((item) => item.id === id) || null;
+  }
+
+  function loadLibraryTemplates() {
+    if (Date.now() - libraryLoadedAt < 15000 || !bridge.available) return;
+    libraryLoadedAt = Date.now();
+    bridge.send("templates.state", {}, 20000).then((data) => {
+      const rows = [].concat(Array.isArray(data && data.customs) ? data.customs : [], Array.isArray(data && data.builtins) ? data.builtins : []);
+      libraryTemplates = rows.filter((item) => item && item.id && item.text).map((item) => ({
+        id: "lib:" + item.id,
+        name: String(item.name || ""),
+        text: String(item.text || ""),
+        lang: item.lang === "ar" ? "ar" : "en"
+      }));
+      const select = document.getElementById("template-select");
+      if (!select) return;
+      const value = select.value;
+      select.innerHTML = `<option value="">${esc(t(route === "composer" ? "compose3.templatePick" : "composer.templateNone"))}</option>${templateOptionsHtml()}`;
+      select.value = value;
+    }).catch(() => { libraryLoadedAt = 0; });
+  }
+
   function bindComposer() {
     const textarea = document.getElementById("composer-text");
     const select = document.getElementById("template-select");
     if (!textarea) return;
+    loadLibraryTemplates();
+    if (window.YAJES.composerKit) {
+      // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the preview recipient.
+      window.YAJES.composerKit.mount(document.getElementById("composer-kit"), textarea, {
+        context: () => {
+          const recipient = previewRecipient();
+          return recipient.real && recipient.name.trim() ? { name: recipient.name, number: recipient.number || "+966551234567" } : {};
+        }
+      });
+    }
     textarea.addEventListener("input", () => {
       updateComposerPreview();
       clearTimeout(composerSaveTimer);
       const saveState = document.getElementById("composer-save-state");
       if (saveState) saveState.textContent = "…";
-      composerSaveTimer = setTimeout(() => saveComposer(), 500);
+      composerSaveTimer = setTimeout(() => { composerSaveTimer = null; saveComposer(); }, 500);
     });
     textarea.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -1062,7 +1773,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
     if (select) {
       select.addEventListener("change", () => {
-        const found = templates.find((item) => item.id === select.value);
+        const found = findComposerTemplate(select.value);
         selectedTemplateId = select.value;
         if (!found) return;
         textarea.value = found.text;
@@ -1091,17 +1802,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const isGroups = audience === "groups";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const texts = state.messages[audience] || blank();
-    const messages = texts.filter((item) => item.trim());
-    const conn = connectionCopy();
+    const filled = texts.map((text, index) => ({ text, index, files: (state.campaign.attachments[audience + ":" + index] || []).length }))
+      .filter((item) => item.text.trim() || item.files);
     const connected = connectionKey() === "connected";
-    const done = [recipients > 0, messages.length > 0, connected];
-    const ready = done.every(Boolean);
-    const pace = state.pacing[audience] || state.pacing.contacts;
-    const summary = messages.length ? texts.map((text, index) => text.trim() ? `<div class="message-row"><span class="message-index">${index + 1}</span><span class="message-text">${esc(text)}</span></div>` : "").join("") : `<div class="empty-inline">${esc(t("campaigns.noMessages"))}</div>`;
+    const done = [recipients > 0, filled.length > 0, connected];
+    const summary = filled.length
+      ? filled.map((item) => `<div class="message-row"><span class="message-index">${num(item.index + 1)}</span><span class="message-text">${esc(item.text.trim() ? item.text : t("campaigns.onlyAttachments"))}</span>${item.files ? `<span class="message-files" title="${esc(t("campaigns.attachments", { count: num(item.files) }))}">${icon("paperclip")}${num(item.files)}</span>` : ""}</div>`).join("")
+      : `<div class="empty-inline">${esc(t("campaigns.noMessages"))}</div>`;
+    if (launch.audience !== audience && !launch.loading) loadLaunchInfo();
     return `<div class="page">
       ${header("campaigns.title", "campaigns.subtitle", `
-        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.edit"))}</button>
-        <button class="button primary" data-action="launch-campaign">${icon("campaigns")}${esc(t("campaigns.launch"))}</button>`)}
+        <button class="button ghost" data-route="campaign-results">${icon("doc")}${esc(t("campaigns.results"))}</button>
+        <button class="button secondary" data-route="composer">${icon("compose")}${esc(t("campaigns.editMessage"))}</button>`)}
       <div class="toolbar">
         <div class="panel-tabs">
           <button class="panel-tab ${!isGroups ? "active" : ""}" data-audience="contacts">${esc(t("campaigns.contacts"))}<span class="count">${num(state.counts.contacts)}</span></button>
@@ -1110,45 +1822,32 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       </div>
       <div class="campaign-grid">
         <div>
-          <div class="card mb-16">
+          ${done.every(Boolean) ? "" : `<div class="card mb-16">
             <div class="card-header"><div><h2>${esc(t("campaigns.checklist"))}</h2></div></div>
             <div class="card-body steps">
               ${stepRow(1, done[0], t(done[0] ? "campaigns.step.contacts" : "campaigns.step.contactsPending"), t(done[0] ? "campaigns.step.contactsDesc" : "campaigns.step.contactsEmpty", { count: num(recipients) }), "contacts", "upload")}
               ${stepRow(2, done[1], t(done[1] ? "campaigns.step.message" : "campaigns.step.messagePending"), t(done[1] ? "campaigns.step.messageDesc" : "campaigns.step.messageEmpty"), "composer", "compose")}
               ${stepRow(3, done[2], t(done[2] ? "campaigns.step.connection" : "campaigns.step.connectionPending"), t(done[2] ? "campaigns.step.connectionDesc" : "campaigns.step.connectionEmpty"), "connect", "wifi")}
             </div>
-          </div>
-          <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}</h2><p>${esc(t("campaigns.messagesDesc"))}</p></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
-            <div class="card-body message-summary">${summary}</div>
-          </div>
-          <div class="card">
-            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(t("campaigns.pacingDesc"))}</p></div><button class="button secondary small" data-action="save-pacing">${esc(t("campaigns.savePacing"))}</button></div>
-            <div class="card-body">
-              <div class="field-grid">
-                <div class="field"><label>${esc(t("campaigns.pauseAfter"))} (${esc(t("campaigns.messagesUnit"))})</label><input id="pace-every" type="number" min="1" max="86400" value="${Number(pace.pauseEvery) || 1}"></div>
-                <div class="field"><label>${esc(t("campaigns.for"))} (${esc(t("campaigns.from"))})</label><input id="pace-pause-from" type="number" min="0" max="86400" value="${Number(pace.pauseFrom) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.for"))} (${esc(t("campaigns.to"))})</label><input id="pace-pause-to" type="number" min="0" max="86400" value="${Number(pace.pauseTo) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.waitBetween"))} (${esc(t("campaigns.from"))})</label><input id="pace-wait-from" type="number" min="0" max="86400" value="${Number(pace.waitFrom) || 0}"></div>
-                <div class="field"><label>${esc(t("campaigns.waitBetween"))} (${esc(t("campaigns.to"))})</label><input id="pace-wait-to" type="number" min="0" max="86400" value="${Number(pace.waitTo) || 0}"></div>
-              </div>
-              <div class="notice mt-12">${icon("clock")}<span>${esc(t("campaigns.groupNote"))}</span></div>
-            </div>
-          </div>
+          </div>`}
+          ${window.YAJES.crm ? window.YAJES.crm.campaignAudienceHtml(isGroups) : "" /* feat/crm: audience from a saved segment */}
+          <section class="card mb-16 launch-panel" id="launch-panel">${launchPanelHtml(recipients, filled.length)}</section>
         </div>
         <div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.launch"))}</h2><p>${esc(t("campaigns.launchNote"))}</p></div></div>
-            <div class="card-body">
-              <div class="notice ${ready ? "success" : "warning"}">${icon(ready ? "check" : "alert")}<span>${esc(ready ? t("campaigns.readiness") : t("campaigns.launchBlockedBody"))}</span></div>
-              <button class="button secondary mt-12 w-full" data-action="launch-campaign" ${ready ? "" : "disabled"}>${icon("campaigns")}${esc(t("campaigns.launch"))}</button>
-            </div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.messages"))}${tip(t(filled.length > 1 ? "campaigns.messagesDesc" : "campaigns.messagesDescOne"))}</h2></div><button class="text-link" data-route="composer">${esc(t("campaigns.edit"))}</button></div>
+            <div class="card-body message-summary">${summary}</div>
+          </div>
+          <div class="card mb-16 pace-card">
+            <div class="card-header"><div><h2>${esc(t("campaigns.pacing"))}</h2><p>${esc(paceDetail(state.campaign.pace))}</p></div><span class="pace-badge pace-${esc(state.campaign.pace.preset)}">${icon("gauge")}${esc(paceName(state.campaign.pace.preset))}</span></div>
+            <div class="card-body"><button type="button" class="text-link" data-action="open-pace-settings">${esc(t("campaigns.changePace"))}</button></div>
           </div>
           <div class="card mb-16">
-            <div class="card-header"><div><h2>${esc(t("campaigns.status"))}</h2><p>${esc(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</p></div></div>
+            <div class="card-header"><div><h2>${esc(t("campaigns.status"))}${tip(state.running ? t("campaigns.activeDesc") : t("campaigns.noActiveDesc"))}</h2></div></div>
             <div class="card-body">
-              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(conn.title)}</strong></div>
+              <div class="audience-row"><span>${esc(t("home.stats.connection"))}</span><strong class="${connected ? "text-success" : "muted"}">${esc(connectionCopy().title)}</strong></div>
               <div class="audience-row"><span>${esc(t("composer.recipients", { count: num(recipients) }))}</span><strong>${esc(isGroups ? t("campaigns.groups") : t("campaigns.contacts"))}</strong></div>
+              ${state.running ? `<button class="button primary w-full mt-12" data-route="campaign-run">${icon("gauge")}${esc(t("campaigns.openLive"))}</button>` : ""}
               <div class="flex gap-8 mt-12">
                 <button class="button secondary flex-1" data-action="pause-campaign" ${state.running ? "" : "disabled"}>${icon("pause")}${esc(t("campaigns.pause"))}</button>
                 <button class="button danger flex-1" data-action="stop-campaign" ${state.running ? "" : "disabled"}>${icon("x")}${esc(t("campaigns.stop"))}</button>
@@ -1160,6 +1859,293 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
+  function paceDetail(pace) {
+    const minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
+    // Arabic nouns after 3 to 10 take the plural; the upper end of a range decides.
+    const unit = (name, count) => t("pace.unit." + name + (count % 100 >= 3 && count % 100 <= 10 ? ".few" : ".one"));
+    return t("pace.detail", {
+      waitFrom: num(pace.waitFrom), waitTo: num(pace.waitTo), every: num(pace.pauseEvery),
+      pauseFrom: num(minutes(pace.pauseFrom)), pauseTo: num(minutes(pace.pauseTo)),
+      secUnit: unit("sec", pace.waitTo), minUnit: unit("min", minutes(pace.pauseTo)), msgUnit: unit("msg", pace.pauseEvery)
+    });
+  }
+
+  // ----- Launch panel -----
+  function pad2(value) { return String(value).padStart(2, "0"); }
+  function dayValue(date) { return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()); }
+
+  function defaultLaunchTime() {
+    const at = new Date(Date.now() + 30 * 60000);
+    at.setSeconds(0, 0);
+    at.setMinutes(Math.ceil(at.getMinutes() / 15) * 15);
+    return at;
+  }
+
+  function resetLaunch(nextAudience) {
+    const at = defaultLaunchTime();
+    Object.assign(launch, { audience: nextAudience, info: null, failed: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: dayValue(at), time: pad2(at.getHours()) + ":" + pad2(at.getMinutes()), repeat: "once", name: "", busy: false });
+  }
+
+  function loadLaunchInfo() {
+    const target = audience;
+    resetLaunch(target);
+    launch.loading = true;
+    bridge.send("campaign.launch-info", { audience: target }).then((data) => {
+      if (launch.audience !== target) return;
+      launch.loading = false;
+      launch.info = data || {};
+      const accounts = Array.isArray(launch.info.accounts) ? launch.info.accounts : [];
+      const primary = accounts.find((item) => item.primary) || accounts[0];
+      launch.selected = new Set(primary ? [primary.sessionId] : []);
+      if (launch.info.pace) state.campaign.pace = normalizePace(launch.info.pace);
+      renderLaunchPanel();
+    }).catch(() => {
+      if (launch.audience !== target) return;
+      launch.loading = false;
+      launch.failed = true;
+      renderLaunchPanel();
+    });
+  }
+
+  function openLaunchPanel(nextAudience) {
+    audience = nextAudience;
+    variant = 0;
+    if (route !== "campaigns") navigate("campaigns"); else render();
+    requestAnimationFrame(() => {
+      const panel = document.getElementById("launch-panel");
+      if (panel) panel.scrollIntoView({ behavior: prefs.reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+  }
+
+  function renderLaunchPanel() {
+    const panel = document.getElementById("launch-panel");
+    if (!panel || route !== "campaigns") return;
+    const texts = state.messages[audience] || blank();
+    const messages = texts.filter((text, index) => text.trim() || (state.campaign.attachments[audience + ":" + index] || []).length).length;
+    panel.innerHTML = launchPanelHtml(launchRecipients(), messages);
+  }
+
+  function launchDayOptions() {
+    const options = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const format = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" });
+    for (let i = 0; i < 60; i++) {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      const label = i === 0 ? t("launch.today") : i === 1 ? t("launch.tomorrow") : format.format(day);
+      options.push({ value: dayValue(day), label });
+    }
+    return options;
+  }
+
+  function launchTimeOptions() {
+    const options = [];
+    for (let minutes = 0; minutes < 24 * 60; minutes += 15) {
+      const hour = Math.floor(minutes / 60);
+      const minute = minutes % 60;
+      const h12 = hour % 12 === 0 ? 12 : hour % 12;
+      const suffix = state.language === "ar" ? (hour < 12 ? "ص" : "م") : (hour < 12 ? "AM" : "PM");
+      options.push({ value: pad2(hour) + ":" + pad2(minute), label: h12 + ":" + pad2(minute) + " " + suffix });
+    }
+    return options;
+  }
+
+  // Contacts: the audience picker's choice (saved lists, picked contacts or all); groups: every group.
+  function launchRecipients() {
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) return picker.count();
+    return audience === "groups" ? state.counts.groups : state.counts.contacts;
+  }
+
+  function launchPanelHtml(recipients, messageCount) {
+    const isGroups = audience === "groups";
+    const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}${tip(t("launch.subtitle"))}</h2></div></div>`;
+    if (launch.loading || (!launch.info && !launch.failed)) {
+      return head + `<div class="card-body"><div class="empty-inline">${esc(t("launch.loading"))}</div></div>`;
+    }
+    if (launch.failed) {
+      return head + `<div class="card-body"><div class="notice warning">${icon("alert")}<span>${esc(t("launch.loadFailed"))}</span></div><button type="button" class="button secondary small mt-12" data-action="launch-reload">${icon("refresh")}${esc(t("common.retry"))}</button></div>`;
+    }
+    const info = launch.info;
+    const accounts = Array.isArray(info.accounts) ? info.accounts : [];
+    const selected = launch.selected || new Set();
+    const selectedCount = accounts.filter((item) => selected.has(item.sessionId)).length;
+    let from = "";
+    if (!accounts.length) {
+      from = `<div class="notice warning">${icon("alert")}<span>${esc(t("launch.noAccounts"))}</span></div><button type="button" class="button secondary small mt-8" data-route="accounts">${icon("plus")}${esc(t("launch.addAccount"))}</button>`;
+    } else if (info.multiAccount) {
+      from = `<div class="launch-accounts" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}</label>`).join("")}</div>`;
+    } else {
+      const primary = accounts.find((item) => item.primary) || accounts[0];
+      from = `<div class="audience-row"><span>${esc(t("launch.sendsFrom"))}</span><strong dir="auto">${esc(primary.name || t("launch.unnamedAccount"))}</strong></div>`;
+    }
+    const later = launch.when === "later";
+    const schedule = later ? `<div class="launch-schedule">
+        <label class="field"><span>${esc(t("launch.day"))}</span><select class="select" id="launch-day">${launchDayOptions().map((option) => `<option value="${option.value}" ${option.value === launch.day ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
+        <label class="field"><span>${esc(t("launch.time"))}</span><select class="select" id="launch-time">${launchTimeOptions().map((option) => `<option value="${option.value}" ${option.value === launch.time ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
+        <label class="field"><span>${esc(t("launch.repeat"))}</span><select class="select" id="launch-repeat">${["once", "daily", "weekly"].map((value) => `<option value="${value}" ${value === launch.repeat ? "selected" : ""}>${esc(t("launch.repeat." + value))}</option>`).join("")}</select></label>
+      </div>
+      <p class="launch-hint">${esc(t("launch.scheduleNote"))}</p>` : "";
+    const rotateRow = messageCount >= 2 ? `<div class="launch-row"><span class="launch-label">${esc(t("launch.messages"))}</span>
+        <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.messages"))}">
+          <button type="button" role="radio" aria-checked="${launch.rotate}" class="${launch.rotate ? "active" : ""}" data-action="launch-rotate" data-value="rotate">${esc(t("launch.rotate"))}</button>
+          <button type="button" role="radio" aria-checked="${!launch.rotate}" class="${!launch.rotate ? "active" : ""}" data-action="launch-rotate" data-value="all">${esc(t("launch.sendAll"))}</button>
+        </div></div>
+        <p class="launch-hint">${esc(t(launch.rotate ? "launch.rotateHint" : "launch.sendAllHint", { count: num(messageCount) }))}</p>` : "";
+    const switchRow = !isGroups && info.multiAccount && selectedCount >= 2 ? `<label class="launch-row"><span class="launch-label">${esc(t("launch.switchEvery"))}</span>
+        <span class="launch-inline"><input class="select launch-number" id="launch-switch" type="number" min="1" max="1000" step="1" value="${launch.switchEvery}" inputmode="numeric" dir="ltr"><span class="muted">${esc(t("launch.messagesUnit"))}</span></span></label>` : "";
+    const advSent = state.advanced || {};
+    const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
+    const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
+    const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
+    const picker = window.YAJES.audiencePicker;
+    if (!isGroups && picker) {
+      picker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
+      recipients = picker.ready() ? picker.count() : recipients;
+    }
+    const to = !isGroups && picker ? `<div class="launch-section"><span class="launch-label">${esc(t("qs.to"))}</span>${picker.html()}</div>` : "";
+    return head + `<div class="card-body">
+      ${to}
+      <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
+      <div class="launch-section"><span class="launch-label">${esc(t("launch.when"))}</span>
+        <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.when"))}">
+          <button type="button" role="radio" aria-checked="${!later}" class="${!later ? "active" : ""}" data-action="launch-when" data-value="now">${icon("play")}${esc(t("launch.now"))}</button>
+          <button type="button" role="radio" aria-checked="${later}" class="${later ? "active" : ""}" data-action="launch-when" data-value="later">${icon("clock")}${esc(t("launch.later"))}</button>
+        </div>
+        ${schedule}
+      </div>
+      <details class="launch-advanced"${launch.advancedOpen ? " open" : ""}>
+        <summary>${icon("chevron")}${esc(t("launch.more"))}</summary>
+        <div class="launch-advanced-body">
+          <label class="field"><span>${esc(t("launch.name"))}</span><input type="text" id="launch-name" dir="auto" maxlength="80" value="${esc(launch.name)}" placeholder="${esc(info.defaultName || "")}"></label>
+          ${rotateRow}
+          ${switchRow}
+          ${safeRow}
+          ${skipSentRow}
+        </div>
+      </details>
+      ${blocked && (accounts.length || blocked !== t("launch.noAccounts")) ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(blocked)}</span></div>` : ""}
+      <div class="launch-go">
+        <button type="button" class="button primary" data-action="launch-start" ${blocked || launch.busy || state.running ? "disabled" : ""}>${icon(later ? "clock" : "campaigns")}${esc(t(later ? "launch.schedule" : "launch.start"))}</button>
+        <button type="button" class="button secondary" data-action="ux19-test-launch" ${messageCount ? "" : "disabled"}>${icon("message")}${esc(t("ux19.testShort"))}</button>
+      </div>
+      ${state.running ? `<p class="launch-hint">${esc(t("launch.running"))}</p>` : ""}
+    </div>`;
+  }
+
+  function startLaunch() {
+    if (launch.busy || !launch.info) return;
+    const later = launch.when === "later";
+    const payload = {
+      audience,
+      name: launch.name.trim(),
+      accounts: Array.from(launch.selected || []),
+      rotate: launch.rotate,
+      switchEvery: launch.switchEvery,
+      safeMode: launch.safeMode,
+      when: later ? "later" : "now",
+      at: later ? launch.day + "T" + launch.time : "",
+      repeat: later ? launch.repeat : "once"
+    };
+    const picker = window.YAJES.audiencePicker;
+    if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
+    // 1.0.19: who gets it, who is skipped and why, and how long it takes; Start is on that screen.
+    if (window.YAJES.ux19) window.YAJES.ux19.review(payload, { later, at: payload.at, onStart: () => sendLaunch(payload) });
+    else sendLaunch(payload);
+  }
+
+  function sendLaunch(payload) {
+    if (launch.busy) return;
+    launch.busy = true;
+    renderLaunchPanel();
+    bridge.send("campaign.start", payload).then((data) => {
+      launch.busy = false;
+      if (data && data.scheduled) {
+        logActivity("campaignScheduled");
+        const when = new Date(String(data.at || payload.at));
+        const label = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(when);
+        toast(t(data.repeat === "daily" ? "launch.scheduledDaily" : data.repeat === "weekly" ? "launch.scheduledWeekly" : "launch.scheduled", { when: label }), "success");
+        launch.audience = "";
+        render();
+      } else {
+        logActivity("campaignLaunched");
+        toast(t("launch.opened"), "success");
+        renderLaunchPanel();
+      }
+    }).catch((error) => {
+      launch.busy = false;
+      renderLaunchPanel();
+      toast(error.message || t("toast.error"), "error");
+    });
+  }
+
+  function bindLaunchInputs(event) {
+    const target = event.target;
+    if (!target || route !== "campaigns" || !target.closest("#launch-panel")) return false;
+    const accountId = target.getAttribute("data-launch-account");
+    if (accountId !== null) {
+      if (!launch.selected) launch.selected = new Set();
+      if (target.checked) launch.selected.add(accountId); else launch.selected.delete(accountId);
+      renderLaunchPanel();
+      const again = Array.from(document.querySelectorAll("[data-launch-account]")).find((input) => input.getAttribute("data-launch-account") === accountId);
+      if (again) again.focus();
+      return true;
+    }
+    switch (target.id) {
+      case "launch-day": launch.day = target.value; return true;
+      case "launch-time": launch.time = target.value; return true;
+      case "launch-repeat": launch.repeat = target.value; return true;
+      case "launch-name": launch.name = target.value; return true;
+      case "launch-safe": launch.safeMode = target.checked; return true;
+      case "launch-skip-sent": saveSkipSent(target.checked); return true;
+      case "launch-switch": {
+        const value = Math.trunc(Number(String(target.value).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+        launch.switchEvery = Number.isFinite(value) ? Math.max(1, Math.min(1000, value)) : 10;
+        return true;
+      }
+      default: return false;
+    }
+  }
+
+  // ----- 1.0.19: Send a test to me / getting-started checklist -----
+  function pickerPayload() {
+    const picker = window.YAJES.audiencePicker;
+    return audience !== "groups" && picker && picker.ready() ? picker.payload() : undefined;
+  }
+
+  function testComposer(element) {
+    if (!window.YAJES.ux19) return;
+    if (composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; }
+    // The text is saved first; the app reads the saved message, files and buttons for the test.
+    saveComposer();
+    window.YAJES.ux19.test({ audience, variant, recipients: pickerPayload() }, element);
+  }
+
+  function testLaunch(element) {
+    if (!window.YAJES.ux19) return;
+    window.YAJES.ux19.test({ audience, variant: 0, recipients: pickerPayload() }, element);
+  }
+
+  let getStarted = null;
+  let getStartedAt = 0;
+  function loadGetStarted(force) {
+    if (!bridge.available || (!force && Date.now() - getStartedAt < 15000)) return;
+    getStartedAt = Date.now();
+    bridge.send("getstarted.state", {}, 15000).then((data) => {
+      const before = JSON.stringify(getStarted);
+      getStarted = data || {};
+      if (route === "home" && before !== JSON.stringify(getStarted)) render();
+    }).catch(() => { getStartedAt = 0; });
+  }
+
+  function hideGetStarted() {
+    bridge.send("getstarted.hide", { hidden: true }).then(() => {
+      getStarted = Object.assign({}, getStarted, { hidden: true });
+      toast(t("ux19.gs.hidden"), "success");
+      if (route === "home") render();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
   function stepRow(number, done, title, description, action, iconName) {
     return `<div class="step ${done ? "done" : ""}">
       <span class="step-marker">${done ? icon("check") : number}</span>
@@ -1168,53 +2154,136 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
-  function tools() {
-    const query = toolQuery.trim().toLowerCase();
-    const categories = [
-      { id: "all", key: "tools.category.all" },
-      { id: "collect", key: "tools.category.collect" },
-      { id: "groups", key: "tools.category.groups" },
-      { id: "automate", key: "tools.category.automate" },
-      { id: "leads", key: "tools.category.leads" }
-    ];
+  // ----- ux20: Tools hub grouped by job (search ranks with the palette's bilingual finder) -----
+  // The catalog (id, title, summary, category) comes from ToolsHub.CatalogForWeb(); this only decides which
+  // job group each tool shows under. A tool missing here falls back to its own category, so new tools still show.
+  const TOOL_JOBS = [
+    { id: "collect", icon: "download", tools: ["GrabGroupMembers", "GrabActiveGroupMembers", "ContactListGrabber", "GrabChatList", "PollReport", "SavedNumbers"] },
+    { id: "groups", icon: "group", tools: ["AutoGroupJoiner", "GroupFinder", "GetWhatsAppGroupLinksfromweb", "GroupLinkVerify", "BulkGroupGenerator", "BulkAddGroupMembers"] },
+    { id: "leads", icon: "map", tools: ["GoogleMagDataExtractor", "WebsiteEmailMobileExtractor", "SocialMediaExtractor", "GoogleContactCSVGenerator", "GoogleContactsSync"] },
+    { id: "automate", icon: "bot", tools: ["WhatsAppAutoreplyBot", "AIReply", "BroadcastStudio", "Scheduler", "MessageTemplates"] },
+    { id: "safety", icon: "shield", tools: ["WhatsAppNumberFilter", "WhatsAppWarmer", "WhatsAppWarmerGroup", "SafetyCenter"] }
+  ];
+  // Tool id -> the web page it opens (mirrors YajesForm.OpenToolSwitch); used only to load a page's script when
+  // the pointer rests on its tile, so the click opens it at once. Pages still load only when they are about to open.
+  const TOOL_PAGE_ROUTES = {
+    GrabActiveGroupMembers: "active-members", ContactListGrabber: "save-contacts", GrabChatList: "chat-export", PollReport: "poll-results",
+    AutoGroupJoiner: "group-joiner", GetWhatsAppGroupLinksfromweb: "group-links", GroupFinder: "group-finder", BulkGroupGenerator: "create-groups",
+    BulkAddGroupMembers: "add-members", GroupLinkVerify: "check-links", WhatsAppAutoreplyBot: "auto-reply", WhatsAppNumberFilter: "number-checker",
+    WhatsAppWarmer: "warm-up", Scheduler: "schedules", WebsiteEmailMobileExtractor: "web-contacts", SocialMediaExtractor: "social-finder",
+    WhatsAppWarmerGroup: "group-warm-up", AIReply: "ai-reply", BroadcastStudio: "broadcast", SavedNumbers: "saved-numbers",
+    GoogleContactsSync: "google-sync", MessageTemplates: "templates", SafetyCenter: "safety"
+  };
+
+  function toolJob(tool) {
+    for (let i = 0; i < TOOL_JOBS.length; i++) if (TOOL_JOBS[i].tools.indexOf(tool.id) >= 0) return TOOL_JOBS[i].id;
+    const category = String(tool.category || "").toLowerCase();
+    return TOOL_JOBS.some((job) => job.id === category) ? category : "automate";
+  }
+
+  function toolJobOrder(tool) {
+    const job = TOOL_JOBS.find((item) => item.id === toolJob(tool));
+    const index = job ? job.tools.indexOf(tool.id) : -1;
+    return index < 0 ? 99 : index;
+  }
+
+  function jobLabel(id, long) {
+    const key = "ux20.tools.job." + id + (long ? ".title" : "");
+    const value = t(key);
+    if (value !== key) return value;
+    const old = t("tools.category." + id);
+    return old === "tools.category." + id ? id : old;
+  }
+
+  // Tools that match the search, best first. Uses the palette's finder (Arabic and English words, synonyms,
+  // Arabic letter forms); a plain text match when it is not there.
+  function searchTools(list, query) {
+    const finder = window.YAJES.search;
+    if (finder && typeof finder.score === "function") {
+      return list.map((tool) => ({ tool, score: finder.score(query, { id: tool.id, title: toolTitle(tool), sub: toolDescription(tool), keywords: (finder.keywords ? finder.keywords("tool", tool.id, tool) : "") + " " + jobLabel(toolJob(tool), true) + " " + jobLabel(toolJob(tool)) }) }))
+        .filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).map((entry) => entry.tool);
+    }
+    const lower = query.toLowerCase();
+    return list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool), jobLabel(toolJob(tool), true)].some((value) => String(value || "").toLowerCase().includes(lower)));
+  }
+
+  function toolsVisible() {
+    const query = toolQuery.trim();
     let list = state.tools.slice();
     if (toolFavoritesOnly) list = list.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    if (toolCategory !== "all") list = list.filter((tool) => String(tool.category || "").toLowerCase() === toolCategory);
-    if (query) {
-      list = list.filter((tool) => [tool.title, tool.summary, tool.category, toolTitle(tool), toolDescription(tool)].some((value) => String(value || "").toLowerCase().includes(query)));
-    }
+    if (toolCategory !== "all") list = list.filter((tool) => toolJob(tool) === toolCategory);
+    if (query) list = searchTools(list, query);
+    else list.sort((a, b) => toolJobOrder(a) - toolJobOrder(b));
+    return list;
+  }
+
+  function tools() {
+    const query = toolQuery.trim();
+    const all = state.tools;
+    if (!TOOL_JOBS.some((job) => job.id === toolCategory) && toolCategory !== "all") toolCategory = "all";
+    const list = toolsVisible();
+    const jobs = TOOL_JOBS.map((job) => Object.assign({}, job, { items: all.filter((tool) => toolJob(tool) === job.id).sort((a, b) => toolJobOrder(a) - toolJobOrder(b)) })).filter((job) => job.items.length);
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const favoritesList = state.tools.filter((tool) => favorites.indexOf(tool.id) >= 0);
-    const showSections = !toolFavoritesOnly && toolCategory === "all" && !query;
-    const cards = list.map(toolCard).join("");
-    return `<div class="page">
-      ${header("tools.title", "tools.subtitle", "")}
-      <div class="toolbar">
-        <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("tools.search"))}" autocomplete="off"></label></div>
-        <div class="toolbar-right"><button class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites">${icon("star")}${esc(t("tools.favorites"))}</button></div>
+    const favoritesList = all.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    const grouped = !toolFavoritesOnly && toolCategory === "all" && !query;
+    const chip = (id, label, count) => `<button type="button" class="category-chip ${!toolFavoritesOnly && toolCategory === id ? "active" : ""}" data-category="${id}" aria-pressed="${!toolFavoritesOnly && toolCategory === id}">${esc(label)}<span class="tools20-chip-count">${esc(num(count))}</span></button>`;
+    const strip = (label, iconName, items, kind) => items.length ? `<div class="tools20-strip ${kind}"><span class="tools20-strip-label">${icon(iconName)}${esc(label)}</span><div class="recent-tools">${items.map((tool) => `<button type="button" class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div></div>` : "";
+
+    let body;
+    if (!all.length) {
+      body = emptyState("tools", t("ux20.tools.noneTitle"), t("ux20.tools.noneBody"), "");
+    } else if (toolFavoritesOnly && !favoritesList.length) {
+      body = emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`);
+    } else if (grouped) {
+      body = `<div class="tools20-groups">${jobs.map((job) => `<section class="tools20-group" data-job="${job.id}" aria-labelledby="tools20-h-${job.id}">
+          <header class="tools20-group-head">
+            <span class="tools20-group-icon">${icon(job.icon)}</span>
+            <span class="tools20-group-copy"><h2 id="tools20-h-${job.id}">${esc(jobLabel(job.id, true))}</h2><small>${esc(t("ux20.tools.job." + job.id + ".body"))}</small></span>
+            <button type="button" class="tools20-count" data-category="${job.id}" title="${esc(t("ux20.tools.showOnly", { name: jobLabel(job.id, true) }))}">${esc(t("tools.count", { count: num(job.items.length) }))}</button>
+          </header>
+          <div class="tools20-rows">${job.items.map((tool) => toolRow(tool, false)).join("")}</div>
+        </section>`).join("")}</div>`;
+    } else if (!list.length) {
+      body = emptyState("search", t("tools.emptyTitle"), query ? t("ux20.tools.noMatch", { query: query }) : t("tools.emptyBody"),
+        `${query ? `<button class="button secondary" data-action="tools-clear-search">${icon("x")}${esc(t("ux20.tools.clearSearch"))}</button>` : ""}${toolCategory !== "all" || toolFavoritesOnly ? `<button class="button primary" data-action="tools-show-all">${esc(t("tools.all"))}</button>` : ""}`);
+    } else {
+      const heading = query ? t("ux20.tools.results") : toolFavoritesOnly ? t("tools.favorites") : jobLabel(toolCategory, true);
+      body = `<div class="section-heading"><h2>${esc(heading)}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}${query ? ` · ${esc(t("ux20.tools.enterHint"))}` : ""}</span></div>
+        <div class="tools20-results">${list.map((tool, index) => toolRow(tool, !!query, query && index === 0)).join("")}</div>`;
+    }
+
+    return `<div class="page tools20">
+      ${header("tools.title", "tools.subtitle", "", "")}
+      <div class="tools20-meta">
+        <span class="tools20-pill">${icon("tools")}${esc(t("tools.count", { count: num(all.length) }))}</span>
+        <span class="tools20-pill">${icon("layers")}${esc(t("ux20.tools.groupsCount", { count: num(jobs.length) }))}</span>
+        <span class="tools20-pill">${icon("bolt")}${esc(t("ux20.tools.oneClick"))}</span>
       </div>
-      <div class="tool-categories">
-        ${categories.map((category) => `<button class="category-chip ${!toolFavoritesOnly && toolCategory === category.id ? "active" : ""}" data-category="${category.id}">${esc(t(category.key))}</button>`).join("")}
+      <div class="toolbar tools20-toolbar">
+        <div class="toolbar-left"><label class="search-field tools20-search">${icon("search")}<input id="tool-search" type="search" value="${esc(toolQuery)}" placeholder="${esc(t("ux20.tools.searchPlaceholder"))}" aria-label="${esc(t("tools.search"))}" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label></div>
+        <div class="toolbar-right"><button type="button" class="button ${toolFavoritesOnly ? "primary" : "secondary"}" data-action="toggle-favorites" aria-pressed="${toolFavoritesOnly}">${icon("star")}${esc(t("tools.favorites"))}${favoritesList.length ? `<span class="tools20-chip-count">${esc(num(favoritesList.length))}</span>` : ""}</button></div>
       </div>
-      ${showSections && recent.length ? `<div class="section-heading"><h2>${esc(t("tools.recent"))}</h2></div><div class="recent-tools mb-16">${recent.map((tool) => `<button class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div>` : ""}
-      ${toolFavoritesOnly && !favoritesList.length ? emptyState("star", t("tools.emptyTitle"), t("tools.favoritesEmpty"), `<button class="button primary" data-action="toggle-favorites">${esc(t("tools.all"))}</button>`) : `
-        <div class="section-heading"><h2>${esc(toolFavoritesOnly ? t("tools.favorites") : toolCategory === "all" ? t("tools.all") : t("tools.category." + toolCategory))}</h2><span class="text-xs subtle">${esc(t("tools.count", { count: num(list.length) }))}</span></div>
-        ${list.length ? `<div class="tool-grid">${cards}</div>` : emptyState("search", t("tools.emptyTitle"), t("tools.emptyBody"), "")}`}
+      <div class="tool-categories" role="group" aria-label="${esc(t("ux20.tools.filterLabel"))}">
+        ${chip("all", t("tools.category.all"), all.length)}
+        ${jobs.map((job) => chip(job.id, jobLabel(job.id), job.items.length)).join("")}
+      </div>
+      ${grouped ? strip(t("tools.favorites"), "star", favoritesList.slice(0, 6), "favorites") + strip(t("tools.recent"), "clock", recent, "recent") : ""}
+      ${body}
     </div>`;
   }
 
-  function toolCard(tool) {
+  function toolRow(tool, showJob, first) {
     const favorite = favorites.indexOf(tool.id) >= 0;
     const title = toolTitle(tool);
-    return `<div class="tool-card">
-      <div class="tool-card-top">
-        <span class="tool-tile">${icon(categoryIcon(tool.category))}</span>
-        <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(t("tools.favorites"))}" aria-label="${esc(t("tools.favorites"))}" aria-pressed="${favorite}">${icon("star")}</button>
-      </div>
-      <h3>${esc(title)}</h3>
-      <p>${esc(toolDescription(tool))}</p>
-      <div class="tool-meta"><span class="tag">${esc(t("tools.category." + String(tool.category || "").toLowerCase()))}</span><span class="open-hint">${esc(t("tools.open"))}${icon("arrow")}</span></div>
-      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
+    const description = toolDescription(tool);
+    const job = toolJob(tool);
+    return `<div class="tool-row ${first ? "first-match" : ""}" data-job="${job}">
+      <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
+      <span class="tool-row-copy"><strong>${esc(title)}</strong><small title="${esc(description)}">${esc(description)}</small>${showJob ? `<em class="tools20-job-tag">${esc(jobLabel(job))}</em>` : ""}</span>
+      ${first ? `<kbd class="tools20-enter" aria-hidden="true">Enter ↵</kbd>` : ""}
+      <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(favorite ? t("ux20.tools.unstar") : t("ux20.tools.star"))}" aria-label="${esc((favorite ? t("ux20.tools.unstar") : t("ux20.tools.star")) + ": " + title)}" aria-pressed="${favorite}">${icon("star")}</button>
+      <span class="tool-row-go" aria-hidden="true">${icon("chevron")}</span>
+      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" data-tool-route="${esc(TOOL_PAGE_ROUTES[tool.id] || "")}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
 
@@ -1228,12 +2297,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function accounts() {
+    ccLoad(false);
     const list = accountsCache || [];
     const conn = connectionCopy();
     const key = connectionKey();
     const connected = key === "connected";
-    const chipKind = connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "neutral";
-    const chip = `<span class="status-chip ${chipKind}"><span class="status-dot ${key}"></span>${esc(connectionValue())}</span>`;
     const rows = list.map((account) => {
       const name = account.name || account.sessionName || "—";
       // Skip the Arabic article so "المبيعات" shows م, not ا.
@@ -1241,7 +2309,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return `<div class="account-card">
         <div class="account-avatar">${esc(letter.toUpperCase())}</div>
         <div class="account-copy"><strong><span class="truncate">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>${account.proxy ? `<small>${esc(t("accounts.proxy"))}: <bdi dir="ltr">${esc(account.proxy)}</bdi></small>` : ""}</div>
-        ${account.isDefault ? chip : ""}
+        <span class="cc-chips">${ccAccountChips(account, true)}</span>
         <div class="account-actions">
           ${account.isDefault ? "" : `<button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" aria-label="${esc(t("accounts.setDefault"))}">${icon("star")}</button>`}
           <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxyTitle"))}" aria-label="${esc(t("accounts.proxyTitle"))}">${icon("server")}</button>
@@ -1264,41 +2332,48 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
           : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}</h2>${list.length ? `<span class="text-xs subtle">${esc(t("accounts.intro"))}</span>` : ""}</div>
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}</div>
       ${body}
+      <div class="cc-tiles">
+        <button type="button" class="cc-tile" data-route="warm-up"><span class="cc-link-icon">${icon("flame")}</span><span class="cc-link-copy"><strong>${esc(t("cc.warm.accounts"))}</strong><small>${esc(t("cc.tile.warm"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-route="safety"><span class="cc-link-icon">${icon("shield")}</span><span class="cc-link-copy"><strong>${esc(t("cc.safety.open"))}</strong><small>${esc(t("cc.tile.safety"))}</small></span>${icon("chevron")}</button>
+        <button type="button" class="cc-tile" data-action="open-control-center"><span class="cc-link-icon">${icon("gauge")}</span><span class="cc-link-copy"><strong>${esc(t("cc.tab"))}</strong><small>${esc(t("cc.tile.control"))}</small></span>${icon("chevron")}</button>
+      </div>
     </div>`;
   }
 
   function contactCsv() {
     const rows = contactCsvState.rows;
+    if (!rows.length) {
+      return `<div class="page">
+        ${header("contactCsv.title", "contactCsv.subtitle", "")}
+        <div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button><button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>`)}</div>
+      </div>`;
+    }
     const named = rows.filter((row) => row.name && row.name.trim()).length;
     const missing = rows.length - named;
-    const fileLine = contactCsvState.fileName
+    const source = contactCsvState.fileName
       ? t("contactCsv.fileLoaded", { name: contactCsvState.fileName })
       : (contactCsvState.source === "paste" ? t("contactCsv.pastedSource") : t("contactCsv.notLoaded"));
-    const truncated = contactCsvState.truncated
-      ? t("contactCsv.truncated", { count: num(rows.length) })
-      : t("contactCsv.formats");
     return `<div class="page">
       ${header("contactCsv.title", "contactCsv.subtitle", `
-        <button class="button ghost" data-route="tools">${icon("arrow")}${esc(t("contactCsv.back"))}</button>
-        <button class="button secondary" data-action="contact-csv-generate" ${rows.length ? "" : "disabled"}>${icon("spark")}${esc(t("contactCsv.generate"))}</button>
         <button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>
-        <button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
+        <button class="button secondary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button>`)}
       <div class="card pad mb-16 csv-file">
-        <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name">${esc(fileLine)}</div><div class="csv-file-hint">${esc(t("contactCsv.uploadHint"))}</div></div></div>
-        <span class="text-xs subtle">${esc(truncated)}</span>
-      </div>
-      <div class="stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.rows"))}</span><span class="stat-icon">${icon("contacts")}</span></div><div class="stat-value">${num(rows.length)}</div><div class="stat-foot">${esc(t("contactCsv.rowsFoot"))}</div></div>
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.named"))}</span><span class="stat-icon">${icon("check")}</span></div><div class="stat-value">${num(named)}</div><div class="stat-foot">${esc(t("contactCsv.namedFoot"))}</div></div>
-        <div class="stat"><div class="stat-top"><span>${esc(t("contactCsv.missing"))}</span><span class="stat-icon">${icon("alert")}</span></div><div class="stat-value">${num(missing)}</div><div class="stat-foot">${esc(t("contactCsv.missingFoot"))}</div></div>
+        <div class="csv-file-main">${icon("folder")}<div><div class="csv-file-name"><bdi>${esc(source)}</bdi></div>
+          <div class="csv-file-hint">${esc(contactCsvState.truncated ? t("contactCsv.truncated", { count: num(rows.length) }) : t("contactCsv.uploadHint"))}</div></div></div>
+        <div class="csv-facts">
+          <span>${esc(t("contactCsv.factNumbers"))} <strong>${num(rows.length)}</strong></span>
+          <span>${esc(t("contactCsv.factNamed"))} <strong>${num(named)}</strong></span>
+          ${missing ? `<span class="warn">${esc(t("contactCsv.factMissing"))} <strong>${num(missing)}</strong></span>
+          <button class="button secondary small" data-action="contact-csv-generate">${icon("spark")}${esc(t("contactCsv.generate"))}</button>` : ""}
+        </div>
       </div>
       <div class="toolbar">
         <div class="toolbar-left"><label class="search-field">${icon("search")}<input id="contact-csv-search" type="search" value="${esc(contactCsvState.query)}" placeholder="${esc(t("contactCsv.search"))}" autocomplete="off"></label></div>
         <div class="toolbar-right">
-          <button class="button secondary" data-action="contact-csv-export" ${rows.length ? "" : "disabled"}>${icon("download")}${esc(t("contactCsv.export"))}</button>
-          <button class="button danger" data-action="contact-csv-clear" ${rows.length ? "" : "disabled"}>${icon("trash")}${esc(t("contactCsv.clear"))}</button>
+          <button class="icon-button danger" data-action="contact-csv-clear" title="${esc(t("contactCsv.clear"))}" aria-label="${esc(t("contactCsv.clear"))}">${icon("trash")}</button>
+          <button class="button primary" data-action="contact-csv-export">${icon("download")}${esc(t("contactCsv.export"))}</button>
         </div>
       </div>
       <div id="contact-csv-results">${contactCsvResults()}</div>
@@ -1314,9 +2389,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function contactCsvResults() {
-    if (!contactCsvState.rows.length) {
-      return `<div class="card">${emptyState("upload", t("contactCsv.empty"), t("contactCsv.emptyBody"), `<button class="button primary" data-action="contact-csv-upload">${icon("upload")}${esc(t("contactCsv.upload"))}</button><button class="button secondary" data-action="contact-csv-paste">${icon("paste")}${esc(t("contactCsv.paste"))}</button>`)}</div>`;
-    }
     const filtered = contactCsvFiltered();
     if (!filtered.length) {
       return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), "")}</div>`;
@@ -1328,14 +2400,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const slice = filtered.slice(start, start + CONTACT_CSV_PAGE_SIZE);
     const body = slice.map(({ row, index }) => `<tr>
       <td class="muted">${num(index + 1)}</td>
-      <td class="mono">${esc(row.number)}</td>
-      <td>${row.name ? esc(row.name) : `<span class="csv-name-missing">${esc(t("contactCsv.noName"))}</span>`}</td>
-      <td class="csv-row-actions"><button class="button ghost small" data-action="contact-csv-rename" data-row-index="${index}" data-row-name="${esc(row.name || "")}">${icon("compose")}${esc(t("contactCsv.rename"))}</button></td>
+      <td><bdi class="mono num" dir="ltr">${esc(window.YAJES.pasteNumbers ? window.YAJES.pasteNumbers.format(row.number) : row.number)}</bdi></td>
+      <td>${row.name ? `<bdi>${esc(row.name)}</bdi>` : `<span class="csv-name-missing">${esc(t("contactCsv.noName"))}</span>`}</td>
+      <td class="csv-row-actions"><button class="icon-button" data-action="contact-csv-rename" data-row-index="${index}" data-row-name="${esc(row.name || "")}" title="${esc(t("contactCsv.rename"))}" aria-label="${esc(t("contactCsv.rename"))}">${icon("compose")}</button></td>
     </tr>`).join("");
     return `<div class="table-wrap">
       <table>
-        <colgroup><col style="width:64px"><col style="width:34%"><col><col style="width:124px"></colgroup>
-        <thead><tr><th>${esc(t("contactCsv.index"))}</th><th>${esc(t("contactCsv.number"))}</th><th>${esc(t("contactCsv.name"))}</th><th class="align-end">${esc(t("contactCsv.edit"))}</th></tr></thead>
+        <colgroup><col style="width:64px"><col style="width:34%"><col><col style="width:64px"></colgroup>
+        <thead><tr><th>${esc(t("contactCsv.index"))}</th><th>${esc(t("contactCsv.number"))}</th><th>${esc(t("contactCsv.name"))}</th><th></th></tr></thead>
         <tbody>${body}</tbody>
       </table>
       <div class="table-footer">
@@ -1386,7 +2458,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function uploadContactCsv() {
-    bridge.send("contacts-file-pick", {}).then((data) => {
+    bridge.send("contacts-file-pick", {}, 600000).then((data) => {
       if (!data || data.cancelled) return;
       applyContactCsvSnapshot(data);
       toast(t("contactCsv.loadedToast", { count: num(contactCsvState.rows.length) }), "success");
@@ -1430,31 +2502,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function openContactCsvPaste() {
-    const body = showModal(t("contactCsv.pasteTitle"), t("contactCsv.pasteBody"), [
-      { label: t("modal.cancel") },
-      { label: t("contactCsv.pasteAction"), kind: "primary", onClick: (element) => {
-        const area = element.querySelector("#csv-paste-text");
-        const text = area ? area.value : "";
-        if (!text.trim()) {
-          toast(t("contactCsv.pasteEmpty"), "warning");
-          return false;
-        }
-        bridge.send("contacts-file-paste", { text }).then((data) => {
-          applyContactCsvSnapshot(data.snapshot || {});
-          const parts = [];
-          if (data.added) parts.push(t("contactCsv.pasteAdded", { count: num(data.added) }));
-          if (data.duplicates) parts.push(t("contactCsv.pasteDuplicates", { count: num(data.duplicates) }));
-          if (data.invalid) parts.push(t("contactCsv.pasteInvalid", { count: num(data.invalid) }));
-          toast(parts.join(" ") || t("contactCsv.pasteNoChange"), data.added ? "success" : "info");
-          closeModal();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-        return false;
-      } }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("contactCsv.pasteLabel"))}</span><textarea id="csv-paste-text" class="paste-area" placeholder="${esc(t("contactCsv.pastePlaceholder"))}" spellcheck="false"></textarea></label>
-      <p class="paste-hint">${esc(t("contactCsv.pasteHint"))}</p>`;
-    const area = document.getElementById("csv-paste-text");
-    if (area) area.focus();
+    window.YAJES.pasteNumbers.open({
+      title: t("contactCsv.pasteTitle"),
+      body: t("contactCsv.pasteBody"),
+      target: "contacts-file",
+      commit: (text) => bridge.send("contacts-file-paste", { text }, 120000),
+      done: (data) => applyContactCsvSnapshot(data.snapshot || {})
+    });
   }
 
   function renameContactCsv(element) {
@@ -1746,9 +2800,84 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </div>`;
   }
 
-  function loadReportsCampaigns() {
-    if (reportsCampaignsLoaded || reportsCampaignsLoading) return;
+  // Block list (Settings > Sending): numbers that never get a message. Replaces the old Settings window's block list.
+  let blockList = null;
+  let blockListLoading = false;
+
+  function loadBlockList(force) {
+    if ((blockList && !force) || blockListLoading) return;
+    blockListLoading = true;
+    bridge.send("blocklist.get", {}).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : [];
+    }).catch(() => {
+      blockList = [];
+    }).finally(() => {
+      blockListLoading = false;
+      if (route === "settings" && settingsTab === "sending") render();
+    });
+  }
+
+  function saveBlockList() {
+    const box = document.getElementById("blocklist-numbers");
+    if (!box) return;
+    const numbers = box.value.split(/[\s,;]+/).map((n) => latinDigits(n).replace(/[^0-9]/g, "")).filter((n) => n.length >= 5);
+    const unique = Array.from(new Set(numbers));
+    bridge.send("blocklist.save", { numbers: unique }).then((data) => {
+      blockList = Array.isArray(data && data.numbers) ? data.numbers : unique;
+      render();
+      toast(t("rel14.blockSaved", { count: blockList.length }), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function blockListCard() {
+    loadBlockList();
+    const count = blockList ? blockList.length : 0;
+    const body = blockList === null
+      ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
+        <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
+    return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
+  }
+
+  // Campaigns left unfinished by a crash, power cut or restart (crash-safe sending queue). Shown on Home and on the
+  // campaign page; "Resume" continues with the numbers not sent yet and never sends to a number twice.
+  function resumeSummary(c) {
+    let text = t("rel14.resumeSummary", { sent: num(c.sent || 0), total: num(c.total || 0), left: num(c.left || 0) });
+    if (c.interrupted > 0) text += t("rel14.resumeSep") + t("rel14.resumeInterrupted", { count: num(c.interrupted) });
+    return text;
+  }
+
+  function resumeCardsHtml() {
+    const list = Array.isArray(state.interrupted) ? state.interrupted : [];
+    if (!list.length) return "";
+    return `<section class="card resume-card"><div class="card-header"><div><h2>${esc(t("rel14.resumeTitle"))}</h2><p>${esc(t("rel14.resumeBody"))}</p></div></div><div class="card-body">${list.map((c) => `<div class="resume-row">
+        <div class="resume-copy"><strong dir="auto">${esc(c.name || t("reports.unnamedCampaign"))}</strong><small>${esc(t(c.kind === "groups" ? "run.kind.groups" : "run.kind.contacts"))} · ${esc(resumeSummary(c))}${c.at ? " · " + esc(formatDate(c.at, "auto")) : ""}</small></div>
+        <div class="resume-actions"><button type="button" class="button primary small" data-action="queue-resume" data-id="${esc(c.id)}" data-keep-primary>${icon("play")}${esc(t("rel14.resume"))}</button><button type="button" class="button ghost small" data-action="queue-discard" data-id="${esc(c.id)}">${esc(t("rel14.discard"))}</button></div>
+      </div>`).join("")}</div></section>`;
+  }
+
+  function resumeQueued(id) {
+    if (!id) return;
+    bridge.send("send-queue.resume", { id }).then(() => {
+      toast(t("rel14.resumed"), "success");
+      navigate("campaign-run");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function discardQueued(id) {
+    if (!id) return;
+    confirmAction(t("rel14.discardTitle"), t("rel14.discardBody"), t("rel14.discard"), () => {
+      bridge.send("send-queue.discard", { id }).then(() => {
+        state.interrupted = (state.interrupted || []).filter((c) => c.id !== id);
+        render();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    });
+  }
+
+  function loadReportsCampaigns(force) {
+    if ((reportsCampaignsLoaded && !force) || reportsCampaignsLoading) return;
     reportsCampaignsLoading = true;
+    reportsCampaignsAt = Date.now();
     bridge.send("broadcast.state", {}, 15000).then((data) => {
       reportsCampaigns = Array.isArray(data && data.campaigns) ? data.campaigns : [];
     }).catch(() => {
@@ -1756,7 +2885,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).finally(() => {
       reportsCampaignsLoading = false;
       reportsCampaignsLoaded = true;
-      if (route === "settings" && settingsTab === "activity") render();
+      if ((route === "settings" && (settingsTab === "activity" || settingsTab === "advanced")) || route === "home") render();
     });
   }
 
@@ -1778,12 +2907,20 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       if (!auto) toast(error.message || t("settings.updateFailed"), "error");
     }).finally(() => {
       updateCheckInFlight = false;
-      if (route === "settings" && settingsTab === "about") render();
+      if (route === "settings" && (settingsTab === "about" || settingsTab === "overview")) render();
     });
   }
 
   function installUpdate() {
     if (!updateInfo || !updateInfo.available || !updateInfo.url) return;
+    // Asked here, in the app's own dialog: the app closes, installs the update and reopens.
+    showModal(t("settings.updateConfirmTitle", { version: updateInfo.latest || "" }), t("settings.updateConfirmBody"), [
+      { label: t("common.cancel"), kind: "ghost" },
+      { label: t("settings.updateConfirmAction"), kind: "primary", onClick: () => { startUpdateDownload(); } }
+    ]);
+  }
+
+  function startUpdateDownload() {
     toast(t("settings.updateDownloading"), "info");
     bridge.send("updates.install", { url: updateInfo.url, sha256: updateInfo.sha256, version: updateInfo.latest }, 600000).then(() => {
       toast(t("settings.updateStarted"), "success");
@@ -1813,7 +2950,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     google = Object.assign({}, google, next);
     googleLoaded = true;
     if (google.connected) googleReview = false;
-    if (route === "settings" && settingsTab === "integrations") render();
+    if (route === "settings" && (settingsTab === "integrations" || settingsTab === "overview")) render();
   }
 
   function loadGoogleStatus() {
@@ -1822,6 +2959,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function handleGoogleEvent(message) {
     if (message.status) setGoogleStatus(message.status);
+    if (message.consent) googleConsentStep(message.consent.feature === "calendar" ? "calendar" : "contacts");
     if (message.progress && googleBusyModal) {
       const line = document.getElementById("google-progress");
       if (line) line.textContent = t("google.progress", { done: num(message.progress.done), total: num(message.progress.total) });
@@ -1848,15 +2986,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       chip = `<span class="badge default">${icon("check")}${esc(t("google.chipOn"))}</span>`;
       action = "";
     }
+    // 1.0.18: a feature not allowed yet is asked for the first time it is used (not an error any more).
+    const later = g.incremental !== false;
     const feature = (key, ok, iconName) => `<div class="g-feature${g.connected && ok ? " on" : ""}">
-        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : "alert") : iconName)}</span>
-        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? "google.f.missing" : "google.f." + key + "Desc"))}</small></span>
+        <span class="g-feature-icon">${icon(g.connected ? (ok ? "check" : (later ? iconName : "alert")) : iconName)}</span>
+        <span class="g-feature-copy"><strong>${esc(t("google.f." + key))}</strong><small>${esc(t(g.connected && !ok ? (later ? "google.f.later" : "google.f.missing") : "google.f." + key + "Desc"))}</small></span>
       </div>`;
-    const notice = g.needsReconnect
+    const notice = (g.needsReconnect
       ? `<div class="notice warning mt-12">${icon("alert")}<span>${esc(t("google.expiredNote"))}</span></div>`
       : googleReview && !g.connected
         ? `<div class="notice mt-12">${icon("info")}<span>${esc(t("google.review"))}</span></div>`
-        : "";
+        : "")
+      // 1.0.18: Google shows "Google hasn't verified this app" until it finishes its review; say so before the user meets it.
+      + (g.available !== false ? `<div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>` : "");
     return `<section class="card settings-card google-card">
       <div class="card-body">
         <div class="g-head">
@@ -1866,12 +3008,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </div>
         ${notice}
         <div class="g-features">
-          ${feature("contacts", g.contacts, "contacts")}
-          ${feature("calendar", g.calendar, "clock")}
+          ${feature("contacts", g.contacts || g.contactsRead, "contacts")}
+          ${feature("calendar", g.calendar, "calendar")}
           ${feature("sheets", g.sheets, "layers")}
         </div>
         <div class="g-foot">
-          <span class="g-safe">${icon("info")}<span>${esc(t("google.safe"))}</span></span>
           <span class="spacer"></span>
           <button class="text-link" data-action="google-privacy">${esc(t("google.privacy"))}</button>
           ${g.connected || g.needsReconnect ? `<button class="button ghost small danger-text" data-action="google-disconnect">${esc(t("google.disconnect"))}</button>` : ""}
@@ -1936,11 +3077,35 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     modalLayer.onclick = null;
   }
 
+  // 1.0.18: Contacts and Calendar are asked from Google the first time they are used. While Google's page is open in
+  // the browser, the busy dialog (or a toast when there is none) says what to allow, and that Google's "not verified"
+  // screen is expected for now.
+  function googleConsentStep(feature) {
+    const text = t("google.consentStep", { feature: t("google.f." + feature) });
+    if (!googleBusyModal) {
+      toast(text, "info");
+      return;
+    }
+    googleBusyModal.innerHTML = `<div class="g-busy"><span class="spinner" aria-hidden="true"></span><span id="google-progress">${esc(text)}</span></div>
+      <div class="notice mt-12 g-unverified">${icon("info")}<span>${esc(t("google.unverifiedNote"))}</span></div>
+      <div class="modal-actions"><button type="button" class="button ghost" id="google-consent-cancel">${esc(t("modal.cancel"))}</button></div>`;
+    const cancel = document.getElementById("google-consent-cancel");
+    if (cancel) cancel.addEventListener("click", () => { bridge.send("google.cancel", {}).catch(() => { }); });
+  }
+
   function googleBusyDone() {
     if (googleBusyModal) {
       googleBusyModal = null;
       closeModal();
     }
+  }
+
+  function leadsJobId() {
+    return window.YAJES.leads && window.YAJES.leads.jobId ? window.YAJES.leads.jobId() : "";
+  }
+
+  function leadsQuery() {
+    return window.YAJES.leads ? window.YAJES.leads.query() : "";
   }
 
   function openGoogleMenu(source) {
@@ -1962,7 +3127,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleSaveContacts(source) {
     if (!googleReady()) return;
     googleBusy(t("google.savingTitle"));
-    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsState.query : "" }, 900000).then((data) => {
+    bridge.send("google.contacts-save", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleContactsSaved");
       const line = (key, value, tone) => Number(value) > 0 || key === "added" ? `<div class="g-sum-row${tone ? " " + tone : ""}"><span>${esc(t("google.sum." + key))}</span><strong>${num(value)}</strong></div>` : "";
@@ -1996,7 +3161,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function googleExportSheet(source, id) {
     if (!googleReady()) return;
     googleBusy(t("google.sheetTitle"));
-    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsState.query : "", id: id || "" }, 900000).then((data) => {
+    bridge.send("google.sheets-export", { source: source, q: source === "leads" ? leadsQuery() : "", jobId: source === "leads" ? leadsJobId() : "", id: id || "" }, 900000).then((data) => {
       googleBusyDone();
       logActivity("googleSheetExported");
       toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");
@@ -2025,7 +3190,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           toast(t("google.followMissing"), "error");
           return false;
         }
-        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 120000).then(() => {
+        bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 330000).then(() => {
           logActivity("googleFollowUp");
           toast(t("google.followDone"), "success");
         }).catch((error) => toast(error.message || t("toast.error"), "error"));
@@ -2039,11 +3204,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function settingRow(title, desc, control, extraClass) {
-    return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}</strong>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
+    const keep = /\bkeep-desc\b/.test(extraClass || "");
+    return `<div class="setting-row${extraClass ? " " + extraClass : ""}"><div class="setting-copy"><strong>${esc(title)}${keep ? "" : tip(desc)}</strong>${keep && desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="setting-control">${control}</div></div>`;
   }
 
   function settingsCard(title, desc, rows, actions) {
-    const head = title ? `<div class="card-header"><div><h2>${esc(title)}</h2>${desc ? `<p>${esc(desc)}</p>` : ""}</div>${actions ? `<div class="card-actions">${actions}</div>` : ""}</div>` : "";
+    const head = title ? `<div class="card-header"><div><h2>${esc(title)}${tip(desc)}</h2></div>${actions ? `<div class="card-actions">${actions}</div>` : ""}</div>` : "";
     return `<section class="card settings-card">${head}<div class="card-body">${rows}</div></section>`;
   }
 
@@ -2051,18 +3217,301 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   }
 
+  // ----- UX 2.0: Control center (Settings › Control center, and the health chips on Accounts) -----
+  // One screen for accounts, safety and setup. Everything shown comes from the app: the connection the app already
+  // tracks (WaReadiness, through state.connection), list-accounts, warm-up.accounts (which account windows are open),
+  // warm-up.state, safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
+  // saved key) as on its own tab, so nothing is saved twice or in a new place.
+  const cc = { loading: false, loaded: false, at: 0, safety: null, warm: null, open: null, busy: false };
+
+  function ccShown() {
+    return route === "accounts" || (route === "settings" && settingsTab === "overview");
+  }
+
+  function ccRender() {
+    if (ccShown()) render();
+  }
+
+  function ccLoad(force) {
+    if (cc.loading || (!force && cc.loaded && Date.now() - cc.at < 15000)) return;
+    cc.loading = true;
+    // Deferred: this runs while a page is being drawn, and loadAccounts draws on its own.
+    setTimeout(() => {
+      if (accountsCache === null && !loadingAccounts) loadAccounts();
+      if (route === "settings" && !googleLoaded) loadGoogleStatus();
+    }, 0);
+    const quiet = (promise) => promise.then((data) => data || null, () => null);
+    const wantSafety = route === "settings";
+    Promise.all([
+      wantSafety ? quiet(bridge.send("safety.state", {}, 15000)) : Promise.resolve(cc.safety),
+      wantSafety ? quiet(bridge.send("warm-up.state", { isGroup: false }, 15000)) : Promise.resolve(cc.warm),
+      quiet(bridge.send("warm-up.accounts", {}, 15000))
+    ]).then((results) => {
+      if (results[0]) cc.safety = results[0];
+      if (results[1]) cc.warm = results[1];
+      if (results[2] && Array.isArray(results[2].accounts)) {
+        cc.open = {};
+        results[2].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
+      }
+      cc.loaded = true;
+      cc.at = Date.now();
+    }).finally(() => {
+      cc.loading = false;
+      ccRender();
+    });
+  }
+
+  function ccChip(kind, iconName, text) {
+    return `<span class="cc-chip ${kind || ""}">${iconName ? icon(iconName) : ""}<span>${esc(text)}</span></span>`;
+  }
+
+  // Health of one account: the default account is the one the app watches (connected / QR / connecting / offline);
+  // for every account, whether its WhatsApp window is open now (the same "open" the warm-up page shows).
+  function ccAccountChips(account, noProxy) {
+    const chips = [];
+    if (account.isDefault) {
+      const key = connectionKey();
+      chips.push(`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionValue())}</span></span>`);
+    }
+    if (cc.open && Object.prototype.hasOwnProperty.call(cc.open, account.sessionId || "")) {
+      chips.push(cc.open[account.sessionId] ? ccChip("", "", t("cc.accounts.open")) : ccChip("muted", "", t("cc.accounts.closed")));
+    }
+    if (account.proxy && !noProxy) chips.push(ccChip("muted", "server", t("accounts.proxy")));
+    return chips.join("");
+  }
+
+  function ccAccountLetter(name) {
+    // Skip the Arabic article so "المبيعات" shows م, not ا.
+    return (Array.from(String(name || "").trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?").toUpperCase();
+  }
+
+  function ccAccountsCard() {
+    const list = accountsCache || [];
+    const key = connectionKey();
+    const connected = key === "connected";
+    const shown = list.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)).slice(0, 4);
+    const rows = shown.map((account) => {
+      const name = account.name || account.sessionName || "—";
+      return `<div class="cc-account">
+        <span class="account-avatar">${esc(ccAccountLetter(name))}</span>
+        <span class="cc-account-copy"><strong><span class="truncate" dir="auto">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>
+          <span class="cc-chips">${ccAccountChips(account)}</span></span>
+        <button type="button" class="button ghost small" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}${esc(t("cc.accounts.openBtn"))}</button>
+      </div>`;
+    }).join("");
+    const more = list.length > shown.length ? `<div class="cc-more">${esc(t("cc.accounts.more", { count: num(list.length - shown.length) }))}</div>` : "";
+    const body = accountsCache === null
+      ? `<div class="empty-inline">${esc(t("common.loading"))}</div>`
+      : list.length
+        ? `<div class="cc-accounts">${rows}</div>${more}`
+        : `<div class="cc-empty">${icon("device")}<div><strong>${esc(t("cc.accounts.empty"))}</strong><small>${esc(t("cc.accounts.emptyBody"))}</small></div></div>`;
+    const count = list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) });
+    const headChip = !list.length ? "" : ccChip(connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "muted", "", count);
+    const connect = connected ? "" : `<button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-accounts-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("device")}</span><h2 id="cc-accounts-title">${esc(t("cc.accounts.title"))}</h2>${headChip}</header>
+      ${body}
+      <footer class="cc-card-foot">${connect}<button type="button" class="button ghost small" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="accounts">${esc(t("cc.accounts.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccSafetyCard() {
+    const adv = state.advanced || {};
+    const s = cc.safety;
+    const pace = state.campaign.pace;
+    let status = `<div class="empty-inline">${esc(t(cc.loaded ? "cc.safety.unavailable" : "common.loading"))}</div>`;
+    if (s) {
+      const paused = s.paused === true;
+      const cap = Math.max(1, Number(s.dailyCap) || 80);
+      const sent = Math.max(0, Number(s.sentToday) || 0);
+      const pct = Math.min(100, Math.round(sent / cap * 100));
+      const left = Math.max(0, cap - sent);
+      status = `<div class="cc-safety ${paused ? "paused" : "active"}">
+          <span class="cc-safety-icon">${icon(paused ? "pause" : "shield")}</span>
+          <span class="cc-safety-copy"><strong>${esc(t(paused ? "cc.safety.pausedTitle" : "cc.safety.active"))}</strong><small>${esc(t(paused ? "cc.safety.pausedBody" : "cc.safety.activeBody"))}</small></span>
+          <button type="button" class="button ${paused ? "primary" : "secondary"} small" data-action="${paused ? "cc-safety-resume" : "cc-safety-pause"}" ${cc.busy ? "disabled" : ""}>${icon(paused ? "play" : "pause")}${esc(t(paused ? "cc.safety.resume" : "cc.safety.pause"))}</button>
+        </div>
+        <div class="cc-meter" role="group" aria-label="${esc(t("cc.safety.today"))}">
+          <div class="cc-meter-top"><span>${esc(t("cc.safety.today"))}</span><strong><bdi dir="ltr">${esc(num(sent))} / ${esc(num(cap))}</bdi></strong></div>
+          <div class="cc-meter-bar${pct >= 100 ? " full" : pct >= 80 ? " high" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${sent}"><span style="width:${pct}%"></span></div>
+          <small>${esc(left ? t("cc.safety.capLeft", { count: num(left) }) : t("cc.safety.capReached"))}</small>
+        </div>`;
+    }
+    const presets = ["safe", "normal", "fast"].map((preset) => {
+      const active = pace.preset === preset;
+      const values = PACE_PRESETS[preset];
+      return `<button type="button" role="radio" aria-checked="${active}" class="cc-pace${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
+        <span class="cc-pace-icon">${icon(preset === "safe" ? "shield" : preset === "normal" ? "gauge" : "bolt")}</span>
+        <strong>${esc(paceName(preset))}</strong>
+        <small><bdi dir="ltr">${esc(num(values.waitFrom))}–${esc(num(values.waitTo))}</bdi> ${esc(t("pace.seconds"))}</small>
+      </button>`;
+    }).join("");
+    const customNote = pace.preset === "custom" ? `<div class="notice mt-8">${icon("gauge")}<span>${esc(t("pace.customActive", { detail: paceDetail(pace) }))}</span></div>` : "";
+    const rule = (id, checked, label, desc, iconName) => `<label class="cc-rule" title="${esc(desc)}"><span class="cc-rule-icon">${icon(iconName)}</span><span class="cc-rule-copy"><strong>${esc(label)}</strong><small>${esc(desc)}</small></span>${switchControl(id, checked, label)}</label>`;
+    const days = num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays);
+    return `<section class="card cc-card" aria-labelledby="cc-safety-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("shield")}</span><h2 id="cc-safety-title">${esc(t("cc.safety.title"))}</h2></header>
+      ${status}
+      <div class="cc-sub">${esc(t("cc.pace"))}</div>
+      <div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div>
+      ${customNote}
+      <div class="cc-sub">${esc(t("cc.rules"))}</div>
+      <div class="cc-rules">
+        ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
+        ${rule("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
+        ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
+      </div>
+      <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
+    </section>`;
+  }
+
+  function ccGoogleCard() {
+    const g = google;
+    let chip = ccChip("muted", "", t("cc.google.off"));
+    let sub = t("google.statusOff");
+    let action = `<button type="button" class="button secondary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.connect"))}</button>`;
+    if (!googleLoaded) { chip = ""; sub = t("common.loading"); action = ""; }
+    else if (g.available === false) { chip = ""; sub = t("google.statusUnavailable"); action = ""; }
+    else if (g.connecting) { chip = ccChip("warning", "", t("google.waiting")); sub = t("google.statusWaiting"); action = `<button type="button" class="button ghost small" data-action="google-cancel">${esc(t("modal.cancel"))}</button>`; }
+    else if (g.needsReconnect) { chip = ccChip("danger", "alert", t("google.chipExpired")); sub = t("google.statusExpired"); action = `<button type="button" class="button primary small" data-action="google-connect">${GOOGLE_LOGO}${esc(t("google.reconnect"))}</button>`; }
+    else if (g.connected) { chip = ccChip("success", "check", t("google.chipOn")); sub = g.email || t("google.statusOnNoEmail"); action = ""; }
+    const later = g.incremental !== false;
+    const feature = (key, ok) => {
+      const on = g.connected && ok;
+      const note = !g.connected ? "" : ok ? "" : later ? t("cc.google.later") : t("cc.google.missing");
+      return `<span class="cc-feature${on ? " on" : ""}" title="${esc(note || t("google.f." + key))}">${icon(on ? "check" : key === "contacts" ? "contacts" : key === "calendar" ? "calendar" : "layers")}<span>${esc(t("google.f." + key))}</span>${note ? `<small>${esc(note)}</small>` : ""}</span>`;
+    };
+    return `<section class="card cc-card" aria-labelledby="cc-google-title">
+      <header class="cc-card-head"><span class="cc-card-icon g">${GOOGLE_LOGO}</span><div class="cc-card-titles"><h2 id="cc-google-title">${esc(t("google.menu.title"))} ${betaBadge()}</h2><small dir="auto">${esc(sub)}</small></div>${chip}</header>
+      ${g.available === false ? "" : `<div class="cc-features">${feature("contacts", g.contacts || g.contactsRead)}${feature("calendar", g.calendar)}${feature("sheets", g.sheets)}</div>`}
+      <footer class="cc-card-foot">${action}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="integrations">${esc(t("cc.google.manage"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWarmCard() {
+    const w = cc.warm;
+    const list = accountsCache || [];
+    const openCount = cc.open ? Object.keys(cc.open).filter((id) => cc.open[id]).length : 0;
+    let chip = "";
+    let line = t(cc.loaded ? "cc.warm.idle" : "common.loading");
+    if (w) {
+      const active = !!(w.running || w.starting);
+      const sent = num(Number(w.sent) || 0);
+      if (active && w.paused) { chip = ccChip("warning", "pause", t("cc.warm.pausedChip")); line = t("cc.warm.paused", { sent }); }
+      else if (active) { chip = ccChip("success", "flame", t("cc.warm.runningChip")); line = t("cc.warm.running", { sent }); }
+      else { chip = ccChip("muted", "", t("cc.warm.idleChip")); line = t("cc.warm.idle"); }
+    }
+    const opened = cc.open && list.length ? `<small class="cc-line">${esc(t("cc.warm.openCount", { open: num(openCount), total: num(list.length) }))}</small>` : "";
+    const needTwo = accountsCache !== null && list.length < 2 ? `<div class="notice mt-8">${icon("info")}<span>${esc(t("cc.warm.needTwo"))}</span></div>` : "";
+    return `<section class="card cc-card" aria-labelledby="cc-warm-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("flame")}</span><h2 id="cc-warm-title">${esc(t("cc.warm.title"))}</h2>${chip}</header>
+      <p class="cc-text">${esc(t("cc.warm.body"))}</p>
+      <div class="cc-line-row"><strong>${esc(line)}</strong>${opened}</div>
+      ${needTwo}
+      <footer class="cc-card-foot"><button type="button" class="button secondary small" data-route="warm-up">${icon("flame")}${esc(t("cc.warm.accounts"))}</button><button type="button" class="button ghost small" data-route="group-warm-up">${icon("group")}${esc(t("cc.warm.groups"))}</button></footer>
+    </section>`;
+  }
+
+  function ccWorkspaceCard() {
+    const dark = prefs.theme === "dark";
+    const info = updateInfo;
+    let update = "";
+    if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
+    else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
+    else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
+    const updateButton = info && info.available
+      ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
+      : `<button type="button" class="button ghost small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
+    return `<section class="card cc-card" aria-labelledby="cc-ws-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
+      <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
+      <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
+      <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
+      <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
+    </section>`;
+  }
+
+  function ccAllSettingsCard() {
+    const items = [
+      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
+      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
+      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
+      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
+      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
+    ];
+    return `<section class="card cc-card" aria-labelledby="cc-all-title">
+      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
+      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
+    </section>`;
+  }
+
+  // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
+  function ccNextAction() {
+    if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
+    if (cc.safety && cc.safety.paused === true) return `<button type="button" class="button primary" data-action="cc-safety-resume">${icon("play")}${esc(t("cc.safety.resumeAll"))}</button>`;
+    if (updateInfo && updateInfo.available) return `<button type="button" class="button primary" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`;
+    return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
+  }
+
+  function ccStatusChips() {
+    const key = connectionKey();
+    const chips = [`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionCopy().title)}</span></span>`];
+    if (cc.safety) chips.push(cc.safety.paused ? ccChip("warning", "pause", t("cc.chip.paused")) : ccChip("success", "shield", t("cc.chip.protect")));
+    if (googleLoaded && google.available !== false) {
+      chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
+    }
+    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
+    return `<div class="cc-status" role="status">${chips.join("")}</div>`;
+  }
+
+  function controlCenterHtml() {
+    ccLoad(false);
+    return `${ccStatusChips()}
+      <div class="cc-grid">
+        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
+        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+      </div>`;
+  }
+
+  function ccSafetyToggle(pause) {
+    if (cc.busy) return;
+    cc.busy = true;
+    bridge.send(pause ? "safety.pause-all" : "safety.resume-all", {}).then((data) => {
+      if (data) cc.safety = data;
+      toast(t(pause ? "cc.safety.pausedTitle" : "cc.safety.active"), pause ? "info" : "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+      cc.busy = false;
+      ccRender();
+    });
+  }
+
+  // Settings tabs (1.0.12): General (profile, language, look) / Sending / Connections / Maps / Advanced (activity
+  // and reports) / About. Older tab ids still open the tab that now holds their content.
+  const SETTINGS_TAB_ALIASES = { appearance: "general", activity: "advanced", connections: "integrations" };
+
   function settings() {
     const tabs = [
-      { id: "general", label: t("settings.general") },
-      { id: "appearance", label: t("settings.appearance") },
-      { id: "integrations", label: t("settings.integrations"), beta: true },
-      { id: "activity", label: t("settings.activity") },
-      { id: "advanced", label: t("settings.advanced") },
-      { id: "about", label: t("settings.about") }
+      { id: "overview", label: t("cc.tab"), icon: "gauge" },
+      { id: "general", label: t("settings.general"), icon: "settings" },
+      { id: "sending", label: t("settings.tabSending"), icon: "campaigns" },
+      { id: "integrations", label: t("settings.tabConnections"), icon: "plug" },
+      { id: "maps", label: t("settings.tabMaps"), icon: "map" },
+      { id: "advanced", label: t("settings.advanced"), icon: "activity" },
+      { id: "about", label: t("settings.about"), icon: "info" }
     ];
-    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "general";
+    // feat/crm: tabs added by page scripts (YAJES.settingsTabs: { id, labelKey, icon, render, bind }), placed before About.
+    const extraSettingsTabs = (window.YAJES && window.YAJES.settingsTabs) || [];
+    extraSettingsTabs.forEach((tab) => tabs.splice(tabs.length - 1, 0, { id: tab.id, label: t(tab.labelKey), icon: tab.icon || "target" }));
+    // end feat/crm
+    settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
+    if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "overview";
     let body = "";
-    if (settingsTab === "general") {
+    let bodyClass = "";
+    const adv = state.advanced || {};
+    if (settingsTab === "overview") {
+      body = controlCenterHtml();
+      bodyClass = "cc-body";
+    } else if (settingsTab === "general") {
       const picker = `<div class="avatar-picker" id="avatar-drop" data-dropzone>
           <div class="avatar-preview">${avatarHtml()}</div>
           <div class="avatar-copy">
@@ -2076,10 +3525,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <input id="profile-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
         </div>
         <label class="field mt-16"><span>${esc(t("settings.profileName"))}</span><input id="profile-name" type="text" dir="auto" maxlength="60" value="${esc(prefs.profileName || "")}" placeholder="${esc(t("app.workspace"))}" autocomplete="name"></label>`;
-      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
-        + settingsCard("", "", settingRow(t("settings.language"), t("settings.languageDesc"),
-          `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`));
-    } else if (settingsTab === "appearance") {
       const dark = prefs.theme === "dark";
       const swatches = `<div class="accent-swatches" role="radiogroup" aria-label="${esc(t("settings.accent"))}">${ACCENTS.map((accent) => {
         const selected = accentId(prefs.accent) === accent.id;
@@ -2087,27 +3532,39 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
       }).join("")}</div>`;
       const mode = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div>`;
-      body = settingsCard("", "",
-          settingRow(t("settings.theme"), "", mode)
+      const language = `<div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div>`;
+      bodyClass = "two-col";
+      body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
+        + settingsCard(t("settings.appearance"), "",
+          settingRow(t("settings.language"), t("settings.languageDesc"), language)
+          + settingRow(t("settings.theme"), "", mode)
           + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
-          + settingRow(t("settings.compact"), t("settings.compactDesc"), switchControl("pref-compact", prefs.compact, t("settings.compact")))
-          + settingRow(t("settings.reduceMotion"), t("settings.reduceMotionDesc"), switchControl("pref-motion", prefs.reduceMotion, t("settings.reduceMotion"))))
-        + settingsCard("", "", settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
-    } else if (settingsTab === "integrations") {
-      if (!googleLoaded) loadGoogleStatus();
-      body = googleCard();
-    } else if (settingsTab === "advanced") {
-      const adv = state.advanced || {};
-      body = settingsCard(t("settings.sending"), "",
+          + settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+    } else if (settingsTab === "sending") {
+      body = paceSettingsHtml()
+        + `<div class="settings-pair">`
+        + settingsCard(t("settings.sending"), "",
           settingRow(t("settings.hideLinkPreviews"), t("settings.hideLinkPreviewsDesc"), switchControl("adv-link-previews", adv.disableLinkPreview, t("settings.hideLinkPreviews")))
-          + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"))))
+          + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
+          + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent")))
+          + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
         + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + settingsCard(t("settings.mapsSection"), "",
+        + `</div>`
+        + blockListCard();
+    } else if (extraSettingsTabs.some((tab) => tab.id === settingsTab)) { // feat/crm
+      body = extraSettingsTabs.find((tab) => tab.id === settingsTab).render();
+    } else if (settingsTab === "integrations") {
+      if (!googleLoaded) loadGoogleStatus();
+      body = settingsCard("", "",
+          settingRow(t("settings.whatsappAccounts"), t("settings.whatsappAccountsDesc"), `<button class="button secondary small" data-action="open-accounts">${icon("device")}${esc(t("settings.manageAccounts"))}</button>`))
+        + googleCard();
+    } else if (settingsTab === "maps") {
+      body = settingsCard(t("settings.mapsSection"), "",
           settingRow(t("settings.mapsLayout"), t("settings.mapsLayoutDesc"), `<select class="select" id="adv-maps-layout" aria-label="${esc(t("settings.mapsLayout"))}"><option value="1" ${Number(adv.mapsLayout) !== 2 ? "selected" : ""}>${esc(t("settings.mapsNew"))}</option><option value="2" ${Number(adv.mapsLayout) === 2 ? "selected" : ""}>${esc(t("settings.mapsClassic"))}</option></select>`)
           + settingRow(t("settings.scrollDelay"), t("settings.scrollDelayDesc"), `<div class="flex items-center gap-8"><input class="select" id="adv-scroll-delay" type="number" min="1" max="60" value="${Number(adv.scrollDelay) || 2}" style="width:74px" aria-label="${esc(t("settings.scrollDelay"))}"><span class="text-sm muted">${esc(t("settings.seconds"))}</span></div>`));
-    } else if (settingsTab === "activity") {
+    } else if (settingsTab === "advanced") {
       loadReportsCampaigns();
       const list = activity.length
         ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
@@ -2134,18 +3591,19 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         : `<button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
       const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";
       body = `<section class="card settings-card"><div class="card-body">
-          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>Yajes Plus</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
-          ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight" : "")}
+          <div class="about-head"><span class="about-mark"><img src="logo.png" alt="" draggable="false"></span><div><strong>${esc(t("app.name"))}</strong><small>${esc(t("settings.aboutText"))}</small></div></div>
+          ${settingRow(t("settings.versionLabel", { version: state.version }), updateStatus, updateButton, info && info.available ? "highlight keep-desc" : "keep-desc")}
           ${notes}
           ${settingRow(t("settings.dataFolder"), t("settings.dataFolderDesc"), `<button class="button secondary small" data-action="open-folder">${icon("folder")}${esc(t("settings.openFolder"))}</button>`)}
+          ${settingRow(t("settings.support"), t("settings.supportDesc"), `<div class="about-links"><button class="button secondary small" data-action="open-site" data-url="help">${icon("mail")}${esc(t("settings.emailSupport"))}</button><button class="button ghost small" data-action="open-site" data-url="site">${icon("globe")}${esc(t("settings.website"))}</button><button class="button ghost small" data-action="open-site" data-url="terms">${icon("doc")}${esc(t("settings.terms"))}</button></div>`)}
           ${settingRow(t("settings.webview"), "", `<span class="text-sm muted selectable" dir="ltr">${esc(state.webviewVersion || "—")}</span>`)}
         </div></section>`;
     }
     return `<div class="page narrow">
-      ${header("settings.title", "settings.subtitle", "")}
+      ${header("settings.title", "settings.subtitle", settingsTab === "overview" ? ccNextAction() : "")}
       <div class="settings-layout">
-        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
-        <div class="settings-body">${body}</div>
+        <div class="settings-nav" role="tablist">${tabs.map((tab) => `<button role="tab" aria-selected="${settingsTab === tab.id}" class="${settingsTab === tab.id ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}${esc(tab.label)}${tab.beta ? betaBadge() : ""}</button>`).join("")}</div>
+        <div class="settings-body${bodyClass ? " " + bodyClass : ""}">${body}</div>
       </div>
     </div>`;
   }
@@ -2177,14 +3635,47 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         useAvatarFile(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
       });
     }
-    [["pref-compact", "compact"], ["pref-motion", "reduceMotion"]].forEach(([id, key]) => {
-      const input = document.getElementById(id);
-      if (input) input.addEventListener("change", () => setPreference(key, !!input.checked));
-    });
     ["adv-link-previews", "adv-filter-numbers", "adv-maps-layout", "adv-scroll-delay", "adv-country-code", "adv-auto-prefix"].forEach((id) => {
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
     });
+    // feat/crm: let a page-script settings tab bind its controls.
+    const extraSettingsTab = ((window.YAJES && window.YAJES.settingsTabs) || []).find((tab) => tab.id === settingsTab);
+    if (extraSettingsTab && typeof extraSettingsTab.bind === "function") extraSettingsTab.bind();
+    const skipSent = document.getElementById("adv-skip-sent");
+    if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
+    const typing = document.getElementById("adv-typing");
+    if (typing) typing.addEventListener("change", () => saveTyping(typing.checked));
+  }
+
+  // 1.0.18: "Skip numbers already sent" (the Safety Center cooldown). Saved on its own so it never touches the other
+  // sending settings; the same switch is in Settings > Sending and in the campaign's More options.
+  function saveSkipSent(enabled) {
+    bridge.send("save-skip-sent", { enabled: !!enabled }).then((data) => {
+      state.advanced = Object.assign({}, state.advanced, { skipSent: !!(data && data.skipSent !== undefined ? data.skipSent : enabled) });
+      cc.at = 0; // the Safety Center cooldown is this same switch; read it again on the control center
+      if (route === "settings" && settingsTab === "overview") ccLoad(true);
+      toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
+      if (route === "campaigns") renderLaunchPanel();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  // 1.0.19: "typing…" before each message (off by default). Saved with the other sending settings; only this key changes.
+  function saveTyping(enabled) {
+    const adv = state.advanced || {};
+    const payload = {
+      disableLinkPreview: adv.disableLinkPreview !== false,
+      filterNumbers: adv.filterNumbers !== false,
+      mapsLayout: Number(adv.mapsLayout) || 1,
+      scrollDelay: Number(adv.scrollDelay) || 2,
+      countryCode: String(adv.countryCode || "966"),
+      autoPrefixLocalNumbers: adv.autoPrefixLocalNumbers !== false,
+      typingIndicator: !!enabled
+    };
+    bridge.send("save-advanced", payload).then(() => {
+      state.advanced = Object.assign({}, state.advanced, { typingIndicator: !!enabled });
+      toast(t(enabled ? "settings.typingOn" : "settings.typingOff"), "success");
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
   function useAvatarFile(file) {
@@ -2238,420 +3729,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return translated === key ? (tool.summary || "") : translated;
   }
 
-  function categoryIcon(category) {
-    const key = String(category || "").toLowerCase();
-    if (key === "collect") return "download";
-    if (key === "groups") return "contacts";
-    if (key === "automate") return "spark";
-    if (key === "leads") return "map";
-    return "tools";
-  }
-
-  // ---- Leads: Google Maps data pipeline with daily refresh and dedupe ----
-  const leadsState = {
-    loaded: false,
-    loading: false,
-    data: null,
-    query: "",
-    offset: 0,
-    limit: 50,
-    results: [],
-    resultsTotal: 0,
-    resultsLoaded: false,
-    resultsLoading: false,
-    searchTimer: null
+  const TOOL_ICONS = {
+    GrabGroupMembers: "group", GrabActiveGroupMembers: "activity", ContactListGrabber: "contacts", GrabChatList: "message",
+    PollReport: "poll", AutoGroupJoiner: "join", GetWhatsAppGroupLinksfromweb: "link", GroupFinder: "search",
+    BulkGroupGenerator: "group-plus", BulkAddGroupMembers: "user-plus", GroupLinkVerify: "link-check",
+    WhatsAppAutoreplyBot: "bot", WhatsAppNumberFilter: "phone-check", WhatsAppWarmer: "flame", WhatsAppWarmerGroup: "flame",
+    Scheduler: "calendar", GoogleMagDataExtractor: "map", WebsiteEmailMobileExtractor: "globe", SocialMediaExtractor: "share",
+    GoogleContactCSVGenerator: "file", AIReply: "spark", BroadcastStudio: "campaigns", SavedNumbers: "bookmark",
+    GoogleContactsSync: "refresh", MessageTemplates: "template", SafetyCenter: "shield"
   };
 
-  function leadsSnapshot() {
-    const data = leadsState.data || {};
-    return {
-      engine: data.engine || { installed: false, version: "" },
-      schedule: data.schedule || { enabled: false, time: "09:00" },
-      stats: data.stats || { places: 0, jobs: 0, runs: 0, lastSeen: "" },
-      dailyRunning: !!data.dailyRunning,
-      jobs: Array.isArray(data.jobs) ? data.jobs : []
-    };
-  }
-
-  function loadLeads(force) {
-    if (leadsState.loading || (leadsState.loaded && !force)) return;
-    leadsState.loading = true;
-    bridge.send("maps-state").then((data) => {
-      leadsState.loading = false;
-      leadsState.loaded = true;
-      leadsState.data = data.state || {};
-      if (route === "leads") renderLeadsLive();
-    }).catch((error) => {
-      leadsState.loading = false;
-      toast(error.message || t("toast.error"), "error");
-    });
-  }
-
-  function loadLeadsResults() {
-    leadsState.resultsLoading = true;
-    bridge.send("maps-results", { q: leadsState.query, offset: leadsState.offset, limit: leadsState.limit }).then((data) => {
-      leadsState.resultsLoading = false;
-      leadsState.resultsLoaded = true;
-      leadsState.results = Array.isArray(data.rows) ? data.rows : [];
-      leadsState.resultsTotal = Number(data.total) || 0;
-      updateLeadsResults();
-    }).catch((error) => {
-      leadsState.resultsLoading = false;
-      toast(error.message || t("toast.error"), "error");
-    });
-  }
-
-  function leadsDay(value) {
-    if (!value) return "";
-    const date = new Date(value);
-    return isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(locale());
-  }
-
-  function leadsDate(value) {
-    if (!value) return "";
-    try {
-      return new Date(value).toLocaleString(locale());
-    } catch (error) {
-      return String(value);
-    }
-  }
-
-  function leadsStatusLabel(status) {
-    const key = "leads.status." + (status || "idle");
-    const value = t(key);
-    return value === key ? String(status || "") : value;
-  }
-
-  function leadsStatusClass(status) {
-    if (status === "running" || status === "done") return "default";
-    if (status === "failed") return "danger";
-    return "proxy";
-  }
-
-  function leadsEngineNotice() {
-    return `<div class="notice warning">${icon("alert")}<span>${esc(t("leads.engineMissing"))}</span></div>`;
-  }
-
-  function leadsStats(snap) {
-    const stats = snap.stats;
-    return [
-      [t("leads.statPlaces"), num(stats.places), "map", "leads-results", false],
-      [t("leads.statJobs"), num(stats.jobs), "target", "leads-jobs", false],
-      [t("leads.statRuns"), num(stats.runs), "activity", "leads-jobs", false],
-      [t("leads.statLastSeen"), leadsDate(stats.lastSeen) || "—", "clock", "leads-stats", true]
-    ].map((item) => `<button class="stat" data-action="leads-scroll" data-target="${esc(item[3])}"><div class="stat-top"><span>${esc(item[0])}</span><span class="stat-icon">${icon(item[2])}</span></div><div class="stat-value${item[4] ? " stat-value-text" : ""}">${esc(item[1])}</div></button>`).join("");
-  }
-
-  function leadsProgress(job) {
-    return `<span class="badge proxy">${esc(t("leads.statFound"))} ${num(job.found)}</span>
-      <span class="badge default">${icon("check")}${esc(t("leads.statNew"))} ${num(job.inserted)}</span>
-      <span class="badge proxy">${esc(t("leads.statUpdated"))} ${num(job.updated)}</span>
-      <span class="badge proxy">${esc(t("leads.statUnchanged"))} ${num(job.unchanged)}</span>`;
-  }
-
-  function leadsQueriesSummary(job) {
-    const queries = String(job.queries || "").split("\n").filter((line) => line.trim());
-    if (!queries.length) return "";
-    return queries[0] + (queries.length > 1 ? ` +${queries.length - 1}` : "");
-  }
-
-  function leadsJobCard(job) {
-    const running = job.status === "running";
-    const canResume = ["paused", "failed", "cancelled"].indexOf(job.status) >= 0;
-    return `<div class="card job-card">
-      <div class="job-head">
-        <div class="job-title">
-          <strong>${esc(job.name)}</strong>
-          <span class="badge ${leadsStatusClass(job.status)}">${esc(leadsStatusLabel(job.status))}</span>
-          ${job.daily ? `<span class="badge default">${icon("clock")}${esc(t("leads.daily"))}</span>` : ""}
-        </div>
-        <div class="job-actions">
-          ${running
-            ? `<button class="button secondary small" data-leads-action="pause" data-job="${esc(job.id)}">${icon("pause")}${esc(t("leads.pause"))}</button>
-               <button class="button secondary small" data-leads-action="cancel" data-job="${esc(job.id)}">${icon("x")}${esc(t("leads.cancel"))}</button>`
-            : `<button class="button primary small" data-leads-action="start" data-job="${esc(job.id)}">${icon("play")}${esc(canResume ? t("leads.resume") : t("leads.start"))}</button>
-               <button class="button secondary small" data-leads-action="edit" data-job="${esc(job.id)}">${esc(t("leads.edit"))}</button>
-               <button class="button secondary small" data-leads-action="delete" data-job="${esc(job.id)}" aria-label="${esc(t("leads.delete"))}">${icon("trash")}</button>`}
-        </div>
-      </div>
-      <div class="job-meta">
-        <span>${esc(leadsQueriesSummary(job))}</span>
-        <span>${esc(t("leads.lastRun"))}: ${esc(leadsDate(job.lastRunAt) || "—")}</span>
-      </div>
-      <div class="job-progress" id="leads-progress-${esc(job.id)}">${leadsProgress(job)}</div>
-      ${job.lastError ? `<div class="job-error">${esc(job.lastError)}</div>` : ""}
-    </div>`;
-  }
-
-  function leadsJobs(snap) {
-    if (!snap.jobs.length) {
-      return `<div class="card pad"><div class="empty-inline">${esc(t("leads.jobsEmpty"))}</div><button class="button primary small" data-leads-action="new">${icon("plus")}${esc(t("leads.newJob"))}</button></div>`;
-    }
-    return snap.jobs.map(leadsJobCard).join("");
-  }
-
-  function leadsResultsTable() {
-    if (leadsState.resultsLoading && !leadsState.results.length) {
-      return `<div class="empty-inline">${esc(t("leads.loading"))}</div>`;
-    }
-    if (!leadsState.results.length) {
-      return `<div class="empty-inline">${esc(t("leads.resultsEmpty"))}</div>`;
-    }
-    const rows = leadsState.results.map((row) => `<tr>
-      <td><div class="cell-main"><span class="row-avatar">${esc((row.title || "#").charAt(0).toUpperCase())}</span><span class="cell-name">${esc(row.title)}</span>${row.phone ? `<button class="icon-button small g-follow" data-action="google-follow" data-name="${esc(row.title || "")}" data-phone="${esc(row.phone)}" title="${esc(t("google.followTip"))}" aria-label="${esc(t("google.followTip"))}">${icon("clock")}</button>` : ""}</div><div class="subtle">${esc(row.category || "")}</div></td>
-      <td><span class="mono num cell-clip" dir="ltr" title="${esc(row.phone || "")}">${esc(row.phone || "—")}</span></td>
-      <td><span class="mono cell-clip" title="${esc(row.website || "")}">${esc(row.website || "—")}</span></td>
-      <td class="cell-wrap">${esc(row.address || "")}</td>
-      <td>${row.rating ? `<span class="badge default">${icon("star")}${esc(row.rating)}</span>` : "—"}</td>
-      <td><span class="subtle nowrap" dir="ltr">${esc(leadsDay(row.lastSeen))}</span></td>
-    </tr>`).join("");
-    const from = leadsState.offset + 1;
-    const to = Math.min(leadsState.offset + leadsState.limit, leadsState.resultsTotal);
-    return `<table>
-      <colgroup><col style="width:24%"><col style="width:14%"><col style="width:19%"><col style="width:25%"><col style="width:8%"><col style="width:10%"></colgroup>
-      <thead><tr>
-        <th>${esc(t("leads.colBusiness"))}</th>
-        <th>${esc(t("leads.colPhone"))}</th>
-        <th>${esc(t("leads.colWebsite"))}</th>
-        <th>${esc(t("leads.colAddress"))}</th>
-        <th>${esc(t("leads.colRating"))}</th>
-        <th>${esc(t("leads.colLastSeen"))}</th>
-      </tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <div class="table-footer">
-      <span>${esc(t("leads.resultsCount", { from: num(from), to: num(to), total: num(leadsState.resultsTotal) }))}</span>
-      <div class="pager">
-        <button class="button secondary small" data-leads-action="prev" ${leadsState.offset === 0 ? "disabled" : ""}>${esc(t("leads.prev"))}</button>
-        <button class="button secondary small" data-leads-action="next" ${to >= leadsState.resultsTotal ? "disabled" : ""}>${esc(t("leads.next"))}</button>
-      </div>
-    </div>`;
-  }
-
-  function updateLeadsResults() {
-    const host = document.getElementById("leads-results");
-    if (host) host.innerHTML = leadsResultsTable();
-  }
-
-  function renderLeadsLive() {
-    if (route !== "leads") return;
-    const heading = document.querySelector("#content .page-header h1");
-    if (heading) heading.textContent = t("leads.title");
-    const subtitle = document.querySelector("#content .page-header p");
-    if (subtitle) subtitle.textContent = t("leads.subtitle");
-    const snap = leadsSnapshot();
-    const stats = document.getElementById("leads-stats");
-    if (stats) stats.innerHTML = leadsStats(snap);
-    const jobs = document.getElementById("leads-jobs");
-    if (jobs) jobs.innerHTML = leadsJobs(snap);
-    const engine = document.getElementById("leads-engine");
-    if (engine) engine.innerHTML = snap.engine.installed ? "" : leadsEngineNotice();
-    const enabled = document.getElementById("leads-schedule-enabled");
-    if (enabled && document.activeElement !== enabled) enabled.checked = snap.schedule.enabled;
-    const time = document.getElementById("leads-schedule-time");
-    if (time && document.activeElement !== time) time.value = snap.schedule.time;
-    const running = document.getElementById("leads-daily-running");
-    if (running) running.innerHTML = snap.dailyRunning ? `<span class="badge default">${esc(t("leads.dailyRunning"))}</span>` : "";
-  }
-
-  function leads() {
-    const snap = leadsSnapshot();
-    return `<div class="page">
-      ${header("leads.title", "leads.subtitle", `
-        ${window.YAJES.toolPages["maps-plus"] ? `<button class="button secondary" data-action="maps-plus-open" title="${esc(t("mapsPlus.openTip"))}">${icon("layers")}${esc(t("mapsPlus.open"))}</button>` /* feat/maps (1.1.0) */ : ""}
-        <button class="button secondary" data-leads-action="refresh">${icon("refresh")}${esc(t("leads.refresh"))}</button>
-        <button class="button primary" data-leads-action="new">${icon("plus")}${esc(t("leads.newJob"))}</button>`)}
-      <div id="leads-engine">${snap.engine.installed ? "" : leadsEngineNotice()}</div>
-      <div class="stat-grid" id="leads-stats">${leadsStats(snap)}</div>
-      <div class="card leads-schedule">
-        <div class="card-header"><div><h2>${esc(t("leads.scheduleTitle"))}</h2><p>${esc(t("leads.scheduleDesc"))}</p></div>
-          <label class="switch"><input id="leads-schedule-enabled" type="checkbox" ${snap.schedule.enabled ? "checked" : ""}><span></span></label>
-        </div>
-        <div class="card-body leads-schedule-body">
-          <label class="field"><span>${esc(t("leads.scheduleTime"))}</span><input id="leads-schedule-time" type="time" value="${esc(snap.schedule.time)}"></label>
-          <span id="leads-daily-running">${snap.dailyRunning ? `<span class="badge default">${esc(t("leads.dailyRunning"))}</span>` : ""}</span>
-          <span class="subtle">${esc(t("leads.scheduleHint"))}</span>
-        </div>
-      </div>
-      <div class="section-head"><div><h2>${esc(t("leads.jobsTitle"))}</h2><p>${esc(t("leads.jobsSubtitle"))}</p></div></div>
-      <div class="job-grid" id="leads-jobs">${leadsJobs(snap)}</div>
-      <div class="section-head"><div><h2>${esc(t("leads.resultsTitle"))}</h2><p>${esc(t("leads.resultsSubtitle"))}</p></div>
-        <div class="toolbar-right">
-          <label class="search-field">${icon("search")}<input id="leads-results-search" type="search" value="${esc(leadsState.query)}" placeholder="${esc(t("leads.resultsSearch"))}" autocomplete="off"></label>
-          <button class="button secondary small" data-leads-action="to-contacts">${icon("contacts")}${esc(t("leads.toContacts"))}</button>
-          <button class="button secondary small" data-leads-action="export">${icon("download")}${esc(t("leads.export"))}</button>
-          <button class="button secondary small g-button" data-leads-action="google" title="${esc(t("google.menuTipLeads"))}">${GOOGLE_LOGO}Google</button>
-        </div>
-      </div>
-      <div class="table-wrap" id="leads-results">${leadsResultsTable()}</div>
-    </div>`;
-  }
-
-  function bindLeads() {
-    const search = document.getElementById("leads-results-search");
-    if (search) {
-      search.addEventListener("input", () => {
-        leadsState.query = search.value;
-        clearTimeout(leadsState.searchTimer);
-        leadsState.searchTimer = setTimeout(() => {
-          leadsState.offset = 0;
-          loadLeadsResults();
-        }, 350);
-      });
-    }
-    const enabled = document.getElementById("leads-schedule-enabled");
-    const time = document.getElementById("leads-schedule-time");
-    const saveSchedule = () => {
-      bridge.send("maps-schedule-set", { enabled: !!(enabled && enabled.checked), time: (time && time.value) || "09:00" }).then((data) => {
-        leadsState.data = data.state || leadsState.data;
-        renderLeadsLive();
-        toast(t("leads.scheduleSaved"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    };
-    if (enabled) enabled.addEventListener("change", saveSchedule);
-    if (time) time.addEventListener("change", saveSchedule);
-  }
-
-  function openLeadsJobModal(job) {
-    const body = showModal(job ? t("leads.editTitle") : t("leads.newTitle"), t("leads.formHint"), [
-      { label: t("modal.cancel") },
-      { label: t("leads.save"), kind: "primary", onClick: (element) => saveLeadsJob(element, job) }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("leads.formQueries"))}</span><textarea id="leads-job-queries" rows="5" placeholder="${esc(t("leads.formQueriesPlaceholder"))}">${esc(job ? job.queries : "")}</textarea></label>
-      <details class="advanced-box">
-        <summary>${esc(t("common.advanced"))}</summary>
-        <div class="field-grid">
-          <label class="field"><span>${esc(t("leads.formName"))}</span><input id="leads-job-name" type="text" maxlength="80" value="${esc(job ? job.name : "")}"></label>
-          <label class="field"><span>${esc(t("leads.formLang"))}</span><select id="leads-job-lang"><option value="en" ${!job || job.lang !== "ar" ? "selected" : ""}>English</option><option value="ar" ${job && job.lang === "ar" ? "selected" : ""}>العربية</option></select></label>
-        </div>
-        <div class="field-grid">
-          <label class="field"><span>${esc(t("leads.formDepth"))}</span><input id="leads-job-depth" type="number" min="1" max="200" value="${job ? Number(job.depth) || 10 : 10}"></label>
-          <div class="field">
-            <span>${esc(t("leads.formOptions"))}</span>
-            <label class="check-row"><input id="leads-job-email" type="checkbox" ${job && job.email ? "checked" : ""}><span>${esc(t("leads.formEmail"))}</span></label>
-            <label class="check-row"><input id="leads-job-daily" type="checkbox" ${job && job.daily ? "checked" : ""}><span>${esc(t("leads.formDaily"))}</span></label>
-          </div>
-        </div>
-      </details>`;
-    const queries = document.getElementById("leads-job-queries");
-    if (queries) queries.focus();
-  }
-
-  function saveLeadsJob(element, job) {
-    const value = (id) => {
-      const input = element.querySelector("#" + id);
-      return input ? input.value : "";
-    };
-    const checked = (id) => {
-      const input = element.querySelector("#" + id);
-      return !!(input && input.checked);
-    };
-    const payload = {
-      id: job ? job.id : "",
-      name: value("leads-job-name"),
-      queries: value("leads-job-queries"),
-      depth: value("leads-job-depth") === "" ? 10 : Number(value("leads-job-depth")),
-      lang: value("leads-job-lang") || "en",
-      email: checked("leads-job-email"),
-      daily: checked("leads-job-daily")
-    };
-    if (!payload.queries.trim()) {
-      toast(t("leads.queriesRequired"), "error");
-      return false;
-    }
-    bridge.send("maps-save-job", payload).then((data) => {
-      leadsState.data = data.state || leadsState.data;
-      renderLeadsLive();
-      toast(t("leads.saved"), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    return true;
-  }
-
-  function handleLeadsAction(action, element) {
-    const jobId = element.getAttribute("data-job") || "";
-    const findJob = () => leadsSnapshot().jobs.find((item) => item.id === jobId);
-    if (action === "refresh") {
-      loadLeads(true);
-      loadLeadsResults();
-      return;
-    }
-    if (action === "new" || action === "edit") {
-      if (action === "edit" && !findJob()) return;
-      openLeadsJobModal(action === "edit" ? findJob() : null);
-      return;
-    }
-    if (action === "delete") {
-      const job = findJob();
-      if (!job) return;
-      confirmAction(t("leads.deleteTitle"), t("leads.deleteBody", { name: job.name }), t("leads.delete"), () => {
-        bridge.send("maps-delete-job", { id: jobId }).then((data) => {
-          leadsState.data = data.state || leadsState.data;
-          renderLeadsLive();
-          toast(t("leads.deleted"), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      });
-      return;
-    }
-    if (action === "start" || action === "pause" || action === "cancel") {
-      if (!findJob()) return;
-      const type = action === "start" ? "maps-start" : action === "pause" ? "maps-pause" : "maps-cancel";
-      bridge.send(type, { id: jobId }).then((data) => {
-        if (data.state) {
-          leadsState.data = data.state;
-          renderLeadsLive();
-        }
-        if (action === "start") toast(data.resumed ? t("leads.resumedToast") : t("leads.startedToast"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      return;
-    }
-    if (action === "prev") {
-      leadsState.offset = Math.max(0, leadsState.offset - leadsState.limit);
-      loadLeadsResults();
-      return;
-    }
-    if (action === "next") {
-      leadsState.offset += leadsState.limit;
-      loadLeadsResults();
-      return;
-    }
-    if (action === "to-contacts") {
-      bridge.send("maps-to-contacts", { q: leadsState.query }).then((data) => {
-        toast(t("leads.toContactsDone", { count: num(data.added || 0) }), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-      return;
-    }
-    if (action === "google") {
-      openGoogleMenu("leads");
-      return;
-    }
-    if (action === "export") {
-      bridge.send("maps-export", { q: leadsState.query }).then((data) => {
-        if (data && data.cancelled) return;
-        toast(t("leads.exported", { count: num((data && data.count) || 0) }), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
-    }
-  }
-
-  function handleMapsEvent(message) {
-    const jobs = leadsState.data && Array.isArray(leadsState.data.jobs) ? leadsState.data.jobs : [];
-    const job = jobs.find((item) => item.id === message.jobId);
-    if (job) {
-      job.status = message.status || job.status;
-      job.found = Number(message.found) || 0;
-      job.inserted = Number(message.inserted) || 0;
-      job.updated = Number(message.updated) || 0;
-      job.unchanged = Number(message.unchanged) || 0;
-      if (message.error) job.lastError = message.error;
-      const progress = document.getElementById("leads-progress-" + job.id);
-      if (progress) progress.innerHTML = leadsProgress(job);
-    }
-    if (message.kind === "finished") {
-      loadLeads(true);
-      leadsState.resultsLoaded = false;
-      loadLeadsResults();
-      if (message.status === "done") toast(t("leads.finishedToast", { count: num(message.inserted) }), "success");
-      else if (message.status === "failed") toast(message.error || t("toast.error"), "error");
-    }
+  function categoryIcon(category, toolId) {
+    if (toolId && TOOL_ICONS[toolId]) return TOOL_ICONS[toolId];
+    const key = String(category || "").toLowerCase();
+    if (key === "collect") return "download";
+    if (key === "groups") return "group";
+    if (key === "automate") return "bolt";
+    if (key === "leads") return "map";
+    return "tools";
   }
 
   function navigate(nextRoute) {
@@ -2670,6 +3765,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function closeMobileNav() {
+    const entry = layerStack.find((item) => item.element === nav);
+    if (entry) { entry.focusBefore = null; entry.close("close"); }
     nav.classList.remove("open");
   }
 
@@ -2691,33 +3788,103 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     setTimeout(() => { if (card.parentNode) card.remove(); }, 4600);
   }
 
-  function showModal(title, body, actions) {
-    modalFocusBefore = document.activeElement;
-    modalLayer.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-head"><h3 id="modal-title">${esc(title)}</h3><p>${esc(body)}</p></div>
+  let modalCloseLayer = null;
+  // ---- First-run welcome -----------------------------------------------------------------------------
+  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): the five steps of
+  // the getting-started checklist on Home (1.0.19), each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
+  const ONBOARDING_KEY = "yajes.onboarding.v1";
+  function maybeShowOnboarding() {
+    if (route !== "home" || state.running) return;
+    let seen = true;
+    try { seen = !!localStorage.getItem(ONBOARDING_KEY); } catch (error) { }
+    if (seen) return;
+    const fresh = !state.counts.contacts && !state.counts.groups && connectionKey() !== "connected";
+    try { localStorage.setItem(ONBOARDING_KEY, fresh ? "shown" : "skipped-existing"); } catch (error) { }
+    if (!fresh) return;
+    const steps = [
+      { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
+      { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
+      { icon: "template", title: "onboarding.template.title", body: "onboarding.template.body", button: "ux19.gs.templateGo", run: () => navigate("templates") },
+      { icon: "message", title: "onboarding.test.title", body: "onboarding.test.body", button: "ux19.gs.testGo", run: () => navigate("composer") },
+      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "ux19.gs.campaignGo", run: () => navigate("campaigns") }
+    ];
+    // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
+    let chosen = false;
+    const runStep = (step) => { chosen = true; closeModal(); step.run(); };
+    // 1.0.20: the main button goes straight to the one-screen Send page (numbers + message + Send); WhatsApp connects
+    // there when Send is pressed. The five steps stay listed for anyone who wants the guided setup.
+    const body = showModal(t("onboarding.title"), t("onboarding.subtitle"), [
+      { label: t("onboarding.skip"), kind: "ghost" },
+      { label: t("send20.welcomeGo"), kind: "primary", onClick: () => { runStep({ run: () => navigate("quick-send") }); return false; } }
+    ], { onClose: () => { if (!chosen && window.YAJES.tour) window.YAJES.tour.onRender(route, state.language); } });
+    body.innerHTML = `<ol class="onboarding-steps">${steps.map((step, index) => `<li class="onboarding-step">
+        <span class="onboarding-mark">${num(index + 1)}</span>
+        <span class="onboarding-copy"><strong>${esc(t(step.title))}</strong><small>${esc(t(step.body))}</small></span>
+        <button type="button" class="button secondary small" data-onboarding-step="${index}">${icon(step.icon)}${esc(t(step.button))}</button>
+      </li>`).join("")}</ol>`;
+    body.querySelectorAll("[data-onboarding-step]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        runStep(steps[Number(button.getAttribute("data-onboarding-step"))]);
+      });
+    });
+  }
+
+  function showModal(title, body, actions, options) {
+    const opts = options || {};
+    // A modal opened from another modal replaces it; focus still returns to what opened the first one.
+    const focusBefore = modalLayer.classList.contains("open") ? modalFocusBefore : document.activeElement;
+    if (modalCloseLayer) { const close = modalCloseLayer; modalCloseLayer = null; close("replace"); }
+    modalFocusBefore = focusBefore;
+    const list = Array.isArray(actions) ? actions : [];
+    modalLayer.innerHTML = `<div class="modal${opts.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="modal-title"${body ? ' aria-describedby="modal-desc"' : ""}>
+      <div class="modal-head"><div><h3 id="modal-title">${esc(title)}</h3>${body ? `<p id="modal-desc">${esc(body)}</p>` : ""}</div>
+        <button type="button" class="icon-button modal-close" data-modal-close aria-label="${esc(t("common.close"))}">${icon("x")}</button></div>
       <div class="modal-body" id="modal-body"></div>
-      <div class="modal-actions">${actions.map((action, index) => `<button class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>
+      ${list.length ? `<div class="modal-actions">${list.map((action, index) => `<button type="button" class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>` : ""}
     </div>`;
     modalLayer.classList.add("open");
     modalLayer.querySelectorAll("[data-modal-index]").forEach((button) => {
       button.addEventListener("click", () => {
-        const action = actions[Number(button.getAttribute("data-modal-index"))];
+        const action = list[Number(button.getAttribute("data-modal-index"))];
         const bodyElement = document.getElementById("modal-body");
         if (action.onClick && action.onClick(bodyElement) === false) return;
         closeModal();
       });
     });
-    modalLayer.onclick = (event) => { if (event.target === modalLayer) closeModal(); };
-    modalLayer.onkeydown = (event) => trapFocus(modalLayer, event);
+    modalLayer.querySelector("[data-modal-close]").addEventListener("click", () => closeModal());
+    modalLayer.onclick = null;
+    modalLayer.onkeydown = (event) => {
+      trapFocus(modalLayer, event);
+      // Enter in a single-line field runs the primary action.
+      if (event.key === "Enter" && event.target && event.target.tagName === "INPUT" && !event.isComposing) {
+        const primary = modalLayer.querySelector(".modal-actions .button.primary:not([disabled])");
+        if (primary) { event.preventDefault(); primary.click(); }
+      }
+    };
+    modalCloseLayer = openLayer(modalLayer, {
+      backdrop: modalLayer,
+      focusBefore: focusBefore,
+      onClose: (reason) => {
+        modalCloseLayer = null;
+        if (reason === "replace") return;
+        modalLayer.classList.remove("open");
+        modalLayer.innerHTML = "";
+        modalLayer.onkeydown = null;
+        modalFocusBefore = null;
+        if (typeof opts.onClose === "function") opts.onClose(reason);
+      }
+    });
     requestAnimationFrame(() => {
       if (modalLayer.contains(document.activeElement)) return;
-      const target = modalLayer.querySelector("input, button");
+      const target = modalLayer.querySelector(".modal-body input:not([type=hidden]), .modal-body textarea, .modal-body select, .modal-actions .button.primary, .modal-actions .button");
       if (target) target.focus();
     });
     return document.getElementById("modal-body");
   }
 
   function closeModal() {
+    if (modalCloseLayer) { modalCloseLayer("close"); return; }
     modalLayer.classList.remove("open");
     modalLayer.innerHTML = "";
     modalLayer.onkeydown = null;
@@ -2753,6 +3920,415 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     try { element.focus(); } catch (error) {}
   }
 
+  // ---- Layers -------------------------------------------------------------------------------------------
+  // Every dialog and popover is a layer: Esc closes the top one, a click outside it closes it, and focus goes
+  // back to whatever opened it. Pages use YAJES.ui.layer(...) / YAJES.ui.popover(...) instead of their own code.
+  const layerStack = [];
+  function openLayer(element, options) {
+    const opts = options || {};
+    const existing = layerStack.find((entry) => entry.element === element);
+    if (existing) return existing.close;
+    const entry = {
+      element: element,
+      trigger: opts.trigger || null,
+      onClose: typeof opts.onClose === "function" ? opts.onClose : null,
+      // Modal layers close on their own backdrop; popovers close on any click outside them and their trigger.
+      backdrop: opts.backdrop || null,
+      focusBefore: opts.returnFocus === false ? null : (opts.focusBefore || document.activeElement),
+      closed: false
+    };
+    entry.close = (reason) => closeLayerEntry(entry, reason);
+    layerStack.push(entry);
+    return entry.close;
+  }
+  function closeLayerEntry(entry, reason) {
+    if (!entry || entry.closed) return;
+    entry.closed = true;
+    const index = layerStack.indexOf(entry);
+    if (index >= 0) layerStack.splice(index, 1);
+    try { if (entry.onClose) entry.onClose(reason || "close"); } catch (error) { }
+    // Only take focus back when it was inside the layer (or nowhere); a click outside keeps its own focus.
+    const active = document.activeElement;
+    if (reason === "replace") return;
+    if (reason !== "outside" || !active || active === document.body || (entry.element && entry.element.contains(active))) {
+      restoreFocus(entry.focusBefore || entry.trigger);
+    }
+  }
+  function topLayer() {
+    for (let i = layerStack.length - 1; i >= 0; i--) {
+      const entry = layerStack[i];
+      if (entry.element && document.contains(entry.element)) return entry;
+      layerStack.splice(i, 1);
+    }
+    return null;
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const entry = topLayer();
+    if (!entry) return;
+    const target = event.target;
+    if (entry.backdrop) {
+      if (target === entry.backdrop) entry.close("outside");
+      return;
+    }
+    if (entry.element.contains(target) || (entry.trigger && entry.trigger.contains(target))) return;
+    entry.close("outside");
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const entry = topLayer();
+    if (!entry) return;
+    event.preventDefault();
+    event.stopPropagation();
+    entry.close("escape");
+  }, true);
+
+  // A popover panel that belongs to a trigger button. Toggles on the trigger, arrow keys move through a grid or
+  // list of buttons inside it, Esc / click outside close it and focus returns to the trigger.
+  function popover(trigger, panel, options) {
+    if (!trigger || !panel) return null;
+    const opts = options || {};
+    const open = panel.classList.contains("open");
+    const entry = layerStack.find((item) => item.element === panel);
+    if (open || entry) {
+      if (entry) entry.close("toggle"); else panel.classList.remove("open");
+      return null;
+    }
+    panel.classList.add("open");
+    trigger.setAttribute("aria-expanded", "true");
+    const close = openLayer(panel, {
+      trigger: trigger,
+      focusBefore: trigger,
+      onClose: (reason) => {
+        panel.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+        if (opts.onClose) opts.onClose(reason);
+      }
+    });
+    if (opts.focus !== false) {
+      const first = panel.querySelector("button:not([disabled]), input, [tabindex='0']");
+      if (first) requestAnimationFrame(() => first.focus());
+    }
+    return close;
+  }
+  // Arrow-key movement inside [data-grid-nav] containers (emoji grid, menus).
+  document.addEventListener("keydown", (event) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].indexOf(event.key) < 0) return;
+    const grid = event.target && event.target.closest && event.target.closest("[data-grid-nav]");
+    if (!grid || event.target.tagName !== "BUTTON") return;
+    const items = Array.from(grid.querySelectorAll("button:not([disabled])"));
+    const index = items.indexOf(event.target);
+    if (index < 0) return;
+    const columns = Math.max(1, Number(grid.getAttribute("data-grid-nav")) || 1);
+    const rtl = document.documentElement.dir === "rtl";
+    let next = index;
+    if (event.key === "ArrowRight") next = index + (rtl ? -1 : 1);
+    else if (event.key === "ArrowLeft") next = index + (rtl ? 1 : -1);
+    else if (event.key === "ArrowDown") next = index + columns;
+    else if (event.key === "ArrowUp") next = index - columns;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    if (next < 0 || next >= items.length) return;
+    event.preventDefault();
+    items[next].focus();
+  });
+
+  // ---- Digits and typed fields ----------------------------------------------------------------------------
+  // WebView2 follows the Windows locale, so native number/time/date inputs can show Arabic-Indic digits in an
+  // English interface. Every such input is turned into a plain text field that accepts both digit sets, shows
+  // Latin digits and still returns the same value format the native input would (".value" is unchanged for pages).
+  function latinDigits(value) {
+    return String(value == null ? "" : value)
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+      .replace(/\u066B/g, ".").replace(/\u066C/g, ",").replace(/[\u200E\u200F\u061C\u2066-\u2069]/g, "");
+  }
+  function parseTimeText(text) {
+    let s = latinDigits(text).trim().toLowerCase();
+    if (!s) return "";
+    const pm = /(pm|p\.m\.|م|مساء)/.test(s);
+    const am = /(am|a\.m\.|ص|صباح)/.test(s);
+    s = s.replace(/[^0-9:.]/g, "");
+    let hours;
+    let minutes;
+    const parts = s.split(/[:.]/).filter((part) => part !== "");
+    if (parts.length >= 2) { hours = Number(parts[0]); minutes = Number(parts[1]); }
+    else if (/^\d{3,4}$/.test(s)) { hours = Number(s.slice(0, s.length - 2)); minutes = Number(s.slice(-2)); }
+    else if (/^\d{1,2}$/.test(s)) { hours = Number(s); minutes = 0; }
+    else return "";
+    if (pm && hours < 12) hours += 12;
+    if (am && hours === 12) hours = 0;
+    if (!(hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59)) return "";
+    return pad2(hours) + ":" + pad2(minutes);
+  }
+  function parseDateText(text) {
+    const s = latinDigits(text).trim();
+    if (!s) return "";
+    let match = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    let year; let month; let day;
+    if (match) { year = +match[1]; month = +match[2]; day = +match[3]; }
+    else if ((match = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) { day = +match[1]; month = +match[2]; year = +match[3]; }
+    else return "";
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return "";
+    return year + "-" + pad2(month) + "-" + pad2(day);
+  }
+  function parseNumberText(text) {
+    let s = latinDigits(text).replace(/[,\s]/g, "").trim();
+    if (!s) return "";
+    const negative = s.startsWith("-");
+    s = s.replace(/[^0-9.]/g, "");
+    const dot = s.indexOf(".");
+    if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "");
+    if (!s || s === ".") return "";
+    return (negative ? "-" : "") + s;
+  }
+  const FIELD_KINDS = ["number", "time", "date", "datetime-local"];
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  function fieldCanonical(kind, raw) {
+    if (kind === "number") return parseNumberText(raw);
+    if (kind === "time") return parseTimeText(raw);
+    if (kind === "date") return parseDateText(raw);
+    const s = latinDigits(raw).trim().replace("T", " ");
+    const match = s.match(/^(\S+)\s+(\S+.*)$/);
+    if (!match) return "";
+    const date = parseDateText(match[1]);
+    const time = parseTimeText(match[2]);
+    return date && time ? date + "T" + time : "";
+  }
+  function fieldDisplay(kind, value) {
+    const text = latinDigits(value);
+    if (kind === "datetime-local") return text.replace("T", " ");
+    return text;
+  }
+  function clampNumber(input, value) {
+    if (value === "") return value;
+    let number = Number(value);
+    if (!Number.isFinite(number)) return "";
+    const min = input.getAttribute("min");
+    const max = input.getAttribute("max");
+    const step = input.getAttribute("step");
+    if (min !== null && min !== "" && number < Number(min)) number = Number(min);
+    if (max !== null && max !== "" && number > Number(max)) number = Number(max);
+    if (!step || step === "1" || /^\d+$/.test(step)) number = Math.round(number);
+    const decimals = step && step.indexOf(".") >= 0 ? step.split(".")[1].length : 0;
+    return decimals ? String(Number(number.toFixed(decimals))) : String(number);
+  }
+  function upgradeField(input) {
+    const kind = input.getAttribute("type");
+    if (FIELD_KINDS.indexOf(kind) < 0 || input.hasAttribute("data-field")) return;
+    const current = nativeValue.get.call(input);
+    input.setAttribute("data-field", kind);
+    input.setAttribute("type", "text");
+    input.setAttribute("dir", "ltr");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("spellcheck", "false");
+    if (!input.hasAttribute("inputmode")) input.setAttribute("inputmode", kind === "number" && /\./.test(input.getAttribute("step") || "") ? "decimal" : "numeric");
+    if (!input.getAttribute("placeholder")) {
+      input.setAttribute("placeholder", kind === "time" ? "09:00" : kind === "date" ? "2026-12-31" : kind === "datetime-local" ? "2026-12-31 09:00" : "");
+    }
+    if (kind === "time") input.setAttribute("maxlength", "8");
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get() { return fieldCanonical(kind, nativeValue.get.call(this)); },
+      set(next) { nativeValue.set.call(this, fieldDisplay(kind, next)); }
+    });
+    nativeValue.set.call(input, fieldDisplay(kind, current));
+  }
+  function upgradeFields(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    if (scope.matches && scope.matches("input")) { upgradeField(scope); return; }
+    scope.querySelectorAll("input[type='number'], input[type='time'], input[type='date'], input[type='datetime-local']").forEach(upgradeField);
+  }
+  // Pace: delay boxes become one choice (Careful, Normal, Fast) with a plain summary; Custom shows the boxes.
+  // A page marks its delay grid with data-pace-normal='{"waitFrom":4,...}' (its own defaults) and optional
+  // data-pace-gap="between joins" and data-pace-unit="groups", and each box with data-pace="pauseEvery|batch|pauseFrom|pauseTo|waitFrom|waitTo".
+  // Choosing a pace writes the boxes and fires input and change, so the page keeps reading its own fields.
+  const PACE_COUNTS = { pauseEvery: true, batch: true };
+  function pacePresets(normal) {
+    const scaled = (factor) => {
+      const out = {};
+      Object.keys(normal).forEach((key) => {
+        const value = Number(normal[key]) || 0;
+        if (PACE_COUNTS[key]) out[key] = Math.max(1, Math.round(value / factor));
+        else out[key] = value === 0 ? 0 : Math.max(1, Math.round(value * factor));
+      });
+      if (out.waitTo < out.waitFrom) out.waitTo = out.waitFrom;
+      if (out.pauseTo < out.pauseFrom) out.pauseTo = out.pauseFrom;
+      return out;
+    };
+    return { careful: scaled(2), normal: Object.assign({}, normal), fast: scaled(0.5) };
+  }
+  function paceSummary(values, gap, unit) {
+    const range = (a, b) => (a === b ? String(a) : a + "\u2013" + b);
+    const parts = [];
+    if (values.batch === 1 && values.waitFrom != null) parts.push(t("pace.batchOne", { range: range(values.waitFrom, values.waitTo) }));
+    else if (values.batch != null && values.waitFrom != null) parts.push(t("pace.batchWait", { count: values.batch, range: range(values.waitFrom, values.waitTo) }));
+    else if (values.waitFrom != null) parts.push(t("pace.wait", { range: range(values.waitFrom, values.waitTo), gap: gap || t("pace.gap") }));
+    if (values.pauseFrom != null && (values.pauseTo || values.pauseFrom)) {
+      parts.push(values.pauseEvery != null
+        ? t("pace.rest", { range: range(values.pauseFrom, values.pauseTo), count: values.pauseEvery, unit: unit || t("pace.unit") })
+        : t("pace.round", { range: range(values.pauseFrom, values.pauseTo) }));
+    }
+    return parts.join(t("pace.and")) + t("pace.end");
+  }
+  function mountPace(grid) {
+    if (!grid || grid.getAttribute("data-pace-ready")) return;
+    let normal;
+    try { normal = JSON.parse(grid.getAttribute("data-pace-normal") || "{}"); } catch (error) { return; }
+    const inputs = {};
+    grid.querySelectorAll("[data-pace]").forEach((input) => { inputs[input.getAttribute("data-pace")] = input; });
+    const keys = Object.keys(normal).filter((key) => inputs[key]);
+    if (!keys.length) return;
+    grid.setAttribute("data-pace-ready", "1");
+    const presets = pacePresets(normal);
+    const gap = grid.getAttribute("data-pace-gap") || "";
+    const unit = grid.getAttribute("data-pace-unit") || "";
+    const read = () => {
+      const values = {};
+      keys.forEach((key) => {
+        const number = parseInt(latinDigits(inputs[key].value), 10);
+        values[key] = isFinite(number) ? number : 0;
+      });
+      return values;
+    };
+    const matches = (values, preset) => keys.every((key) => Number(preset[key]) === values[key]);
+    const modeOf = (values) => ["careful", "normal", "fast"].find((name) => matches(values, presets[name])) || "custom";
+    const bar = document.createElement("div");
+    bar.className = "pace";
+    bar.innerHTML = `<div class="segmented pace-choice" role="radiogroup" aria-label="${esc(t("pace.label"))}">${["careful", "normal", "fast", "custom"].map((name) =>
+      `<button type="button" role="radio" data-pace-mode="${name}">${esc(t("pace." + name))}</button>`).join("")}</div><p class="pace-summary"></p>`;
+    grid.parentNode.insertBefore(bar, grid);
+    const summary = bar.querySelector(".pace-summary");
+    let mode = modeOf(read());
+    const show = () => {
+      bar.querySelectorAll("[data-pace-mode]").forEach((button) => {
+        const on = button.getAttribute("data-pace-mode") === mode;
+        button.classList.toggle("active", on);
+        button.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      grid.hidden = mode !== "custom";
+      summary.textContent = paceSummary(read(), gap, unit);
+    };
+    bar.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-pace-mode]");
+      if (!button) return;
+      mode = button.getAttribute("data-pace-mode");
+      if (mode !== "custom") {
+        keys.forEach((key) => {
+          inputs[key].value = String(presets[mode][key]);
+          inputs[key].dispatchEvent(new Event("input", { bubbles: true }));
+          inputs[key].dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }
+      show();
+      if (mode === "custom") inputs[keys[0]].focus();
+    });
+    grid.addEventListener("input", () => { summary.textContent = paceSummary(read(), gap, unit); });
+    show();
+  }
+  function mountPaces(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches("[data-pace-normal]")) mountPace(root);
+    root.querySelectorAll("[data-pace-normal]").forEach(mountPace);
+  }
+  new MutationObserver((records) => {
+    records.forEach((record) => record.addedNodes.forEach((node) => { if (node.nodeType === 1) { upgradeFields(node); mountPaces(node); } }));
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  // Typing: Arabic-Indic digits become Latin as they are typed; characters a field cannot take are dropped.
+  document.addEventListener("input", (event) => {
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind) return;
+    const raw = nativeValue.get.call(input);
+    const allowed = kind === "number" ? /[^0-9.\-]/g : kind === "time" ? /[^0-9:apmAPM .\u0645\u0635]/g : kind === "date" ? /[^0-9\-/.]/g : /[^0-9\-/:. T]/g;
+    const cleaned = latinDigits(raw).replace(allowed, "");
+    if (cleaned !== raw) {
+      const caret = input.selectionStart;
+      nativeValue.set.call(input, cleaned);
+      try { input.setSelectionRange(Math.max(0, caret - (raw.length - cleaned.length)), Math.max(0, caret - (raw.length - cleaned.length))); } catch (error) { }
+    }
+  }, true);
+  // Leaving the field (change fires first, in the capture phase, so pages read the tidy value).
+  document.addEventListener("change", (event) => {
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind) return;
+    let value = fieldCanonical(kind, nativeValue.get.call(input));
+    if (kind === "number") value = clampNumber(input, value);
+    input.classList.toggle("field-invalid", !value && nativeValue.get.call(input).trim() !== "");
+    if (value || !nativeValue.get.call(input).trim()) nativeValue.set.call(input, fieldDisplay(kind, value));
+  }, true);
+  // Arrow keys step numbers, minutes and days.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    const input = event.target;
+    const kind = input && input.getAttribute && input.getAttribute("data-field");
+    if (!kind || input.readOnly || input.disabled) return;
+    const direction = event.key === "ArrowUp" ? 1 : -1;
+    const value = input.value;
+    let next = "";
+    if (kind === "number") {
+      const step = Number(input.getAttribute("step")) || 1;
+      next = clampNumber(input, String((Number(value) || 0) + direction * step * (event.shiftKey ? 10 : 1)));
+    } else if (kind === "time") {
+      const base = value || "09:00";
+      const total = (Number(base.slice(0, 2)) * 60 + Number(base.slice(3, 5)) + direction * (event.shiftKey ? 60 : 5) + 1440) % 1440;
+      next = pad2(Math.floor(total / 60)) + ":" + pad2(total % 60);
+    } else if (kind === "date") {
+      const date = value ? new Date(value + "T00:00:00") : new Date();
+      date.setDate(date.getDate() + direction);
+      next = date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
+    } else return;
+    event.preventDefault();
+    input.value = next;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  // ---- Dates and times ------------------------------------------------------------------------------------
+  // One formatter for the whole app: Gregorian calendar, Latin digits, month names in the interface language.
+  // The result is wrapped in Unicode isolate marks so a date inside Arabic text never reorders ("17/12/2026" can
+  // otherwise show as "172026/12/"). Pass { plain: true } for files and exports.
+  function toDate(value) {
+    if (value instanceof Date) return value;
+    if (value === null || value === undefined || value === "") return null;
+    if (typeof value === "number") return new Date(value < 1e12 ? value * 1000 : value);
+    const text = latinDigits(value).trim();
+    if (/^\d+$/.test(text)) return toDate(Number(text));
+    // "/Date(1700000000000)/" from .NET serializers
+    const dotnet = text.match(/\/Date\((-?\d+)/);
+    if (dotnet) return new Date(Number(dotnet[1]));
+    const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(text) ? text.replace(" ", "T") : text);
+    return isNaN(date.getTime()) ? null : date;
+  }
+  const DATE_STYLES = {
+    date: { day: "numeric", month: "short", year: "numeric" },
+    day: { day: "numeric", month: "short" },
+    weekday: { weekday: "long", day: "numeric", month: "long" },
+    time: { hour: "numeric", minute: "2-digit" },
+    dateTime: { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" },
+    dayTime: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
+  };
+  function formatDate(value, style, options) {
+    const date = toDate(value);
+    if (!date) return "";
+    const opts = options || {};
+    let key = style || "date";
+    if (key === "auto") {
+      // Today: the time; this year: day and month with time; older: the full date.
+      const now = new Date();
+      key = date.toDateString() === now.toDateString() ? "time" : date.getFullYear() === now.getFullYear() ? "dayTime" : "date";
+    }
+    let text;
+    try {
+      text = new Intl.DateTimeFormat(locale(), DATE_STYLES[key] || DATE_STYLES.date).format(date);
+    } catch (error) {
+      text = date.toISOString().slice(0, 16).replace("T", " ");
+    }
+    text = latinDigits(text);
+    return opts.plain ? text : "\u2068" + text + "\u2069";
+  }
+
   function confirmAction(title, body, label, callback) {
     showModal(title, body, [
       { label: t("modal.cancel") },
@@ -2784,32 +4360,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return bridge.send(type, payload);
   }
 
-  function updatePacing() {
-    const read = (id, fallback) => {
-      const element = document.getElementById(id);
-      const value = element ? Number(element.value) : fallback;
-      return Number.isFinite(value) ? Math.max(0, Math.min(86400, Math.trunc(value))) : fallback;
-    };
-    const payload = {
-      audience: audience,
-      pauseEvery: read("pace-every", 1) || 1,
-      pauseFrom: read("pace-pause-from", 0),
-      pauseTo: read("pace-pause-to", 0),
-      waitFrom: read("pace-wait-from", 0),
-      waitTo: read("pace-wait-to", 0)
-    };
-    if (payload.pauseTo < payload.pauseFrom || payload.waitTo < payload.waitFrom) {
-      toast(t("campaigns.pacingInvalid"), "warning");
-      return Promise.resolve();
-    }
-    return bridge.send("save-pacing", payload).then(() => {
-      state.pacing[audience] = payload;
-      logActivity("pacingSaved");
-      toast(t("campaigns.pacingSaved"), "success");
-      render();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
-  }
-
   function saveAdvancedSettings() {
     const linkPreviews = document.getElementById("adv-link-previews");
     const filterNumbers = document.getElementById("adv-filter-numbers");
@@ -2834,17 +4384,65 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
-  function launchCampaign() {
-    const recipients = audience === "groups" ? state.counts.groups : state.counts.contacts;
-    const hasMessage = (state.messages[audience] || []).some((item) => item.trim());
-    if (!recipients || !hasMessage || connectionKey() !== "connected") {
-      showModal(t("campaigns.launchBlocked"), t("campaigns.launchBlockedBody"), [{ label: t("modal.ok"), kind: "primary" }]);
+  function savePace(preset, custom) {
+    const payload = Object.assign({ preset }, custom || {});
+    return bridge.send("campaign.pace-save", payload).then((data) => {
+      state.campaign.pace = normalizePace(data && data.pace);
+      logActivity("pacingSaved");
+      toast(t("pace.saved", { pace: paceName(state.campaign.pace.preset) }), "success");
+      if (route === "settings") render();
+    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+  }
+
+  function saveCustomPace() {
+    const read = (id) => {
+      const element = document.getElementById(id);
+      const value = element ? Number(String(element.value).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))) : NaN;
+      return Number.isFinite(value) ? Math.trunc(value) : NaN;
+    };
+    const custom = { waitFrom: read("pace-wait-from"), waitTo: read("pace-wait-to"), pauseEvery: read("pace-every"), pauseFrom: read("pace-pause-from") * 60, pauseTo: read("pace-pause-to") * 60 };
+    const valid = custom.waitFrom >= 1 && custom.waitTo >= custom.waitFrom && custom.waitTo <= 3600
+      && custom.pauseEvery >= 1 && custom.pauseEvery <= 1000
+      && custom.pauseFrom >= 60 && custom.pauseTo >= custom.pauseFrom && custom.pauseTo <= 3600;
+    if (!valid) {
+      toast(t("pace.invalid"), "warning");
       return;
     }
-    logActivity("campaignLaunched");
-    bridge.send("start-campaign", { audience: audience }).then(() => {
-      toast(t("toast.launchOpened"), "info");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    savePace("custom", custom);
+  }
+
+  function paceSettingsHtml() {
+    const pace = state.campaign.pace;
+    const cards = ["safe", "normal", "fast"].map((preset) => {
+      const values = Object.assign({ preset }, PACE_PRESETS[preset]);
+      const active = pace.preset === preset;
+      return `<button type="button" role="radio" aria-checked="${active}" class="pace-option${active ? " active" : ""}" data-action="set-pace" data-pace="${preset}">
+        <span class="pace-option-head"><strong>${esc(paceName(preset))}</strong>${preset === "safe" ? `<span class="badge default">${esc(t("pace.recommended"))}</span>` : ""}</span>
+        <small>${esc(t("pace." + preset + "Desc"))}</small>
+        <span class="pace-option-detail">${esc(paceDetail(values))}</span>
+      </button>`;
+    }).join("");
+    const custom = pace.preset === "custom" ? pace : Object.assign({ preset: "custom" }, PACE_PRESETS[pace.preset]);
+    const minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
+    const field = (id, label, value, unit, max) => `<label class="field"><span>${esc(label)}</span><span class="launch-inline"><input class="select" id="${id}" type="number" min="1" max="${max}" step="1" inputmode="numeric" dir="ltr" value="${value}"><span class="muted">${esc(unit)}</span></span></label>`;
+    return settingsCard(t("pace.title"), t("pace.subtitle"),
+      `<div class="pace-options" role="radiogroup" aria-label="${esc(t("pace.title"))}">${cards}</div>
+      ${pace.preset === "custom" ? `<div class="notice mt-12">${icon("gauge")}<span>${esc(t("pace.customActive", { detail: paceDetail(pace) }))}</span></div>` : ""}
+      <details class="launch-advanced mt-12"${pace.preset === "custom" ? " open" : ""}>
+        <summary>${icon("chevron")}${esc(t("pace.customTitle"))}</summary>
+        <div class="launch-advanced-body">
+          <div class="field-grid">
+            ${field("pace-wait-from", t("pace.waitFrom"), custom.waitFrom, t("pace.seconds"), 3600)}
+            ${field("pace-wait-to", t("pace.waitTo"), custom.waitTo, t("pace.seconds"), 3600)}
+            ${field("pace-every", t("pace.every"), custom.pauseEvery, t("pace.messages"), 1000)}
+            <span></span>
+            ${field("pace-pause-from", t("pace.pauseFrom"), minutes(custom.pauseFrom), t("pace.minutes"), 60)}
+            ${field("pace-pause-to", t("pace.pauseTo"), minutes(custom.pauseTo), t("pace.minutes"), 60)}
+          </div>
+          <button type="button" class="button secondary small mt-12" data-action="save-custom-pace">${esc(t("pace.saveCustom"))}</button>
+        </div>
+      </details>
+      <p class="launch-hint mt-12">${esc(t("pace.appliesTo"))}</p>`);
   }
 
   function loadAccounts() {
@@ -2854,11 +4452,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     bridge.send("list-accounts", {}).then((data) => {
       accountsCache = Array.isArray(data.accounts) ? data.accounts : [];
       loadingAccounts = false;
-      if (route === "accounts") render();
+      ccRender();
     }).catch(() => {
       loadingAccounts = false;
       accountsCache = [];
-      if (route === "accounts") render();
+      ccRender();
     });
   }
 
@@ -2900,6 +4498,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const id = select && select.value;
     if (!id) {
       toast(t("composer.templateNone"), "info");
+      return;
+    }
+    if (id.indexOf("lib:") === 0) {
+      toast(t("composer.tplLibraryManage"), "info");
       return;
     }
     const found = templates.find((item) => item.id === id);
@@ -3004,6 +4606,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // External links go only to Yajes Plus's own site and support address.
+  function openSite(url) {
+    const target = url === "help" ? appLinks().help : url === "terms" ? termsUrl() : siteUrl();
+    if (!target) return;
+    try { window.open(target, "_blank"); } catch (error) { }
+  }
+
   function openFolder() {
     bridge.send("open-folder", {}).then(() => {
       logActivity("folderOpened");
@@ -3084,50 +4693,80 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           prefs.sidebarCollapsed = !prefs.sidebarCollapsed;
           saveJson(PREFS_KEY, prefs);
           applyPreferences();
+        } else if (nav.classList.contains("open")) {
+          closeMobileNav();
         } else {
-          nav.classList.toggle("open");
+          nav.classList.add("open");
+          openLayer(nav, { trigger: element, onClose: () => nav.classList.remove("open") });
         }
         break;
       case "search": openPalette(); break;
       case "connect": connect(); break;
       case "open-browser": openBrowser(); break;
+      case "aud-campaign": openLaunchPanel(element && element.getAttribute("data-kind") === "groups" ? "groups" : "contacts"); break;
+      case "aud-go": showAudience(element && element.getAttribute("data-kind")); break;
       case "open-settings": navigate("settings"); break;
       case "open-profile": settingsTab = "general"; navigate("settings"); break;
       case "open-accounts": navigate("accounts"); break;
+      case "show-groups": contactsAudience = "groups"; contactsQuery = ""; navigate("contacts"); break;
+      case "open-site": openSite(element.getAttribute("data-url")); break;
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
+      case "tools-clear-search": toolQuery = ""; render(); { const box = document.getElementById("tool-search"); if (box) box.focus(); } break;
+      case "tools-show-all": toolQuery = ""; toolCategory = "all"; toolFavoritesOnly = false; render(); break;
       case "set-theme": setPreference("theme", element.getAttribute("data-theme") === "dark" ? "dark" : "light"); break;
       case "avatar-choose": { const input = document.getElementById("profile-avatar"); if (input) { input.value = ""; input.click(); } break; }
       case "avatar-remove": delete prefs.avatar; saveJson(PREFS_KEY, prefs); render(); break;
       case "open-activity": settingsTab = "activity"; navigate("settings"); break;
       case "set-accent": setPreference("accent", accentId(element && element.dataset.accent)); break;
       case "reset-prefs": resetPreferences(); break;
+      case "blocklist-save": saveBlockList(); break;
+      case "queue-resume": resumeQueued(element.getAttribute("data-id")); break;
+      case "queue-discard": discardQueued(element.getAttribute("data-id")); break;
       case "save-template": saveTemplate(); break;
+      case "ux19-test-composer": testComposer(element); break;
+      case "ux19-test-launch": testLaunch(element); break;
+      case "ux19-gs-hide": hideGetStarted(); break;
       case "delete-template": deleteSelectedTemplate(); break;
       case "insert-var": insertVariable(element.getAttribute("data-token")); break;
       case "preview-expand": previewExpanded = !previewExpanded; updatePreviewBubble(); break;
       case "open-buttons": openButtonsModal(); break;
-      case "emoji-toggle": {
+      case "emoji-toggle": popover(element, document.getElementById("emoji-panel")); break;
+      case "insert-emoji": {
+        // Close first (focus goes back to the picker button), then put the emoji where the caret was.
         const panel = document.getElementById("emoji-panel");
-        if (panel) panel.classList.toggle("open");
+        const entry = layerStack.find((item) => item.element === panel);
+        if (entry) { entry.focusBefore = null; entry.close("pick"); } else if (panel) panel.classList.remove("open");
+        insertComposerText(element.getAttribute("data-emoji") || "");
         break;
       }
-      case "insert-emoji":
-        insertComposerText(element.getAttribute("data-emoji") || "");
-        document.getElementById("emoji-panel")?.classList.remove("open");
-        break;
       case "clear-message": clearMessage(); break;
-      case "save-pacing": updatePacing(); break;
-      case "launch-campaign": launchCampaign(); break;
+      case "compose3-add-variation": addVariation(); break;
+      case "compose3-remove-variation": removeVariation(Number(element.getAttribute("data-index")) || 0); break;
+      case "attach-toggle": toggleAttachMenu(element); break;
+      case "attach-file": attachFile(element.getAttribute("data-kind") || "image"); break;
+      case "attach-remove": removeAttachment(element.getAttribute("data-id") || ""); break;
+      case "open-pace-settings":
+        settingsTab = "sending";
+        if (modalLayer.classList.contains("open")) closeModal();
+        navigate("settings");
+        break;
+      case "set-pace": savePace(element.getAttribute("data-pace") || "normal"); break;
+      case "cc-safety-pause": ccSafetyToggle(true); break;
+      case "open-control-center": settingsTab = "overview"; navigate("settings"); break;
+      case "cc-safety-resume": ccSafetyToggle(false); break;
+      case "save-custom-pace": saveCustomPace(); break;
+      case "launch-when": launch.when = element.getAttribute("data-value") === "later" ? "later" : "now"; renderLaunchPanel(); break;
+      case "launch-rotate": launch.rotate = element.getAttribute("data-value") !== "all"; launch.advancedOpen = true; renderLaunchPanel(); break;
+      case "launch-start": startLaunch(); break;
+      case "launch-reload": launch.audience = ""; loadLaunchInfo(); renderLaunchPanel(); break;
       case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
       case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "leads-scroll": {
-        const target = document.getElementById(element.getAttribute("data-target") || "");
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      case "import-contacts":
+        // Import wizard (contacts-plus.js): column choice and counts before anything is added. Direct import until it loads.
+        if (window.YAJES.importWizard) window.YAJES.importWizard.open(); else importRows("import-contacts", false);
         break;
-      }
-      case "import-contacts": importRows("import-contacts", false); break;
       case "whatsapp-sync": syncWhatsApp(); break;
       case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
       case "window-minimize": bridge.send("window-minimize", {}).catch((error) => toast(error.message, "error")); break;
@@ -3177,9 +4816,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       case "google-connect": googleConnect(); break;
       case "google-cancel": bridge.send("google.cancel", {}).catch(() => { }); break;
       case "google-disconnect": googleDisconnect(); break;
-      case "google-privacy": bridge.send("google.open", { url: google.privacyUrl || "https://samie3.github.io/YajesPlus-/privacy.html" }).catch(() => { }); break;
+      case "google-privacy": bridge.send("google.open", { url: termsUrl() }).catch(() => { }); break;
       case "google-menu": openGoogleMenu(element.getAttribute("data-source") || "contacts"); break;
       case "google-follow": openFollowUp(element.getAttribute("data-name") || "", element.getAttribute("data-phone") || ""); break;
+      case "google-save-leads": googleSaveContacts("leads"); break;
+      case "google-sheets-leads": googleExportSheet("leads"); break;
       case "google-sheets-campaign": googleExportSheet("campaigns", element.getAttribute("data-id") || ""); break;
       case "save-broadcast-report": saveBroadcastReport(element.getAttribute("data-id")); break;
       default: break;
@@ -3220,45 +4861,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
-  function importRows(command, groups) {    const before = groups ? state.counts.groups : state.counts.contacts;
-    bridge.send(command, {}).then((data) => {
-      const after = data && typeof data.count === "number" ? data.count : before;
-      const delta = Math.max(0, after - before);
-      if (delta > 0) {
-        logActivity(groups ? "importGroups" : "importContacts", { value: String(delta) });
-        toast(t(groups ? "contacts.importedGroups" : "contacts.imported", { count: delta }), "success");
+  function importRows(command, groups) {
+    // Any file type is read in C# (YajesForm.FileImport.cs); the result says what was added and what was skipped.
+    bridge.send(command, {}, 600000).then((data) => {
+      if (!data || data.cancelled) return;
+      const added = Number(data.added) || 0;
+      const parts = [];
+      if (added > 0) parts.push(t(groups ? "import.addedGroups" : "import.added", { count: num(added) }));
+      if (data.duplicates) parts.push(t("import.duplicates", { count: num(data.duplicates) }));
+      if (data.invalid) parts.push(t("import.invalid", { count: num(data.invalid) }));
+      if (data.existing) parts.push(t("import.existing", { count: num(data.existing) }));
+      if (data.overLimit) parts.push(t("import.overLimit", { count: num(data.overLimit) }));
+      if (added > 0) {
+        logActivity(groups ? "importGroups" : "importContacts", { value: String(added) });
+        toast(parts.join(" · "), "success");
+      } else if (parts.length) {
+        toast(t(groups ? "import.noneGroups" : "import.none") + ": " + parts.join(" · "), "info");
       } else {
-        toast(t("contacts.importNoChange"), "info");
+        toast(t(groups ? "import.noGroups" : "import.noNumbers"), "warning");
       }
     }).catch((error) => toast(error.message || t("toast.error"), "error"));
   }
 
   function openPasteContacts() {
-    const body = showModal(t("contacts.pasteTitle"), t("contacts.pasteBody"), [
-      { label: t("modal.cancel") },
-      { label: t("contacts.pasteAction"), kind: "primary", onClick: (element) => {
-        const area = element.querySelector("#paste-contacts-text");
-        const text = area ? area.value : "";
-        if (!text.trim()) {
-          toast(t("contacts.pasteEmpty"), "warning");
-          return false;
-        }
-        bridge.send("paste-contacts", { text }).then((data) => {
-          const parts = [];
-          if (data.added) parts.push(t("contacts.pasteAdded", { count: num(data.added) }));
-          if (data.duplicates) parts.push(t("contacts.pasteDuplicates", { count: num(data.duplicates) }));
-          if (data.invalid) parts.push(t("contacts.pasteInvalid", { count: num(data.invalid) }));
-          toast(parts.join(" ") || t("contacts.pasteNoChange"), data.added ? "success" : "info");
-          if (data.added) logActivity("importContacts", { value: String(data.added) });
-          closeModal();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
-        return false;
-      } }
-    ]);
-    body.innerHTML = `<label class="field"><span>${esc(t("contacts.pasteLabel"))}</span><textarea id="paste-contacts-text" class="paste-area" placeholder="${esc(t("contacts.pastePlaceholder"))}" spellcheck="false"></textarea></label>
-      <p class="paste-hint">${esc(t("contacts.pasteHint"))}</p>`;
-    const area = document.getElementById("paste-contacts-text");
-    if (area) area.focus();
+    window.YAJES.pasteNumbers.open({
+      title: t("contacts.pasteTitle"),
+      body: t("contacts.pasteBody"),
+      target: "contacts",
+      commit: (text) => bridge.send("paste-contacts", { text }, 120000),
+      done: (data) => { if (data.added) logActivity("importContacts", { value: String(data.added) }); }
+    });
   }
 
   function exportContacts() {
@@ -3301,6 +4933,49 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     composerSaveTimer = setTimeout(saveComposer, 400);
   }
 
+  function addVariation() {
+    const next = shownVariants();
+    if (next >= 5) return;
+    saveComposer();
+    extraVariants[audience] = next + 1;
+    variant = next;
+    previewExpanded = false;
+    render();
+    const textarea = composerTextarea();
+    if (textarea) textarea.focus();
+  }
+
+  // Empties one variation slot (text, files and buttons) so the engine skips it, then shows the main message.
+  function removeVariation(index) {
+    if (index < 1 || index > 4) return;
+    const target = { audience, index };
+    const key = target.audience + ":" + index;
+    const finish = () => {
+      if (state.messages[target.audience]) state.messages[target.audience][index] = "";
+      extraVariants[target.audience] = 0;
+      if (audience === target.audience) variant = 0;
+      if (route === "composer") render();
+    };
+    const files = (state.campaign.attachments[key] || []).slice();
+    const hasContent = String(((state.messages[target.audience] || [])[index]) || "").trim() || files.length || (composerButtons[key] || []).length;
+    const run = () => {
+      const jobs = [bridge.send("save-message", { audience: target.audience, variant: index, text: "" })];
+      files.forEach((item) => jobs.push(bridge.send("campaign.attachment-remove", { audience: target.audience, variant: index, id: item.id }).catch(() => null)));
+      if ((composerButtons[key] || []).length) {
+        jobs.push(bridge.send("save-buttons", { audience: target.audience, variant: index, title: "", footer: "", buttons: [] }).then(() => {
+          delete composerButtons[key];
+          delete composerButtonMeta[key];
+        }));
+      }
+      Promise.all(jobs).then(() => {
+        delete state.campaign.attachments[key];
+        finish();
+      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    };
+    if (!hasContent) { finish(); return; }
+    confirmAction(t("compose3.removeVariationTitle"), t("compose3.removeVariationBody", { n: num(index + 1) }), t("modal.remove"), run);
+  }
+
   function clearMessage() {
     const textarea = document.getElementById("composer-text");
     if (!textarea || !textarea.value.trim()) return;
@@ -3313,11 +4988,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  let paletteCloseLayer = null;
   function openPalette() {
+    if (paletteOpen) return;
     paletteFocusBefore = document.activeElement;
     paletteOpen = true;
     palette.classList.add("open");
     palette.setAttribute("aria-hidden", "false");
+    // Search covers pages, tools, Settings items and synonyms in both languages (shell.js builds the index).
+    const finder = window.YAJES.search || null;
     const pages = [
       { id: "home", title: t("nav.home"), icon: "home" },
       { id: "composer", title: t("nav.composer"), icon: "compose" },
@@ -3325,59 +5004,106 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "campaigns", title: t("nav.campaigns"), icon: "campaigns" },
       { id: "leads", title: t("nav.leads"), icon: "map" },
       { id: "ai-reply", title: t("nav.ai"), icon: "spark" },
-      { id: "contact-csv", title: t("contactCsv.title"), icon: "layers" },
-      { id: "group-members", title: t("groupMembers.title"), icon: "contacts" },
       { id: "tools", title: t("nav.tools"), icon: "tools" },
-      { id: "accounts", title: t("nav.accounts"), icon: "accounts" },
-      { id: "activity", title: t("nav.activity"), icon: "activity" },
+      { id: "accounts", title: t("nav.accounts"), icon: "device" },
       { id: "settings", title: t("nav.settings"), icon: "settings" }
+    ].map((page) => Object.assign({ type: "page", keywords: finder ? finder.keywords("page", page.id) : "" }, page));
+    const seen = new Set(pages.map((page) => page.id));
+    const tools = state.tools.filter((tool) => !seen.has(tool.id))
+      .map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category, tool.id), keywords: toolDescription(tool) + " " + (finder ? finder.keywords("tool", tool.id, tool) : "") }));
+    const settingItems = finder ? finder.settings().map((item) => ({ id: item.tab, title: item.title, type: "setting", icon: item.icon || "settings", sub: item.sub, keywords: item.keywords })) : [];
+    const people = state.contacts.slice(0, 400).map((contact) => ({ id: contact.phone, title: contact.name || formatPhone(contact.phone), type: "contact", icon: "contacts", sub: contact.name ? formatPhone(contact.phone) : "" }));
+    const groups = [
+      { key: "page", label: t("palette.pages"), items: pages },
+      { key: "tool", label: t("palette.tools"), items: tools },
+      { key: "setting", label: t("palette.settings"), items: settingItems },
+      { key: "contact", label: t("palette.contacts"), items: people }
     ];
-    const tools = state.tools.map((tool) => ({ id: tool.id, title: toolTitle(tool), type: "tool", icon: categoryIcon(tool.category), sub: t("nav.tools") }));
-    const contacts = state.contacts.slice(0, 6).map((contact) => ({ id: contact.phone, title: contact.name || contact.phone, type: "contact", icon: "contacts", sub: contact.phone }));
-    const items = pages.map((page) => Object.assign({ type: "page", sub: t("nav.workspace") }, page)).concat(tools, contacts);
     palette.innerHTML = `<div class="command-box" role="dialog" aria-modal="true" aria-label="${esc(t("top.command"))}">
-      <div class="command-input">${icon("search")}<input id="palette-input" type="search" placeholder="${esc(t("top.command"))}" autocomplete="off"><kbd style="font-size:10px;color:var(--subtle)">Esc</kbd></div>
-      <div class="command-results" id="palette-results"></div>
+      <div class="command-input">${icon("search")}<input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-results" placeholder="${esc(t("top.command"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="command-results" id="palette-results" role="listbox"></div>
     </div>`;
     const input = document.getElementById("palette-input");
     const results = document.getElementById("palette-results");
-    const paint = (query) => {
-      const q = String(query || "").toLowerCase().trim();
-      const filtered = items.filter((item) => !q || [item.title, item.sub].some((value) => String(value || "").toLowerCase().includes(q))).slice(0, 12);
-      results.innerHTML = filtered.length ? filtered.map((item, index) => `<button class="command-item ${index === 0 ? "active" : ""}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}">${icon(item.icon)}<span>${esc(item.title)}</span><small>${esc(item.sub || "")}</small></button>`).join("") : `<div class="empty-inline" style="padding:18px 12px">${esc(t("common.empty"))}</div>`;
-      results.querySelectorAll("[data-palette-type]").forEach((button) => {
-        button.addEventListener("click", () => {
-          const type = button.getAttribute("data-palette-type");
-          const id = button.getAttribute("data-palette-id");
-          closePalette();
-          if (type === "tool") openTool(id);
-          else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
-          else navigate(id);
-        });
-      });
+    const normalize = (value) => latinDigits(String(value || "")).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
+    const choose = (button) => {
+      const type = button.getAttribute("data-palette-type");
+      const id = button.getAttribute("data-palette-id");
+      closePalette(true);
+      if (type === "tool") openTool(id);
+      else if (type === "setting") { settingsTab = id || "general"; navigate("settings"); }
+      else if (type === "contact") { contactsQuery = id || ""; navigate("contacts"); }
+      else navigate(id);
     };
+    const setActive = (button) => {
+      results.querySelectorAll(".command-item.active").forEach((item) => { item.classList.remove("active"); item.setAttribute("aria-selected", "false"); });
+      if (!button) { input.removeAttribute("aria-activedescendant"); return; }
+      button.classList.add("active");
+      button.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", button.id);
+      button.scrollIntoView({ block: "nearest" });
+    };
+    const paint = (query) => {
+      const q = normalize(query);
+      let index = 0;
+      const html = groups.map((group) => {
+        const limit = q ? 8 : group.key === "page" ? pages.length : group.key === "tool" ? 6 : 0;
+        const matches = !q ? group.items.slice(0, limit)
+          : finder ? group.items.map((item) => ({ item, score: finder.score(query, item) })).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.item)
+          : group.items.filter((item) => [item.title, item.sub, item.keywords, item.id].some((value) => normalize(value).includes(q))).slice(0, limit);
+        if (!matches.length) return "";
+        return `<div class="command-group" role="presentation"><div class="command-group-label">${esc(group.label)}</div>${matches.map((item) => `<button type="button" class="command-item" role="option" aria-selected="false" id="palette-item-${index++}" data-palette-type="${esc(item.type)}" data-palette-id="${esc(item.id)}" data-tip="">${icon(item.icon)}<span class="command-title">${esc(item.title)}</span>${item.sub ? `<small><bdi>${esc(item.sub)}</bdi></small>` : ""}</button>`).join("")}</div>`;
+      }).join("");
+      results.innerHTML = html || `<div class="command-empty">${esc(t("palette.empty"))}</div>`;
+      setActive(results.querySelector(".command-item"));
+    };
+    results.addEventListener("click", (event) => {
+      const button = event.target.closest(".command-item");
+      if (button) choose(button);
+    });
+    results.addEventListener("mousemove", (event) => {
+      const button = event.target.closest(".command-item");
+      if (button && !button.classList.contains("active")) setActive(button);
+    });
     input.addEventListener("input", () => paint(input.value));
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        const first = results.querySelector("[data-palette-type]");
-        if (first) first.click();
+      const items = Array.from(results.querySelectorAll(".command-item"));
+      const current = items.indexOf(results.querySelector(".command-item.active"));
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!items.length) return;
+        const next = event.key === "ArrowDown" ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
+        setActive(items[next]);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (items[current]) choose(items[current]);
+      } else if (event.key === "Tab") {
+        event.preventDefault();
       }
     });
-    palette.onclick = (event) => { if (event.target === palette) closePalette(); };
-    palette.onkeydown = (event) => trapFocus(palette, event);
+    paletteCloseLayer = openLayer(palette, { backdrop: palette, focusBefore: paletteFocusBefore, onClose: () => closePaletteNow() });
     paint("");
-    setTimeout(() => input.focus(), 20);
+    requestAnimationFrame(() => input.focus());
   }
 
-  function closePalette() {
+  function closePaletteNow() {
     paletteOpen = false;
+    paletteCloseLayer = null;
     palette.classList.remove("open");
     palette.setAttribute("aria-hidden", "true");
     palette.innerHTML = "";
-    palette.onkeydown = null;
-    const target = paletteFocusBefore;
     paletteFocusBefore = null;
-    restoreFocus(target);
+  }
+
+  // keepFocus: the user picked a result, so the page it opens takes focus instead of the old element.
+  function closePalette(keepFocus) {
+    if (!paletteCloseLayer) { closePaletteNow(); return; }
+    const close = paletteCloseLayer;
+    if (keepFocus) {
+      const entry = layerStack.find((item) => item.element === palette);
+      if (entry) entry.focusBefore = null;
+    }
+    close("close");
   }
 
   document.addEventListener("click", (event) => {
@@ -3393,12 +5119,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (actionButton) {
       const action = actionButton.getAttribute("data-action");
       if (action) handleAction(action, actionButton);
-      return;
-    }
-    const leadsButton = event.target.closest("[data-leads-action]");
-    if (leadsButton) {
-      event.preventDefault();
-      handleLeadsAction(leadsButton.getAttribute("data-leads-action"), leadsButton);
       return;
     }
     const sortButton = event.target.closest("[data-sort]");
@@ -3436,6 +5156,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         contactsQuery = "";
         contactsSort = { key: "name", direction: 1 };
       } else {
+        if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
         audience = nextAudience;
         previewExpanded = false;
         if (route === "composer" || route === "campaigns") variant = 0;
@@ -3446,6 +5167,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const variantButton = event.target.closest("[data-variant]");
     if (variantButton) {
+      // Save what was typed in the open variation before the editor switches to another one.
+      if (route === "composer" && composerSaveTimer) { clearTimeout(composerSaveTimer); composerSaveTimer = null; saveComposer(); }
       variant = Number(variantButton.getAttribute("data-variant")) || 0;
       previewExpanded = false;
       render();
@@ -3487,12 +5210,66 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       return;
     }
     if (event.key === "Escape") {
-      if (paletteOpen) closePalette();
-      else if (modalLayer.classList.contains("open")) closeModal();
-      else closeMobileNav();
+      // Open dialogs and popovers handle Esc themselves (see Layers); this only folds the narrow-window menu.
+      closeMobileNav();
       return;
     }
   });
+
+  // ux20 Tools hub: "/" jumps to the search, Enter opens the best match, Esc clears, Down moves into the list.
+  document.addEventListener("keydown", (event) => {
+    if (route !== "tools" || event.defaultPrevented || paletteOpen) return;
+    const box = document.getElementById("tool-search");
+    if (!box) return;
+    if (event.target === box) {
+      if (event.key === "Enter" && toolQuery.trim()) {
+        const best = toolsVisible()[0];
+        if (best) { event.preventDefault(); openTool(best.id); }
+      } else if (event.key === "Escape" && toolQuery) {
+        event.preventDefault();
+        event.stopPropagation();
+        toolQuery = "";
+        render();
+        const next = document.getElementById("tool-search");
+        if (next) next.focus();
+      } else if (event.key === "ArrowDown") {
+        const firstTool = content.querySelector(".tool-row .tool-card-open");
+        if (firstTool) { event.preventDefault(); firstTool.focus(); }
+      }
+      return;
+    }
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(document.activeElement) && !layerStack.length) {
+      event.preventDefault();
+      box.focus();
+      box.select();
+    }
+  }, true);
+
+  // ux20: a tool page's script loads when the pointer or focus rests on its tile, so the click opens it at once.
+  let toolPrefetchTimer = null;
+  function prefetchToolPage(event) {
+    if (route !== "tools" || !event.target || !event.target.closest) return;
+    const opener = event.target.closest("[data-tool-route]");
+    clearTimeout(toolPrefetchTimer);
+    if (!opener) return;
+    const name = opener.getAttribute("data-tool-route");
+    if (!name || !lazyPending(name)) return;
+    toolPrefetchTimer = setTimeout(() => { loadPage(name); }, 180);
+  }
+  document.addEventListener("pointerover", prefetchToolPage);
+  document.addEventListener("focusin", prefetchToolPage);
+
+  // Composer captions and the launch panel are re-created on render; their inputs are handled by delegation.
+  document.addEventListener("input", (event) => {
+    const captionId = event.target && event.target.getAttribute && event.target.getAttribute("data-attachment-caption");
+    if (captionId) saveCaption(captionId, event.target.value);
+    else if (event.target && event.target.id === "launch-name") bindLaunchInputs(event);
+  });
+  document.addEventListener("change", (event) => { bindLaunchInputs(event); });
+  document.addEventListener("toggle", (event) => {
+    const details = event.target;
+    if (details && details.classList && details.classList.contains("launch-advanced") && details.closest("#launch-panel")) launch.advancedOpen = details.open;
+  }, true);
 
   // Tool search input is re-created on render; filtering is handled by delegation below.
   document.addEventListener("input", (event) => {
@@ -3554,14 +5331,92 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
       if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
     });
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter(visible);
-    if (primaries.length < 2) return;
-    const keep = empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
+    // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
+    // action: it stays primary and every other primary on the screen becomes secondary.
+    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
+    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    if (!pinned.length && primaries.length < 2) return;
+    const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
       if (button === keep) return;
       button.classList.remove("primary");
       button.classList.add("secondary");
       button.setAttribute("data-demoted", "");
+    });
+  }
+  // 1.0.16: secondary buttons in a page header and quiet (ghost) buttons in toolbars show their icon only. The words
+  // stay on the button for screen readers (aria-label) and as its tooltip, in the interface language. The label is
+  // wrapped, not removed, so a button that turns primary shows it again (CSS), and a page that rewrites a button's
+  // text gets a fresh aria-label on the next pass.
+  const ICON_ONLY = ".page-header .header-actions .button, .list-actions .button.ghost, .toolbar .button.ghost";
+  // A page's main action (start, stop, new, add, scan...) keeps its words even when it is not primary.
+  const MAIN_ACTION = /(^|-)(start|stop|toggle|new|scan|add|launch|resume|run)$/;
+  function iconOnlyButtons() {
+    content.querySelectorAll(ICON_ONLY).forEach((button) => {
+      if (button.hasAttribute("data-keep-label") || button.closest(".modal")) return;
+      if (MAIN_ACTION.test(button.getAttribute("data-action") || button.getAttribute("data-leads-action") || "")) return;
+      const graphic = button.querySelector(":scope > svg, :scope > img");
+      const wrapped = button.querySelector(":scope > .ux-label");
+      const loose = Array.from(button.childNodes).filter((node) => node.nodeType === 3 && node.textContent.trim());
+      if (!graphic || (!wrapped && !loose.length)) {
+        if (button.hasAttribute("data-ux-icon")) {
+          button.removeAttribute("data-ux-icon");
+          if (button.getAttribute("data-ux-aria") === "1") { button.removeAttribute("aria-label"); button.removeAttribute("data-tip"); }
+          button.removeAttribute("data-ux-aria");
+        }
+        return;
+      }
+      let label = wrapped;
+      if (!label) {
+        label = document.createElement("span");
+        label.className = "ux-label";
+        loose[0].parentNode.insertBefore(label, loose[0]);
+        loose.forEach((node) => label.appendChild(node));
+      } else if (loose.length) {
+        loose.forEach((node) => label.appendChild(node));
+      }
+      const words = label.textContent.replace(/\s+/g, " ").trim();
+      button.setAttribute("data-ux-icon", "");
+      if (!button.hasAttribute("aria-label") || button.getAttribute("data-ux-aria") === "1") {
+        button.setAttribute("aria-label", words);
+        button.setAttribute("data-ux-aria", "1");
+      }
+      if (!button.hasAttribute("title")) button.setAttribute("data-tip", button.getAttribute("aria-label") || words);
+    });
+  }
+  // 1.0.16: on tool pages, the one-line explanation right under a section title becomes an info icon on that title
+  // (same text, as tooltip and aria-label). Lines with numbers (counts, results), links or controls stay visible, and
+  // empty states, dialogs and the phone preview keep their text. The line is hidden, not removed, so a page that
+  // rewrites it still works; the icon follows the new text on the next pass.
+  const TIP_SKIP = ".empty-state, .empty-inline, .modal, #modal-layer, .phone, .tool-card, .setting-copy, table, .notice, [data-keep-desc]";
+  // Warnings, missing parts, unfinished campaigns and empty states keep their words on screen.
+  const ALERT_CLASS = /(warn|alert|error|danger|resume|interrupt|unavail|missing|empty|banner|callout|notice)/i;
+  function alertLike(node) {
+    for (let el = node; el && el !== content; el = el.parentElement) {
+      if (ALERT_CLASS.test(el.className && el.className.baseVal == null ? el.className : "")) return true;
+    }
+    return false;
+  }
+  function textTips() {
+    content.querySelectorAll(".page h2 + p, .page h3 + p").forEach((line) => {
+      const heading = line.previousElementSibling;
+      if (!heading || line.closest(TIP_SKIP) || heading.closest(".page-header") || alertLike(line)) return;
+      const text = line.textContent.replace(/\s+/g, " ").trim();
+      const own = heading.querySelector(":scope > .info-tip.ux-auto");
+      const usable = text && !/\d/.test(text) && !line.querySelector("a, button, input, select, textarea, svg, img");
+      if (!usable) {
+        if (own) own.remove();
+        if (line.classList.contains("ux-tipped")) line.classList.remove("ux-tipped");
+        return;
+      }
+      if (heading.querySelector(":scope > .info-tip:not(.ux-auto)")) return;
+      if (own) {
+        if (own.getAttribute("data-tip") !== text) { own.setAttribute("data-tip", text); own.setAttribute("aria-label", text); }
+      } else {
+        heading.insertAdjacentHTML("beforeend", tip(text));
+        heading.lastElementChild.classList.add("ux-auto");
+      }
+      if (!line.classList.contains("ux-tipped")) line.classList.add("ux-tipped");
     });
   }
   let primariesQueued = false;
@@ -3572,7 +5427,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     requestAnimationFrame(() => {
       primariesQueued = false;
       primariesObserver.disconnect();
-      try { normalizePrimaries(); } finally { primariesObserver.observe(content, primariesWatch); }
+      try { normalizePrimaries(); } catch (_) { }
+      try { iconOnlyButtons(); } catch (_) { }
+      try { textTips(); } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
@@ -3616,11 +5473,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       el.removeAttribute("title");
       if (title && !el.hasAttribute("data-tip")) el.setAttribute("data-tip", title);
     }
-    const text = (el.getAttribute("data-tip") || el.getAttribute("aria-label") || el.textContent || "").trim();
-    const shown = (el.innerText || "").replace(/\s+/g, " ").trim();
-    // Skip when the same words are already on screen (expanded nav items, labelled buttons).
-    if (!text || (shown && shown.indexOf(text) >= 0)) return "";
-    return text;
+    const flat = (value) => String(value || "").replace(/\s+/g, " ").trim();
+    const explicit = flat(el.getAttribute("data-tip") || el.getAttribute("aria-label"));
+    const shown = flat(el.innerText);
+    if (explicit) {
+      // Skip when the same words are already on screen (expanded nav items, labelled buttons).
+      const squash = (value) => value.replace(/\s+/g, "");
+      return shown && squash(shown).indexOf(squash(explicit)) >= 0 ? "" : explicit;
+    }
+    // No explicit tooltip: only show the element's own text when it is cut off.
+    if (!shown) return "";
+    const clipped = el.scrollWidth > el.clientWidth + 1 || Array.from(el.querySelectorAll("span, strong, small")).some((child) => child.scrollWidth > child.clientWidth + 1);
+    return clipped ? shown : "";
   }
   document.addEventListener("mouseover", (event) => {
     const el = event.target.closest && event.target.closest("[data-tip], [title], button, [role='button'], a[href]");
@@ -3648,6 +5512,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       tooltip.style.left = Math.max(6, Math.min(left, innerWidth - tip.width - 6)) + "px";
     }, 380);
   });
+  // Keyboard users get the same tooltip on info tips and icon-only buttons.
+  document.addEventListener("focusin", (event) => {
+    const el = event.target && event.target.closest && event.target.closest(".info-tip, [data-ux-icon]");
+    if (!el || el === tooltipFor) return;
+    el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+  document.addEventListener("focusout", (event) => { if (event.target === tooltipFor) hideTooltip(); });
   document.addEventListener("mousedown", hideTooltip, true);
   document.addEventListener("keydown", hideTooltip, true);
   document.addEventListener("scroll", hideTooltip, true);
@@ -3657,18 +5528,62 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   window.YAJES.toolPages = window.YAJES.toolPages || {};
   window.YAJES.toolActions = window.YAJES.toolActions || {};
   window.YAJES.ui = {
-    t, esc, icon, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    confirmAction, promptAction,
+    // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).
+    attachmentCard: (item, options) => attachmentCardHtml(item, options), fileSize: (bytes) => fileSize(bytes),
+    // Shared behaviour for every page: layer() for any custom dialog or popover (Esc, click outside, focus return),
+    // popover(trigger, panel) for menus and pickers, formatDate(value, "date" | "dateTime" | "time" | "day" | "auto"),
+    // latinDigits(text) to read numbers typed in either digit set, upgradeFields(root) is automatic for new inputs.
+    layer: openLayer, popover, formatDate, latinDigits, upgradeFields, terms: termsUrl,
+    // 1.0.19: loadPage(route) loads a tool page's script ahead of time (pages load the first time they open).
+    loadPage,
+    // Delay grids marked data-pace-normal get the Careful / Normal / Fast / Custom choice on their own (see mountPace).
     state: () => state,
+    // 1.0.19: the composer's own saved templates, for the "/" saved replies list (ux19.js).
+    templates: () => templates,
+    refreshGetStarted: () => { getStartedAt = 0; },
+    resumeCards: resumeCardsHtml,
+    whatsapp: whatsappInfo,
+    whatsappConnected,
+    whatsappNotice,
     google: () => google,
+    // ux20 (maps): opens Campaigns at the launch panel for contacts or groups (a campaign started from Maps leads).
+    openLaunch: (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts"),
     googleBadge: betaBadge,
+    googleLogo: GOOGLE_LOGO,
+    googleExportSheet,
     openIntegrations
   };
+  // 1.1.0 (feat/reports): Home tiles from page scripts.
+  window.YAJES.registerHomeTile = function (definition) {
+    const def = definition || {};
+    if (typeof def.render !== "function") throw new Error("registerHomeTile needs a render function");
+    homeTiles.push(def);
+  };
+  // feat/crm: open Settings on a given tab (used by page scripts that add one).
+  window.YAJES.openSettingsTab = function (id) {
+    settingsTab = id || "overview";
+    navigate("settings");
+  };
+  // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
+  window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.audienceTabs = audienceTabs;
+  window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
     if (typeof def.render !== "function") throw new Error("registerToolPage needs a render function: " + routeName);
     window.YAJES.toolPages[routeName] = def;
     if (def.actions) Object.assign(window.YAJES.toolActions, def.actions);
   };
+
+  // Contacts import wizard, saved views and long lists (contacts-plus.js + .css), loaded without delaying the first screen.
+  (function loadContactsPlus() {
+    const script = document.createElement("script");
+    script.src = "contacts-plus.js" + (location.search || "");
+    script.async = true;
+    document.head.appendChild(script);
+  })();
 
   const bootWatchdog = setTimeout(() => {
     if (!document.querySelector(".boot-screen")) return;
@@ -3699,6 +5614,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           render();
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
+          maybeShowOnboarding();
         } catch (error) {
           bootFailed(error);
         }

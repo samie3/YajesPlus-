@@ -306,9 +306,52 @@ internal static class MapsEngine
 				Found = outcome.Found,
 				Inserted = outcome.Inserted,
 				Updated = outcome.Updated,
-				Unchanged = outcome.Unchanged
+				Unchanged = outcome.Unchanged,
+				Points = LivePoints(records)
 			});
 		}
+	}
+
+	/// <summary>The places just read, with coordinates, for the live map (at most 300 per snapshot).</summary>
+	internal static List<MapsLivePoint> LivePoints(List<JObject> records)
+	{
+		List<MapsLivePoint> points = new List<MapsLivePoint>();
+		foreach (JObject record in records)
+		{
+			if (points.Count >= 300)
+			{
+				break;
+			}
+			MapsPlace place = MapsPlace.FromRecord(record);
+			double lat;
+			double lng;
+			if (place == null || !Coordinate(record["latitude"], out lat) || !Coordinate(record["longitude"] ?? record["longtitude"], out lng))
+			{
+				continue;
+			}
+			if (Math.Abs(lat) > 90 || Math.Abs(lng) > 180 || (lat == 0 && lng == 0))
+			{
+				continue;
+			}
+			points.Add(new MapsLivePoint { Key = place.Key, Title = place.Title, Category = place.Category, Phone = place.Phone, Lat = lat, Lng = lng });
+		}
+		return points;
+	}
+
+	private static bool Coordinate(JToken token, out double value)
+	{
+		value = 0;
+		if (token == null || token.Type == JTokenType.Null)
+		{
+			return false;
+		}
+		if (token.Type == JTokenType.Float || token.Type == JTokenType.Integer)
+		{
+			value = token.Value<double>();
+			return true;
+		}
+		string text = ((string)token ?? "").Trim().Replace(',', '.');
+		return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 	}
 }
 

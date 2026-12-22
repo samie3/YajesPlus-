@@ -12,6 +12,7 @@ using Newtonsoft.Json.Linq;
 using OfficeOpenXml;
 using WASender;
 using WASender.Models;
+using YajesPlus.Contacts;
 
 namespace YajesPlus;
 
@@ -156,20 +157,12 @@ public partial class YajesForm
 		}
 		else if (pick)
 		{
-			using OpenFileDialog dialog = DialogHelper.Prepare(new OpenFileDialog
-			{
-				Title = CheckLinksText("Choose an Excel file with group links", "اختر ملف Excel يحتوي روابط المجموعات"),
-				Filter = CheckLinksText("Excel workbook (*.xlsx)|*.xlsx", "ملف Excel (*.xlsx)|*.xlsx"),
-				DefaultExt = "xlsx",
-				CheckFileExists = true,
-				Multiselect = false,
-				RestoreDirectory = true
-			});
-			if (dialog.ShowDialog(this) != DialogResult.OK)
+			string picked = PickImportFile("Choose a file with group links", "اختر ملفًا يحتوي روابط المجموعات");
+			if (picked == null)
 			{
 				return new WebCommandResult { Data = new { cancelled = true, state = CheckLinksSnapshot() } };
 			}
-			incoming.AddRange(ReadCheckLinksExcel(dialog.FileName));
+			incoming.AddRange(ReadCheckLinksExcel(picked));
 		}
 		HashSet<string> seen = new HashSet<string>(checkLinksEntries.Select(entry => entry.Link), StringComparer.Ordinal);
 		int added = 0;
@@ -1014,32 +1007,23 @@ public partial class YajesForm
 		return result;
 	}
 
+	/// <summary>Group links from any file type (Excel, CSV, text, JSON...): the first link-like cell of each row.</summary>
 	private static List<string> ReadCheckLinksExcel(string path)
 	{
 		List<string> result = new List<string>();
-		if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+		ContactFileTable table = ReadImportFile(path);
+		for (int row = 0; row < table.Rows.Count; row++)
 		{
-			throw new InvalidOperationException(CheckLinksText("That Excel file was not found.", "لم يتم العثور على ملف Excel."));
-		}
-		ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-		using ExcelPackage package = new ExcelPackage(new FileInfo(path));
-		ExcelWorksheet sheet = package.Workbook.Worksheets.FirstOrDefault();
-		if (sheet == null || sheet.Dimension == null)
-		{
-			return result;
-		}
-		for (int row = 1; row <= sheet.Dimension.Rows; row++)
-		{
-			int columns = Math.Min(sheet.Dimension.Columns, 5);
-			for (int column = 1; column <= columns; column++)
+			string[] cells = table.Rows[row];
+			int columns = Math.Min(cells.Length, 5);
+			for (int column = 0; column < columns; column++)
 			{
-				string value = Convert.ToString(sheet.Cells[row, column].Value) ?? "";
-				value = value.Trim();
+				string value = (cells[column] ?? "").Trim();
 				if (value.Length == 0)
 				{
 					continue;
 				}
-				if (row == 1 && !LooksLikeCheckLink(value))
+				if (row == 0 && !LooksLikeCheckLink(value))
 				{
 					continue;
 				}
@@ -1047,7 +1031,7 @@ public partial class YajesForm
 				{
 					continue;
 				}
-				if (column != 1 && !IsExplicitCheckLink(value))
+				if (column != 0 && !IsExplicitCheckLink(value))
 				{
 					continue;
 				}

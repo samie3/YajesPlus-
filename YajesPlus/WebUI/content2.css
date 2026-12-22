@@ -1,0 +1,3 @@
+/* Content team: button message title/footer in the composer preview, template dropdown groups. */
+.wa-title { font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
+.wa-footer { margin-top: 4px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }

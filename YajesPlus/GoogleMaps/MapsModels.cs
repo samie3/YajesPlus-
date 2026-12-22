@@ -114,6 +114,25 @@ internal sealed class MapsRunSnapshot
 	public int TileCount { get; set; }
 
 	public int Merged { get; set; }
+
+	/// <summary>Places read since the previous snapshot, for the live map and list (only those with coordinates).</summary>
+	public List<MapsLivePoint> Points { get; set; } = new List<MapsLivePoint>();
+}
+
+/// <summary>One place as the live map shows it while a search runs.</summary>
+internal sealed class MapsLivePoint
+{
+	public string Key { get; set; } = "";
+
+	public string Title { get; set; } = "";
+
+	public string Category { get; set; } = "";
+
+	public string Phone { get; set; } = "";
+
+	public double Lat { get; set; }
+
+	public double Lng { get; set; }
 }
 
 internal sealed class MapsPlaceRow

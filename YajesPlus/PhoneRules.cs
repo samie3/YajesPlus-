@@ -57,8 +57,8 @@ public static class PhoneRules
 		{
 			return "";
 		}
-		bool plus = input.StartsWith("+", StringComparison.Ordinal);
-		string digits = new string(input.Where(char.IsDigit).ToArray());
+		bool plus = Contacts.PhoneNormalizer.StartsWithPlus(input);
+		string digits = Contacts.PhoneNormalizer.Digits(input);
 		if (digits.StartsWith("00", StringComparison.Ordinal) && digits.Length > 8)
 		{
 			digits = digits.Substring(2);

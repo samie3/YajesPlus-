@@ -80,6 +80,52 @@ internal static class ChromeDriverProvisioner
 		}
 	}
 
+	private static int refreshing;
+
+	/// <summary>
+	/// Forgets the cached choice and provisions again, so a driver that stopped matching an updated Chrome is replaced.
+	/// Returns true when the driver in use now has the same major version as the installed Chrome.
+	/// </summary>
+	public static bool Refresh()
+	{
+		string folder;
+		lock (Gate)
+		{
+			attempted = false;
+			resolvedFolder = null;
+			folder = EnsureDriverFolder();
+		}
+		int chromeMajor = MajorVersion(FindChrome());
+		return chromeMajor > 0 && MajorVersion(Path.Combine(folder ?? "", "chromedriver.exe")) == chromeMajor;
+	}
+
+	/// <summary>Runs <see cref="Refresh"/> on a background thread. Returns false when a refresh is already running.</summary>
+	public static bool RefreshInBackground(Action<bool> done)
+	{
+		if (Interlocked.CompareExchange(ref refreshing, 1, 0) != 0)
+		{
+			return false;
+		}
+		ThreadPool.QueueUserWorkItem(delegate
+		{
+			bool ok = false;
+			try
+			{
+				ok = Refresh();
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("ChromeDriverProvisioner.Refresh", ex);
+			}
+			finally
+			{
+				Interlocked.Exchange(ref refreshing, 0);
+			}
+			done?.Invoke(ok);
+		});
+		return true;
+	}
+
 	private static string FindChrome()
 	{
 		try

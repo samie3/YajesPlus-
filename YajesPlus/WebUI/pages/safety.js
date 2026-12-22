@@ -44,7 +44,12 @@
     "safety.howBody": "Pause stops every scheduler immediately. The cooldown skips recently messaged numbers. The daily cap stops bulk sends for the rest of the day.",
     "safety.never": "Never",
     "safety.pausedBadge": "Paused",
-    "safety.runningBadge": "Active"
+    "safety.runningBadge": "Active",
+    "safety.capLeft": "{count} left before today's cap",
+    "safety.capReached": "Today's cap is reached; bulk sending waits until tomorrow.",
+    "safety.sameSwitch": "The cooldown is the same switch as \"Skip numbers already sent\" in Settings › Sending.",
+    "safety.paceLink": "Sending pace",
+    "safety.controlLink": "Control center"
   });
 
   window.YAJES.i18n.add("ar", {
@@ -87,7 +92,12 @@
     "safety.howBody": "الإيقاف يوقف كل الجدولة فورًا. التهدئة تتجاوز الأرقام التي تمت مراسلتها مؤخرًا. الحد اليومي يوقف الإرسال الجماعي لبقية اليوم.",
     "safety.never": "أبدًا",
     "safety.pausedBadge": "متوقف",
-    "safety.runningBadge": "نشط"
+    "safety.runningBadge": "نشط",
+    "safety.capLeft": "بقي {count} قبل حد اليوم",
+    "safety.capReached": "وصلت إلى حد اليوم؛ ينتظر الإرسال الجماعي حتى الغد.",
+    "safety.sameSwitch": "التهدئة هي نفسها خيار «تخطّي الأرقام التي أُرسل إليها» في الإعدادات › الإرسال.",
+    "safety.paceLink": "سرعة الإرسال",
+    "safety.controlLink": "مركز التحكم"
   });
 
   const state = { snapshot: null, busy: false, query: "", poll: null };
@@ -111,13 +121,7 @@
 
   function formatWhen(value) {
     if (!value) return t("safety.never");
-    const date = new Date(value);
-    if (isNaN(date.getTime())) return value;
-    try {
-      return date.toLocaleString(ui.state().language === "ar" ? "ar-SA" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
-    } catch (_) {
-      return date.toLocaleString();
-    }
+    return ui.formatDate(value, "dateTime") || String(value);
   }
 
   function formatNumber(value) {
@@ -145,37 +149,51 @@
     }).join("");
   }
 
+  // UX 2.0: one status hero with the one action that matters (pause / resume), limits and today's meter side by side,
+  // then the history. Same ids, actions and bridge calls as before.
   function page() {
     const snapshot = state.snapshot || {};
     const paused = snapshot.paused === true;
     const recent = snapshot.recent || [];
+    const cap = Math.max(1, Number(snapshot.dailyCap) || 80);
+    const sent = Math.max(0, Number(snapshot.sentToday) || 0);
+    const pct = Math.min(100, Math.round(sent / cap * 100));
+    const left = Math.max(0, cap - sent);
     return '<div class="page">' +
       header("safety.title", "safety.subtitle", '<button class="button ghost" data-route="tools">' + icon("arrow") + esc(t("common.allTools")) + "</button>") +
-      '<div class="card pad mb-16" style="border-color:' + (paused ? "var(--warning)" : "var(--line)") + '">' +
-        '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.statusTitle")) + "</h2><p>" + esc(paused ? t("safety.pausedBody") : t("safety.runningBody")) + "</p></div>" +
-        '<span class="badge ' + (paused ? "proxy" : "default") + '">' + esc(paused ? t("safety.pausedBadge") : t("safety.runningBadge")) + "</span></div>" +
-        '<div class="toolbar"><div class="toolbar-left"><strong>' + esc(paused ? t("safety.paused") : t("safety.running")) + "</strong></div>" +
-        '<div class="toolbar-right"><button class="button ' + (paused ? "primary" : "danger") + '" data-action="' + (paused ? "safety-resume" : "safety-pause") + '">' +
-        icon(paused ? "check" : "alert") + esc(paused ? t("safety.resume") : t("safety.pause")) + "</button></div></div>" +
-      "</div>" +
-      '<div class="field-grid mb-16">' +
+      '<section class="card sf-hero' + (paused ? " paused" : "") + '" aria-label="' + esc(t("safety.statusTitle")) + '">' +
+        '<span class="sf-hero-icon">' + icon(paused ? "pause" : "shield") + "</span>" +
+        '<span class="sf-hero-copy"><strong>' + esc(paused ? t("safety.paused") : t("safety.running")) +
+          '<span class="cc-chip ' + (paused ? "warning" : "success") + '">' + esc(paused ? t("safety.pausedBadge") : t("safety.runningBadge")) + "</span></strong>" +
+          "<small>" + esc(paused ? t("safety.pausedBody") : t("safety.runningBody")) + "</small></span>" +
+        '<button class="button ' + (paused ? "primary" : "danger") + '" data-action="' + (paused ? "safety-resume" : "safety-pause") + '">' +
+          icon(paused ? "play" : "pause") + esc(paused ? t("safety.resume") : t("safety.pause")) + "</button>" +
+      "</section>" +
+      '<div class="sf-grid">' +
         '<div class="card pad">' +
           '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.settingsTitle")) + "</h2><p>" + esc(t("safety.settingsBody")) + "</p></div></div>" +
           '<div class="setting-row"><div class="setting-copy"><strong>' + esc(t("safety.cooldown")) + "</strong><small>" + esc(t("safety.cooldownDesc")) + "</small></div>" +
-          '<label class="switch"><input id="safety-cooldown-enabled" type="checkbox" ' + (snapshot.cooldownEnabled !== false ? "checked" : "") + "><span></span></label></div>" +
+          '<label class="switch"><input id="safety-cooldown-enabled" type="checkbox" ' + (snapshot.cooldownEnabled !== false ? "checked" : "") + ' aria-label="' + esc(t("safety.cooldown")) + '"><span></span></label></div>' +
           '<div class="field-grid mt-12">' +
             '<label class="field"><span>' + esc(t("safety.cooldownDays")) + '</span><input id="safety-cooldown-days" type="number" min="0" max="365" value="' + esc(String(snapshot.cooldownDays == null ? 14 : snapshot.cooldownDays)) + '"></label>' +
             '<label class="field"><span>' + esc(t("safety.dailyCap")) + '</span><input id="safety-daily-cap" type="number" min="1" max="1000" value="' + esc(String(snapshot.dailyCap == null ? 80 : snapshot.dailyCap)) + '"></label>' +
           "</div>" +
-          '<div class="toolbar-right mt-12"><button class="button primary" data-action="safety-save">' + esc(t("safety.save")) + "</button></div>" +
+          '<div class="notice compact sf-note">' + icon("info") + "<span>" + esc(t("safety.sameSwitch")) + "</span></div>" +
+          '<div class="sf-foot"><button class="button primary" data-action="safety-save">' + esc(t("safety.save")) + "</button>" +
+            '<span class="spacer"></span><button type="button" class="text-link" data-action="open-pace-settings">' + esc(t("safety.paceLink")) + "</button>" +
+            '<button type="button" class="text-link" data-action="open-control-center">' + esc(t("safety.controlLink")) + "</button></div>" +
         "</div>" +
         '<div class="card pad">' +
           '<div class="section-head" style="margin-top:0"><div><h2>' + esc(t("safety.activityTitle")) + "</h2><p>" + esc(t("safety.howBody")) + "</p></div></div>" +
-          '<div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
-            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.sentToday")) + '</span><span class="stat-icon">' + icon("activity") + '</span></div><div class="stat-value">' + esc(String(snapshot.sentToday || 0)) + " / " + esc(String(snapshot.dailyCap || 80)) + "</div></div>" +
-            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.uniqueNumbers")) + '</span><span class="stat-icon">' + icon("contacts") + '</span></div><div class="stat-value">' + esc(String(snapshot.uniqueNumbers || 0)) + "</div></div>" +
+          '<div class="cc-meter mb-16">' +
+            '<div class="cc-meter-top"><span>' + esc(t("safety.sentToday")) + '</span><strong><bdi dir="ltr">' + esc(String(sent)) + " / " + esc(String(cap)) + "</bdi></strong></div>" +
+            '<div class="cc-meter-bar' + (pct >= 100 ? " full" : pct >= 80 ? " high" : "") + '" role="progressbar" aria-label="' + esc(t("safety.sentToday")) + '" aria-valuemin="0" aria-valuemax="' + cap + '" aria-valuenow="' + sent + '"><span style="width:' + pct + '%"></span></div>' +
+            "<small>" + esc(left ? t("safety.capLeft", { count: String(left) }) : t("safety.capReached")) + "</small>" +
           "</div>" +
-          '<dl class="kv mt-12"><dt>' + esc(t("safety.lastSent")) + "</dt><dd>" + esc(formatWhen(snapshot.lastSent)) + "</dd></dl>" +
+          '<div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.uniqueNumbers")) + '</span><span class="stat-icon">' + icon("contacts") + '</span></div><div class="stat-value">' + esc(String(snapshot.uniqueNumbers || 0)) + "</div></div>" +
+            '<div class="stat"><div class="stat-top"><span>' + esc(t("safety.lastSent")) + '</span><span class="stat-icon">' + icon("clock") + '</span></div><div class="stat-value" style="font-size:14px">' + esc(formatWhen(snapshot.lastSent)) + "</div></div>" +
+          "</div>" +
         "</div>" +
       "</div>" +
       '<div class="card pad">' +

@@ -28,7 +28,8 @@
     "socialFinder.platformsHint": "Adds site: filters. Leave all unchecked to search the whole web.",
     "socialFinder.emails": "Email domains",
     "socialFinder.emailsHint": "One domain per line, for example @gmail.com. Domains are matched as alternatives.",
-    "socialFinder.pause": "Pause between pages (seconds)",
+    "socialFinder.pause": "Pace",
+    "socialFinder.paceGap": "between search pages",
     "socialFinder.pauseFrom": "From",
     "socialFinder.pauseTo": "To",
     "socialFinder.start": "Start",
@@ -101,7 +102,8 @@
     "socialFinder.platformsHint": "يضيف مرشحات site:. عند عدم اختيار أي منصة يُبحث في الويب كله.",
     "socialFinder.emails": "نطاقات البريد الإلكتروني",
     "socialFinder.emailsHint": "نطاق واحد في كل سطر، مثل @gmail.com. تُطابق النطاقات كبدائل.",
-    "socialFinder.pause": "التوقف بين الصفحات (بالثواني)",
+    "socialFinder.pause": "الوتيرة",
+    "socialFinder.paceGap": "بين صفحات البحث",
     "socialFinder.pauseFrom": "من",
     "socialFinder.pauseTo": "إلى",
     "socialFinder.start": "بدء",
@@ -563,9 +565,9 @@
           "<label class=\"field\"><span>" + esc(t("socialFinder.location")) + "</span><input type=\"text\" data-sf-field=\"location\" value=\"" + esc(form.location) + "\" placeholder=\"" + esc(t("socialFinder.locationPlaceholder")) + "\" maxlength=\"120\" autocomplete=\"off\"></label>" +
           "<label class=\"field\"><span>" + esc(t("socialFinder.source")) + "</span><select data-sf-field=\"source\">" + sourceOptions() + "</select></label>" +
           "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.platforms")) + "</span><div class=\"sf-sites\">" + platformOptions() + "</div><span class=\"text-xs subtle\">" + esc(t("socialFinder.platformsHint")) + "</span></div>" +
-          "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.pause")) + "</span><div class=\"sf-pause\">" +
-            "<label class=\"field\"><span>" + esc(t("socialFinder.pauseFrom")) + "</span><input type=\"number\" data-sf-field=\"pauseFrom\" value=\"" + esc(form.pauseFrom) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
-            "<label class=\"field\"><span>" + esc(t("socialFinder.pauseTo")) + "</span><input type=\"number\" data-sf-field=\"pauseTo\" value=\"" + esc(form.pauseTo) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
+          "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.pause")) + "</span><div class=\"sf-pause\" data-pace-normal='{\"waitFrom\":7,\"waitTo\":14}' data-pace-gap=\"" + esc(t("socialFinder.paceGap")) + "\">" +
+            "<label class=\"field\"><span>" + esc(t("socialFinder.pauseFrom")) + "</span><input type=\"number\" data-sf-field=\"pauseFrom\" data-pace=\"waitFrom\" value=\"" + esc(form.pauseFrom) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
+            "<label class=\"field\"><span>" + esc(t("socialFinder.pauseTo")) + "</span><input type=\"number\" data-sf-field=\"pauseTo\" data-pace=\"waitTo\" value=\"" + esc(form.pauseTo) + "\" min=\"0\" max=\"3600\" step=\"1\"></label>" +
           "</div></div>" +
           "<div class=\"field sf-span-2\"><span>" + esc(t("socialFinder.preview")) + "</span><div class=\"sf-preview\" id=\"sf-preview\">" + previewBody() + "</div></div>" +
         "</div>" +

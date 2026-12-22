@@ -29,6 +29,9 @@ public class MainUC : UserControl
 
 	public WebView2 webView21;
 
+	/// <summary>The account (profile) this view signs in as.</summary>
+	public string ProfileKey => ProfileId;
+
 	public bool _isWPPIJected { get; set; }
 
 	public bool _isFirstMessage { get; set; }
@@ -88,6 +91,29 @@ public class MainUC : UserControl
 			}
 			InitBrowser();
 		});
+	}
+
+	/// <summary>1.0.17: starts WhatsApp Web without showing it (auto connect on start with the saved session). The page
+	/// loads hidden; showing the view later just shows it.</summary>
+	public void InitializeInBackground()
+	{
+		if (initStarted || IsDisposed || Disposing)
+		{
+			return;
+		}
+		try
+		{
+			_ = Handle;
+			_ = webView21.Handle;
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("MainUC.Background", ex);
+			return;
+		}
+		initStarted = true;
+		VisibleChanged -= OnVisibleForInit;
+		InitBrowser();
 	}
 
 	private void OnVisibleForInit(object sender, EventArgs e)
@@ -159,6 +185,9 @@ public class MainUC : UserControl
 			}
 			webView21.CoreWebView2.ProcessFailed += CoreWebView2_ProcessFailed;
 			ApplyAccountUserAgent();
+			_ = webView21.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(LoginFitScript);
+			// Load the sending helper (wa-js) after every page load, and log page changes (1.0.17).
+			WaJs.Watch(webView21);
 		}
 		catch (Exception ex)
 		{
@@ -171,6 +200,32 @@ public class MainUC : UserControl
 			Utils.showError(ex.Message.Contains("compatible Webview2 Runtime") ? Strings.YourComputerdonthaveCompatiblewebviewinstallation : (Strings.IsRTL() ? "تعذر فتح نافذة واتساب. أعد المحاولة." : "The WhatsApp window could not open. Please try again."));
 		}
 	}
+
+	// WhatsApp Web's sign-in page fills the window: a bigger QR code and no app-download banner. Only while the QR
+	// code shows; removed as soon as the chats appear, so the signed-in page is never changed.
+	private const string LoginFitScript = @"(function(){
+ if(location.hostname!=='web.whatsapp.com'||window.__yjFit)return;window.__yjFit=1;
+ var applied=false,pending=0,obs=null,hidden=[],lastCanvas=null,lastSize='';
+ function de(){return document.documentElement;}
+ function qr(){return document.querySelector('[data-ref] canvas, canvas[aria-label]');}
+ function reset(){lastCanvas=null;lastSize='';if(!applied)return;applied=false;de().style.zoom='';hidden.forEach(function(n){n.style.display=n.__yjDisp||'';});hidden=[];}
+ function hide(n){if(n.style.display==='none')return;n.__yjDisp=n.style.display;n.style.display='none';hidden.push(n);}
+ function cardOf(c){var q=c.getBoundingClientRect(),card=c;while(card.parentElement&&card.parentElement!==document.body){var b=card.getBoundingClientRect();if(b.width>=q.width*2.2&&b.height>=q.height*1.45)break;card=card.parentElement;}return card;}
+ function hideBanner(card){var n=card;for(var up=0;up<6&&n&&n.parentElement&&n!==document.body;up++,n=n.parentElement){var sib=n.previousElementSibling;while(sib){var h=sib.getBoundingClientRect().height;if(h>40&&h<260&&!sib.querySelector('canvas')&&sib.querySelector('a[href],button,[role=button]')&&/download|windows|\u062a\u0646\u0632\u064a\u0644|\u0648\u064a\u0646\u062f\u0648\u0632/i.test(sib.textContent||'')){hide(sib);return;}sib=sib.previousElementSibling;}}}
+ function fit(){pending=0;
+  if(document.getElementById('side')||document.getElementById('pane-side')){reset();if(obs){obs.disconnect();obs=null;}return;}
+  var c=qr();if(!c||!c.getBoundingClientRect().width){reset();return;}
+  var size=outerWidth+'x'+outerHeight;if(applied&&c===lastCanvas&&size===lastSize)return;
+  applied=true;lastCanvas=c;lastSize=size;de().style.zoom='';
+  var card=cardOf(c);hideBanner(card);
+  var r=card.getBoundingClientRect(),bottom=r.bottom+(window.scrollY||0);if(!r.width||!r.height)return;
+  var z=Math.min(2,innerWidth*0.94/r.width,innerHeight*0.97/(bottom+16));
+  if(z>1.05)de().style.zoom=String(Math.round(z*100)/100);
+ }
+ function soon(){if(!pending)pending=setTimeout(fit,150);}
+ function start(){obs=new MutationObserver(soon);obs.observe(de(),{childList:true,subtree:true});addEventListener('resize',function(){if(outerWidth+'x'+outerHeight!==lastSize){lastCanvas=null;soon();}});soon();}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();";
 
 	private void CoreWebView2_BasicAuthenticationRequested(object sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
 	{

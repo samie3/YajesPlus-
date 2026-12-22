@@ -335,7 +335,7 @@
   }
 
   function render() {
-    const connected = am.connected;
+    const connected = (ui.whatsappConnected ? ui.whatsappConnected(am.connected) : am.connected);
     const group = selectedGroup();
     return `<div class="page">
       ${ui.header("activeMembers.title", "activeMembers.subtitle", `

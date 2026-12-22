@@ -150,7 +150,8 @@ public partial class YajesForm
 		}
 		if (lang != "en" && lang != "ar")
 		{
-			throw new InvalidOperationException(TemplatesText("Choose English or Arabic.", "اختر الإنجليزية أو العربية."));
+			// No language chosen: take it from the text (share of Arabic letters).
+			lang = TemplateDetectLang(text, Strings.IsRTL() ? "ar" : "en");
 		}
 		lock (templatesLock)
 		{
@@ -601,6 +602,11 @@ public partial class YajesForm
 		return fallback == "ar" ? "ar" : "en";
 	}
 
+	internal static string TemplateDetectLang(string text, string fallback)
+	{
+		return TextLanguage.Detect(text, fallback);
+	}
+
 	private static List<List<string>> TemplatesCsvRows(string raw)
 	{
 		List<List<string>> rows = new List<List<string>>();
@@ -800,7 +806,7 @@ public partial class YajesForm
 			id = TemplatesNewId(),
 			name = cleanName,
 			category = NormalizeTemplateCategory(category, defaultCategory),
-			lang = NormalizeTemplateLang(lang, defaultLang),
+			lang = string.IsNullOrWhiteSpace(lang) ? TemplateDetectLang(cleanText, defaultLang) : NormalizeTemplateLang(lang, defaultLang),
 			text = cleanText,
 			createdAt = now,
 			updatedAt = now
@@ -853,8 +859,8 @@ public partial class YajesForm
 	{
 		List<MessageTemplate> list = new List<MessageTemplate>();
 		TemplatesAddPair(list, "greeting", "Quick greeting", "تحية سريعة", "greetings",
-			"[GREETING] [FIRST_NAME],\nHope you are having a [good|great] day. How can we help you today?",
-			"[التحية] [الاسم الأول]،\nنتمنى لك يومًا [سعيدًا|جميلًا]. كيف نقدر نساعدك اليوم؟");
+			"[GREETING] [FIRST_NAME],\nHope you are having a {good|great} day. How can we help you today?",
+			"[التحية] [الاسم الأول]،\nنتمنى لك يومًا {سعيدًا|جميلًا}. كيف نقدر نساعدك اليوم؟");
 		TemplatesAddPair(list, "welcome", "Welcome new customer", "ترحيب بعميل جديد", "greetings",
 			"Welcome [FIRST_NAME],\nThank you for choosing us. Our team is ready to help with anything you need.\nReply to this message anytime.",
 			"أهلًا وسهلًا [الاسم الأول]،\nشكرًا لاختيارك لنا. فريقنا جاهز لمساعدتك في كل ما تحتاجه.\nراسلنا على هذا الرقم في أي وقت.");
@@ -862,23 +868,23 @@ public partial class YajesForm
 			"Jumu'ah Mubarak, [FIRST_NAME].\nMay your day be filled with calm, blessings and time with the people you love.",
 			"جمعة مباركة يا [الاسم الأول]،\nتقبّل الله منا ومنكم صالح الأعمال، وجعل يومك مليئًا بالطمأنينة والخير.");
 		TemplatesAddPair(list, "weekend-offer", "Weekend offer", "عروض نهاية الأسبوع", "offers",
-			"Weekend offer\n[FIRST_NAME], enjoy [15%|20%|25%] off your favourite items this weekend only.\nUse code [WEEKEND|FRIDAY|SAVE] at checkout.",
-			"عروض نهاية الأسبوع\n[الاسم الأول]، استفد من خصم [15%|20%|25%] على منتجاتك المفضلة هذا الأسبوع فقط.\nاستخدم كود [WEEKEND|FRIDAY|SAVE] عند الطلب.");
+			"Weekend offer\n[FIRST_NAME], enjoy {15%|20%|25%} off your favourite items this weekend only.\nUse code {WEEKEND|FRIDAY|SAVE} at checkout.",
+			"عروض نهاية الأسبوع\n[الاسم الأول]، استفد من خصم {15%|20%|25%} على منتجاتك المفضلة هذا الأسبوع فقط.\nاستخدم كود {WEEKEND|FRIDAY|SAVE} عند الطلب.");
 		TemplatesAddPair(list, "eid", "Eid greeting", "تهنئة العيد", "seasonal",
 			"Eid Mubarak, [FIRST_NAME].\nMay this Eid bring joy, health and blessings to you and your family.",
 			"عيدكم مبارك يا [الاسم الأول]،\nأسعد الله أيامكم، وكل عام وأنتم بخير وصحة وسعادة.");
 		TemplatesAddPair(list, "ramadan-offer", "Ramadan offer", "عرض رمضان", "seasonal",
-			"Ramadan Kareem, [FIRST_NAME].\nOur Ramadan offer is here: [10%|15%|20%] off all orders this month.\nOrder before 4 PM for same-day delivery.",
-			"رمضان كريم يا [الاسم الأول]،\nوصل عرض رمضان: خصم [10%|15%|20%] على جميع الطلبات طوال الشهر.\nاطلب قبل الساعة 4 عصرًا ليصلك طلبك في اليوم نفسه.");
+			"Ramadan Kareem, [FIRST_NAME].\nOur Ramadan offer is here: {10%|15%|20%} off all orders this month.\nOrder before 4 PM for same-day delivery.",
+			"رمضان كريم يا [الاسم الأول]،\nوصل عرض رمضان: خصم {10%|15%|20%} على جميع الطلبات طوال الشهر.\nاطلب قبل الساعة 4 عصرًا ليصلك طلبك في اليوم نفسه.");
 		TemplatesAddPair(list, "national-day", "Saudi National Day", "اليوم الوطني السعودي", "seasonal",
-			"Happy Saudi National Day, [FIRST_NAME].\nCelebrate with us and enjoy [10%|15%|20%] off your order this week.",
-			"كل عام ووطننا بخير يا [الاسم الأول]،\nاحتفل معنا بعرض اليوم الوطني: خصم [10%|15%|20%] على طلبك هذا الأسبوع.");
+			"Happy Saudi National Day, [FIRST_NAME].\nCelebrate with us and enjoy {10%|15%|20%} off your order this week.",
+			"كل عام ووطننا بخير يا [الاسم الأول]،\nاحتفل معنا بعرض اليوم الوطني: خصم {10%|15%|20%} على طلبك هذا الأسبوع.");
 		TemplatesAddPair(list, "price-inquiry", "Price inquiry reply", "رد على استفسار السعر", "support",
 			"Thanks for reaching out, [FIRST_NAME].\nTell me which item you are interested in and I will confirm the price and availability right away.",
 			"شكرًا لتواصلك يا [الاسم الأول]،\nأخبرني بالمنتج الذي يهمك وسأؤكد لك السعر والتوفر مباشرة.");
 		TemplatesAddPair(list, "delivery", "Delivery times and areas", "مواعيد ومناطق التوصيل", "support",
-			"Delivery information\n[FIRST_NAME], orders placed before 4 PM arrive the same day; other areas usually take [2|3] days.\nDelivery is free for orders above [150|200|250] SAR.",
-			"معلومات التوصيل\n[الاسم الأول]، الطلبات قبل الساعة 4 عصرًا تصل في اليوم نفسه، وباقي المناطق عادةً خلال [2|3] أيام.\nالتوصيل مجاني للطلبات فوق [150|200|250] ريال.");
+			"Delivery information\n[FIRST_NAME], orders placed before 4 PM arrive the same day; other areas usually take {2|3} days.\nDelivery is free for orders above {150|200|250} SAR.",
+			"معلومات التوصيل\n[الاسم الأول]، الطلبات قبل الساعة 4 عصرًا تصل في اليوم نفسه، وباقي المناطق عادةً خلال {2|3} أيام.\nالتوصيل مجاني للطلبات فوق {150|200|250} ريال.");
 		TemplatesAddPair(list, "order-confirm", "Order confirmation", "تأكيد الطلب", "orders",
 			"Order confirmed\nThank you [FIRST_NAME], we received order #[RANDOM] on [DATE] and started preparing it.\nWe will message you again as soon as it is ready.",
 			"تم تأكيد الطلب\nشكرًا يا [الاسم الأول]، استلمنا طلبك رقم [رقم عشوائي] بتاريخ [التاريخ] وبدأنا تجهيزه.\nسنراسلك فور جاهزيته.");
@@ -897,6 +903,63 @@ public partial class YajesForm
 		TemplatesAddPair(list, "follow-up", "Polite follow-up", "متابعة ودية", "reminders",
 			"Hi [FIRST_NAME], I wanted to follow up on your last message.\nIs there anything I can help you with today?",
 			"أهلًا [الاسم الأول]، أحببت أن أتابع معك بخصوص رسالتك الأخيرة.\nهل تحتاج أي مساعدة اليوم؟");
+		// Marketing
+		TemplatesAddPair(list, "new-arrival", "New arrivals", "وصل حديثًا", "offers",
+			"{Hi|Hello} [FIRST_NAME],\nOur new collection {just arrived|is here}. Be the first to see it before it sells out.\nReply \"NEW\" and we will send you the photos.",
+			"{أهلًا|مرحبًا} [الاسم الأول]،\n{وصلت|نزلت} تشكيلتنا الجديدة، وكن أول من يشوفها قبل نفادها.\nأرسل «جديد» ونرسل لك الصور.");
+		TemplatesAddPair(list, "flash-sale", "Flash sale", "تخفيضات سريعة", "offers",
+			"Flash sale, [FIRST_NAME]!\n{Today only|For the next 24 hours}: {20%|25%|30%} off selected items.\nReply now to order before stock runs out.",
+			"تخفيضات سريعة يا [الاسم الأول]!\n{اليوم فقط|خلال 24 ساعة فقط}: خصم {20%|25%|30%} على منتجات مختارة.\nراسلنا الآن واطلب قبل نفاد الكمية.");
+		TemplatesAddPair(list, "loyalty", "Thank-you discount for loyal customers", "خصم شكر للعملاء المميزين", "offers",
+			"[FIRST_NAME], {thank you|thanks a lot} for being with us.\nAs a {small|special} thank you, here is {10%|15%} off your next order with code THANKS.",
+			"[الاسم الأول]، {شكرًا لك|نشكرك من القلب} على ثقتك فينا.\nوكهدية {بسيطة|خاصة} لك: خصم {10%|15%} على طلبك القادم بكود THANKS.");
+		TemplatesAddPair(list, "referral", "Refer a friend", "ادعُ صديقًا", "offers",
+			"{Hi|Hello} [FIRST_NAME],\nShare us with a friend: when they order, you {both|each} get {50|75} SAR credit.\nJust send them this number.",
+			"{أهلًا|مرحبًا} [الاسم الأول]،\nشارك متجرنا مع صديق، وعند أول طلب له {يحصل كل منكما|تحصلان معًا} على رصيد {50|75} ريال.\nأرسل له هذا الرقم فقط.");
+		TemplatesAddPair(list, "free-delivery", "Free delivery this week", "توصيل مجاني هذا الأسبوع", "offers",
+			"Good news, [FIRST_NAME]: delivery is free on {all orders|every order} {this week|until Thursday}.\nReply with what you need and we will handle the rest.",
+			"خبر حلو يا [الاسم الأول]: التوصيل مجاني على {جميع الطلبات|كل الطلبات} {هذا الأسبوع|حتى يوم الخميس}.\nأرسل لنا طلبك ونتكفل بالباقي.");
+		TemplatesAddPair(list, "last-chance", "Last chance", "الفرصة الأخيرة", "offers",
+			"[FIRST_NAME], {last chance|final reminder}: our offer ends {tonight|tomorrow}.\nReply \"YES\" and we will reserve yours.",
+			"[الاسم الأول]، {فرصة أخيرة|تذكير أخير}: عرضنا ينتهي {الليلة|بكرة}.\nأرسل «نعم» ونحجز طلبك.");
+		// Greetings
+		TemplatesAddPair(list, "good-morning", "Good morning", "صباح الخير", "greetings",
+			"{Good morning|Morning} [FIRST_NAME],\nWishing you a {great|lovely|productive} day. We are here if you need anything.",
+			"{صباح الخير|صباح النور} يا [الاسم الأول]،\nنتمنى لك يومًا {جميلًا|سعيدًا|موفقًا}، ونحن هنا إذا احتجت أي شيء.");
+		TemplatesAddPair(list, "thanks-contact", "Thanks for contacting us", "شكرًا لتواصلك", "greetings",
+			"{Thanks|Thank you} for {contacting|messaging} us, [FIRST_NAME].\nWe {received|got} your message and will reply {shortly|very soon}.",
+			"{شكرًا|نشكرك} على تواصلك يا [الاسم الأول].\n{وصلتنا|استلمنا} رسالتك وسنرد عليك {قريبًا|خلال وقت قصير}.");
+		TemplatesAddPair(list, "birthday", "Birthday wishes", "تهنئة عيد الميلاد", "greetings",
+			"Happy birthday, [FIRST_NAME]! {🎉|🎂}\nWishing you a year full of {joy|happiness} and success. Enjoy {15%|20%} off any order this week as our gift.",
+			"كل عام وأنت بخير يا [الاسم الأول]! {🎉|🎂}\nنتمنى لك سنة مليئة {بالفرح|بالسعادة} والنجاح، وهديتنا لك خصم {15%|20%} على أي طلب هذا الأسبوع.");
+		TemplatesAddPair(list, "new-year", "New year greeting", "تهنئة العام الجديد", "seasonal",
+			"Happy new year, [FIRST_NAME]!\nThank you for being with us. {Wishing you|May you have} a year of health and success.",
+			"عام سعيد يا [الاسم الأول]!\nشكرًا لأنك معنا، {ونتمنى لك|وأسأل الله لك} عامًا مليئًا بالصحة والنجاح.");
+		TemplatesAddPair(list, "ramadan-greeting", "Ramadan greeting", "تهنئة رمضان", "seasonal",
+			"Ramadan Mubarak, [FIRST_NAME].\nMay this month bring you {peace|calm} and blessings.",
+			"{مبارك عليكم الشهر|رمضان مبارك} يا [الاسم الأول]،\nأعاده الله علينا وعليكم بالخير {واليُمن|والبركات}.");
+		TemplatesAddPair(list, "eid-adha", "Eid al-Adha greeting", "تهنئة عيد الأضحى", "seasonal",
+			"Eid al-Adha Mubarak, [FIRST_NAME].\n{Wishing you and your family|May you and your family have} a blessed Eid.",
+			"عيد أضحى مبارك يا [الاسم الأول]،\n{تقبّل الله منا ومنكم|أعاده الله عليكم بالخير}، وكل عام وأنتم بخير.");
+		// Follow-up
+		TemplatesAddPair(list, "quote-follow-up", "Quote follow-up", "متابعة عرض السعر", "reminders",
+			"{Hi|Hello} [FIRST_NAME],\nJust following up on the quote we sent. {Do you have any questions?|Is there anything you would like us to change?}",
+			"{أهلًا|مرحبًا} [الاسم الأول]،\nأتابع معك بخصوص عرض السعر اللي أرسلناه. {هل عندك أي استفسار؟|هل تحب نعدّل شيء فيه؟}");
+		TemplatesAddPair(list, "cart-reminder", "Unfinished order reminder", "تذكير بطلب لم يكتمل", "reminders",
+			"[FIRST_NAME], {you left|there are} items waiting in your order.\nReply \"DONE\" and we will {complete|confirm} it for you.",
+			"[الاسم الأول]، {طلبك ما اكتمل|عندك منتجات بانتظارك}.\nأرسل «تم» ونكمل الطلب عنك.");
+		TemplatesAddPair(list, "no-reply-follow-up", "Gentle follow-up after no reply", "متابعة لطيفة بعد عدم الرد", "reminders",
+			"{Hi|Hello again} [FIRST_NAME],\nI did not want my last message to get lost. {Is now a good time to talk?|Would you like more details?}",
+			"{أهلًا|مرحبًا مرة ثانية} [الاسم الأول]،\nحبيت أتأكد إن رسالتي السابقة وصلتك. {هل الوقت مناسب نتكلم؟|تحب أرسل لك تفاصيل أكثر؟}");
+		TemplatesAddPair(list, "payment-reminder", "Payment reminder", "تذكير بالدفع", "reminders",
+			"{Hi|Hello} [FIRST_NAME], a {friendly|quick} reminder that your invoice is due on [DATE].\nReply here if you have any questions.",
+			"{أهلًا|مرحبًا} [الاسم الأول]، {تذكير بسيط|تذكير ودي} بأن موعد سداد فاتورتك [التاريخ].\nراسلنا هنا لأي استفسار.");
+		TemplatesAddPair(list, "feedback", "Ask for feedback", "طلب رأي العميل", "support",
+			"{Hi|Hello} [FIRST_NAME],\nHow was your {experience|order} with us? Rate us from 1 to 5, it {really helps|means a lot}.",
+			"{أهلًا|مرحبًا} [الاسم الأول]،\nكيف كانت {تجربتك|طلبيتك} معنا؟ قيّمنا من 1 إلى 5، رأيك {يهمنا كثيرًا|يساعدنا نتحسن}.");
+		TemplatesAddPair(list, "after-visit", "Thanks after a visit", "شكر بعد الزيارة", "support",
+			"{Thank you|Thanks} for visiting us, [FIRST_NAME].\nIf you need anything else, just reply to this message.",
+			"{شكرًا|نشكرك} على زيارتك يا [الاسم الأول].\nإذا احتجت أي شيء، رد على هذه الرسالة.");
 		return list;
 	}
 

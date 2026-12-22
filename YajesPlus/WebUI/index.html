@@ -7,6 +7,22 @@
   <title>Yajes Plus</title>
   <script>(function(){var a="yajes";try{var p=JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{};if(/^(yajes|green|blue|purple|orange|rose)$/.test(p.accent))a=p.accent;}catch(e){}document.documentElement.setAttribute("data-accent",a);})();</script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="runner.css">
+  <link rel="stylesheet" href="composer.css">
+  <link rel="stylesheet" href="maps.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="sending2.css">
+  <link rel="stylesheet" href="content2.css">
+  <link rel="stylesheet" href="rel14.css">
+  <link rel="stylesheet" href="ux16.css">
+  <link rel="stylesheet" href="audience.css">
+  <link rel="stylesheet" href="ux20-tools.css">
+  <link rel="stylesheet" href="compose3.css">
+  <link rel="stylesheet" href="ux19.css">
+  <link rel="stylesheet" href="ux20.css">
+  <link rel="stylesheet" href="ux20-overview.css">
+  <link rel="stylesheet" href="ux20-control.css">
+  <link rel="stylesheet" href="send20.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -14,25 +30,25 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <button class="brand-mark" data-route="home" data-i18n-aria="nav.home" aria-label="Overview">
-          <img src="logo.png" alt="" width="22" height="22">
+          <img src="logo.svg" alt="" width="34" height="34" draggable="false">
         </button>
         <div class="brand-copy">
-          <strong>Yajes Plus</strong>
+          <strong data-i18n="app.name">Yajes Plus</strong>
           <span data-i18n="tagline">WhatsApp growth workspace</span>
         </div>
-        <button class="icon-button sidebar-collapse" data-action="toggle-sidebar" data-i18n-aria="nav.collapse" aria-label="Collapse navigation">
-          <span class="icon" data-icon="panel"></span>
-        </button>
       </div>
 
       <nav class="nav" data-i18n-aria="nav.main" aria-label="Main">
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
-          <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span><span class="nav-badge" id="nav-contact-count">0</span></button>
+          <button class="nav-item" data-route="home"><span class="icon" data-icon="home"></span><span data-i18n="nav.home">Overview</span></button>
+          <button class="nav-item" data-route="quick-send"><span class="icon" data-icon="bolt"></span><span data-i18n="nav.send">Send</span></button>
           <button class="nav-item" data-route="composer"><span class="icon" data-icon="compose"></span><span data-i18n="nav.composer">Compose</span></button>
-          <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span></button>
-          <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span></button>
+          <button class="nav-item" data-route="contacts"><span class="icon" data-icon="contacts"></span><span data-i18n="nav.contacts">Contacts</span><span class="nav-badge subtle" id="nav-contact-count" hidden></span></button>
+          <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span><span class="nav-badge nav-live" aria-hidden="true"></span></button>
+          <button class="nav-item" data-route="reports"><span class="icon" data-icon="activity"></span><span data-i18n="rpt.nav">Reports</span></button>
           <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
+          <button class="nav-item" data-route="crm"><span class="icon" data-icon="target"></span><span data-i18n="nav.crm">Pipeline</span><span class="nav-badge" id="nav-crm-due" hidden>0</span></button>
           <button class="nav-item" data-route="ai-reply"><span class="icon" data-icon="spark"></span><span data-i18n="nav.ai">AI Reply</span></button>
         </div>
         <div class="nav-group" id="nav-favorites" hidden>
@@ -42,7 +58,7 @@
         <div class="nav-group">
           <div class="nav-label" data-i18n="nav.toolbox">Toolbox</div>
           <button class="nav-item" data-route="tools"><span class="icon" data-icon="tools"></span><span data-i18n="nav.tools">Tools</span><span class="nav-badge subtle" id="nav-tool-count" hidden></span></button>
-          <button class="nav-item" data-route="accounts"><span class="icon" data-icon="accounts"></span><span data-i18n="nav.accounts">Accounts</span></button>
+          <button class="nav-item" data-route="accounts"><span class="icon" data-icon="device"></span><span data-i18n="nav.accounts">Accounts</span></button>
           <button class="nav-item" data-route="settings"><span class="icon" data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
         </div>
       </nav>
@@ -56,10 +72,15 @@
           </span>
           <span class="icon" data-icon="chevron"></span>
         </button>
-        <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
-          <span class="avatar" id="sidebar-avatar"></span>
-          <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong><small id="version-label">v1.0.7</small></span>
-        </button>
+        <div class="sidebar-account-row">
+          <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
+            <span class="avatar" id="sidebar-avatar"></span>
+            <span class="profile-copy"><strong id="profile-name-label">Yajes workspace</strong></span>
+          </button>
+          <button type="button" class="sidebar-collapse" data-action="toggle-sidebar" aria-label="Collapse navigation" title="Collapse navigation">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="sidebar-collapse-arrow" d="m15.5 9.5-2.5 2.5 2.5 2.5"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -70,7 +91,7 @@
           <div class="breadcrumb"><button type="button" class="crumb-home" data-route="home" data-i18n="app.name">Yajes Plus</button><span class="crumb-sep">/</span><strong id="page-crumb">Overview</strong></div>
         </div>
         <div class="topbar-actions">
-          <button class="search-trigger" data-action="search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
+          <button class="search-trigger" data-action="search" data-i18n-aria="top.search"><span class="icon" data-icon="search"></span><span data-i18n="top.search">Search anything</span><kbd>Ctrl K</kbd></button>
           <div class="lang-switch" role="group" data-i18n-aria="top.language" aria-label="Language">
             <button data-lang="en" class="lang-button" title="English" aria-label="English">EN</button>
             <button data-lang="ar" class="lang-button" title="العربية" aria-label="العربية">ع</button>
@@ -85,7 +106,7 @@
 
       <div class="content" id="content">
         <div class="boot-screen">
-          <div class="boot-mark"><img src="logo.png" alt="" width="30" height="30"></div>
+          <div class="boot-mark"><img src="logo.svg" alt="" width="44" height="44"></div>
           <div class="spinner"></div>
           <p id="boot-text">Preparing your workspace…</p>
         </div>
@@ -99,33 +120,36 @@
   <div class="command-palette" id="command-palette" aria-hidden="true"></div>
 
   <script src="i18n.js"></script>
+  <script src="i18n-sending2.js"></script>
+  <script src="i18n-content2.js"></script>
+  <script src="i18n-runner.js"></script>
+  <script src="i18n-composer.js"></script>
+  <script src="i18n-maps.js"></script>
+  <script src="i18n-ux20-tools.js"></script>
+  <script src="i18n-shell.js"></script>
+  <script src="i18n-rel14.js"></script>
+  <script src="i18n-ux16.js"></script>
+  <script src="i18n-compose3.js"></script>
+  <script src="i18n-ux19.js"></script>
+  <script src="i18n-ux20-overview.js"></script>
+  <script src="i18n-ux20-audience.js"></script>
+  <script src="i18n-ux20-control.js"></script>
+  <script src="i18n-send20.js"></script>
+  <script src="message-variables.js"></script>
+  <script src="composer-kit.js"></script>
   <script src="app.js"></script>
-  <script src="pages/active-members.js"></script>
-  <script src="pages/save-contacts.js"></script>
-  <script src="pages/chat-export.js"></script>
-  <script src="pages/poll-results.js"></script>
-  <script src="pages/group-joiner.js"></script>
-  <script src="pages/group-links.js"></script>
-  <script src="pages/group-finder.js"></script>
-  <script src="pages/create-groups.js"></script>
-  <script src="pages/add-members.js"></script>
-  <script src="pages/check-links.js"></script>
-  <script src="pages/auto-reply.js"></script>
-  <script src="pages/schedules.js"></script>
-  <script src="pages/number-checker.js"></script>
-  <script src="pages/warm-up.js"></script>
-  <script src="pages/group-warm-up.js"></script>
-  <script src="pages/web-contacts.js"></script>
-  <script src="pages/social-finder.js"></script>
-  <script src="pages/ai-reply.js"></script>
-  <script src="pages/broadcast.js"></script>
-  <script src="pages/saved-numbers.js"></script>
-  <script src="pages/google-sync.js"></script>
-  <script src="pages/templates.js"></script>
-  <script src="pages/safety.js"></script>
-  <!-- feat/maps (1.1.0) -->
+  <script src="audience-picker.js"></script>
+  <script src="ux19.js"></script>
+  <!-- Other pages/*.js load the first time their page opens (app.js LAZY_PAGES). -->
+  <script src="pages/paste-numbers.js"></script>
+  <script src="pages/leads.js"></script>
+  <script src="pages/campaign-run.js"></script>
+  <!-- 1.1.0 pages (feat/maps, feat/reports, feat/crm) load at start: they register their routes, Home tiles and Settings tabs. -->
   <script src="pages/maps-plus.js"></script>
+  <script src="pages/reports.js"></script>
+  <script src="pages/crm.js"></script>
   <script src="tour.js"></script>
+  <script src="shell.js"></script>
 </body>
 </html>
 

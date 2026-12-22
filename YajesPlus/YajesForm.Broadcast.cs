@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using WASender;
+using YajesPlus.Contacts;
 
 namespace YajesPlus
 {
@@ -30,10 +31,6 @@ namespace YajesPlus
 		private const int BroadcastMaxTargets = 5000;
 
 		private const int BroadcastMaxLogLines = 200;
-
-		private const int BroadcastPauseEvery = 20;
-
-		private const int BroadcastCooldownSeconds = 300;
 
 		private const long BroadcastMaxAttachmentBytes = 16L * 1024L * 1024L;
 
@@ -539,8 +536,9 @@ namespace YajesPlus
 			return new
 			{
 				dailyCap = settings.DailyCap,
-				minDelay = settings.MinDelay,
-				maxDelay = settings.MaxDelay,
+				minDelay = CurrentSendingPace().WaitFrom,
+				maxDelay = CurrentSendingPace().WaitTo,
+				pace = CurrentSendingPace().Preset,
 				validateNumbers = settings.ValidateNumbers,
 				pauseOnDisconnect = settings.PauseOnDisconnect
 			};
@@ -768,8 +766,6 @@ namespace YajesPlus
 		private static void BroadcastApplySettings(JObject json, BroadcastSettings settings)
 		{
 			settings.DailyCap = BroadcastClamp(json.Value<int?>("dailyCap") ?? settings.DailyCap, 1, 1000);
-			settings.MinDelay = BroadcastClamp(json.Value<int?>("minDelay") ?? settings.MinDelay, 5, 600);
-			settings.MaxDelay = BroadcastClamp(json.Value<int?>("maxDelay") ?? settings.MaxDelay, settings.MinDelay, 600);
 			settings.ValidateNumbers = json.Value<bool?>("validateNumbers") ?? settings.ValidateNumbers;
 			settings.PauseOnDisconnect = json.Value<bool?>("pauseOnDisconnect") ?? settings.PauseOnDisconnect;
 		}
@@ -1401,8 +1397,8 @@ namespace YajesPlus
 			string title;
 			if (purpose == "csv")
 			{
-				title = BroadcastText("Import numbers from a file", "استيراد الأرقام من ملف");
-				filter = BroadcastText("CSV or text file (*.csv;*.txt)|*.csv;*.txt|All files (*.*)|*.*", "ملف CSV أو نص (*.csv;*.txt)|*.csv;*.txt|كل الملفات (*.*)|*.*");
+				title = BroadcastText("Import from a file", "استيراد من ملف");
+				filter = ContactFileReader.DialogFilter(Strings.IsRTL());
 			}
 			else if (purpose == "status")
 			{
@@ -1438,11 +1434,18 @@ namespace YajesPlus
 				}
 				if (purpose == "csv")
 				{
-					if (size > 10L * 1024L * 1024L)
+					// Any file type (YajesForm.FileImport.cs). Numbers come back clean, one per line; for a group broadcast
+					// every cell is returned so the page can pick the group ids.
+					string text;
+					if (string.Equals(payload.Value<string>("kind"), "group", StringComparison.OrdinalIgnoreCase))
 					{
-						throw new InvalidOperationException(BroadcastText("That file is too large. Choose a CSV under 10 MB.", "الملف كبير جدًا. اختر ملف CSV أقل من 10 ميغابايت."));
+						text = string.Join("\n", ReadImportFileCells(path));
 					}
-					string text = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF');
+					else
+					{
+						ContactFileImportResult imported = ImportContactsFromFile(path, null, 100000);
+						text = string.Join("\n", imported.Contacts.Select(contact => contact.Number));
+					}
 					return new WebCommandResult
 					{
 						Data = new
@@ -1793,13 +1796,11 @@ namespace YajesPlus
 
 		private int BroadcastRandomDelay(BroadcastSettings settings)
 		{
-			int min = settings == null ? 20 : settings.MinDelay;
-			int max = settings == null ? 45 : settings.MaxDelay;
-			min = BroadcastClamp(min, 5, 600);
-			max = BroadcastClamp(max, min, 600);
+			// The wait between messages follows the sending pace chosen in Settings.
+			SendingPace pace = CurrentSendingPace();
 			lock (broadcastRandom)
 			{
-				return broadcastRandom.Next(min, max + 1);
+				return broadcastRandom.Next(pace.WaitFrom, pace.WaitTo + 1);
 			}
 		}
 
@@ -1905,6 +1906,7 @@ namespace YajesPlus
 				campaign.Status = BroadcastRunning;
 				campaign.LastRun = BroadcastNowText();
 				campaign.NextRun = "";
+				ReportsBroadcastStarted(campaign, resume); // rpt: delivery reports
 				BroadcastLog(campaign, resume
 					? BroadcastText("Campaign resumed.", "تم استئناف الحملة.")
 					: BroadcastText("Campaign started.", "بدأت الحملة."));
@@ -2042,6 +2044,7 @@ namespace YajesPlus
 					{
 						campaign.Skipped++;
 						campaign.Cursor = index + 1;
+						ReportsBroadcastOutcome(campaign, target, "skipped", "empty_target"); // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Skipped an empty target.", "تم تجاوز هدف فارغ."));
 						BroadcastPersist();
 						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2055,6 +2058,7 @@ namespace YajesPlus
 					{
 						campaign.Skipped++;
 						campaign.Cursor = index + 1;
+						ReportsBroadcastOutcome(campaign, target, "skipped", "cooldown:" + SendGuardReason(target)); // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Skipped ", "تم تجاوز ") + target + ": " + SendGuardReason(target));
 						BroadcastPersist();
 						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2087,6 +2091,7 @@ namespace YajesPlus
 						{
 							campaign.Skipped++;
 							campaign.Cursor = index + 1;
+							ReportsBroadcastOutcome(campaign, target, "skipped", "not_on_whatsapp"); // rpt: delivery reports
 							BroadcastLog(campaign, BroadcastText("Skipped invalid number ", "تم تجاوز رقم غير صالح ") + target);
 							BroadcastPersist();
 							if (!await BroadcastBetween(campaign, settings, attempts, index, total))
@@ -2106,6 +2111,7 @@ namespace YajesPlus
 					}
 					string name = string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) ? target : campaign.Name;
 					bool sent = false;
+					string sendError = ""; // rpt: delivery reports
 					try
 					{
 						sent = await BroadcastDeliver(view, campaign, target, attachKind, name, target);
@@ -2113,8 +2119,10 @@ namespace YajesPlus
 					catch (Exception ex)
 					{
 						sent = false;
+						sendError = ex.Message; // rpt: delivery reports
 						BroadcastLog(campaign, BroadcastText("Send error: ", "خطأ في الإرسال: ") + ex.Message);
 					}
+					ReportsBroadcastOutcome(campaign, target, sent ? "sent" : "failed", sent ? "" : (sendError.Length > 0 ? "send_error:" + sendError : "not_accepted")); // rpt: delivery reports
 					if (sent)
 					{
 						campaign.Sent++;
@@ -2182,11 +2190,18 @@ namespace YajesPlus
 			{
 				return true;
 			}
-			if (attempts > 0 && attempts % BroadcastPauseEvery == 0)
+			SendingPace pace = CurrentSendingPace();
+			if (attempts > 0 && attempts % pace.PauseEvery == 0)
 			{
-				BroadcastLog(campaign, BroadcastText("Cooling down for 5 minutes after 20 messages.", "استراحة 5 دقائق بعد 20 رسالة."));
+				int seconds;
+				lock (broadcastRandom)
+				{
+					seconds = broadcastRandom.Next(pace.PauseFrom, pace.PauseTo + 1);
+				}
+				int minutes = Math.Max(1, (int)Math.Round(seconds / 60.0));
+				BroadcastLog(campaign, BroadcastText("Taking a " + minutes + " min break after " + pace.PauseEvery + " messages.", "استراحة " + SendingPace.ArabicCount(minutes, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة") + " بعد " + SendingPace.ArabicCount(pace.PauseEvery, "رسالة واحدة", "رسالتين", "رسائل", "رسالة") + "."));
 				BroadcastPersist();
-				return await BroadcastWait(BroadcastCooldownSeconds, campaign);
+				return await BroadcastWait(seconds, campaign);
 			}
 			return await BroadcastWait(BroadcastRandomDelay(settings), campaign);
 		}
@@ -2315,6 +2330,7 @@ namespace YajesPlus
 				campaign.Cursor = 0;
 				campaign.NextRun = BroadcastComputeNextRun(campaign.Schedule, DateTime.Now);
 			}
+			ReportsBroadcastFinished(campaign); // rpt: delivery reports
 			BroadcastLog(campaign, BroadcastText("Campaign finished. Sent: ", "اكتملت الحملة. أُرسل: ") + campaign.Sent.ToString(CultureInfo.InvariantCulture)
 				+ BroadcastText(", failed: ", "، فشل: ") + campaign.Failed.ToString(CultureInfo.InvariantCulture)
 				+ BroadcastText(", skipped: ", "، تم تجاوزه: ") + campaign.Skipped.ToString(CultureInfo.InvariantCulture));

@@ -5,7 +5,7 @@ permalink: /privacy.html
 
 # Yajes Plus privacy policy
 
-Last updated: 17 December 2026
+Last updated: 21 December 2026
 
 [العربية](#ar)
 
@@ -21,14 +21,15 @@ Yajes Plus is a Windows desktop app. This page explains, in plain words, what ha
 
 You can link a Google account in **Settings › Integrations**. It is off until you press **Connect Google**, and you can use the rest of the app without it.
 
-When you connect, Google asks you to allow these permissions:
+When you connect, Google asks only for your email address and for access to the files Yajes Plus itself creates. Contacts and Calendar are asked separately, the first time you use a feature that needs them, and you can say no to each one:
 
-| Permission | What Yajes Plus does with it |
-| --- | --- |
-| Google Contacts (`contacts`) | Saves the numbers you choose to your contacts under the label "Yajes Plus", and reads your contacts' names and phone numbers when you press **Import from Google Contacts** or to skip numbers you already have. |
-| Google Calendar events (`calendar.events`) | Adds a follow-up reminder when you press **Remind me to follow up**, and adds, updates or removes a campaign's calendar event when you turn on **Add to Google Calendar** for that campaign. |
-| Google Drive files created by the app (`drive.file`) | Creates a new Google Sheet when you press **Export to Google Sheets**. The app can only see files it created; it cannot see the rest of your Drive. |
-| Your email address and basic profile (`openid`, `email`, `profile`) | Shows which Google account is connected. |
+| Permission | When it is asked | What Yajes Plus does with it |
+| --- | --- | --- |
+| Your email address (`openid`, `email`) | When you connect | Shows which Google account is connected. |
+| Google Drive files created by the app (`drive.file`) | When you connect | Creates a new Google Sheet when you press **Export to Google Sheets**. The app can only see files it created; it cannot see the rest of your Drive. |
+| Read Google Contacts (`contacts.readonly`) | The first time you press **Import from Google Contacts** | Reads your contacts' names and phone numbers once, to add the numbers you do not have yet to your list in Yajes Plus. |
+| Google Contacts (`contacts`) | The first time you press **Save to Google Contacts** | Saves the numbers you choose to your contacts under the label "Yajes Plus", and reads your contacts' phone numbers to skip numbers you already have. |
+| Google Calendar events (`calendar.events`) | The first time you press **Remind me to follow up** or turn on **Add to Google Calendar** for a campaign | Adds a follow-up reminder, and adds, updates or removes that campaign's calendar event. |
 
 Google data is used **only for the action you start**, at the moment you start it. Yajes Plus does not read your Google data in the background, does not send it to us or to anyone else, does not use it for advertising, and does not use it to train AI or machine learning models.
 
@@ -64,7 +65,7 @@ Questions or requests: **i3bdsami@gmail.com**
 
 # سياسة الخصوصية لياجس بلس
 
-آخر تحديث: 17 ديسمبر 2026
+آخر تحديث: 21 ديسمبر 2026
 
 ياجس بلس برنامج يعمل على ويندوز. توضح هذه الصفحة بكلمات بسيطة ماذا يحدث لبياناتك عند استخدامه.
 
@@ -78,14 +79,15 @@ Questions or requests: **i3bdsami@gmail.com**
 
 تستطيع ربط حساب قوقل من **الإعدادات ‹ الربط**. الربط متوقف حتى تضغط **ربط قوقل**، وباقي البرنامج يعمل بدونه.
 
-عند الربط تطلب منك قوقل الموافقة على هذه الأذونات:
+عند الربط تطلب قوقل فقط بريدك الإلكتروني والوصول إلى الملفات التي ينشئها ياجس بلس نفسه. أما جهات الاتصال والتقويم فتُطلب كلٌّ على حدة أول مرة تستخدم فيها ميزة تحتاجها، ولك أن ترفض أيًّا منها:
 
-| الإذن | ماذا يفعل ياجس بلس به |
-| --- | --- |
-| جهات اتصال قوقل | يحفظ الأرقام التي تختارها في جهات اتصالك تحت تصنيف "Yajes Plus"، ويقرأ أسماء وأرقام جهاتك عندما تضغط **استيراد من جهات اتصال قوقل** أو لتجاهل الأرقام الموجودة عندك مسبقًا. |
-| مواعيد تقويم قوقل | يضيف تذكير متابعة عندما تضغط **ذكّرني بالمتابعة**، ويضيف موعد الحملة أو يحدّثه أو يحذفه عندما تفعّل **إضافة إلى تقويم قوقل** لتلك الحملة. |
-| ملفات قوقل درايف التي ينشئها البرنامج فقط | ينشئ جدول قوقل جديدًا عندما تضغط **تصدير إلى جداول قوقل**. لا يرى البرنامج إلا الملفات التي أنشأها، ولا يرى باقي ملفاتك. |
-| بريدك وملفك الأساسي | لعرض حساب قوقل المرتبط. |
+| الإذن | متى يُطلب | ماذا يفعل ياجس بلس به |
+| --- | --- | --- |
+| بريدك الإلكتروني | عند الربط | لعرض حساب قوقل المرتبط. |
+| ملفات قوقل درايف التي ينشئها البرنامج فقط | عند الربط | ينشئ جدول قوقل جديدًا عندما تضغط **تصدير إلى جداول قوقل**. لا يرى البرنامج إلا الملفات التي أنشأها، ولا يرى باقي ملفاتك. |
+| قراءة جهات اتصال قوقل | أول مرة تضغط **استيراد من جهات اتصال قوقل** | يقرأ أسماء وأرقام جهاتك مرة واحدة لإضافة الأرقام غير الموجودة إلى قائمتك في ياجس بلس. |
+| جهات اتصال قوقل | أول مرة تضغط **الحفظ في جهات اتصال قوقل** | يحفظ الأرقام التي تختارها في جهات اتصالك تحت تصنيف "Yajes Plus"، ويقرأ أرقام جهاتك لتجاهل الموجود منها مسبقًا. |
+| مواعيد تقويم قوقل | أول مرة تضغط **ذكّرني بالمتابعة** أو تفعّل **إضافة إلى تقويم قوقل** لحملة | يضيف تذكير متابعة، ويضيف موعد الحملة أو يحدّثه أو يحذفه. |
 
 تُستخدم بيانات قوقل **فقط للإجراء الذي تبدأه أنت** وفي وقته. لا يقرأ ياجس بلس بياناتك في الخلفية، ولا يرسلها إلينا أو إلى أي جهة أخرى، ولا يستخدمها للإعلانات، ولا لتدريب نماذج الذكاء الاصطناعي.
 

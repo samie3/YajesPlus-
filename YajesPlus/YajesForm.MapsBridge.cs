@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using YajesPlus.GoogleMaps;
+using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json.Linq;
 using WASender;
 
@@ -27,10 +28,13 @@ public partial class YajesForm
 		"Latitude",
 		"Longitude",
 		"Google Maps link",
-		"Place ID",
-		"First seen",
-		"Last seen",
-		"Times seen"
+		"Place ID"
+	};
+
+	/// <summary>The same columns as <see cref="MapsExportHeaders"/>, in Arabic.</summary>
+	private static readonly string[] MapsExportHeadersArabic =
+	{
+		"النشاط", "التصنيف", "الجوال", "الموقع", "البريد", "العنوان", "التقييم", "المراجعات", "خط العرض", "خط الطول", "رابط Google Maps", "معرّف المكان"
 	};
 
 	private readonly Dictionary<string, MapsRunControl> mapsRuns = new Dictionary<string, MapsRunControl>();
@@ -78,6 +82,12 @@ public partial class YajesForm
 			return ExportMapsResults(payload);
 		case "maps-to-contacts":
 			return AddMapsLeadsToContacts(payload);
+		case "maps-points":
+			return new WebCommandResult { Data = MapsPoints(payload) };
+		case "maps-chat-send":
+			return SendMapsChat(payload);
+		case "maps-chat-open":
+			return OpenMapsChat(payload);
 		case "maps-schedule-set":
 			return SetMapsSchedule(payload);
 		default:
@@ -236,7 +246,7 @@ public partial class YajesForm
 		int offset = Math.Max(0, payload.Value<int?>("offset") ?? 0);
 		int limit = Math.Min(200, Math.Max(1, payload.Value<int?>("limit") ?? 50));
 		int total;
-		List<MapsPlaceRow> rows = MapsDb.QueryPlaces(search, offset, limit, out total);
+		List<MapsPlaceRow> rows = MapsDb.QueryPlaces(search, offset, limit, out total, payload.Value<string>("jobId") ?? "");
 		return new
 		{
 			total = total,
@@ -248,16 +258,18 @@ public partial class YajesForm
 
 	private WebCommandResult ExportMapsResults(JObject payload)
 	{
-		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "");
+		string search = payload.Value<string>("q") ?? "";
+		string jobId = payload.Value<string>("jobId") ?? "";
+		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(search, jobId);
 		if (rows.Count == 0)
 		{
 			throw new InvalidOperationException(MapsJobRules.Text("There are no leads to export yet.", "لا توجد نتائج للتصدير بعد."));
 		}
 		using (SaveFileDialog dialog = DialogHelper.Prepare(new SaveFileDialog
 		{
-			Title = "Export Google Maps leads",
-			Filter = "CSV file (*.csv)|*.csv",
-			FileName = "yajes-maps-leads-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".csv",
+			Title = MapsJobRules.Text("Export Google Maps leads", "تصدير عملاء خرائط Google"),
+			Filter = MapsJobRules.Text("CSV file (Excel) (*.csv)|*.csv", "ملف CSV (Excel) (*.csv)|*.csv"),
+			FileName = MapsExportName(search, jobId) + ".csv",
 			OverwritePrompt = true
 		}))
 		{
@@ -265,15 +277,225 @@ public partial class YajesForm
 			{
 				return new WebCommandResult { Data = new { cancelled = true, path = "", count = 0 } };
 			}
+			// Only the header row and one row per place: no title, branding or footer rows, so the file opens straight
+			// into Excel or Google Sheets as a clean table (UTF-8 with BOM so Arabic shows correctly in Excel).
 			using (StreamWriter writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true)))
 			{
-				writer.WriteLine(string.Join(",", MapsExportHeaders.Select(CsvEscape)));
+				writer.WriteLine(string.Join(",", (Strings.IsRTL() ? MapsExportHeadersArabic : MapsExportHeaders).Select(CsvEscape)));
 				foreach (MapsPlaceRow row in rows)
 				{
 					writer.WriteLine(string.Join(",", MapsExportCells(row).Select(MapsCsvCell).Select(CsvEscape)));
 				}
 			}
 			return new WebCommandResult { Data = new { cancelled = false, path = dialog.FileName, count = rows.Count } };
+		}
+	}
+
+	/// <summary>
+	/// The export's file name (without extension): the search it holds and today's date, such as
+	/// "coffee in Riyadh 2026-12-19". With no single search, the names of the searches the list holds.
+	/// </summary>
+	private string MapsExportName(string search, string jobId)
+	{
+		string subject = "";
+		if (!string.IsNullOrWhiteSpace(jobId))
+		{
+			MapsJob job = MapsDb.GetJob(jobId);
+			if (job != null)
+			{
+				subject = MapsJobSubject(job);
+			}
+		}
+		if (subject.Length == 0 && !string.IsNullOrWhiteSpace(search))
+		{
+			subject = search.Trim();
+		}
+		if (subject.Length == 0)
+		{
+			try
+			{
+				Dictionary<string, MapsJob> jobs = MapsDb.ListJobs().GroupBy(job => job.Id).ToDictionary(group => group.Key, group => group.First());
+				List<string> names = MapsDb.CountPlacesByJob("")
+					.Select(pair => jobs.TryGetValue(pair.Key, out MapsJob job) ? MapsJobSubject(job) : "")
+					.Where(name => name.Length > 0)
+					.Distinct(StringComparer.OrdinalIgnoreCase)
+					.ToList();
+				subject = names.Count == 0 ? "" : names.Count <= 3 ? string.Join(" + ", names) : string.Join(" + ", names.Take(2)) + MapsJobRules.Text(" + more", " وغيرها");
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("GoogleMaps", ex);
+			}
+		}
+		if (subject.Length == 0)
+		{
+			subject = MapsJobRules.Text("Google Maps leads", "عملاء خرائط Google");
+		}
+		return MapsSafeFileName(subject, 80) + " " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+	}
+
+	private static string MapsJobSubject(MapsJob job)
+	{
+		string first = job.Queries.Select(query => (query ?? "").Trim()).FirstOrDefault(query => query.Length > 0) ?? "";
+		string name = (job.Name ?? "").Trim();
+		return name.Length > 0 ? name : first;
+	}
+
+	internal static string MapsSafeFileName(string text, int max)
+	{
+		HashSet<char> invalid = new HashSet<char>(Path.GetInvalidFileNameChars());
+		StringBuilder builder = new StringBuilder();
+		foreach (char c in text ?? "")
+		{
+			builder.Append(invalid.Contains(c) || char.IsControl(c) ? ' ' : c);
+		}
+		string clean = string.Join(" ", builder.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Trim().Trim('.', ' ');
+		if (clean.Length > max)
+		{
+			clean = clean.Substring(0, max).Trim().Trim('.', ' ');
+		}
+		return clean.Length == 0 ? "Google Maps" : clean;
+	}
+
+	private object MapsPoints(JObject payload)
+	{
+		int max = Math.Min(3000, Math.Max(1, payload.Value<int?>("max") ?? 1500));
+		List<MapsLivePoint> points = MapsDb.QueryPoints(payload.Value<string>("q") ?? "", payload.Value<string>("jobId") ?? "", max);
+		return new { points = points.Select(MapsPointToWeb).ToList() };
+	}
+
+	private static object MapsPointToWeb(MapsLivePoint point)
+	{
+		return new { k = point.Key, t = point.Title, c = point.Category, p = point.Phone, la = Math.Round(point.Lat, 6), lo = Math.Round(point.Lng, 6) };
+	}
+
+	// ----- WhatsApp from a lead: in the app, never an outside browser ---------------------------------------------
+
+	private static string MapsChatNumber(JObject payload)
+	{
+		string digits = MapsDigits(payload.Value<string>("number") ?? "");
+		if (digits.Length < 8 || digits.Length > 15)
+		{
+			throw new InvalidOperationException(MapsJobRules.Text("This number cannot have WhatsApp (toll-free, unified or incomplete).", "لا يمكن أن يكون لهذا الرقم واتساب (رقم مجاني أو موحّد أو ناقص)."));
+		}
+		return digits;
+	}
+
+	private WebView2 MapsChatView()
+	{
+		if (!string.Equals(webConnection, "connected", StringComparison.Ordinal))
+		{
+			return null;
+		}
+		YajesBrowser browser = Utils.waSenderBrowser;
+		if (browser == null || browser.IsDisposed)
+		{
+			return null;
+		}
+		try
+		{
+			WebView2 view = Utils.GetActiveWebView(browser);
+			return view == null || view.IsDisposed || view.CoreWebView2 == null ? null : view;
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	private static Exception MapsNotConnected()
+	{
+		return new InvalidOperationException(MapsJobRules.Text("Please connect WhatsApp first.", "يرجى ربط واتساب أولًا."));
+	}
+
+	/// <summary>Sends one text message to a lead through the WhatsApp account connected in the app.</summary>
+	private WebCommandResult SendMapsChat(JObject payload)
+	{
+		string number = MapsChatNumber(payload);
+		string text = (payload.Value<string>("text") ?? "").Trim();
+		string name = (payload.Value<string>("name") ?? "").Trim();
+		if (text.Length == 0)
+		{
+			throw new InvalidOperationException(MapsJobRules.Text("Write a message first.", "اكتب الرسالة أولًا."));
+		}
+		if (SendGuardIsPaused())
+		{
+			throw new InvalidOperationException(MapsJobRules.Text("Sending is paused in the Safety Center.", "الإرسال متوقف في مركز الأمان."));
+		}
+		if (SendGuardIsBlocked(number))
+		{
+			throw new InvalidOperationException(MapsJobRules.Text("This number is on your block list in the Safety Center.", "هذا الرقم في قائمة الحظر في مركز الأمان."));
+		}
+		WebView2 view = MapsChatView();
+		if (view == null)
+		{
+			throw MapsNotConnected();
+		}
+		return new WebCommandResult
+		{
+			Async = async () =>
+			{
+				if (!await WPPHelper.isWPPinjected(view))
+				{
+					await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
+					await Task.Delay(800);
+				}
+				bool sent = await Task.Run(async () => await WPPHelper.SendMessageSync(view, number, EscapeJsTemplate(text), false, false, null));
+				if (!sent)
+				{
+					throw new InvalidOperationException(MapsJobRules.Text("WhatsApp did not confirm the message was sent. Check the number and try again.", "لم يؤكد واتساب إرسال الرسالة. تحقق من الرقم ثم أعد المحاولة."));
+				}
+				SendGuardRecord(number, name);
+				return new { sent = true, number = number };
+			}
+		};
+	}
+
+	/// <summary>Shows the lead's chat in the app's own WhatsApp window (never an outside browser).</summary>
+	private WebCommandResult OpenMapsChat(JObject payload)
+	{
+		string number = MapsChatNumber(payload);
+		if (MapsChatView() == null)
+		{
+			throw MapsNotConnected();
+		}
+		return new WebCommandResult
+		{
+			Data = new { ok = true, number = number },
+			After = delegate
+			{
+				OpenWebBrowser();
+				_ = MapsShowChatAsync(number);
+			}
+		};
+	}
+
+	private async Task MapsShowChatAsync(string number)
+	{
+		try
+		{
+			WebView2 view = MapsChatView();
+			if (view == null)
+			{
+				return;
+			}
+			if (!await WPPHelper.isWPPinjected(view))
+			{
+				await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
+				await Task.Delay(800);
+			}
+			string chat = number + "@c.us";
+			string script = "(async function(){try{if(window.WPP&&WPP.chat&&typeof WPP.chat.openChatBottom==='function'){await WPP.chat.openChatBottom('" + chat + "');return 'ok';}}catch(e){}return 'no';})()";
+			string result = await view.CoreWebView2.ExecuteScriptAsync(script);
+			if (result == null || result.IndexOf("ok", StringComparison.Ordinal) < 0)
+			{
+				// Older WhatsApp Web builds: open the chat by its link, still inside the app's WhatsApp window.
+				view.CoreWebView2.Navigate("https://web.whatsapp.com/send?phone=" + number);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("GoogleMaps chat", ex);
 		}
 	}
 
@@ -295,6 +517,7 @@ public partial class YajesForm
 			}
 		}
 		int added = 0;
+		int landlines = 0;
 		foreach (MapsPlaceRow lead in rows)
 		{
 			string digits = MapsDigits(lead.Phone);
@@ -304,10 +527,32 @@ public partial class YajesForm
 			}
 			gridTargets.Rows.Add(lead.Phone.Replace("+", "").Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", ""), lead.Title);
 			added++;
+			string kind = MapsPhoneKind(lead.Phone);
+			if (kind == "landline" || kind == "service")
+			{
+				// 1.0.19: added as before; the page says how many are landlines or service numbers (likely no WhatsApp).
+				landlines++;
+			}
 		}
 		RefreshMainScreens();
 		PushWebState();
-		return new WebCommandResult { Data = new { added = added, count = ContactRowCount() } };
+		return new WebCommandResult { Data = new { added = added, landlines = landlines, count = ContactRowCount() } };
+	}
+
+	private static string MapsPhoneKind(string phone)
+	{
+		if (string.IsNullOrWhiteSpace(phone))
+		{
+			return "";
+		}
+		try
+		{
+			return Contacts.PhoneNormalizer.KindName(Contacts.PhoneNormalizer.ClassifyWritten(phone, PhoneRules.CountryCode));
+		}
+		catch (Exception)
+		{
+			return "";
+		}
 	}
 
 	private static string MapsDigits(string value)
@@ -451,7 +696,8 @@ public partial class YajesForm
 			unchanged = snapshot.Unchanged,
 			tile = snapshot.Tile, // feat/maps (1.1.0)
 			tiles = snapshot.TileCount,
-			merged = snapshot.Merged
+			merged = snapshot.Merged,
+			points = (snapshot.Points ?? new List<MapsLivePoint>()).Select(MapsPointToWeb).ToList()
 		})));
 	}
 
@@ -529,6 +775,8 @@ public partial class YajesForm
 			category = row.Category,
 			address = row.Address,
 			phone = row.Phone,
+			// 1.0.19: mobile / landline / service / invalid / "" (unknown): landlines are flagged before a message is sent.
+			phoneKind = MapsPhoneKind(row.Phone),
 			website = row.Website,
 			emails = row.Emails,
 			rating = row.Rating,
@@ -558,10 +806,7 @@ public partial class YajesForm
 			row.Latitude,
 			row.Longitude,
 			row.Link,
-			row.PlaceId,
-			row.FirstSeen,
-			row.LastSeen,
-			row.SeenRuns.ToString(CultureInfo.InvariantCulture)
+			row.PlaceId
 		};
 	}
 
