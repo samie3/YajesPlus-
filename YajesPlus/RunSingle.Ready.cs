@@ -244,8 +244,8 @@ public partial class RunSingle
 
 	/// <summary>Whether every part of this message can go through wa-js: text, media files (image, video, voice
 	/// note, document), audio files and polls. Buttons, locations, contact cards, stickers and video notes keep the
-	/// vendor path.</summary>
-	private static bool WaJsCanSendWhole(MesageModel message, bool ignoreButtons = false)
+	/// vendor path. Also used by group campaigns (RunGroup.WaJs.cs).</summary>
+	internal static bool WaJsCanSendWhole(MesageModel message, bool ignoreButtons = false)
 	{
 		if (message == null || (!ignoreButtons && message.buttons != null && message.buttons.Count() > 0))
 		{
@@ -266,7 +266,7 @@ public partial class RunSingle
 		return true;
 	}
 
-	private sealed class FilePart
+	internal sealed class FilePart
 	{
 		public string DataUrl;
 		public string Type;
@@ -276,7 +276,7 @@ public partial class RunSingle
 		public bool Ptt;
 	}
 
-	private static FilePart BuildFilePart(FilesModel file, string caption)
+	internal static FilePart BuildFilePart(FilesModel file, string caption)
 	{
 		string extension = Path.GetExtension(file.filePath) ?? "";
 		string mime = MimeMapping.GetMimeMapping(file.filePath);
