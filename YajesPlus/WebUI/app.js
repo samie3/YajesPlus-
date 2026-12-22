@@ -961,28 +961,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
             <span class="ov-next-icon">${icon(nextIcon)}</span>${nextCard}${stepList}</section>
           <section class="card">
-            <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="card-header"><div class="ov-card-title"><h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
             <div class="hm-campaigns">${campaignRows}</div>
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
-            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
-          </section>
-          <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
-            <div class="hm-wa-foot ov-metrics">
-              <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
-              <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+          <section class="card hm-wa hm-side-card ov-health d21-status ${key}" aria-label="${esc(t("ov20.health.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title"><h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
+            <div class="ov-health-list">${healthRows.map(healthRow).join("")}
+              <button type="button" class="ov-health-row d21-count" data-route="contacts"><span class="ov-health-copy"><strong>${esc(t("home.stats.contacts"))}</strong></span><span class="d21-num">${esc(num(contacts))}</span></button>
+              <button type="button" class="ov-health-row d21-count" data-action="show-groups"><span class="ov-health-copy"><strong>${esc(t("home.stats.groups"))}</strong></span><span class="d21-num">${esc(num(groups))}</span></button>
             </div>
-          </section>
-          <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("tools")}<h2>${esc(t("home.quick.title"))}</h2></div></div>
-            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
-              const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
+            <div class="d21-links" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
+              const link = `<button type="button" class="text-link" ${attrs}>${esc(t(label))}</button>`;
               // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
-              return label === "home.quick.import" ? `<div class="hm-tile-wrap">${tile}${pasteIconButton("hm-paste")}</div>` : tile;
+              return label === "home.quick.import" ? `${link}${pasteIconButton("hm-paste icon-button")}` : link;
             }).join("")}</div>
           </section>
         </div>
@@ -2829,7 +2822,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const count = blockList ? blockList.length : 0;
     const body = blockList === null
       ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
-      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
+      : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="4" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
         <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
     return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
   }
@@ -3347,15 +3340,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<section class="card cc-card" aria-labelledby="cc-safety-title">
       <header class="cc-card-head"><span class="cc-card-icon">${icon("shield")}</span><h2 id="cc-safety-title">${esc(t("cc.safety.title"))}</h2></header>
       ${status}
-      <div class="cc-sub">${esc(t("cc.pace"))}</div>
-      <div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div>
+      <div class="cc-pace-row"><span class="cc-sub">${esc(t("cc.pace"))}</span><div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div></div>
       ${customNote}
-      <div class="cc-sub">${esc(t("cc.rules"))}</div>
+      <details class="cc-more"><summary>${icon("chevron")}<span>${esc(t("cc.rules"))}</span></summary>
       <div class="cc-rules">
         ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
         ${rule("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
         ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
-      </div>
+      </div></details>
       <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
     </section>`;
   }
@@ -3407,39 +3399,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </section>`;
   }
 
-  function ccWorkspaceCard() {
-    const dark = prefs.theme === "dark";
-    const info = updateInfo;
-    let update = "";
-    if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
-    else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
-    else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
-    const updateButton = info && info.available
-      ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
-      : `<button type="button" class="button ghost small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
-    return `<section class="card cc-card" aria-labelledby="cc-ws-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
-      <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
-      <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
-      <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
-      <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
-    </section>`;
-  }
-
-  function ccAllSettingsCard() {
-    const items = [
-      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
-      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
-      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
-      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
-      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
-    ];
-    return `<section class="card cc-card" aria-labelledby="cc-all-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
-      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
-    </section>`;
-  }
-
   // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
   function ccNextAction() {
     if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
@@ -3448,23 +3407,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
   }
 
-  function ccStatusChips() {
-    const key = connectionKey();
-    const chips = [`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionCopy().title)}</span></span>`];
-    if (cc.safety) chips.push(cc.safety.paused ? ccChip("warning", "pause", t("cc.chip.paused")) : ccChip("success", "shield", t("cc.chip.protect")));
-    if (googleLoaded && google.available !== false) {
-      chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
-    }
-    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
-    return `<div class="cc-status" role="status">${chips.join("")}</div>`;
-  }
-
   function controlCenterHtml() {
     ccLoad(false);
-    return `${ccStatusChips()}
-      <div class="cc-grid">
-        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
-        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+    // 1.0.21: no status chip row, no "All settings" list and no Workspace card (each card shows its own status; the
+    // tabs above are the list of settings; language, theme and updates live in General and About). Accounts and
+    // safety on the left; Google and warm-up on the right.
+    return `<div class="cc-grid">
+        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}</div>
+        <div class="cc-col">${ccGoogleCard()}${ccWarmCard()}</div>
       </div>`;
   }
 
@@ -3539,11 +3489,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.skipMissing"), t("settings.skipMissingDesc"), switchControl("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing")))
           + settingRow(t("settings.skipSent"), t("settings.skipSentDesc", { days: num(adv.skipSentDays === undefined ? 14 : adv.skipSentDays) }), switchControl("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent")))
           + settingRow(t("settings.typing"), t("settings.typingDesc"), switchControl("adv-typing", adv.typingIndicator === true, t("settings.typing"))))
-        + settingsCard(t("settings.phoneNumbers"), "",
+        + `<div class="d21-stack">` + settingsCard(t("settings.phoneNumbers"), "",
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
-        + `</div>`
-        + blockListCard();
+        + blockListCard() + `</div>`
+        + `</div>`;
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",
