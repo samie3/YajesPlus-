@@ -2,6 +2,41 @@
 
 Kept up to date on every push of the working branch. Read this first, then `README.md`.
 
+## 1.1.0 line: `dev/1.1.0` (updated 22 Dec 2026, keep current on every push to `dev/1.1.0`)
+
+`dev/1.1.0` now = v1.0.20 + the three 1.1.0 features. Version is still **1.0.20** (csproj / AssemblyInfo / README not bumped; raise it to 1.1.0 when the line is prepared for release). Never merge `dev/1.1.0` into `release/1.0.0`; nothing was tagged or published from it.
+
+| Step | PR | Merge commit | CI (PR head) |
+|---|---|---|---|
+| Sync v1.0.20 into dev (`release/1.0.0` `f0b569d`; dev `8233e18` = 1.0.9 was an ancestor, so no conflicts) | #27 `hark/sync-1.0.20-into-1.1.0` | `90b6e19` | run 51166323193 green |
+| Delivery reports | #7 `feat/reports` | `81ea5d8` | run 51168759760 green (head `72ce095`) |
+| CRM (pipeline, tags & segments, lead score, follow-ups) | #6 `feat/crm` | `bb59d12` | run 51169181389 green (head `46f5585`) |
+| Maps power tools (duplicates, enrichment, whole-city grid, filtered export) | #8 `feat/maps` | `272b659` | run 51169633889 green (head `285a43f`) |
+
+Order: the sync went first (instead of last) so each feature PR was built, installer-tested and merged on the 1.0.20 code. Each feature head got a merge commit (dev / the previous feature as second parent) with the conflicts resolved, so GitHub marks the PRs merged with their own history.
+
+Why #8 was "unstable" (three different CI failures, all in the installer test of the old 1.0.9 base, none in the Maps code):
+1. `test-installer.ps1` wrote ScheduleChecker's Run entry into `HKCU:\...\CurrentVersion\Run`, which newer runner images do not have (PathNotFound). Fixed by creating the key at the top of the script (same two lines as `release/1.0.0`).
+2. The upgrade test installs the latest release (1.0.20) and then the PR build (1.0.9): a downgrade, which the MSI blocks, so msiexec hung for 180 s. `build-msi.yml` now runs the upgrade test only when the latest release is older than the version being built (prints "not older ...; no upgrade test" otherwise). Kept after the sync: harmless on the release line, and needed whenever `dev/1.1.0` builds the same version as the latest release.
+3. Uninstall left `%LOCALAPPDATA%\YajesPlus\maps-engine` behind (1.0.9 installer's plain `rd`, files still held by the Maps engine). Already fixed in 1.0.20's `make-wxs.ps1` (ends the engine processes, retries); solved by building #8 on top of the sync.
+
+Conflicts with 1.0.20 and how they were resolved (both sides kept):
+- `WebUI/index.html`: 1.0.20 nav and lazy page loading kept. Nav: Reports after Campaigns, Pipeline after Leads. `pages/maps-plus.js`, `pages/reports.js`, `pages/crm.js` are loaded at start (after `pages/campaign-run.js`), not through `LAZY_PAGES`, because they register their routes, the Home tile and the Settings tab when they load.
+- `WebUI/app.js` (1.0.20 rewrote Overview, Campaigns, Settings): re-applied the features' hooks on the 1.0.20 code: `homeTiles` / `registerHomeTile` / `bindHomeTiles` (Reports' Home tiles sit under Recent campaigns), `ui.googleExportSheet` (Reports > Export to Google Sheets, source `delivery`), CRM segment card above the Campaigns launch panel (`YAJES.crm.campaignAudienceHtml(isGroups)`), `YAJES.settingsTabs` (CRM "Pipeline" tab before About, icon `target` by default) and `YAJES.openSettingsTab` (default tab now `overview`).
+- `WebUI/pages/leads.js`: the Maps power tools button (`data-action="maps-plus-open"`) moved from the old Leads header in `app.js` into 1.0.20's `headerActions()`.
+- `GoogleMaps/MapsModels.cs`, `YajesForm.MapsBridge.cs`: 1.0.20's live map `Points` and #8's `Tile` / `TileCount` / `Merged` are all in the snapshot and sent to the page.
+- Checked after the merge with a mocked bridge in headless Chromium (Home, Campaigns, Settings, Leads, Reports, Pipeline, Maps power tools in EN and AR): no JS errors, no raw i18n keys, no horizontal overflow.
+
+Next: when v1.0.21 (the Web UI refactor on `hark/ui-rtl-6`) lands on `release/1.0.0`, sync `release/1.0.0` into `dev/1.1.0` again (new branch from `dev/1.1.0`, merge `release/1.0.0`, PR, CI, merge). Expect conflicts in `WebUI/app.js`, `index.html` and `pages/leads.js`; re-apply the hooks listed above on the new UI.
+
+Real-PC checks still open for 1.1.0 (no WhatsApp account in CI): a real campaign fills Delivery reports (sent / failed / skipped per recipient) and its Home tiles; Pipeline board drag, tags, segments into Campaigns, follow-up reminders; Maps power tools merge, enrichment (website / social / MX), a whole-city grid search and the filtered export.
+
+### Owner-only steps left (22 Dec 2026)
+
+- **Microsoft Store (PR #5, `store/msix`, not merged):** `release/1.0.0` (v1.0.20) merged into `store/msix` as `1ceffc1` (conflicts: `CustomFormConfig.cs` keeps 1.0.20's fixed name/icon and the Store read path; `i18n.js` keeps 1.0.20's update dialog strings plus `settings.updateStore`). Mergeable; "Microsoft Store MSIX" runs 51163964352 / 51163963296 and "Build Yajes Plus" 51163964412 green with PLACEHOLDER identity. Set these repository **variables** (Settings > Secrets and variables > Actions > Variables) from Partner Center > the app > Product management > Product identity, re-run "Microsoft Store MSIX", then merge: `MSIX_IDENTITY_NAME` (Package/Identity/Name), `MSIX_PUBLISHER` (Package/Identity/Publisher, `CN=...`), `MSIX_PUBLISHER_DISPLAY_NAME` (Package/Properties/PublisherDisplayName); optional `MSIX_DISPLAY_NAME` (reserved app name, default "Yajes Plus"). Upload the UNSIGNED .msix artifact in Partner Center.
+- **Code signing:** add the four repository **secrets** `ES_USERNAME`, `ES_PASSWORD`, `ES_CREDENTIAL_ID`, `ES_TOTP_SECRET` (SSL.com eSigner OV certificate). Without them the six signing steps are skipped and "Build note when unsigned" runs (checked on the v1.0.20 `release/1.0.0` run 51061700910). Check the first signed run by hand.
+- **Google verification:** https://plus.yaajes.com/privacy/, /en/privacy/, /terms/, /en/terms/ all return 200; the privacy pages list the six scopes with their use, storage on the PC, no sharing / ads / AI training, disconnect and the Limited Use sentence. Site PR samie3/yajes-plus-site#2 (merged, deploy run 51164132449 green) added the scope names to the Arabic page. Remaining in Google Cloud Console / Search Console (steps in `docs/google-verification.md`): verify `yaajes.com` in Search Console; Branding (name, logo, home / privacy / terms links, authorized domain); Audience: External + Publish app (In production); Data access: exactly the six scopes with the justifications; record and upload the demo video; submit in Verification Center.
+
 ## Current state (updated 22 Dec 2026)
 
 - **1.0.20 released** (22 Dec 2026): PR #25 `hark/ux-1.0.20` -> `release/1.0.0` squash-merged as `3dcf304`, tag `v1.0.20` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.20 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `fbc682c` run 51059425775 green; `release/1.0.0` push run 51061700910 green; tag run 51061713394 green (build + release). The real-PC checks at the end of the 1.0.20 section are still open. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
@@ -304,7 +339,9 @@ Local check before CI: `work/harness` (outside the repo) renders all 36 routes +
 | `ux3/audience`, `ux3/compose`, `ux3/wa` | Round 3 team branches (from `ux-1.0.13`), merged into `ux-1.0.19`. |
 | `ux19/engine`, `ux19/contacts` | 1.0.19 parts B and C, merged into `ux-1.0.19`. |
 | `ux-1.0.19` | 1.0.19 integration branch (round 3 + A + B + C). Not merged, not tagged. |
-| `store/msix` (PR #5, Microsoft Store MSIX, signed free by Microsoft), `feat/*`, `dev/1.1.0`, PRs #5 to #8 | Owner's separate work. Leave them alone. |
+| `dev/1.1.0` | 1.1.0 line: v1.0.20 + Delivery reports, CRM, Maps power tools (PRs #27, #7, #6, #8 merged 22 Dec 2026). See "1.1.0 line" at the top. |
+| `feat/reports`, `feat/crm`, `feat/maps` | Merged into `dev/1.1.0`; keep for history. |
+| `store/msix` (PR #5) | Microsoft Store MSIX into `release/1.0.0`; up to date with v1.0.20, waits for the owner's Partner Center identity variables. |
 
 ## Build
 
