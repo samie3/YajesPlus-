@@ -3333,15 +3333,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<section class="card cc-card" aria-labelledby="cc-safety-title">
       <header class="cc-card-head"><span class="cc-card-icon">${icon("shield")}</span><h2 id="cc-safety-title">${esc(t("cc.safety.title"))}</h2></header>
       ${status}
-      <div class="cc-sub">${esc(t("cc.pace"))}</div>
-      <div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div>
+      <div class="cc-pace-row"><span class="cc-sub">${esc(t("cc.pace"))}</span><div class="cc-paces" role="radiogroup" aria-label="${esc(t("pace.title"))}">${presets}</div></div>
       ${customNote}
-      <div class="cc-sub">${esc(t("cc.rules"))}</div>
+      <details class="cc-more"><summary>${icon("chevron")}<span>${esc(t("cc.rules"))}</span></summary>
       <div class="cc-rules">
         ${rule("adv-filter-numbers", adv.filterNumbers, t("settings.skipMissing"), t("cc.rule.missingDesc"), "phone-check")}
         ${rule("adv-skip-sent", adv.skipSent !== false, t("settings.skipSent"), t("cc.rule.sentDesc", { days }), "clock")}
         ${rule("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("cc.autoPrefix", { code: String(adv.countryCode || "966") }), t("cc.rule.prefixDesc"), "globe")}
-      </div>
+      </div></details>
       <footer class="cc-card-foot"><button type="button" class="text-link" data-settings-tab="sending">${esc(t("cc.paceMore"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="safety">${icon("shield")}${esc(t("cc.safety.open"))}</button></footer>
     </section>`;
   }
@@ -3412,20 +3411,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </section>`;
   }
 
-  function ccAllSettingsCard() {
-    const items = [
-      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
-      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
-      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
-      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
-      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
-    ];
-    return `<section class="card cc-card" aria-labelledby="cc-all-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
-      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
-    </section>`;
-  }
-
   // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
   function ccNextAction() {
     if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
@@ -3434,23 +3419,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
   }
 
-  function ccStatusChips() {
-    const key = connectionKey();
-    const chips = [`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionCopy().title)}</span></span>`];
-    if (cc.safety) chips.push(cc.safety.paused ? ccChip("warning", "pause", t("cc.chip.paused")) : ccChip("success", "shield", t("cc.chip.protect")));
-    if (googleLoaded && google.available !== false) {
-      chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
-    }
-    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
-    return `<div class="cc-status" role="status">${chips.join("")}</div>`;
-  }
-
   function controlCenterHtml() {
     ccLoad(false);
-    return `${ccStatusChips()}
-      <div class="cc-grid">
-        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
-        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+    // 1.0.21: no status chip row and no "All settings" list (each card shows its own status; the tabs above are the
+    // list of settings). Accounts and safety on the left; Google, warm-up and workspace on the right.
+    return `<div class="cc-grid">
+        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}</div>
+        <div class="cc-col">${ccGoogleCard()}${ccWarmCard()}${ccWorkspaceCard()}</div>
       </div>`;
   }
 
