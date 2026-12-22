@@ -33,6 +33,8 @@ public partial class YajesForm
 			return NumbersParse(payload ?? new JObject());
 		case "numbers.clipboard":
 			return new WebCommandResult { Data = new { text = NumbersClipboardText() } };
+		case "numbers.file":
+			return NumbersFromFile();
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
@@ -154,6 +156,57 @@ public partial class YajesForm
 		parsed = ContactTextParser.Parse(rest, null, int.MaxValue);
 		values.AddRange(parsed.Contacts.Select(contact => contact.Number));
 		return values;
+	}
+
+	/// <summary>
+	/// 1.0.20: "Import file" on the Send page. Any file the contacts import reads (Excel, CSV, text, vCard, JSON); its
+	/// numbers and names come back as text for the Send page's numbers box ("+966501234567 Ahmed" per line), so the
+	/// same box, count and parser are used whether the numbers were pasted or imported. Nothing is added to the contacts.
+	/// </summary>
+	private WebCommandResult NumbersFromFile()
+	{
+		string path = PickImportFile("Choose a file with phone numbers", "اختر ملفًا فيه أرقام الهواتف");
+		if (path == null)
+		{
+			return new WebCommandResult { Data = new { cancelled = true } };
+		}
+		return new WebCommandResult
+		{
+			Async = () => Task.Run<object>(() =>
+			{
+				ContactFileImportResult result = ImportContactsFromFile(path, null, ContactLists.MaxMembers);
+				System.Text.StringBuilder text = new System.Text.StringBuilder();
+				foreach (ImportedContact contact in result.Contacts)
+				{
+					string number = (contact.Number ?? "").Trim();
+					if (number.Length == 0)
+					{
+						continue;
+					}
+					string name = string.Join(" ", (contact.Name ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+					// A name made only of digits would be read as a second number; it is left out.
+					if (name.Length > 0 && Regex.IsMatch(name, @"^[\d\s+\-().\u0660-\u0669\u06F0-\u06F9]+$"))
+					{
+						name = "";
+					}
+					text.Append(number.IndexOf('@') >= 0 || number.StartsWith("+", StringComparison.Ordinal) ? number : "+" + number);
+					if (name.Length > 0)
+					{
+						text.Append(' ').Append(name);
+					}
+					text.Append('\n');
+				}
+				return new
+				{
+					cancelled = false,
+					fileName = System.IO.Path.GetFileName(path),
+					count = result.Contacts.Count,
+					invalid = result.Invalid,
+					duplicates = result.Duplicates,
+					text = text.ToString()
+				};
+			})
+		};
 	}
 
 	private static string NumbersClipboardText()

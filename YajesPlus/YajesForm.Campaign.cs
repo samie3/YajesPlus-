@@ -480,7 +480,8 @@ public partial class YajesForm
 				HookWhatsAppSession();
 				PrepareWhatsAppFor(general != null && general.browserType == 2 ? selected : null);
 				RunSingle run = new RunSingle(model, this);
-				StartRunInApp(run);
+				// 1.0.20: started from the Send page, the progress stays on that page.
+				StartRunInApp(run, payload?.Value<string>("stay"));
 			}
 		};
 	}

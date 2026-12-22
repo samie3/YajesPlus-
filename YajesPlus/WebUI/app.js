@@ -153,6 +153,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>',
     device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
     bolt: '<path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12Z"/>',
+    send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>',
     group: '<circle cx="12" cy="8" r="3.2"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="4.8" cy="10" r="2.2"/><circle cx="19.2" cy="10" r="2.2"/><path d="M1.5 18.5a3.6 3.6 0 0 1 4-3.3M22.5 18.5a3.6 3.6 0 0 0-4-3.3"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
@@ -245,6 +246,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }
       if (message.type === "campaign-run") {
         if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
+        // 1.0.20: the Send page shows the progress of a run in place.
+        try { window.dispatchEvent(new CustomEvent("yajes:campaign-run", { detail: message })); } catch (error) { }
         return;
       }
       if (message.type === "google") {
@@ -3787,9 +3790,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
     let chosen = false;
     const runStep = (step) => { chosen = true; closeModal(); step.run(); };
+    // 1.0.20: the main button goes straight to the one-screen Send page (numbers + message + Send); WhatsApp connects
+    // there when Send is pressed. The five steps stay listed for anyone who wants the guided setup.
     const body = showModal(t("onboarding.title"), t("onboarding.subtitle"), [
       { label: t("onboarding.skip"), kind: "ghost" },
-      { label: t("onboarding.start"), kind: "primary", onClick: () => { runStep(steps[0]); return false; } }
+      { label: t("send20.welcomeGo"), kind: "primary", onClick: () => { runStep({ run: () => navigate("quick-send") }); return false; } }
     ], { onClose: () => { if (!chosen && window.YAJES.tour) window.YAJES.tour.onRender(route, state.language); } });
     body.innerHTML = `<ol class="onboarding-steps">${steps.map((step, index) => `<li class="onboarding-step">
         <span class="onboarding-mark">${num(index + 1)}</span>
