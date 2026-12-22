@@ -101,7 +101,7 @@ ways; macOS only), `--probe-whatsapp [seconds]` (opens real WhatsApp Web in Chro
 
 - Runs on pull requests that touch `mac/**` or the workflow, on pushes to branch `mac`, and on tags `mac-v*`.
   It never runs for the Windows `v*` tags.
-- Two jobs: Apple Silicon (`macos-latest`) and Intel (`macos-15-intel`). Each runs the engine tests, builds the app and
+- Two jobs: Apple Silicon (`macos-15`) and Intel (`macos-15-intel`). Each runs the engine tests, builds the app and
   the `.dmg`, checks the bundle and the disk image, runs `--smoke` and `--smoke-window` (with a screenshot, uploaded as
   an artifact), and `--probe-whatsapp` for information only.
 - **Releasing:** set `<Version>` in `mac/Directory.Build.props`, merge, then tag the commit `mac-v<version>`. The tag
