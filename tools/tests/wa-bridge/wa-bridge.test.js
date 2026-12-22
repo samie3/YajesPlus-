@@ -48,8 +48,23 @@ function fakeWpp(options) {
         return (options.onWhatsApp || []).includes(id.split("@")[0]) ? { wid: { _serialized: id }, biz: options.biz === true } : null;
       },
     },
+    group: options.groupApi === false ? undefined : {
+      iAmMember: async (id) => !((options.groups || {})[id] || {}).removed,
+      iAmAdmin: async (id) => !!((options.groups || {})[id] || {}).admin,
+    },
     chat: {
-      find: async (id) => ({ id }),
+      get: (id) => {
+        const g = (options.groups || {})[id];
+        if (!g) return undefined;
+        return { id, groupMetadata: g.noMeta ? undefined : { announce: !!g.announce, groupType: g.community ? "COMMUNITY" : "DEFAULT", participants: { iAmMember: () => !g.removed, iAmAdmin: () => !!g.admin } } };
+      },
+      find: async (id) => {
+        if (/@g\.us$/.test(id)) {
+          if (options.groupFindDelayMs) await new Promise((r) => setTimeout(r, options.groupFindDelayMs));
+          throw new Error("Chat not found");
+        }
+        return { id };
+      },
       markIsComposing: async (id, ms) => {
         typing.push({ id, ms });
         if (options.typingThrows) throw new Error(options.typingThrows);
@@ -173,7 +188,7 @@ async function bridgeTests() {
   // 1.0.17 (bridge version 2): every send waits for WhatsApp's acknowledgement.
   wpp = fakeWpp({ onWhatsApp: owner });
   page = newPage(wpp);
-  check("bridge version 3", page.__yajesWa.version === 3, page.__yajesWa.version);
+  check("bridge version 4", page.__yajesWa.version === 4, page.__yajesWa.version);
   await page.__yajesWa.sendText("966559577588", "hi");
   check("text send waits for the server acknowledgement", wpp.sent[0].opts.waitForAck === true, wpp.sent[0].opts);
   const png = "data:image/png;base64,iVBORw0KGgo=";
@@ -201,11 +216,11 @@ async function bridgeTests() {
   page = newPage(fakeWpp({ onWhatsApp: owner }));
   page.__yajesWa = { version: 1, run: () => "started", take: () => null };
   vm.runInContext(bridgeSource, page);
-  check("version 1 bridge is replaced by version 3", page.__yajesWa.version === 3 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
+  check("version 1 bridge is replaced by version 4", page.__yajesWa.version === 4 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
   page = newPage(fakeWpp({ onWhatsApp: owner }));
   page.__yajesWa = { version: 2, run: () => "started", take: () => null, _results: {} };
   vm.runInContext(bridgeSource, page);
-  check("version 2 bridge is replaced by version 3 (takeAcks)", page.__yajesWa.version === 3 && typeof page.__yajesWa.takeAcks === "function", page.__yajesWa.version);
+  check("version 2 bridge is replaced by version 4 (takeAcks)", page.__yajesWa.version === 4 && typeof page.__yajesWa.takeAcks === "function", page.__yajesWa.version);
 
   // 1.0.19 (bridge version 3): delivered / read ticks, listening only.
   wpp = fakeWpp({ onWhatsApp: owner });
@@ -256,6 +271,78 @@ async function bridgeTests() {
   page = newPage(noTyping);
   r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 1000 });
   check("wa-js without typing -> message still sent", r.state === "sent" && r.typed === false, r);
+}
+
+// 1.0.21 (bridge version 4): group campaigns. A send to "...@g.us" checks the group first.
+async function groupTests() {
+  const open = "120363000000000001@g.us";
+  const adminsOnly = "120363000000000002@g.us";
+  const adminsOnlyMine = "120363000000000003@g.us";
+  const left = "120363000000000004@g.us";
+  const community = "120363000000000005@g.us";
+  const noMeta = "120363000000000006@g.us";
+  const groups = {
+    [open]: {},
+    [adminsOnly]: { announce: true },
+    [adminsOnlyMine]: { announce: true, admin: true },
+    [left]: { removed: true },
+    [community]: { community: true },
+    [noMeta]: { noMeta: true },
+  };
+  let wpp = fakeWpp({ groups });
+  let page = newPage(wpp);
+  let r = await page.__yajesWa.checkGroup(open);
+  check("group: member of an open group -> yes", r.state === "yes" && r.wid === open, r);
+  r = await page.__yajesWa.checkGroup(adminsOnly);
+  check("group: only admins send, not admin -> no (admins_only)", r.state === "no" && r.why === "admins_only", r);
+  r = await page.__yajesWa.checkGroup(adminsOnlyMine);
+  check("group: only admins send, you are admin -> yes", r.state === "yes", r);
+  r = await page.__yajesWa.checkGroup(left);
+  check("group: left or removed -> no (not_member)", r.state === "no" && r.why === "not_member", r);
+  r = await page.__yajesWa.checkGroup(community);
+  check("group: community parent -> no (community)", r.state === "no" && r.why === "community", r);
+  r = await page.__yajesWa.checkGroup("120363999999999999@g.us");
+  check("group: not in this account -> no (not_found)", r.state === "no" && r.why === "not_found", r);
+  r = await page.__yajesWa.checkGroup(noMeta);
+  check("group: no group details yet -> unknown", r.state === "unknown", r);
+  r = await page.__yajesWa.checkGroup("966559577588");
+  check("group check of a phone number -> unknown", r.state === "unknown" && r.why === "not_a_group", r);
+  page = newPage(fakeWpp({ groups, signedIn: false }));
+  r = await page.__yajesWa.checkGroup(open);
+  check("group check while signed out -> unknown (never no)", r.state === "unknown" && r.why === "logged_out", r);
+  page = newPage(fakeWpp({ groups, groupFindDelayMs: 300 }));
+  r = await page.__yajesWa.checkGroup("120363999999999998@g.us", 50);
+  check("group lookup timeout -> unknown", r.state === "unknown" && r.why === "timeout", r);
+  page = newPage(fakeWpp({ groups, groupApi: false }));
+  r = await page.__yajesWa.checkGroup(adminsOnly);
+  check("group: without WPP.group the page's own participants answer", r.state === "no" && r.why === "admins_only", r);
+
+  // Sending to groups: checked, sent with WhatsApp's acknowledgement, ticks keyed by the message id.
+  wpp = fakeWpp({ groups });
+  page = newPage(wpp);
+  r = await viaRunTake(page, () => page.__yajesWa.sendText(open, "مرحبا يا مجموعة", { linkPreview: true }));
+  check("group text -> sent with id and key", r && r.ok && r.value.state === "sent" && r.value.id === "true_" + open + "_ABC" && r.value.key === "ABC", r);
+  check("group text reaches the group id unchanged", wpp.sent.length === 1 && wpp.sent[0].to === open && wpp.sent[0].text === "مرحبا يا مجموعة" && wpp.sent[0].opts.waitForAck === true, wpp.sent);
+  r = await page.__yajesWa.sendText(adminsOnly, "hi");
+  check("group text to admins-only -> no with why, nothing sent", r.state === "no" && r.stage === "check" && r.why === "admins_only" && wpp.sent.length === 1, r);
+  r = await page.__yajesWa.sendText("120363999999999999@g.us", "hi");
+  check("group text to a missing group -> no (not_found), nothing sent", r.state === "no" && r.why === "not_found" && wpp.sent.length === 1, r);
+  r = await page.__yajesWa.sendFile(open, { data: "data:image/png;base64,AA==", type: "image", caption: "c" });
+  check("group file -> sent", r.state === "sent" && wpp.sent.length === 2 && wpp.sent[1].to === open, r);
+  r = await page.__yajesWa.sendPoll(open, { name: "Q", choices: ["a", "b"] });
+  check("group poll -> sent", r.state === "sent" && wpp.sent.length === 3, r);
+  r = await page.__yajesWa.sendFile(left, { data: "data:image/png;base64,AA==", type: "image" });
+  check("group file after being removed -> no (not_member)", r.state === "no" && r.why === "not_member" && wpp.sent.length === 3, r);
+  r = await page.__yajesWa.sendText(noMeta, "hi");
+  check("group not checkable -> error at check (old path may try)", r.state === "error" && r.stage === "check" && wpp.sent.length === 3, r);
+  r = await page.__yajesWa.sendText(open, "hi", { typingMs: 1200 });
+  check("typing in a group only when asked", r.state === "sent" && wpp.typing.length === 1 && wpp.typing[0].id === open, wpp.typing);
+  page.__yajesWa.takeAcks();
+  wpp.fire("chat.msg_ack_change", { ack: 2, ids: [{ id: "ABC", fromMe: true, _serialized: "true_" + open + "_ABC_966500000000@c.us" }] });
+  const acks = JSON.parse(page.__yajesWa.takeAcks());
+  check("group delivered tick is kept by message id", acks.length === 1 && acks[0][0] === "ABC" && acks[0][1] === 2, acks);
+  r = await page.__yajesWa.check(open);
+  check("number check of a group id still unknown (unchanged)", r.state === "unknown" && r.why === "not_a_phone", r);
 }
 
 // wa-probe.js: the one look at the page that WaReadiness classifies. Mock documents for each WhatsApp Web state.
@@ -372,6 +459,7 @@ async function fmarkTests() {
 
 (async () => {
   await bridgeTests();
+  await groupTests();
   probeTests();
   await fmarkTests();
   const failed = results.filter((r) => !r.ok);
