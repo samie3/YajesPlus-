@@ -60,11 +60,14 @@ internal static class Program
 		{
 			try
 			{
-				ChromeDriverProvisioner.EnsureDriverFolder();
+				// No download at start (works offline, nothing fetched that is not needed); a Chrome based tool fetches
+				// the matching driver the first time it runs.
+				ChromeDriverProvisioner.EnsureDriverFolder(allowDownload: false);
 			}
 			catch (Exception)
 			{
 			}
+			PruneErrorLogs();
 		});
 
 		try
@@ -84,6 +87,37 @@ internal static class Program
 			LogCrash(ex);
 			ShowMessage("Yajes Plus could not start. Details were saved to:\n" + LogPath,
 				"تعذّر تشغيل ياجس بلس. حُفظت التفاصيل في:\n" + LogPath, MessageBoxIcon.Error);
+		}
+	}
+
+	/// <summary>One file is written per logged error; keep the last 30 days and at most 2000 of them.</summary>
+	private static void PruneErrorLogs()
+	{
+		try
+		{
+			string folder = WASender.Config.GetProcessLoggerFolderPath();
+			if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+			{
+				return;
+			}
+			List<KeyValuePair<string, DateTime>> files = new List<KeyValuePair<string, DateTime>>();
+			foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.TopDirectoryOnly))
+			{
+				files.Add(new KeyValuePair<string, DateTime>(file, File.GetLastWriteTimeUtc(file)));
+			}
+			foreach (string file in AuditRules.ErrorLogsToDelete(files, DateTime.UtcNow))
+			{
+				try
+				{
+					File.Delete(file);
+				}
+				catch (Exception)
+				{
+				}
+			}
+		}
+		catch (Exception)
+		{
 		}
 	}
 
