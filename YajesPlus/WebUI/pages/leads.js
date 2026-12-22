@@ -316,6 +316,7 @@
     "leads.anyStatus": "Any status",
     "leads.notContacted": "Not contacted",
     "leads.contacted": "Contacted",
+    "leads.contactedTip": "Contacted: you have already messaged this number.",
     "leads.sortNew": "Newest first",
     "leads.sortName": "Name A–Z",
     "leads.sortRating": "Top rated",
@@ -330,6 +331,7 @@
     "leads.anyStatus": "أي حالة",
     "leads.notContacted": "لم تتم مراسلتهم",
     "leads.contacted": "تمت مراسلتهم",
+    "leads.contactedTip": "تمت المراسلة: سبق أن راسلت هذا الرقم.",
     "leads.sortNew": "الأحدث أولًا",
     "leads.sortName": "الاسم أ–ي",
     "leads.sortRating": "الأعلى تقييمًا",
@@ -393,6 +395,14 @@
 .lx-phone-link bdi{direction:ltr;unicode-bidi:isolate}
 .lx-kind{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-inline-start:4px;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap;background:var(--warning-soft);color:var(--warning);cursor:default}
 .lx-kind-invalid{background:var(--danger-soft,#fef3f2);color:var(--danger,#b42318)}
+.lx-phone .lx-contacted-dot{display:inline-grid;place-items:center;flex:0 0 18px;width:18px;height:18px;margin-inline-start:4px;border-radius:999px;background:var(--success-soft);color:var(--success);cursor:default}
+.lx-phone .lx-contacted-dot .icon{width:12px;height:12px}
+/* The number never shrinks; on a narrow column the landline / toll-free badge shortens (its tooltip has the words). */
+.lx-phone>*{flex-shrink:0}
+.lx-phone .lx-phone-link{padding-inline-end:2px}
+.lx-phone .lx-kind{display:inline-block;line-height:18px;padding:0 5px;margin-inline-start:2px;flex-shrink:1;min-width:30px;overflow:hidden;text-overflow:ellipsis}
+.lx-phone .lx-contacted-dot{margin-inline-start:2px}
+.lx-phone .lx-copy{width:22px}
 .lmap-kind{display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:var(--warning-soft);color:var(--ink)}
 .lmap-kind .icon{width:16px;height:16px;color:var(--warning);flex:0 0 16px}
 .lx-icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;text-decoration:none}
@@ -1277,6 +1287,17 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return '<span class="lx-kind lx-kind-' + kind + '" data-tip="' + esc(t("leads.kindTip." + kind)) + '" title="' + esc(t("leads.kindTip." + kind)) + '">' + esc(t("leads.kind." + kind)) + "</span>";
   }
 
+  // The phone cell is one line (fixed row height). With a landline / toll-free badge there is no room for the
+  // "Contacted" text, so it becomes a small check icon with the same words as its tooltip.
+  function contactedChip(row) {
+    if (!row.contacted) return "";
+    var kind = row.phoneKind;
+    if (kind === "landline" || kind === "service" || kind === "invalid") {
+      return '<span class="lx-contacted-dot" role="img" aria-label="' + esc(t("leads.contacted")) + '" data-tip="' + esc(t("leads.contactedTip")) + '" title="' + esc(t("leads.contactedTip")) + '">' + icon("check") + "</span>";
+    }
+    return '<span class="badge proxy lx-contacted" title="' + esc(t("leads.contactedTip")) + '">' + esc(t("leads.contacted")) + "</span>";
+  }
+
   function ratingHtml(row, withReviews) {
     var rating = Number(String(row.rating || "").replace(",", "."));
     if (!rating) return '<span class="lx-none">—</span>';
@@ -1302,9 +1323,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (row.category ? '<span class="lx-biz-cat"><bdi>' + esc(row.category) + "</bdi></span>" : "") + "</span>" +
       (site ? '<a class="lx-icon-btn" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" data-tip="' + esc(t("leads.openWebsite")) + '" aria-label="' + esc(t("leads.openWebsite")) + '">' + svg("globe") + "</a>" : "") + "</div></td>" +
       "<td>" + (phone
-        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) +
-          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button>" +
-          (row.contacted ? '<span class="badge proxy lx-contacted">' + esc(t("leads.contacted")) + "</span>" : "") + "</span>"
+        ? '<span class="lx-phone"><button class="lx-phone-link" data-leads-action="chat" data-row="' + index + '" data-tip="' + esc(t("leads.openChat")) + '">' + SVG.whatsapp + "<bdi>" + esc(phone) + "</bdi></button>" + kindBadge(row.phoneKind) + contactedChip(row) +
+          '<button class="lx-icon-btn lx-copy" data-leads-action="copy" data-row="' + index + '" aria-label="' + esc(t("leads.copyNumber")) + '" data-tip="' + esc(t("leads.copyNumber")) + '">' + svg("copy") + "</button>" + "</span>"
         : '<span class="lx-none">' + esc(t("leads.noPhone")) + "</span>") + "</td>" +
       "<td>" + ratingHtml(row, true) + "</td>" +
       '<td><span class="lx-address"><bdi>' + esc(row.address || "") + "</bdi></span></td>" +
