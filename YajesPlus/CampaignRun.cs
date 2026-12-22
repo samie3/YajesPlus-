@@ -86,6 +86,10 @@ internal sealed class CampaignRunTarget
 	public bool Done;
 
 	public string Status;
+
+	/// <summary>1.0.21: what the delivered / read ticks are kept under when it is not the target itself (a group's id,
+	/// while the target shown is the group's name). Null: the target.</summary>
+	public string AckKey;
 }
 
 /// <summary>Live bookkeeping of one run: who is being sent to now, the time spent paused, and every message text as
@@ -323,6 +327,11 @@ internal sealed class CampaignRunRow
 	[JsonProperty("texts")]
 	public List<string> Texts { get; set; } = new List<string>();
 
+	/// <summary>1.0.21: the key of this row's ticks when it is not <see cref="Target"/> (a group's id). Saved with the
+	/// report so its ticks can be read later.</summary>
+	[JsonProperty("ackKey", NullValueHandling = NullValueHandling.Ignore)]
+	public string AckKey { get; set; }
+
 	/// <summary>1.0.19: highest tick for this recipient (1 sent, 2 delivered, 3 read); filled when read, never saved.</summary>
 	[JsonProperty("ack", NullValueHandling = NullValueHandling.Ignore)]
 	public int? Ack { get; set; }
@@ -412,7 +421,7 @@ internal static class CampaignRunReportStore
 					Dictionary<string, int> byTarget = SendQueue.Shared.AcksByTarget(report.Id);
 					foreach (CampaignRunRow row in report.Rows)
 					{
-						if (row != null && byTarget.TryGetValue(SendQueue.AckTarget(row.Target), out int ack))
+						if (row != null && byTarget.TryGetValue(SendQueue.AckTarget(string.IsNullOrEmpty(row.AckKey) ? row.Target : row.AckKey), out int ack))
 						{
 							row.Ack = ack;
 						}

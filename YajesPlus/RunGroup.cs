@@ -354,7 +354,9 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		ChangeCampStatus(CampaignStatusEnum.NotStarted);
 	}
 
-	private void SendMessagetoGroup(MesageModel mesageModel, GroupModel item, WebView2 wv, bool isFirstMessage)
+	/// <param name="recordText">False when the text was already kept for the run's results (RunGroup.WaJs.cs), so it is
+	/// never listed twice.</param>
+	private void SendMessagetoGroup(MesageModel mesageModel, GroupModel item, WebView2 wv, bool isFirstMessage, bool recordText = true)
 	{
 		bool flag = false;
 		bool flag2 = false;
@@ -378,7 +380,10 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			flag = false;
 			logger.WriteLog("Buttons sent as text (WhatsApp Web) to group " + item.Name);
 		}
-		runMonitor.RecordText(item, text ?? "");
+		if (recordText)
+		{
+			runMonitor.RecordText(item, text ?? "");
+		}
 		foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
 		{
 			if (file.type == null || file.type == "" || file.type == StaticMethods.media)
@@ -760,7 +765,13 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				}
 			}
 			bool flag = false;
-			if (!item.CanSend.HasValue)
+			if (!item.CanSend.HasValue && UseWaJs())
+			{
+				// 1.0.21: the bridge checks the group before the first part (RunGroup.WaJs.cs); the old look runs only
+				// when the old path has to send.
+				flag = true;
+			}
+			else if (!item.CanSend.HasValue)
 			{
 				if (generalSettingsModel.browserType == 1)
 				{
@@ -816,16 +827,14 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				List<MesageModel> list = wASenderGroupTransModel.messages.Where((MesageModel x) => x != null).ToList();
 				int index = random.Next(list.Count);
 				MesageModel mesageModel = list[index];
-				try
+				string rotateFailure = await SendToGroupAsync(mesageModel, item, wv, isFirstMessage);
+				isFirstMessage = false;
+				if (rotateFailure == null || runMonitor.TextsFor(item).Count > 0)
 				{
-					SendMessagetoGroup(mesageModel, item, wv, isFirstMessage);
-					isFirstMessage = false;
+					// Something went out: remembered by the send guard, and the pace is kept.
 					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
+					Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				}
-				catch (Exception)
-				{
-				}
-				Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				try
 				{
 					counter++;
@@ -842,22 +851,27 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				int num2 = wASenderGroupTransModel.groupList.Count();
 				int percentProgress2 = totalCounter * 100 / num2;
 				item.sendStatusModel.isDone = true;
-				item.sendStatusModel.sendStatusEnum = SendStatusEnum.Success;
+				item.sendStatusModel.sendStatusEnum = rotateFailure == null ? SendStatusEnum.Success : GroupStatusOf(rotateFailure);
 				worker.ReportProgress(percentProgress2);
 				continue;
 			}
+			// The group's status: Sent only when every message went out; the first problem otherwise. After a "no" from
+			// the group check (no such group, removed, admins only) or an unconfirmed part, the rest is not sent.
+			string allFailure = null;
 			foreach (MesageModel item2 in wASenderGroupTransModel.messages.Where((MesageModel x) => x != null).ToList())
 			{
-				try
+				if (allFailure != null)
 				{
-					SendMessagetoGroup(item2, item, wv, isFirstMessage);
-					isFirstMessage = false;
+					break;
+				}
+				allFailure = await SendToGroupAsync(item2, item, wv, isFirstMessage);
+				isFirstMessage = false;
+				bool wentOut = allFailure == null || runMonitor.TextsFor(item).Count > 0;
+				if (wentOut)
+				{
 					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
+					Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				}
-				catch (Exception)
-				{
-				}
-				Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				try
 				{
 					counter++;
@@ -873,10 +887,10 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				totalCounter++;
 				int num3 = wASenderGroupTransModel.groupList.Count();
 				int percentProgress3 = totalCounter * 100 / num3;
-				item.sendStatusModel.isDone = true;
-				item.sendStatusModel.sendStatusEnum = SendStatusEnum.Success;
 				worker.ReportProgress(percentProgress3);
 			}
+			item.sendStatusModel.isDone = true;
+			item.sendStatusModel.sendStatusEnum = allFailure == null ? SendStatusEnum.Success : GroupStatusOf(allFailure);
 		}
 		QueueAfter(queueIndex, queuePrevious);
 	}
@@ -1284,6 +1298,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				Name = "",
 				Sender = "",
 				Done = group.sendStatusModel != null && group.sendStatusModel.isDone,
+				AckKey = group.GroupId,
 				Status = QueueInterrupted(group) ? "Interrupted" : group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
 			});
 		}

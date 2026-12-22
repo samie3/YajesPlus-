@@ -49,6 +49,42 @@ namespace ContactImportTests
 			return "valid=" + r.Contacts.Count + " existing=" + r.Existing + " invalid=" + r.Invalid + " dup=" + r.Duplicates + " optout=" + r.OptedOut + " all=" + r.All.Count + " rows=" + r.Rows;
 		}
 
+		// 1.0.21: saved group lists for group campaigns (ContactLists.cs).
+		private static void GroupListTests()
+		{
+			DateTime now = new DateTime(2026, 12, 22, 21, 0, 0);
+			ContactListData data = new ContactListData();
+			const string a = "120363000000000001@g.us", b = "120363000000000002@g.us", c = "120363000000000003@g.us";
+			GroupList vip = ContactLists.CreateGroupList(data, "  VIP   groups ", new[]
+			{
+				new GroupListItem { Id = a, Name = "Family" },
+				new GroupListItem { Id = " " + a + " ", Name = "Family again" },
+				new GroupListItem { Id = "", Name = "no id" },
+				null,
+				new GroupListItem { Id = b, Name = " Work " }
+			}, now);
+			Check("group list: name cleaned", vip.Name == "VIP groups", vip.Name);
+			Check("group list: each group once, empty ids dropped, order kept", vip.Groups.Count == 2 && vip.Groups[0].Id == a && vip.Groups[1].Id == b && vip.Groups[1].Name == "Work", string.Join(",", vip.Groups.Select(g => g.Id)));
+			Check("group list: id is its own (not a contact list id)", vip.Id.StartsWith("g") && vip.Id.Length == 13, vip.Id);
+			Check("group list: name taken (case and spacing ignored)", ContactLists.GroupListNameTaken(data, "vip  GROUPS", null) && !ContactLists.GroupListNameTaken(data, "vip groups", vip.Id));
+			ContactLists.Create(data, "Customers", new ContactListMember[0], now);
+			Check("group list names are separate from contact list names", !ContactLists.GroupListNameTaken(data, "Customers", null) && !ContactLists.NameTaken(data, "VIP groups", null));
+			bool threw = false;
+			try { ContactLists.CreateGroupList(data, "   ", new GroupListItem[0], now); } catch (ArgumentException) { threw = true; }
+			Check("group list: empty name refused", threw);
+
+			AudienceSelection pick = new AudienceSelection { Mode = "pick", Groups = new List<string> { c, a, " " }, GroupLists = new List<string> { vip.Id, "gdeleted" } };
+			AudienceSelection clean = ContactLists.Clean(pick, data);
+			Check("clean: deleted group list dropped, picked groups kept", clean.GroupLists.Count == 1 && clean.GroupLists[0] == vip.Id && clean.Groups.Count == 2, string.Join(",", clean.GroupLists) + " / " + string.Join(",", clean.Groups));
+			List<string> ids = ContactLists.ResolveGroups(clean, data);
+			Check("resolve: picked groups first, then the list's, each once", ids.Count == 3 && ids[0] == c && ids[1] == a && ids[2] == b, string.Join(",", ids));
+			Check("resolve: all groups -> null (every group)", ContactLists.ResolveGroups(new AudienceSelection { Mode = "all" }, data) == null);
+			Check("resolve: nothing chosen -> empty", ContactLists.ResolveGroups(new AudienceSelection { Mode = "pick" }, data).Count == 0 && ContactLists.ResolveGroups(null, data).Count == 0);
+			data.GroupLists.Remove(vip);
+			Check("resolve: a remembered choice of a deleted list resolves to the picked groups only", ContactLists.ResolveGroups(ContactLists.Clean(pick, data), data).Count == 2);
+			Check("old file without group lists reads as none", ContactLists.FindGroupList(new ContactListData { GroupLists = null }, "g1") == null);
+		}
+
 		private static int Main()
 		{
 			ContactFileTable table = Csv("Name,Mobile,City,Tags,Order\nAli,0501234567,Riyadh,vip,1\nSara,+966 55 111 2222,Jeddah,,2\nOmar,abc,Riyadh,new,3\nAli again,0501234567,Riyadh,vip,4\nNo number,,Dammam,,5\nBlocked,0559998888,Riyadh,,6\nKnown,0533334444,Riyadh,,7\n");
@@ -130,6 +166,7 @@ namespace ContactImportTests
 			Check("50k rows imported", br.Contacts.Count == 50000, Show(br));
 			Check("50k rows under 5 s", watch.ElapsedMilliseconds < 5000, watch.ElapsedMilliseconds + " ms");
 
+			GroupListTests();
 			Console.WriteLine("contact import tests: " + passed + " passed, " + failures.Count + " failed (50k rows: " + watch.ElapsedMilliseconds + " ms)");
 			foreach (string failure in failures)
 			{

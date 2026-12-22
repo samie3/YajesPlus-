@@ -26,10 +26,33 @@ public sealed class ContactList
 	public DateTime Updated { get; set; }
 }
 
+/// <summary>One group in a saved group list: its WhatsApp id ("...@g.us", or the name when a row has no id) and the
+/// name it had then.</summary>
+public sealed class GroupListItem
+{
+	public string Id { get; set; } = "";
+
+	public string Name { get; set; } = "";
+}
+
+/// <summary>1.0.21: a saved list of WhatsApp groups, for group campaigns (picked once, chosen again in one click).</summary>
+public sealed class GroupList
+{
+	public string Id { get; set; } = "";
+
+	public string Name { get; set; } = "";
+
+	public List<GroupListItem> Groups { get; set; } = new List<GroupListItem>();
+
+	public DateTime Created { get; set; }
+
+	public DateTime Updated { get; set; }
+}
+
 /// <summary>
 /// Who a campaign goes to. Mode "all" = every contact (only when the user chose it); mode "pick" = the union of the
 /// chosen lists plus the people added one by one, minus the people taken out one by one. For group campaigns,
-/// mode "pick" = the chosen group ids.
+/// mode "pick" = the chosen group ids plus the groups of the chosen group lists.
 /// </summary>
 public sealed class AudienceSelection
 {
@@ -47,6 +70,9 @@ public sealed class AudienceSelection
 
 	public List<string> Groups { get; set; } = new List<string>();
 
+	/// <summary>1.0.21: saved group lists chosen for a group campaign.</summary>
+	public List<string> GroupLists { get; set; } = new List<string>();
+
 	public bool IsAll => string.Equals(Mode, All, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -56,6 +82,9 @@ public sealed class ContactListData
 	public int Version { get; set; } = 1;
 
 	public List<ContactList> Lists { get; set; } = new List<ContactList>();
+
+	/// <summary>1.0.21: saved group lists.</summary>
+	public List<GroupList> GroupLists { get; set; } = new List<GroupList>();
 
 	public Dictionary<string, AudienceSelection> Last { get; set; } = new Dictionary<string, AudienceSelection>(StringComparer.OrdinalIgnoreCase);
 }
@@ -232,7 +261,89 @@ public static class ContactLists
 		clean.Add = DistinctPhones(selection.Add);
 		clean.Remove = DistinctPhones(selection.Remove);
 		clean.Groups = (selection.Groups ?? new List<string>()).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Take(MaxMembers).ToList();
+		clean.GroupLists = (selection.GroupLists ?? new List<string>()).Where(id => FindGroupList(data, id) != null).Distinct(StringComparer.Ordinal).ToList();
 		return clean;
+	}
+
+	// ----- 1.0.21: saved group lists -----
+
+	public static GroupList FindGroupList(ContactListData data, string id)
+	{
+		return data?.GroupLists?.FirstOrDefault(list => list != null && string.Equals(list.Id, id, StringComparison.Ordinal));
+	}
+
+	/// <summary>True when another group list already has this name (case and spacing ignored). Contact lists and group
+	/// lists are named separately.</summary>
+	public static bool GroupListNameTaken(ContactListData data, string name, string exceptId)
+	{
+		string clean = CleanName(name);
+		return (data.GroupLists ?? new List<GroupList>()).Any(list => list != null && !string.Equals(list.Id, exceptId, StringComparison.Ordinal)
+			&& string.Equals(CleanName(list.Name), clean, StringComparison.CurrentCultureIgnoreCase));
+	}
+
+	/// <summary>A new group list with these groups (each id once, empty ids dropped, in the order given).</summary>
+	public static GroupList CreateGroupList(ContactListData data, string name, IEnumerable<GroupListItem> groups, DateTime now)
+	{
+		string clean = CleanName(name);
+		if (clean.Length == 0)
+		{
+			throw new ArgumentException("name");
+		}
+		GroupList list = new GroupList
+		{
+			Id = "g" + Guid.NewGuid().ToString("N").Substring(0, 12),
+			Name = clean,
+			Created = now,
+			Updated = now
+		};
+		HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+		foreach (GroupListItem group in groups ?? Enumerable.Empty<GroupListItem>())
+		{
+			string id = (group?.Id ?? "").Trim();
+			if (id.Length == 0 || list.Groups.Count >= MaxMembers || !seen.Add(id))
+			{
+				continue;
+			}
+			list.Groups.Add(new GroupListItem { Id = id, Name = (group.Name ?? "").Trim() });
+		}
+		data.GroupLists = data.GroupLists ?? new List<GroupList>();
+		data.GroupLists.Add(list);
+		return list;
+	}
+
+	/// <summary>The group ids a group campaign goes to: the chosen groups, then the groups of the chosen lists, each once.
+	/// Null for "all groups"; empty when nothing was chosen.</summary>
+	public static List<string> ResolveGroups(AudienceSelection selection, ContactListData data)
+	{
+		if (selection != null && selection.IsAll)
+		{
+			return null;
+		}
+		List<string> result = new List<string>();
+		if (selection == null)
+		{
+			return result;
+		}
+		HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+		foreach (string id in selection.Groups ?? new List<string>())
+		{
+			if (!string.IsNullOrWhiteSpace(id) && seen.Add(id.Trim()))
+			{
+				result.Add(id.Trim());
+			}
+		}
+		foreach (string listId in selection.GroupLists ?? new List<string>())
+		{
+			GroupList list = FindGroupList(data, listId);
+			foreach (GroupListItem group in list?.Groups ?? new List<GroupListItem>())
+			{
+				if (!string.IsNullOrWhiteSpace(group.Id) && seen.Add(group.Id))
+				{
+					result.Add(group.Id);
+				}
+			}
+		}
+		return result;
 	}
 
 	private static List<string> DistinctPhones(IEnumerable<string> phones)

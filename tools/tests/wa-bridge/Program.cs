@@ -29,6 +29,13 @@ internal static class Program
 		WaJsResult.Send s = WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"sent\",\"stage\":\"send\",\"wid\":\"966559577588@c.us\",\"id\":\"true_966559577588@c.us_ABC\"}}");
 		Expect("sent -> Sent with id", s.State == WaJsResult.SendState.Sent && s.MessageId == "true_966559577588@c.us_ABC");
 		Expect("no -> NotOnWhatsApp", WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"no\",\"stage\":\"check\"}}").State == WaJsResult.SendState.NotOnWhatsApp);
+		WaJsResult.Send groupNo = WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"no\",\"stage\":\"check\",\"why\":\"admins_only\"}}");
+		Expect("group no (admins only) -> NotOnWhatsApp with why", groupNo.State == WaJsResult.SendState.NotOnWhatsApp && groupNo.Why == "admins_only");
+		Expect("group admins only / removed / community -> CantSend_Group_Admin_Only_Or_Removed", WaJsResult.GroupStatus("admins_only") == "CantSend_Group_Admin_Only_Or_Removed" && WaJsResult.GroupStatus("not_member") == "CantSend_Group_Admin_Only_Or_Removed" && WaJsResult.GroupStatus("community") == "CantSend_Group_Admin_Only_Or_Removed");
+		Expect("group not found -> GroupNotFound", WaJsResult.GroupStatus("not_found") == "GroupNotFound");
+		Expect("number no (no why) -> NotOnWhatsApp, why empty", WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"no\",\"stage\":\"check\"}}").Why == null);
+		WaJsResult.Send groupSent = WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"sent\",\"stage\":\"send\",\"id\":\"true_120363000000000001@g.us_3EB0GG_966500000000@c.us\",\"ack\":1}}");
+		Expect("group sent: key from the group message id", groupSent.State == WaJsResult.SendState.Sent && groupSent.Key == "3EB0GG");
 		Expect("error at check -> FailedBeforeSend (old path may try)", WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"error\",\"stage\":\"check\",\"why\":\"logged_out\"}}").State == WaJsResult.SendState.FailedBeforeSend);
 		Expect("error at send -> FailedWhileSending (never retried)", WaJsResult.ParseSend("{\"ok\":true,\"value\":{\"state\":\"error\",\"stage\":\"send\",\"why\":\"timeout\"}}").State == WaJsResult.SendState.FailedWhileSending);
 		Expect("no answer in time -> FailedWhileSending (may be on its way)", WaJsResult.ParseSend(null).State == WaJsResult.SendState.FailedWhileSending);

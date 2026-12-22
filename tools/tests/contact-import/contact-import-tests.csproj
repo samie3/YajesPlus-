@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tests for the contacts import wizard (column guess, mapping, counts, opt-out). Run: dotnet run -c Release (from this folder). -->
+  <!-- Tests for the contacts import wizard (column guess, mapping, counts, opt-out) and saved group lists. Run: dotnet run -c Release (from this folder). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -13,5 +13,6 @@
     <Compile Include="../../../YajesPlus/Contacts/ContactTextParser.cs" Link="src/ContactTextParser.cs" />
     <Compile Include="../../../YajesPlus/Contacts/ContactFileReader.cs" Link="src/ContactFileReader.cs" />
     <Compile Include="../../../YajesPlus/Contacts/ContactFileImporter.cs" Link="src/ContactFileImporter.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/ContactLists.cs" Link="src/ContactLists.cs" />
   </ItemGroup>
 </Project>

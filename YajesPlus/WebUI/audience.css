@@ -15,9 +15,9 @@
 .ap-summary { font-size: 13px; font-weight: 600; }
 .ap-summary.warn { color: var(--warning-ink, var(--muted)); font-weight: 500; }
 .ap-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.ap-picker { display: grid; gap: 8px; min-width: min(520px, 80vw); }
-.ap-picker-bar { display: flex; gap: 6px; align-items: center; }
-.ap-picker-bar input { flex: 1; min-width: 0; }
+.ap-picker { display: grid; gap: 8px; min-width: 0; }
+.ap-picker-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ap-picker-bar input { flex: 1 1 200px; width: auto; min-width: 0; }
 .ap-picker-count { font-size: 12px; color: var(--muted); }
 .ap-picker-list { display: grid; gap: 2px; max-height: 52vh; overflow: auto; }
 .ap-pick-row { padding: 6px 4px; border-radius: 8px; }

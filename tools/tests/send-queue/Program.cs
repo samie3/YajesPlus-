@@ -33,6 +33,7 @@ internal static class Program
 			PausedCampaignSurvives(root);
 			StoppedCampaignIsNotOffered(root);
 			DeliveredAndReadTicks(root);
+			GroupTicks(root);
 		}
 		catch (Exception ex)
 		{
@@ -230,6 +231,24 @@ internal static class Program
 			queue.Prune(TimeSpan.FromDays(30));
 			Expect(queue.CountAcks(id).Tracked == 3, "fresh ticks survive a prune");
 			Expect(new SendQueue(db).CountAcks(id).Read == 1, "ticks survive a restart (database reopened)");
+		});
+	}
+
+	private static void GroupTicks(string root)
+	{
+		Case("group campaign ticks are kept by group id (@g.us), never by the group name", root, 2, (db, log, id) =>
+		{
+			SendQueue queue = new SendQueue(db);
+			const string groupA = "120363000000000001@g.us";
+			const string groupB = "120363000000000002@g.us";
+			Expect(SendQueue.AckTarget(" " + groupA + " ") == groupA, "AckTarget keeps a group id as it is: " + SendQueue.AckTarget(groupA));
+			Expect(SendQueue.AckTarget("Family 2024") == "2024", "a group name is not a key (why rows carry the group id): " + SendQueue.AckTarget("Family 2024"));
+			queue.RecordMessage(id, groupA, "G1", 1);
+			queue.RecordMessage(id, groupB, "G2", 1);
+			queue.ApplyAcks(new[] { new KeyValuePair<string, int>("G1", 3), new KeyValuePair<string, int>("G2", 2) });
+			Dictionary<string, int> byTarget = queue.AcksByTarget(id);
+			Expect(byTarget.TryGetValue(groupA, out int a) && a == 3 && byTarget.TryGetValue(groupB, out int b) && b == 2, "read in group A, delivered in group B");
+			Expect(queue.CountAcks(id).Tracked == 2, "two group messages tracked");
 		});
 	}
 

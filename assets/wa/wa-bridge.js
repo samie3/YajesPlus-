@@ -13,11 +13,16 @@
  * 3 = read, 4 = played) are kept in a small buffer that the app empties with takeAcks() every few seconds; listening
  * only, it never changes a send or its "sent" answer. Optional "typing…" before a send (options.typingMs, off unless
  * the user turns it on); it can never make a send fail.
+ *
+ * Version 4 (1.0.21): group campaigns. A send to a group id ("...@g.us") first checks the group with checkGroup(id):
+ * "yes" (you can post), "no" with why "not_found" (no such group in this account), "not_member" (you left or were
+ * removed), "admins_only" (only admins can send and you are not one) or "community" (a community's parent group:
+ * post in its announcement group), or "unknown" (could not tell; the caller may use another way).
  */
 (function () {
   "use strict";
   var root = typeof window !== "undefined" ? window : globalThis;
-  var VERSION = 3;
+  var VERSION = 4;
   if (root.__yajesWa && root.__yajesWa.version >= VERSION) {
     return;
   }
@@ -176,7 +181,8 @@
       return false;
     }
     try {
-      if (typeof w.chat.find === "function") {
+      var known = typeof w.chat.get === "function" ? w.chat.get(wid) : null;
+      if (!known && typeof w.chat.find === "function") {
         await withTimeout(w.chat.find(wid), 5000, "find");
       }
       await withTimeout(w.chat.markIsComposing(wid, ms), ms + 4000, "typing");
@@ -218,13 +224,74 @@
     return { state: "yes", wid: serialized(found.wid) || id, biz: !!found.biz };
   }
 
+  function isGroupId(text) {
+    return /@g\.us$/.test(String(text == null ? "" : text).trim());
+  }
+
+  /** Whether this account can post in the group (see the header). Never throws. */
+  async function checkGroup(groupId, ms) {
+    var current = state();
+    if (current !== "ready") {
+      return { state: "unknown", why: current };
+    }
+    var id = String(groupId == null ? "" : groupId).trim();
+    if (!isGroupId(id)) {
+      return { state: "unknown", why: "not_a_group" };
+    }
+    var w = wpp();
+    var chat = null;
+    try {
+      if (w.chat && typeof w.chat.get === "function") {
+        chat = w.chat.get(id) || null;
+      }
+      if (!chat && w.chat && typeof w.chat.find === "function") {
+        chat = await withTimeout(w.chat.find(id), ms || 15000, "timeout");
+      }
+    } catch (e) {
+      var why = message(e);
+      return why === "timeout" ? { state: "unknown", why: why } : { state: "no", why: "not_found" };
+    }
+    if (!chat) {
+      return { state: "no", why: "not_found" };
+    }
+    var meta = chat.groupMetadata;
+    if (!meta) {
+      return { state: "unknown", why: "no_metadata" };
+    }
+    try {
+      if (meta.groupType === "COMMUNITY" || meta.isParentGroup === true) {
+        return { state: "no", why: "community" };
+      }
+      var group = w.group || {};
+      var participants = meta.participants || {};
+      var member = typeof group.iAmMember === "function" ? await withTimeout(group.iAmMember(id), ms || 15000, "timeout")
+        : typeof participants.iAmMember === "function" ? participants.iAmMember() : null;
+      if (member === false) {
+        return { state: "no", why: "not_member" };
+      }
+      if (meta.announce) {
+        var admin = typeof group.iAmAdmin === "function" ? await withTimeout(group.iAmAdmin(id), ms || 15000, "timeout")
+          : typeof participants.iAmAdmin === "function" ? participants.iAmAdmin() : null;
+        if (admin === false) {
+          return { state: "no", why: "admins_only" };
+        }
+        if (admin !== true) {
+          return { state: "unknown", why: "admin_unknown" };
+        }
+      }
+    } catch (e) {
+      return { state: "unknown", why: message(e) };
+    }
+    return { state: "yes", wid: id };
+  }
+
   /** Checks the number, then runs send(wid). Before the send starts every failure is stage "check" (the caller may
    * use another way); once it started a failure is stage "send" (the message may be on its way: never send again). */
   async function guarded(number, options, send) {
     options = options || {};
-    var checked = await check(number, options.checkMs);
+    var checked = isGroupId(number) ? await checkGroup(number, options.checkMs) : await check(number, options.checkMs);
     if (checked.state === "no") {
-      return { state: "no", stage: "check" };
+      return checked.why ? { state: "no", stage: "check", why: checked.why } : { state: "no", stage: "check" };
     }
     if (checked.state !== "yes") {
       return { state: "error", stage: "check", why: checked.why };
@@ -326,6 +393,6 @@
     return value;
   }
 
-  root.__yajesWa = { version: VERSION, state: state, check: check, sendText: sendText, sendFile: sendFile, sendPoll: sendPoll, run: run, take: take, takeAcks: takeAcks, messageKey: messageKey, _results: results };
+  root.__yajesWa = { version: VERSION, state: state, check: check, checkGroup: checkGroup, sendText: sendText, sendFile: sendFile, sendPoll: sendPoll, run: run, take: take, takeAcks: takeAcks, messageKey: messageKey, _results: results };
   hookAcks();
 })();

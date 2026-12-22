@@ -122,9 +122,18 @@ internal static class WaJsResult
 		}
 		if (state == "no")
 		{
-			return new Send { State = SendState.NotOnWhatsApp };
+			// Bridge 4: for a group, why says which (not_found, not_member, admins_only, community).
+			return new Send { State = SendState.NotOnWhatsApp, Why = value["why"] != null && value["why"].Type == JTokenType.String ? value.Value<string>("why") : null };
 		}
 		return new Send { State = stage == "check" ? SendState.FailedBeforeSend : SendState.FailedWhileSending, Why = value.Value<string>("why") ?? "error" };
+	}
+
+	/// <summary>The status a group gets when the bridge said "no" for it (SendStatusEnum name): GroupNotFound when the
+	/// account has no such group, CantSend_Group_Admin_Only_Or_Removed when it cannot post there (only admins send, it
+	/// left or was removed, or it is a community's parent group).</summary>
+	internal static string GroupStatus(string why)
+	{
+		return why == "not_found" ? "GroupNotFound" : "CantSend_Group_Admin_Only_Or_Removed";
 	}
 
 	/// <summary>"true_966500000000@c.us_3EB0AA" -> "3EB0AA" (the same message id whatever the chat is called).</summary>

@@ -290,14 +290,15 @@ public partial class YajesForm
 			Sender = target.Sender ?? "",
 			Outcome = outcome,
 			Reason = status,
-			Texts = texts
+			Texts = texts,
+			AckKey = string.IsNullOrEmpty(target.AckKey) ? null : target.AckKey
 		};
 	}
 
 	private static List<object> RunNotSentTargets(ICampaignRunEngine engine)
 	{
 		List<object> list = new List<object>();
-		if (engine == null || engine.IsGroups)
+		if (engine == null)
 		{
 			return list;
 		}
@@ -306,6 +307,17 @@ public partial class YajesForm
 			CampaignRunRow row = BuildRunRow(engine, target);
 			if (row.Outcome == "sent" || row.Outcome == "skipped" || row.Reason == "ContactNotFound" || row.Reason == "NotAvailable" || string.IsNullOrWhiteSpace(row.Target))
 			{
+				continue;
+			}
+			if (engine.IsGroups)
+			{
+				// 1.0.21: groups the Send page can pick again (by id). A group that does not exist or that this account
+				// cannot post in is left out: sending again would fail the same way.
+				if (row.Reason == "GroupNotFound" || row.Reason == "CantSend_Group_Admin_Only_Or_Removed")
+				{
+					continue;
+				}
+				list.Add(new { target = string.IsNullOrEmpty(row.AckKey) ? row.Target : row.AckKey, name = row.Target, group = true });
 				continue;
 			}
 			list.Add(new { target = row.Target, name = row.Name ?? "" });
@@ -323,6 +335,7 @@ public partial class YajesForm
 			sender = row.Sender,
 			outcome = row.Outcome,
 			reason = row.Reason,
+			ackKey = row.AckKey,
 			at = row.At.HasValue ? row.At.Value.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "",
 			text = text.Length > RunRowTextPreview ? text.Substring(0, RunRowTextPreview) + "…" : text
 		};
@@ -577,7 +590,8 @@ public partial class YajesForm
 					Outcome = row.Outcome,
 					Reason = row.Reason,
 					At = row.At,
-					Texts = engine.Monitor.TextsFor(target.Key)
+					Texts = engine.Monitor.TextsFor(target.Key),
+					AckKey = row.AckKey
 				});
 			}
 			report.Total = report.Rows.Count;
