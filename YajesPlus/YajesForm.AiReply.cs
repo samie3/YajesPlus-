@@ -175,15 +175,17 @@ public partial class YajesForm
 			}
 			throw new InvalidOperationException(AiReplyText("Set the AI server address first.", "حدّد عنوان خادم الذكاء الاصطناعي أولًا."));
 		}
-		url = url.TrimEnd('/');
-		if (url.IndexOf("://", StringComparison.Ordinal) < 0)
-		{
-			url = "http://" + url;
-		}
+		// No scheme typed: https://, or http:// for a server on this PC or the local network (Ollama, LM Studio ...).
+		url = AuditRules.AiBaseUrlWithScheme(url);
 		Uri uri;
 		if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
 		{
 			throw new InvalidOperationException(AiReplyText("The server address is not valid. Example: https://api.openai.com/v1", "عنوان الخادم غير صالح. مثال: https://api.openai.com/v1"));
+		}
+		// The API key is sent with every request: plain http only inside this PC or the local network.
+		if (!AuditRules.AiBaseUrlAllowed(uri))
+		{
+			throw new InvalidOperationException(AiReplyText("Use an https:// address for an AI server on the internet, so your API key is sent encrypted.", "استخدم عنوانًا يبدأ بـ https:// لخادم ذكاء اصطناعي على الإنترنت، حتى يُرسل مفتاح API مشفّرًا."));
 		}
 		return url;
 	}
