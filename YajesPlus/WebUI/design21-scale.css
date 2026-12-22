@@ -718,6 +718,7 @@ html[dir="rtl"] .cc-sub{font-size:var(--fs-1)}
 .lx-avatar{font-size:var(--fs-1)}
 .lx-phone-link{font-size:var(--fs-1);padding-right:4px;padding-left:4px;margin-inline-start:-4px;row-gap:4px;column-gap:4px}
 .lx-kind{font-size:var(--fs-1);padding-right:4px;padding-left:4px}
+.lx-phone .lx-kind{padding-right:4px;padding-left:4px}
 .lmap-kind{font-size:var(--fs-1);padding-right:8px;padding-left:8px;margin-bottom:8px}
 .lx-rating{font-size:var(--fs-1)}
 .lx-rating small{font-size:var(--fs-1)}

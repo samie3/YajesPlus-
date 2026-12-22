@@ -376,3 +376,12 @@ body.activate .act-card-icon { display: none; }
   .tool-row-copy small { flex: 1 1 auto; min-width: 0; }
 }
 .bc-page .bc-stat span.bc-stat-icon { display: none; }
+
+/* 1.0.21: the phone cell keeps the number, the landline / toll-free badge and the Contacted check on one line in Arabic too. */
+#leads-tbody td:has(> .lx-phone){padding-inline:8px}
+/* 1.0.21: the review before sending (Send, Campaigns, Broadcast) as label over number, no boxes. */
+.rv-stats { gap: var(--sp-5); }
+.rv-stat { padding: 0; border: 0; background: transparent; }
+.rv-stat small { order: -1; font-size: var(--fs-1); }
+.rv-stat strong { font-size: var(--fs-3); font-weight: 600; }
+.rv-reasons li { border-bottom-style: solid; }

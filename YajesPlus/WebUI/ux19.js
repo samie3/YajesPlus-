@@ -74,7 +74,7 @@
       var kind = file.kind === "document" ? "file" : (file.kind || "file");
       return '<span class="rv-file">' + icon(kind) + '<span dir="auto">' + esc(file.name || "") + "</span></span>";
     }).join("") + (preview.polls ? '<span class="rv-file">' + icon("poll") + "<span>" + esc(t("ux19.review.polls", { count: num(preview.polls) })) + "</span></span>" : "");
-    return '<div class="rv-preview"><div class="rv-label">' + esc(preview.to ? t("ux19.review.previewFor", { name: preview.to }) : t("ux19.review.preview")) + "</div>" +
+    return '<div class="rv-preview"><div class="rv-label">' + esc(preview.to ? t("ux19.review.previewFor", { name: "\u2068" + preview.to + "\u2069" }) : t("ux19.review.preview")) + "</div>" +
       (chips ? '<div class="rv-files">' + chips + "</div>" : "") +
       (preview.text ? '<div class="rv-bubble" dir="auto">' + esc(preview.text) + "</div>" : "") + "</div>";
   }
