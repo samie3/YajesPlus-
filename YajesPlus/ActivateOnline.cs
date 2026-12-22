@@ -560,7 +560,7 @@ public class ActivateOnline : Form
 			string path = WASender.Config.GetGeneralSettingsFilePath();
 			if (!File.Exists(path))
 			{
-				return "en";
+				return "ar";
 			}
 			string value = JObject.Parse(File.ReadAllText(path)).Value<string>("selectedLanguage");
 			if (!string.IsNullOrEmpty(value))
@@ -571,7 +571,7 @@ public class ActivateOnline : Form
 		catch (Exception)
 		{
 		}
-		return "en";
+		return "ar";
 	}
 
 	private static void SaveLanguage(string language)

@@ -1,0 +1,53 @@
+/* Yajes Plus for Mac: changes to the shared interface (YajesPlus/WebUI) for the Mac window. Loaded after its styles. */
+
+/* The Mac window has its own title bar with the traffic-light buttons; the Windows buttons are not needed. */
+.mac-app .window-controls { display: none !important; }
+
+/* Only the Send page (and its run / results page) is in the Mac version for now. */
+.mac-app .nav-item:not([data-route="quick-send"]),
+.mac-app .nav-group#nav-favorites,
+.mac-app .search-trigger,
+.mac-app .topbar .crumb-home + .crumb-sep,
+.mac-app .topbar .crumb-home { display: none !important; }
+.mac-app .nav-group .nav-label { display: none; }
+.mac-app .nav-group:first-child .nav-label { display: block; }
+
+/* WhatsApp panel with the QR code. */
+.mac-wa-layer {
+  position: fixed; inset: 0; z-index: 2000;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(16, 24, 40, 0.45);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+.mac-wa-card {
+  width: min(440px, calc(100vw - 40px));
+  background: var(--surface, #fff); color: var(--ink, #101828);
+  border-radius: 16px; padding: 24px 24px 18px;
+  box-shadow: 0 24px 64px rgba(16, 24, 40, 0.28);
+  text-align: center;
+}
+.mac-wa-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
+.mac-wa-status { margin: 0 0 14px; color: var(--muted, #475467); font-size: 14px; line-height: 1.5; }
+.mac-wa-status[data-stage="failed"] { color: #b42318; }
+.mac-wa-qr { display: flex; justify-content: center; margin: 6px 0 12px; }
+.mac-wa-qr img { width: 264px; height: 264px; image-rendering: pixelated; background: #fff; padding: 10px; border-radius: 10px; border: 1px solid rgba(16, 24, 40, 0.08); }
+.mac-wa-steps { text-align: start; margin: 0 auto 10px; padding-inline-start: 22px; max-width: 340px; font-size: 13.5px; line-height: 1.6; }
+.mac-wa-wait { display: flex; justify-content: center; padding: 28px 0; }
+.mac-wa-ok { font-size: 46px; line-height: 1; color: #12b76a; padding: 18px 0; }
+.mac-wa-note { margin: 6px 0 14px; font-size: 12px; color: var(--muted, #667085); }
+.mac-wa-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+body.dark .mac-wa-card { background: #1d2433; color: #e6e9ef; }
+
+/* Send page: parts that need what the Mac version does not have yet (saved contacts and lists, templates,
+   attachments, scheduling, safe mode, Safety Center, the full composer). */
+.mac-app #qs-contacts-slot,
+.mac-app .qs-page .qs-attach,
+.mac-app .qs-page .qs-template,
+.mac-app .qs-page .s20-more-body .qs-field:has([data-action="qs-when"]),
+.mac-app .qs-page .s20-more-body .qs-check:has(#qs-safe),
+.mac-app .qs-page .s20-more-body .qs-check:has(#qs-rotate),
+.mac-app .qs-page .s20-more-body .qs-actions { display: none !important; }
+
+/* Results page: buttons that lead to pages the Mac version does not have yet. */
+.mac-app [data-page="campaign-run"] [data-route="campaigns"],
+.mac-app .cr-page [data-route="campaigns"] { display: none !important; }

@@ -96,6 +96,12 @@
     "autoReply.voiceReplyHint": "Uses the AI voice from AI Reply. Falls back to text when unavailable.",
     "autoReply.groups": "Reply in groups",
     "autoReply.groupsHint": "Off by default. Rules and AI replies are skipped in group chats.",
+    "autoReply.senderShort": "Trigger word",
+    "autoReply.short.ai": "AI fallback",
+    "autoReply.short.save": "Save numbers",
+    "autoReply.short.voice": "Voice notes",
+    "autoReply.short.groups": "Groups",
+    "autoReply.addShort": "Add",
     "autoReply.advancedLimits": "Advanced limits",
     "autoReply.aiLink": "AI settings",
     "autoReply.savedLink": "Saved numbers",
@@ -196,6 +202,12 @@
     "autoReply.voiceReplyHint": "يستخدم صوت الذكاء الاصطناعي من إعدادات AI. يعود إلى النص عند عدم توفره.",
     "autoReply.groups": "الرد في المجموعات",
     "autoReply.groupsHint": "معطّل افتراضيًا. تُتجاوز القواعد وردود الذكاء الاصطناعي في محادثات المجموعات.",
+    "autoReply.senderShort": "كلمة التشغيل",
+    "autoReply.short.ai": "رد ذكي احتياطي",
+    "autoReply.short.save": "حفظ الأرقام",
+    "autoReply.short.voice": "رسائل صوتية",
+    "autoReply.short.groups": "المجموعات",
+    "autoReply.addShort": "إضافة",
     "autoReply.advancedLimits": "الحدود المتقدمة",
     "autoReply.aiLink": "إعدادات الذكاء الاصطناعي",
     "autoReply.savedLink": "الأرقام المحفوظة",
@@ -371,10 +383,14 @@
       '<button class="button primary" data-action="auto-reply-add">' + icon("plus") + esc(t("autoReply.add")) + "</button>";
   }
 
-  function engineToggleHtml(setting, titleKey, hintKey) {
+  // 1.0.21: one compact row of toggles: an icon and a 1-2 word label; the full name and hint are the tooltip and the
+  // switch's accessible name.
+  function engineToggleHtml(setting, titleKey, hintKey, shortKey, iconName) {
     var settings = engineSettings();
-    return '<div class="ar-toggle"><div class="ar-toggle-copy"><strong>' + esc(t(titleKey)) + "</strong><small>" + esc(t(hintKey)) + "</small></div>" +
-      '<label class="switch"><input type="checkbox" data-engine-toggle="' + setting + '"' + (settings[setting] ? " checked" : "") + "><span></span></label></div>";
+    var full = t(titleKey) + " — " + t(hintKey);
+    return '<label class="ar-toggle" title="' + esc(full) + '">' + (iconName ? '<span class="ar-toggle-icon">' + icon(iconName) + "</span>" : "") +
+      '<span class="ar-toggle-copy"><strong>' + esc(t(shortKey || titleKey)) + '</strong><small>' + esc(t(hintKey)) + "</small></span>" +
+      '<span class="switch"><input type="checkbox" data-engine-toggle="' + setting + '" aria-label="' + esc(t(titleKey)) + '"' + (settings[setting] ? " checked" : "") + "><span></span></span></label>";
   }
 
   function enginePanelHtml() {
@@ -392,10 +408,10 @@
         '<button class="button ghost small icon-only ar-summary-check" data-action="inbox-engine-check" title="' + esc(t("autoReply.engineCheck")) + '" aria-label="' + esc(t("autoReply.engineCheck")) + '">' + icon("refresh") + "</button>" +
       "</div>" +
       '<div class="ar-toggle-grid">' +
-        engineToggleHtml("aiEnabled", "autoReply.aiToggle", "autoReply.aiHint") +
-        engineToggleHtml("autoSave", "autoReply.autoSave", "autoReply.autoSaveHint") +
-        engineToggleHtml("voiceReply", "autoReply.voiceReply", "autoReply.voiceReplyHint") +
-        engineToggleHtml("replyToGroups", "autoReply.groups", "autoReply.groupsHint") +
+        engineToggleHtml("aiEnabled", "autoReply.aiToggle", "autoReply.aiHint", "autoReply.short.ai", "spark") +
+        engineToggleHtml("autoSave", "autoReply.autoSave", "autoReply.autoSaveHint", "autoReply.short.save", "contacts") +
+        engineToggleHtml("voiceReply", "autoReply.voiceReply", "autoReply.voiceReplyHint", "autoReply.short.voice", "audio") +
+        engineToggleHtml("replyToGroups", "autoReply.groups", "autoReply.groupsHint", "autoReply.short.groups", "group") +
       "</div>" +
       '<div class="ar-links">' +
         '<button class="text-link" data-action="inbox-engine-open-recent">' + icon("message") + esc(t("autoReply.recentLink")) + "</button>" +
@@ -639,10 +655,28 @@
     return icon(allActive ? "x" : "check") + esc(allActive ? t("autoReply.toggleAllOff") : t("autoReply.toggleAllOn"));
   }
 
+  // 1.0.21: add a rule in one row on the page (same fields, checks and auto-reply.save as the dialog).
+  function inlineHtml() {
+    var options = TYPES.map(function (item) {
+      return '<option value="' + item + '"' + (item === "Contains" ? " selected" : "") + ">" + esc(t("autoReply.type." + item)) + "</option>";
+    }).join("");
+    return '<form class="card ar-inline" id="ar-inline" autocomplete="off">' +
+      '<div class="notice warning ar-form-error" id="ar-form-error"></div>' +
+      '<div class="ar-inline-row">' +
+        '<span class="ar-inline-icon">' + icon("plus") + "</span>" +
+        '<label class="ar-inline-field ar-inline-key"><span class="sr-only">' + esc(t("autoReply.sender")) + '</span><input id="ar-sender" type="text" maxlength="50" dir="auto" placeholder="' + esc(t("autoReply.senderShort")) + '" title="' + esc(t("autoReply.sender")) + '"><small class="ar-error" id="ar-sender-error"></small></label>' +
+        '<label class="ar-inline-field ar-inline-type"><span class="sr-only">' + esc(t("autoReply.type")) + '</span><select id="ar-type">' + options + "</select></label>" +
+        '<label class="ar-inline-field ar-inline-msg"><span class="sr-only">' + esc(t("autoReply.message")) + '</span><input id="ar-message" type="text" dir="auto" placeholder="' + esc(t("autoReply.message")) + '"><small class="ar-error" id="ar-message-error"></small></label>' +
+        '<label class="ar-check ar-inline-fb" title="' + esc(t("autoReply.fallbackHint")) + '"><input id="ar-fallback" type="checkbox"><span>' + esc(t("autoReply.fallbackName")) + "</span></label>" +
+        '<button type="submit" class="button primary small ar-inline-add" data-keep-label title="' + esc(t("autoReply.add")) + '">' + icon("plus") + esc(t("autoReply.addShort")) + "</button>" +
+      "</div></form>";
+  }
+
   function pageHtml() {
     return '<div class="page ar-page">' +
       headerHtml() +
       '<div id="ar-engine" class="ar-engine">' + enginePanelHtml() + "</div>" +
+      inlineHtml() +
       toolbarHtml() +
       '<div id="ar-content">' + contentHtml() + "</div>" +
       '<p class="muted text-xs mt-12">' + esc(t("autoReply.note")) + "</p>" +
@@ -826,7 +860,16 @@
     if (index >= 0) payload.index = index;
     body.setAttribute("data-saving", "1");
     ui.bridge.send("auto-reply.save", payload).then(function () {
-      ui.closeModal();
+      if (body.id === "ar-inline") {
+        // 1.0.21: the inline add row stays on the page, emptied for the next rule.
+        body.removeAttribute("data-saving");
+        if (senderInput) senderInput.value = "";
+        if (messageInput) messageInput.value = "";
+        if (fallbackInput) { fallbackInput.checked = false; if (senderInput) senderInput.disabled = false; }
+        if (senderInput) senderInput.focus();
+      } else {
+        ui.closeModal();
+      }
       ui.toast(t("autoReply.saved"), "success");
       reload(true);
     }).catch(function (error) {
@@ -906,6 +949,21 @@
             state.query = "";
             paint();
           }
+        });
+      }
+      var inline = document.getElementById("ar-inline");
+      if (inline) {
+        inline.addEventListener("submit", function (event) { event.preventDefault(); saveEditor(-1, inline); });
+        var inlineFallback = inline.querySelector("#ar-fallback");
+        var inlineSender = inline.querySelector("#ar-sender");
+        if (inlineFallback && inlineSender) {
+          inlineFallback.addEventListener("change", function () {
+            inlineSender.disabled = inlineFallback.checked;
+            if (inlineFallback.checked) { inlineSender.value = ""; clearFieldError(inlineSender, inline.querySelector("#ar-sender-error")); }
+          });
+        }
+        [inlineSender, inline.querySelector("#ar-message")].forEach(function (input) {
+          if (input) input.addEventListener("input", function () { clearFieldError(input, inline.querySelector(input.id === "ar-sender" ? "#ar-sender-error" : "#ar-message-error")); clearFormError(inline); });
         });
       }
       reload(false);

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Yajes Plus</string>
+  <key>CFBundleDisplayName</key>
+  <string>Yajes Plus</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.yaajes.plus.mac</string>
+  <key>CFBundleExecutable</key>
+  <string>YajesPlus</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>__VERSION__</string>
+  <key>CFBundleVersion</key>
+  <string>__BUILD__</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>ar</string>
+  </array>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.business</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>NSHumanReadableCopyright</key>
+  <string>© Yajes. All rights reserved.</string>
+  <!-- The interface is served to the app's own window from 127.0.0.1 (loopback only). -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <!-- Asked by macOS the first time the app opens Google Chrome for WhatsApp Web (Selenium). -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Yajes Plus opens WhatsApp Web in Google Chrome to send your messages.</string>
+</dict>
+</plist>

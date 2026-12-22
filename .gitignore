@@ -18,3 +18,5 @@ tools/gosom/out/
 # Local test harness build output
 tools/tests/**/bin/
 tools/tests/**/obj/
+# macOS app build output (mac/scripts/build-app.sh)
+mac/out/

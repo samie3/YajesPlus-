@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared settings for the macOS app (mac/). The Windows app (YajesPlus.csproj at the repository root) does not read
+       this file: MSBuild only looks for Directory.Build.props in a project's own folder and the folders above it. -->
+  <PropertyGroup>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+    <Version>0.1.0</Version>
+    <InformationalVersion>0.1.0</InformationalVersion>
+    <Company>Yajes</Company>
+    <Product>Yajes Plus for Mac</Product>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+    <WinSrc>$(RepoRoot)/YajesPlus</WinSrc>
+  </PropertyGroup>
+</Project>
