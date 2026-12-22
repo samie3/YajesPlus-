@@ -672,14 +672,6 @@ html[dir="rtl"] .cc-sub{font-size:var(--fs-1)}
 .s20-stat strong{font-size:var(--fs-2)}
 .s20-stat small{font-size:var(--fs-1)}
 .s20-run-line{font-size:var(--fs-1)}
-.ytour-btn{row-gap:4px;column-gap:4px}
-#ytour .yt-cap{padding-top:12px}
-#ytour .yt-bars{margin-bottom:8px}
-#ytour .yt-txt{font-size:var(--fs-2);margin-bottom:8px}
-#ytour .yt-row{row-gap:4px;column-gap:4px}
-#ytour .yt-row .n{font-size:var(--fs-1)}
-#ytour .yt-row .go{font-size:var(--fs-1)}
-#ytour .yt-row .skip{font-size:var(--fs-1);padding-right:8px;padding-left:8px}
 .cp-check{font-size:var(--fs-1);row-gap:4px;column-gap:4px}
 .cp-sample{font-size:var(--fs-1)}
 .cp-sample th, .cp-sample td{padding-top:4px;padding-right:8px;padding-bottom:4px;padding-left:8px}
@@ -698,6 +690,14 @@ html[dir="rtl"] .cc-sub{font-size:var(--fs-1)}
 .cp-input{font-size:var(--fs-1)}
 .cp-tag{font-size:var(--fs-1);padding-right:8px;padding-left:8px}
 .lx-contacted{margin-inline-start:4px}
+.ytour-btn{row-gap:4px;column-gap:4px}
+#ytour .yt-cap{padding-top:12px}
+#ytour .yt-bars{margin-bottom:8px}
+#ytour .yt-txt{font-size:var(--fs-2);margin-bottom:8px}
+#ytour .yt-row{row-gap:4px;column-gap:4px}
+#ytour .yt-row .n{font-size:var(--fs-1)}
+#ytour .yt-row .go{font-size:var(--fs-1)}
+#ytour .yt-row .skip{font-size:var(--fs-1);padding-right:8px;padding-left:8px}
 .lx-summary{column-gap:16px}
 .lx-facts{font-size:var(--fs-1);column-gap:16px}
 .lx-facts strong{font-size:var(--fs-2)}
