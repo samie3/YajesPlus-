@@ -322,3 +322,46 @@ label.field:has(> #blocklist-numbers) > span { display: none; }
 .google-card .g-feature { border: 0; background: transparent; padding: var(--sp-1) 0; }
 .google-card .g-feature-icon { display: none; }
 .google-card .g-foot { border-top: 0; padding-top: 0; }
+
+/* ---- Activation window: plain side panel, no gradient or glow, one card for the key ------------------------- */
+body.activate .act-brand { background: var(--surface-soft); color: var(--ink); border-inline-end: 1px solid var(--line); box-shadow: none; }
+body.activate .act-brand::after, body.activate .act-brand::before { display: none; }
+body.activate .act-brand-logo { background: transparent; box-shadow: none; }
+body.activate .act-brand-heading h1 { color: var(--ink); font-size: var(--fs-3); }
+body.activate .act-brand-heading p, body.activate .act-brand-points li { color: var(--muted); font-size: var(--fs-2); }
+body.activate .act-point-icon { background: transparent; color: var(--success); }
+body.activate .act-support-label { color: var(--muted); }
+body.activate .act-support-link, body.activate .act-support-link:hover { background: transparent; border: 0; color: var(--brand); padding-inline: 0; }
+body.activate .act-panel, body.activate .act-card { box-shadow: none; }
+
+/* ---- Contacts and Groups tables: plain rows, status as coloured text ------------------------------------------ */
+.row-avatar { display: none; }
+#cg-body .badge, .aud-table .badge { background: transparent; border: 0; padding: 0; }
+#cg-body .badge .icon, .aud-table .badge .icon { display: none; }
+.cp-tag { border-radius: 4px; }
+.table-footer .badge, .table-footer [class*="chip"] { background: transparent; border: 0; padding: 0; }
+.table-footer [class*="chip"] .icon { display: none; }
+body.activate .act-card-icon { display: none; }
+
+/* ---- First-run welcome: five plain rows, the main button below ------------------------------------------- */
+.onboarding-steps { gap: 0; }
+.onboarding-step { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: var(--sp-3) 0; box-shadow: none; }
+.onboarding-step:last-child { border-bottom: 0; }
+.onboarding-mark { background: transparent; color: var(--muted); border: 1px solid var(--line-strong); }
+.onboarding-copy strong { font-size: var(--fs-2); font-weight: 600; }
+.onboarding-copy small { font-size: var(--fs-1); }
+.onboarding-step .button.secondary { border-color: transparent; background: transparent; color: var(--brand); }
+.onboarding-step .button .icon { display: none; }
+.modal { border-radius: 10px; }
+.modal-head h3 { font-size: var(--fs-3); font-weight: 600; }
+.modal-head p { font-size: var(--fs-2); }
+.wa-bubble { min-width: 92px; }
+.wa-bubble time { white-space: nowrap; }
+.wa-bubble time .tick { font-size: 10px; }
+
+/* ---- KPI tiles everywhere: label over a number, no box, no icon ------------------------------------------- */
+.stat { border: 0; background: transparent; padding: 0; box-shadow: none; min-height: 0; }
+.stat-icon { display: none; }
+.stat-value { font-size: var(--fs-3); font-weight: 600; }
+.stat-top span:first-child { font-size: var(--fs-1); color: var(--muted); }
+.stat-grid { gap: var(--sp-5); }
