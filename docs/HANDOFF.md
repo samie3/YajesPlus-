@@ -4,7 +4,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## 1.1.0 line: `dev/1.1.0` (updated 23 Dec 2026, keep current on every push to `dev/1.1.0`)
 
-`dev/1.1.0` now = v1.0.21 (the Arabic-first six-screen UI, plus the Mac preview `mac/` from #29) + the three 1.1.0 features. Version is **1.0.21** (came with the sync; csproj / AssemblyInfo / README; raise it to 1.1.0 when the line is prepared for release). `docs/release-notes/1.0.21.prerelease` came with the sync too; it only matters for a v1.0.21 tag, so leave it. Never merge `dev/1.1.0` into `release/1.0.0`; nothing was tagged or published from it.
+`dev/1.1.0` now = v1.0.21 (the Arabic-first six-screen UI, plus the Mac preview `mac/` from #29) + the three 1.1.0 features. Version is **1.0.21** (came with the sync; csproj / AssemblyInfo / README; raise it to 1.1.0 when the line is prepared for release). `docs/release-notes/1.0.21.prerelease` came with the sync too; it only matters for a v1.0.21 tag, so leave it. Never merge `dev/1.1.0` into `release/1.0.0`; nothing was tagged or published from it. v1.0.21 itself is published from `release/1.0.0` as a pre-release (tag `v1.0.21` on `b99f88f`, v1.0.20 stays latest); details in "Current state" on `release/1.0.0` (PR #31).
 
 | Step | PR | Merge commit | CI (PR head) |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 | Delivery reports | #7 `feat/reports` | `81ea5d8` | run 51168759760 green (head `72ce095`) |
 | CRM (pipeline, tags & segments, lead score, follow-ups) | #6 `feat/crm` | `bb59d12` | run 51169181389 green (head `46f5585`) |
 | Maps power tools (duplicates, enrichment, whole-city grid, filtered export) | #8 `feat/maps` | `272b659` | run 51169633889 green (head `285a43f`) |
-| Sync v1.0.21 into dev (`release/1.0.0` `b99f88f` = PR #28 merge, includes #29 Mac preview) | this PR `hark/sync-1.0.21-into-1.1.0` | (on merge) | (on merge) |
+| Sync v1.0.21 into dev (`release/1.0.0` `b99f88f` = PR #28 merge, includes #29 Mac preview) | #30 `hark/sync-1.0.21-into-1.1.0` | `ca316e7` (PR head `36c8270` = merge of dev `76782e9` + release `b99f88f`) | Windows run 51179780340 green, Mac run 51179780330 green |
 
 Order: the sync went first (instead of last) so each feature PR was built, installer-tested and merged on the 1.0.20 code. Each feature head got a merge commit (dev / the previous feature as second parent) with the conflicts resolved, so GitHub marks the PRs merged with their own history.
 
