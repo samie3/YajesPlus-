@@ -3392,25 +3392,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </section>`;
   }
 
-  function ccWorkspaceCard() {
-    const dark = prefs.theme === "dark";
-    const info = updateInfo;
-    let update = "";
-    if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
-    else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
-    else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
-    const updateButton = info && info.available
-      ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
-      : `<button type="button" class="button ghost small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
-    return `<section class="card cc-card" aria-labelledby="cc-ws-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
-      <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
-      <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
-      <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
-      <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
-    </section>`;
-  }
-
   // The one next step the control center suggests (the page header's button), in order of what blocks sending most.
   function ccNextAction() {
     if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
@@ -3421,11 +3402,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   function controlCenterHtml() {
     ccLoad(false);
-    // 1.0.21: no status chip row and no "All settings" list (each card shows its own status; the tabs above are the
-    // list of settings). Accounts and safety on the left; Google, warm-up and workspace on the right.
+    // 1.0.21: no status chip row, no "All settings" list and no Workspace card (each card shows its own status; the
+    // tabs above are the list of settings; language, theme and updates live in General and About). Accounts and
+    // safety on the left; Google and warm-up on the right.
     return `<div class="cc-grid">
         <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}</div>
-        <div class="cc-col">${ccGoogleCard()}${ccWarmCard()}${ccWorkspaceCard()}</div>
+        <div class="cc-col">${ccGoogleCard()}${ccWarmCard()}</div>
       </div>`;
   }
 
