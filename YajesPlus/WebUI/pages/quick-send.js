@@ -9,6 +9,8 @@
   //   3. Send: one review (who gets it, who is skipped and why, how long) with Start; progress, pause / stop and
   //      "send again to the ones not sent" then stay on this page.
   // Account, pace, schedule, name, safe mode and rotating versions have safe defaults under "More options".
+  // 1.0.21: "Numbers | Groups" at the top of step 1 sends the same way to WhatsApp groups: all groups, a saved group
+  // list or picked groups (YAJES.audiencePicker.groups), with the groups' own message (audience "groups").
   // It uses the same sending list, first message, attachments, pace and campaign.start as Campaigns, so everything it
   // starts shows on the sending page and in the results. Numbers from the box are sent as recipients.text and are not
   // added to the contacts (YajesForm.Audience.cs ApplyContactAudience).
@@ -20,7 +22,8 @@
   var ROUTE = "quick-send";
   var PREFS_KEY = "yajes.quicksend.v1";
   var BOX_KEY = "yajes.send20.box";
-  var AUDIENCE = "contacts";
+  // "contacts" (numbers box, contacts, lists) or "groups"; the last one used is remembered.
+  var AUDIENCE = prefs().target === "groups" ? "groups" : "contacts";
   var PACE_ORDER = ["safe", "normal", "fast"];
 
   var qs = {
@@ -54,6 +57,7 @@
     clipboardTried: false,
     importing: false,
     goAfterParse: false,
+    goAfterInfo: false,
     // Run shown in place
     run: { info: null, loaded: false, loading: false, mine: false, closing: false, retrying: false }
   };
@@ -107,10 +111,18 @@
 
   function picker() { return YAJES.audiencePicker || null; }
 
+  function groupPicker() { return (YAJES.audiencePicker && YAJES.audiencePicker.groups) || null; }
+
+  function isGroups() { return AUDIENCE === "groups"; }
+
   function boxUsed() { return !!qs.box.trim(); }
 
   // Who gets it: the numbers in the box when there are any, otherwise the chosen contacts / lists.
   function recipients() {
+    if (isGroups()) {
+      var g = groupPicker();
+      return g && g.ready() ? g.count() : Number(app().counts && app().counts.groups) || 0;
+    }
     if (boxUsed()) return qs.parsed ? qs.parsed.count : 0;
     var p = picker();
     if (p && p.ready()) return p.count();
@@ -118,6 +130,7 @@
   }
 
   function recipientsPayload() {
+    if (isGroups()) return groupPicker() && groupPicker().ready() ? groupPicker().payload() : null;
     if (boxUsed()) return { mode: "pick", lists: [], add: [], remove: [], text: qs.box };
     if (picker() && picker().ready()) return picker().payload();
     return null;
@@ -173,8 +186,10 @@
         qs.selected = primary ? [primary.sessionId] : [];
       }
       if (isActive()) { paintAdvanced(); paintFooter(); }
+      if (qs.goAfterInfo) { qs.goAfterInfo = false; go(); }
     }).catch(function () {
       qs.infoLoading = false;
+      qs.goAfterInfo = false;
       qs.info = { accounts: [], failed: true };
       if (isActive()) { paintAdvanced(); paintFooter(); }
     });
@@ -261,7 +276,7 @@
 
   // The box opens already filled when the clipboard holds phone numbers (same rule as the paste dialog).
   function tryClipboard() {
-    if (qs.clipboardTried || boxUsed()) return;
+    if (qs.clipboardTried || boxUsed() || isGroups()) return;
     qs.clipboardTried = true;
     ui.bridge.send("numbers.clipboard", {}, 15000).then(function (data) {
       var text = data && typeof data.text === "string" ? data.text : "";
@@ -359,6 +374,7 @@
 
   function countBadge() {
     var total = recipients();
+    if (isGroups()) return total ? '<strong class="qs-count-badge">' + esc(total === 1 ? t("send20.groupCountOne") : t("send20.groupCount", { count: num(total) })) + "</strong>" : "";
     if (!boxUsed() && !total) return "";
     return '<strong class="qs-count-badge">' + esc(total === 1 ? t("send20.countOne") : t("send20.count", { count: num(total) })) + "</strong>";
   }
@@ -414,10 +430,34 @@
       "</div></details>";
   }
 
+  // Numbers | Groups: who this send goes to. Shown when the group picker is there.
+  function targetSwitch() {
+    if (!groupPicker()) return "";
+    var groups = isGroups();
+    return '<div class="segmented qs-seg" role="radiogroup" aria-label="' + esc(t("qs.to")) + '">' +
+      '<button type="button" role="radio" aria-checked="' + !groups + '" class="' + (!groups ? "active" : "") + '" data-action="qs-target" data-value="contacts">' + icon("contacts") + esc(t("send20.to")) + "</button>" +
+      '<button type="button" role="radio" aria-checked="' + groups + '" class="' + (groups ? "active" : "") + '" data-action="qs-target" data-value="groups">' + icon("group") + esc(t("send20.toGroups")) + "</button>" +
+    "</div>";
+  }
+
+  function groupsBlock() {
+    var g = groupPicker();
+    return g ? g.html() : "";
+  }
+
   function toCard() {
+    if (isGroups()) {
+      return '<section class="card qs-card s20-to" id="qs-to">' +
+        '<div class="qs-card-head"><div class="s20-title">' + '<span class="s20-step">1</span>' + icon("group") + "<span>" + esc(t("send20.toGroups")) + "</span></div>" +
+          '<span id="qs-to-badge">' + countBadge() + "</span></div>" +
+        targetSwitch() +
+        '<div id="qs-groups-slot">' + groupsBlock() + "</div>" +
+      "</section>";
+    }
     return '<section class="card qs-card s20-to" id="qs-to">' +
       '<div class="qs-card-head"><div class="s20-title">' + '<span class="s20-step">1</span>' + icon("contacts") + "<span>" + esc(t("send20.to")) + "</span></div>" +
         '<span id="qs-to-badge">' + countBadge() + "</span></div>" +
+      targetSwitch() +
       '<p class="pn-clip s20-clip" id="qs-clip"' + (qs.fromClipboard && boxUsed() ? "" : " hidden") + "><span>" + esc(t("paste.fromClipboard")) + '</span><button type="button" data-action="qs-box-clear">' + esc(t("paste.clear")) + "</button></p>" +
       '<textarea id="qs-numbers" class="s20-numbers" dir="auto" rows="4" spellcheck="false" autocomplete="off" aria-label="' + esc(t("send20.to")) + '" placeholder="' + esc(t("send20.placeholder")) + '">' + esc(qs.box) + "</textarea>" +
       '<div class="s20-numbers-foot"><span id="qs-num-status">' + numbersStatus() + "</span>" +
@@ -538,7 +578,7 @@
     bits.push(qs.when === "later" ? t("qs.later") : t("qs.now"));
     var adv = app().advanced || {};
     if (adv.skipSent !== false) bits.push(t("send20.skipSentOn"));
-    if (qs.safeMode) bits.push(t("qs.safeMode"));
+    if (qs.safeMode && !isGroups()) bits.push(t("qs.safeMode"));
     return bits.join(" · ");
   }
 
@@ -560,7 +600,7 @@
         whenBlock() +
         '<label class="field"><span>' + esc(t("qs.name")) + '</span><input type="text" id="qs-name" dir="auto" maxlength="80" value="' + esc(qs.name) + '" placeholder="' + esc(info.defaultName || "") + '"></label>' +
         skipSentRow() +
-        '<label class="check-row qs-check"><input type="checkbox" id="qs-safe"' + (qs.safeMode ? " checked" : "") + "><span><strong>" + esc(t("qs.safeMode")) + "</strong><small>" + esc(t("qs.safeModeHint")) + "</small></span></label>" +
+        (isGroups() ? "" : '<label class="check-row qs-check"><input type="checkbox" id="qs-safe"' + (qs.safeMode ? " checked" : "") + "><span><strong>" + esc(t("qs.safeMode")) + "</strong><small>" + esc(t("qs.safeModeHint")) + "</small></span></label>") +
         (others ? '<label class="check-row qs-check"><input type="checkbox" id="qs-rotate"' + (qs.rotateOthers ? " checked" : "") + "><span><strong>" + esc(t("qs.otherVersions", { count: num(others) })) + "</strong><small>" + esc(t("qs.otherVersionsHint")) + "</small></span></label>" : "") +
         '<div class="qs-actions"><button type="button" class="button ghost small" data-route="safety">' + icon("shield") + esc(t("send20.safetyCenter")) + "</button>" +
           '<button type="button" class="button ghost small" data-route="composer">' + icon("compose") + esc(t("qs.fullEditor")) + "</button></div>" +
@@ -570,7 +610,9 @@
   // ----- Rendering: Send -----
 
   function blockedReason() {
-    if (boxUsed()) {
+    if (isGroups()) {
+      if (!recipients()) return t("send20.needGroups");
+    } else if (boxUsed()) {
       if (qs.parsing || !qs.parsed) return t("paste.reading");
       if (!qs.parsed.count) return t("send20.needNumbers");
     } else if (!recipients()) {
@@ -600,7 +642,7 @@
 
   function footerHtml() {
     if (runActive()) {
-      if (qs.run.info && qs.run.info.active && qs.run.info.kind !== "groups") {
+      if (qs.run.info && qs.run.info.active) {
         return '<div class="s20-go-row"><span class="s20-wa">' + icon("info") + esc(t("send20.sendingAbove")) + "</span></div>";
       }
       return '<div class="notice">' + icon("info") + "<span>" + esc(t("qs.running")) + '</span><button type="button" class="button secondary small" data-route="campaign-run">' + icon("play") + esc(t("qs.openRun")) + "</button></div>";
@@ -608,7 +650,9 @@
     var total = recipients();
     var later = qs.when === "later";
     var blocked = qs.info ? blockedReason() : t("launch.loading");
-    var label = later ? t("qs.schedule", { count: num(total) }) : (total === 1 ? t("send20.sendOne") : t("send20.send", { count: num(total) }));
+    var label = later ? t("qs.schedule", { count: num(total) })
+      : isGroups() ? (total === 1 ? t("send20.sendGroupOne") : t("send20.sendGroups", { count: num(total) }))
+      : (total === 1 ? t("send20.sendOne") : t("send20.send", { count: num(total) }));
     var canTest = !!(messageText().trim() || attachments().length);
     return '<div class="s20-go-row">' +
         '<button type="button" class="button primary qs-go s20-go-btn" data-action="qs-go"' + (blocked || qs.busy ? " disabled" : "") + ">" + icon(later ? "clock" : "send") + esc(qs.busy ? t("send20.starting") : label) + "</button>" +
@@ -628,7 +672,7 @@
 
   function runCard() {
     var info = qs.run.info;
-    if (!info || !info.active || info.kind === "groups") return "";
+    if (!info || !info.active) return "";
     var s = info.state || "waiting";
     var finished = s === "finished" || s === "stopped" || s === "cancelled";
     var total = Number(info.total) || 0;
@@ -728,6 +772,19 @@
         ui.toast(t("send20.retryNone"), "info");
         return;
       }
+      if (list[0] && list[0].group) {
+        // 1.0.21: a group campaign: the groups it did not reach are picked again, and the review opens.
+        var ids = list.map(function (item) { return String(item.target || ""); });
+        closeRun(function () {
+          setTarget("groups");
+          if (groupPicker()) groupPicker().useIds(ids);
+          if (isActive()) ui.render();
+          ui.toast(ids.length === 1 ? t("send20.retryGroupsOne") : t("send20.retryGroups", { count: num(ids.length) }), "success");
+          // The review opens once the account info for groups is read (at once when it already is).
+          if (qs.info) go(); else { qs.goAfterInfo = true; loadInfo(); }
+        });
+        return;
+      }
       var text = list.map(function (item) {
         var target = String(item.target || "");
         var name = String(item.name || "").replace(/[\r\n]+/g, " ").trim();
@@ -812,6 +869,8 @@
   }
 
   function paintContacts() {
+    var groupsSlot = document.getElementById("qs-groups-slot");
+    if (groupsSlot) groupsSlot.innerHTML = groupsBlock();
     var slot = document.getElementById("qs-contacts-slot");
     if (!slot) return;
     slot.innerHTML = contactsBlock();
@@ -831,7 +890,7 @@
     if (!isActive()) return;
     var badge = document.getElementById("qs-to-badge");
     if (badge) badge.innerHTML = countBadge();
-    if (!boxUsed()) paintContacts();
+    if (!boxUsed() || isGroups()) paintContacts();
     paintFiles();
     var box = document.getElementById("qs-text");
     if (box && document.activeElement !== box && !qs.saveTimer && box.value !== messageText()) {
@@ -1031,8 +1090,8 @@
         // The numbers went to this run; the box is emptied so the same list is not sent twice by a second click.
         // "Send again to the ones not sent" puts back only the ones that did not get it.
         var startedWith = recipients();
-        setBox("", false);
-        qs.run.info = { active: true, state: "waiting", kind: "contacts", total: startedWith, done: 0, sent: 0, failed: 0, skipped: 0, remaining: startedWith, percent: 0, connection: "connecting", eta: -1 };
+        if (!isGroups()) setBox("", false);
+        qs.run.info = { active: true, state: "waiting", kind: AUDIENCE, total: startedWith, done: 0, sent: 0, failed: 0, skipped: 0, remaining: startedWith, percent: 0, connection: "connecting", eta: -1 };
         paintRun();
         paintFooter();
         var slot = document.getElementById("qs-run-slot");
@@ -1043,6 +1102,20 @@
       paintFooter();
       ui.toast(error.message || t("toast.error"), "error");
     });
+  }
+
+  // Numbers | Groups. The message being typed is saved to the one it was typed for first; each has its own message,
+  // files and account info (the same as Campaigns).
+  function setTarget(value) {
+    var next = value === "groups" ? "groups" : "contacts";
+    if (next === AUDIENCE) return;
+    if (qs.saveTimer) flushSave().catch(function () { });
+    qs.draft = null;
+    AUDIENCE = next;
+    savePrefs({ target: next });
+    qs.info = null;
+    qs.selected = null;
+    qs.rotateOthers = false;
   }
 
   function runCommand(type) {
@@ -1089,6 +1162,10 @@
         }
       },
       "qs-go": function () { go(); },
+      "qs-target": function (element) {
+        setTarget(element.getAttribute("data-value"));
+        if (isActive()) ui.render();
+      },
       "qs-test": function (element) {
         if (!YAJES.ux19) return;
         var request = { audience: AUDIENCE, variant: 0 };

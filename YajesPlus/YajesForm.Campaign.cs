@@ -407,7 +407,7 @@ public partial class YajesForm
 		CampaignLaunchRequest request = CampaignLaunchRequest.Parse(payload, DateTime.Now, Strings.IsRTL());
 		// Quick send: only the first message is sent, even when the full editor holds more versions.
 		bool firstMessageOnly = payload != null && (payload.Value<bool?>("firstMessageOnly") ?? false);
-		return request.IsGroups ? StartGroupCampaign(request, payload) : StartSingleCampaign(request, firstMessageOnly, payload);
+		return request.IsGroups ? StartGroupCampaign(request, payload, firstMessageOnly) : StartSingleCampaign(request, firstMessageOnly, payload);
 	}
 
 	private WebCommandResult StartSingleCampaign(CampaignLaunchRequest request, bool firstMessageOnly = false, JObject payload = null)
@@ -486,10 +486,23 @@ public partial class YajesForm
 		};
 	}
 
-	private WebCommandResult StartGroupCampaign(CampaignLaunchRequest request, JObject payload = null)
+	private WebCommandResult StartGroupCampaign(CampaignLaunchRequest request, JObject payload = null, bool firstMessageOnly = false)
 	{
 		WASenderGroupTransModel model = BuildGroupCampaignModel(null);
 		ApplyGroupAudience(model, payload);
+		if (firstMessageOnly && model.messages != null)
+		{
+			// 1.0.21: the Send page sends the first message to groups too, like to numbers.
+			for (int i = 1; i < model.messages.Count; i++)
+			{
+				model.messages[i] = null;
+			}
+			if (model.messages.Count == 0 || model.messages[0] == null)
+			{
+				throw new InvalidOperationException(CampaignText("Write your message or add an attachment first.", "اكتب رسالتك أو أضف مرفقًا أولًا."));
+			}
+			model.validationFailures = new WASenderGroupTransModelValidator().Validate(model).Errors;
+		}
 		string problem = GroupCampaignProblem(model);
 		if (problem != null)
 		{
@@ -518,7 +531,8 @@ public partial class YajesForm
 				HookWhatsAppSession();
 				WhatsAppSession.Find();
 				RunGroup run = new RunGroup(model, this);
-				StartRunInApp(run);
+				// 1.0.21: started from the Send page (groups), the progress stays on that page.
+				StartRunInApp(run, payload?.Value<string>("stay"));
 			}
 		};
 	}

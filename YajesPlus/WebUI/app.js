@@ -1938,10 +1938,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return options;
   }
 
-  // Contacts: the audience picker's choice (saved lists, picked contacts or all); groups: every group.
-  function launchRecipients() {
+  // The audience picker's choice: saved lists, picked contacts or all contacts; for groups (1.0.21) saved group lists,
+  // picked groups or all groups.
+  function audiencePickerFor(kind) {
     const picker = window.YAJES.audiencePicker;
-    if (audience !== "groups" && picker && picker.ready()) return picker.count();
+    if (!picker) return null;
+    return kind === "groups" ? picker.groups || null : picker;
+  }
+
+  function launchRecipients() {
+    const picker = audiencePickerFor(audience);
+    if (picker && picker.ready()) return picker.count();
     return audience === "groups" ? state.counts.groups : state.counts.contacts;
   }
 
@@ -1986,12 +1993,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
     const blocked = !recipients ? t("launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
-    const picker = window.YAJES.audiencePicker;
-    if (!isGroups && picker) {
-      picker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
+    const picker = audiencePickerFor(audience);
+    if (picker) {
+      window.YAJES.audiencePicker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
       recipients = picker.ready() ? picker.count() : recipients;
     }
-    const to = !isGroups && picker ? `<div class="launch-section"><span class="launch-label">${esc(t("qs.to"))}</span>${picker.html()}</div>` : "";
+    const to = picker ? `<div class="launch-section"><span class="launch-label">${esc(t("qs.to"))}</span>${picker.html()}</div>` : "";
     return head + `<div class="card-body">
       ${to}
       <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
@@ -2035,8 +2042,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       at: later ? launch.day + "T" + launch.time : "",
       repeat: later ? launch.repeat : "once"
     };
-    const picker = window.YAJES.audiencePicker;
-    if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
+    const picker = audiencePickerFor(audience);
+    if (picker && picker.ready()) payload.recipients = picker.payload();
     // 1.0.19: who gets it, who is skipped and why, and how long it takes; Start is on that screen.
     if (window.YAJES.ux19) window.YAJES.ux19.review(payload, { later, at: payload.at, onStart: () => sendLaunch(payload) });
     else sendLaunch(payload);
@@ -2097,8 +2104,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   // ----- 1.0.19: Send a test to me / getting-started checklist -----
   function pickerPayload() {
-    const picker = window.YAJES.audiencePicker;
-    return audience !== "groups" && picker && picker.ready() ? picker.payload() : undefined;
+    const picker = audiencePickerFor(audience);
+    return picker && picker.ready() ? picker.payload() : undefined;
   }
 
   function testComposer(element) {

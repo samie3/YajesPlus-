@@ -46,7 +46,15 @@
     "send20.retryReady": "{count} numbers are back in the box. Check the review and press Start sending to try them again.",
     "send20.retryReadyOne": "1 number is back in the box. Check the review and press Start sending to try it again.",
     "send20.details": "Full results",
-    "send20.done": "New message"
+    "send20.done": "New message",
+    "send20.toGroups": "Groups",
+    "send20.groupCount": "{count} groups",
+    "send20.groupCountOne": "1 group",
+    "send20.needGroups": "Choose the groups to send to.",
+    "send20.sendGroups": "Send to {count} groups",
+    "send20.sendGroupOne": "Send to 1 group",
+    "send20.retryGroups": "{count} groups are picked again. Check the review and press Start sending to try them again.",
+    "send20.retryGroupsOne": "1 group is picked again. Check the review and press Start sending to try it again."
   });
 
   YAJES.i18n.add("ar", {
@@ -89,6 +97,14 @@
     "send20.retryReady": "أُعيدت الأرقام ({count}) إلى المربع. راجعها واضغط «ابدأ الإرسال» لإعادة المحاولة.",
     "send20.retryReadyOne": "أُعيد رقم واحد إلى المربع. راجعه واضغط «ابدأ الإرسال» لإعادة المحاولة.",
     "send20.details": "النتائج الكاملة",
-    "send20.done": "رسالة جديدة"
+    "send20.done": "رسالة جديدة",
+    "send20.toGroups": "المجموعات",
+    "send20.groupCount": "المجموعات: {count}",
+    "send20.groupCountOne": "مجموعة واحدة",
+    "send20.needGroups": "اختر المجموعات التي تُرسل إليها.",
+    "send20.sendGroups": "إرسال إلى {count} مجموعة",
+    "send20.sendGroupOne": "إرسال إلى مجموعة واحدة",
+    "send20.retryGroups": "اختيرت المجموعات ({count}) مرة أخرى. راجعها واضغط «ابدأ الإرسال» لإعادة المحاولة.",
+    "send20.retryGroupsOne": "اختيرت مجموعة واحدة مرة أخرى. راجعها واضغط «ابدأ الإرسال» لإعادة المحاولة."
   });
 })();
