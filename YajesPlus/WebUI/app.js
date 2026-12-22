@@ -961,28 +961,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
             <span class="ov-next-icon">${icon(nextIcon)}</span>${nextCard}${stepList}</section>
           <section class="card">
-            <div class="card-header"><div class="ov-card-title">${icon("clock")}<h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
+            <div class="card-header"><div class="ov-card-title"><h2>${esc(t("home.campaigns.title"))}</h2></div><button class="text-link" data-route="broadcast">${esc(t("common.viewAll"))}</button></div>
             <div class="hm-campaigns">${campaignRows}</div>
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
-            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
-          </section>
-          <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
-            <div class="hm-wa-foot ov-metrics">
-              <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
-              <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+          <section class="card hm-wa hm-side-card ov-health d21-status ${key}" aria-label="${esc(t("ov20.health.title"))}">
+            <div class="ov-side-head"><div class="ov-card-title"><h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
+            <div class="ov-health-list">${healthRows.map(healthRow).join("")}
+              <button type="button" class="ov-health-row d21-count" data-route="contacts"><span class="ov-health-copy"><strong>${esc(t("home.stats.contacts"))}</strong></span><span class="d21-num">${esc(num(contacts))}</span></button>
+              <button type="button" class="ov-health-row d21-count" data-action="show-groups"><span class="ov-health-copy"><strong>${esc(t("home.stats.groups"))}</strong></span><span class="d21-num">${esc(num(groups))}</span></button>
             </div>
-          </section>
-          <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("tools")}<h2>${esc(t("home.quick.title"))}</h2></div></div>
-            <div class="hm-quick" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
-              const tile = `<button type="button" class="hm-tile" ${attrs}><span class="hm-tile-icon">${icon(iconName)}</span><span>${esc(t(label))}</span></button>`;
+            <div class="d21-links" role="group" aria-label="${esc(t("home.quick.title"))}">${quick.map(([iconName, label, attrs]) => {
+              const link = `<button type="button" class="text-link" ${attrs}>${esc(t(label))}</button>`;
               // 1.0.18: paste a list of numbers straight from the clipboard, next to Import contacts.
-              return label === "home.quick.import" ? `<div class="hm-tile-wrap">${tile}${pasteIconButton("hm-paste")}</div>` : tile;
+              return label === "home.quick.import" ? `${link}${pasteIconButton("hm-paste icon-button")}` : link;
             }).join("")}</div>
           </section>
         </div>

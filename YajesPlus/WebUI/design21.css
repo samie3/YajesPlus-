@@ -60,3 +60,111 @@ input, select, textarea { font-size: var(--fs-2); }
 
 /* no gradients or glows */
 .button.primary, .ov-next, .hm-next, .nav-item.active { background-image: none; }
+
+/* ---- shared quiet patterns -------------------------------------------------------------------------- */
+/* status as a dot and a word, not a filled pill */
+.ov-chip { background: transparent !important; padding: 0; font-size: var(--fs-1); font-weight: 500; max-width: none; }
+.ov-card-title .icon { display: none; }
+.ov-card-title h2 { font-size: var(--fs-2); font-weight: 600; letter-spacing: 0; }
+/* empty states: one line and one button */
+.ov-empty { border: 0; background: transparent; padding: var(--sp-2) 0; margin: 0; gap: var(--sp-3); }
+.ov-empty-icon, .ov-empty-copy p { display: none; }
+.ov-empty-copy strong { font-weight: 400; color: var(--muted); font-size: var(--fs-2); }
+.text-link { font-size: var(--fs-2); font-weight: 500; }
+
+/* ---- Home ---------------------------------------------------------------------------------------------- */
+.ov20 .hm-grid { gap: var(--sp-4); }
+.ov20 .hm-main, .ov20 .hm-side { gap: var(--sp-4); }
+.ov20 .ov-next { padding: var(--sp-4) var(--sp-5); gap: var(--sp-3) var(--sp-4); grid-template-columns: minmax(0, 1fr) auto; }
+.ov20 .ov-next::before, .ov-next-icon { display: none; }
+.ov20 .ov-next .hm-next-copy h2 { font-size: var(--fs-3); font-weight: 600; margin: 2px 0; }
+.ov20 .ov-next .hm-eyebrow { font-size: var(--fs-1); color: var(--muted); font-weight: 500; }
+.ov20 .ov-next .hm-next-copy p { font-size: var(--fs-2); color: var(--muted); margin: 0; }
+.ov-progress { display: none; }
+.ov-steps-wrap { padding-top: var(--sp-3); gap: 0; }
+.ov20 .hm-steps.ov-steps { gap: 0; }
+.ov20 .ov-steps .hm-step, .ov20 .ov-steps .hm-step.done, .ov20 .ov-steps .hm-step.current { border: 0; border-radius: 6px; background: transparent; box-shadow: none; padding: var(--sp-2); gap: var(--sp-2); }
+.ov20 .ov-steps .hm-step:hover { background: var(--surface-soft); }
+.ov20 .ov-steps .hm-step-mark { width: 20px; height: 20px; flex-basis: 20px; border-radius: 50%; background: transparent; border: 1px solid var(--line-strong); color: var(--muted); }
+.ov20 .ov-steps .hm-step.done .hm-step-mark { background: var(--success); color: #fff; border-color: var(--success); }
+.ov20 .ov-steps .hm-step.current .hm-step-mark { background: transparent; border: 2px solid var(--brand); color: var(--brand); }
+.ov20 .ov-steps .hm-step-mark .icon { width: 12px; height: 12px; }
+.ov20 .ov-steps .hm-step.current .hm-step-mark .icon { display: none; }
+.ov20 .ov-steps .hm-step-title { font-size: var(--fs-1); font-weight: 500; line-height: 1.35; }
+.ov-step-copy small { font-size: var(--fs-1); }
+.ov20 .ov-steps .hm-step.done .ov-step-copy small { color: var(--muted); }
+.ov20 .ov-health, .d21-status { padding: var(--sp-4); }
+.ov-side-head { margin-bottom: var(--sp-2); }
+.ov-health-list { gap: 0; }
+.ov-health-row { padding: var(--sp-2) 0; border-radius: 0; border-bottom: 1px solid var(--line); gap: var(--sp-3); }
+.ov-health-row:hover, .ov-health-row:focus-visible { background: transparent; }
+.ov-health-row:hover strong { color: var(--brand); }
+.ov-health-icon { display: none; }
+.ov-health-copy { flex-direction: row; align-items: baseline; gap: var(--sp-2); }
+.ov-health-copy strong { font-size: var(--fs-2); font-weight: 500; flex: 0 0 auto; }
+.ov-health-copy small { font-size: var(--fs-1); -webkit-line-clamp: 1; }
+.d21-num { font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.d21-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding-top: var(--sp-3); }
+.d21-links .hm-paste { width: 28px; height: 28px; margin-inline-start: calc(-1 * var(--sp-3)); }
+.hm-campaigns { padding: 0 var(--sp-4) var(--sp-2); }
+
+/* ---- Send (one page, 4 clicks): numbers and message side by side, Send under them, one surface ----------- */
+.page.s20-page { max-width: 1120px; }
+.s20-wrap { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.s20-wrap > .card, .s20-wrap > #qs-run-slot > .card { border: 0; border-radius: 0; background: transparent; padding: var(--sp-4) var(--sp-5); }
+.s20-wrap > .card + .card { border-top: 1px solid var(--line); }
+.s20-title .icon { display: none; }
+.s20-title { font-size: var(--fs-2); font-weight: 600; gap: var(--sp-2); }
+.s20-step { display: inline; width: auto; height: auto; background: transparent; color: var(--muted); font-size: var(--fs-2); font-weight: 500; }
+.s20-send > .s20-title { display: none; }
+.s20-wrap > .s20-send { padding-block: var(--sp-3); }
+.s20-chip, .s20-contacts > summary .count { background: transparent; padding: 0; font-size: var(--fs-1); color: var(--muted); }
+.s20-numbers { min-height: 112px; font-size: var(--fs-2); background: var(--surface); }
+.s20-status { font-size: var(--fs-1); }
+.s20-contacts > summary { font-size: var(--fs-2); font-weight: 500; }
+.s20-go-row .s20-go-btn { height: 40px; min-width: 200px; font-size: var(--fs-2); font-weight: 600; }
+.s20-go-row .qs-test { height: 40px; }
+.s20-shortcut { display: none; }
+.s20-defaults { font-size: var(--fs-1); }
+.qs-tokens .token { font-size: var(--fs-1); padding: 2px 6px; border-radius: 4px; }
+.qs-tokens { gap: var(--sp-1); }
+@media (min-width: 1100px) {
+  .s20-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .s20-wrap > #qs-run-slot { grid-column: 1 / -1; }
+  .s20-wrap > #qs-run-slot:empty { display: none; }
+  .s20-wrap > .s20-send { grid-column: 1 / -1; }
+  .s20-wrap > .card + .card.qs-message { border-top: 0; border-inline-start: 1px solid var(--line); }
+  .s20-wrap .qs-text { min-height: 112px; }
+}
+
+/* ---- Audience header (Contacts, Groups, Leads): the tabs carry the counts, so the stat pills and the icon tile go */
+.aud-mark, .aud-stats { display: none; }
+.page-header.aud-head { margin-bottom: var(--sp-3); }
+.aud-toolbar { margin-bottom: var(--sp-3); }
+
+/* ---- Leads (Google Maps): search, then a summary row with the map beside the searches, then the table -------- */
+.m20-quick { padding: var(--sp-3) var(--sp-4); }
+.m20-quick-foot { margin-top: var(--sp-2); }
+.m20-notes { display: none; }
+.m20-chip { background: transparent; border-color: var(--line); font-size: var(--fs-1); font-weight: 500; }
+.m20-field input { height: 36px; }
+.m20-go { height: 36px; }
+@media (min-width: 1100px) {
+  #leads-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 38%); column-gap: var(--sp-4); align-items: start; }
+  #leads-body > * { grid-column: 1 / -1; }
+  #leads-body > #leads-stats, #leads-body > #leads-next-host, #leads-body > #leads-jobs-host { grid-column: 1; }
+  #leads-body > #leads-map-host { grid-column: 2; grid-row: 1 / span 3; align-self: stretch; display: flex; }
+  #leads-map-host > .lmap-card { margin: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+  #leads-map-host .lmap-body { height: auto; flex: 1 1 auto; min-height: 168px; }
+  #leads-map-host .lmap-card.collapsed { flex: 0 0 auto; align-self: start; }
+}
+#leads-stats.m20-summary { padding: var(--sp-3) var(--sp-4); align-items: center; }
+#leads-stats .m20-summary-main { flex-direction: row; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+#leads-stats .m20-stat { border: 0; background: transparent; padding: 0; min-width: 0; }
+#leads-stats .m20-stat-icon { display: none; }
+#leads-body .lx-section { margin-top: var(--sp-4); }
+#leads-jobs-host .lx-section { margin-top: var(--sp-3); }
+.lmap-head { padding: var(--sp-2) var(--sp-3); }
+.lmap-note { font-size: var(--fs-1); }
+#leads-stats.m20-summary { flex-wrap: nowrap; }
+#leads-stats .lx-daily { flex: 0 0 auto; }
