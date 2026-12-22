@@ -48,6 +48,7 @@
           <button class="nav-item" data-route="campaigns"><span class="icon" data-icon="campaigns"></span><span data-i18n="nav.campaigns">Campaigns</span><span class="nav-badge nav-live" aria-hidden="true"></span></button>
           <button class="nav-item" data-route="reports"><span class="icon" data-icon="activity"></span><span data-i18n="rpt.nav">Reports</span></button>
           <button class="nav-item" data-route="leads"><span class="icon" data-icon="map"></span><span data-i18n="nav.leads">Leads</span></button>
+          <button class="nav-item" data-route="crm"><span class="icon" data-icon="target"></span><span data-i18n="nav.crm">Pipeline</span><span class="nav-badge" id="nav-crm-due" hidden>0</span></button>
           <button class="nav-item" data-route="ai-reply"><span class="icon" data-icon="spark"></span><span data-i18n="nav.ai">AI Reply</span></button>
         </div>
         <div class="nav-group" id="nav-favorites" hidden>
@@ -145,6 +146,7 @@
   <script src="pages/campaign-run.js"></script>
   <!-- 1.1.0 pages (feat/maps, feat/reports, feat/crm) load at start: they register their routes, Home tiles and Settings tabs. -->
   <script src="pages/reports.js"></script>
+  <script src="pages/crm.js"></script>
   <script src="tour.js"></script>
   <script src="shell.js"></script>
 </body>

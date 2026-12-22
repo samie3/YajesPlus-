@@ -1830,6 +1830,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               ${stepRow(3, done[2], t(done[2] ? "campaigns.step.connection" : "campaigns.step.connectionPending"), t(done[2] ? "campaigns.step.connectionDesc" : "campaigns.step.connectionEmpty"), "connect", "wifi")}
             </div>
           </div>`}
+          ${window.YAJES.crm ? window.YAJES.crm.campaignAudienceHtml(isGroups) : "" /* feat/crm: audience from a saved segment */}
           <section class="card mb-16 launch-panel" id="launch-panel">${launchPanelHtml(recipients, filled.length)}</section>
         </div>
         <div>
@@ -3498,6 +3499,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       { id: "advanced", label: t("settings.advanced"), icon: "activity" },
       { id: "about", label: t("settings.about"), icon: "info" }
     ];
+    // feat/crm: tabs added by page scripts (YAJES.settingsTabs: { id, labelKey, icon, render, bind }), placed before About.
+    const extraSettingsTabs = (window.YAJES && window.YAJES.settingsTabs) || [];
+    extraSettingsTabs.forEach((tab) => tabs.splice(tabs.length - 1, 0, { id: tab.id, label: t(tab.labelKey), icon: tab.icon || "target" }));
+    // end feat/crm
     settingsTab = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
     if (!tabs.some((tab) => tab.id === settingsTab)) settingsTab = "overview";
     let body = "";
@@ -3548,6 +3553,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
         + `</div>`
         + blockListCard();
+    } else if (extraSettingsTabs.some((tab) => tab.id === settingsTab)) { // feat/crm
+      body = extraSettingsTabs.find((tab) => tab.id === settingsTab).render();
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",
@@ -3632,6 +3639,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const input = document.getElementById(id);
       if (input) input.addEventListener("change", saveAdvancedSettings);
     });
+    // feat/crm: let a page-script settings tab bind its controls.
+    const extraSettingsTab = ((window.YAJES && window.YAJES.settingsTabs) || []).find((tab) => tab.id === settingsTab);
+    if (extraSettingsTab && typeof extraSettingsTab.bind === "function") extraSettingsTab.bind();
     const skipSent = document.getElementById("adv-skip-sent");
     if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
     const typing = document.getElementById("adv-typing");
@@ -5550,6 +5560,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const def = definition || {};
     if (typeof def.render !== "function") throw new Error("registerHomeTile needs a render function");
     homeTiles.push(def);
+  };
+  // feat/crm: open Settings on a given tab (used by page scripts that add one).
+  window.YAJES.openSettingsTab = function (id) {
+    settingsTab = id || "overview";
+    navigate("settings");
   };
   // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
   window.YAJES.ui.audienceHeader = audienceHeader;
