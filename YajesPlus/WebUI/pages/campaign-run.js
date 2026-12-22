@@ -74,7 +74,8 @@
 
   function liveAck(row) {
     if (!row || row.outcome !== "sent") return 0;
-    return Number(ticks.map[ackKey(row.target)]) || 0;
+    // 1.0.21: a group row shows the group's name; its ticks are kept under the group id (row.ackKey).
+    return Number(ticks.map[ackKey(row.ackKey || row.target)]) || 0;
   }
 
   // Reads the highest tick per recipient of the running campaign (send-queue.db) at most every 8 seconds, and only

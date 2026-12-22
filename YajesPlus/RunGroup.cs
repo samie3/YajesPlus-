@@ -1298,6 +1298,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				Name = "",
 				Sender = "",
 				Done = group.sendStatusModel != null && group.sendStatusModel.isDone,
+				AckKey = group.GroupId,
 				Status = QueueInterrupted(group) ? "Interrupted" : group.sendStatusModel != null ? group.sendStatusModel.sendStatusEnum.ToString() : ""
 			});
 		}
