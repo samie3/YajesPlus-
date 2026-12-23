@@ -130,7 +130,7 @@
   });
 
   var STYLE_ID = "schedules-page-style";
-  var state = { loaded: false, loading: false, items: [], checkerRunning: false, keepReports: true, error: "" };
+  var state = { loaded: false, loading: false, items: [], checkerRunning: false, keepReports: true, tray: false, error: "" };
 
   function t(key, vars) {
     return ui.t(key, vars);
@@ -163,7 +163,10 @@
       ".sch-page .sch-date{white-space:nowrap}",
       ".sch-page .sch-report iframe{width:100%;height:min(65vh,560px);border:1px solid var(--line);border-radius:10px;background:#fff}",
       ".sch-page .sch-report-setting{padding:2px 16px;margin-bottom:12px}",
-      ".sch-form .field input{width:100%}"
+      ".sch-form .field input{width:100%}",
+      ".sch-form .field select{width:100%}",
+      ".sch-page .sch-when{display:flex;flex-direction:column;gap:2px}",
+      ".sch-page .sch-when small{color:var(--muted,#667085);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -178,6 +181,21 @@
     var value = String(status || "").toLowerCase();
     if (value === "pending" || value === "completed" || value === "missed") return value;
     return "proxy";
+  }
+
+  // 1.0.23: what the app's own schedule table says, when it says more than the vendor status.
+  function bookStatus(item) {
+    var status = String(item.status || "").toUpperCase();
+    if (status === "PENDING" && item.bookState === "missed") return "MISSED";
+    if (status === "PENDING" && item.bookState === "skipped") return "MISSED";
+    return item.status;
+  }
+
+  function bookStatusLabel(item) {
+    var status = String(item.status || "").toUpperCase();
+    if (status === "PENDING" && item.bookState === "skipped") return t("sched.state.skipped");
+    if (status === "PENDING" && item.bookState === "started") return t("sched.state.started");
+    return statusLabel(bookStatus(item));
   }
 
   function typeLabel(type) {
@@ -225,16 +243,20 @@
   function rowHtml(item) {
     var status = String(item.status || "").toUpperCase();
     var actions = "";
-    if (status === "PENDING") actions += actionButton("schedules-edit", item, "compose", t("schedules.edit"));
+    if (status === "PENDING" && item.bookState !== "started") actions += actionButton("schedules-edit", item, "compose", t("schedules.edit"));
     if (status === "COMPLETED" && item.hasResult) actions += actionButton("schedules-report", item, "info", t("schedules.report"));
     actions += actionButton("schedules-clone", item, "layers", t("schedules.clone"));
-    if (status === "MISSED") actions += actionButton("schedules-start", item, "play", t("schedules.sendNow"));
+    // 1.0.23: missed while the app was closed, or skipped in the catch-up prompt.
+    if (status === "MISSED" || (status === "PENDING" && (item.bookState === "missed" || item.bookState === "skipped"))) actions += actionButton("schedules-start", item, "play", t("schedules.sendNow"));
     actions += actionButton("schedules-delete", item, "trash", t("common.delete"), "danger");
     return "<tr>" +
       '<td><div class="sch-name" title="' + esc(item.name) + '">' + esc(item.name || "—") + "</div></td>" +
       '<td><span class="badge proxy">' + esc(typeLabel(item.type)) + "</span></td>" +
-      '<td class="mono sch-date">' + esc(ui.formatDate(item.dateValue, "dateTime") || item.date || "") + "</td>" +
-      '<td><span class="badge sch-status ' + statusClass(item.status) + '">' + esc(statusLabel(item.status)) + "</span></td>" +
+      '<td class="sch-date"><div class="sch-when"><span class="mono">' + esc(ui.formatDate(item.dateValue, "dateTime") || item.date || "") + "</span>" +
+        // 1.0.23: the schedule's time zone and repeat; the moment on this PC when the zone is another one.
+        "<small>" + esc([item.timeZoneName || "", item.repeat && item.repeat !== "once" && YAJES.schedule ? YAJES.schedule.repeatLabel(item.repeat) : ""].filter(Boolean).join(" · ")) + "</small>" +
+        (item.otherZone && item.localDate ? "<small>" + esc(t("sched.onThisPc", { date: item.localDate })) + "</small>" : "") + "</div></td>" +
+      '<td><span class="badge sch-status ' + statusClass(bookStatus(item)) + '">' + esc(bookStatusLabel(item)) + "</span></td>" +
       '<td><div class="sch-actions">' + actions + "</div></td>" +
     "</tr>";
   }
@@ -258,8 +280,11 @@
     if (!state.loaded) {
       return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("schedules.loading")) + "</p></div></div>";
     }
-    // Schedules are started by the app itself (no separate helper window any more).
-    var checker = state.checkerRunning ? '<div class="notice mb-12 sch-inapp">' + icon("clock") + "<span>" + esc(t("schedules.inApp")) + "</span></div>" : '<div class="notice warning mb-12">' + icon("alert") + "<span>" + esc(t("schedules.checkerOff")) + "</span></div>";
+    // Schedules are started by the app itself (no separate helper window any more). 1.0.23: say whether they keep
+    // running after the window is closed (Settings > General > Background).
+    var trayLine = state.tray ? t("sched.trayOn") : t("sched.trayOff");
+    var trayButton = state.tray ? "" : ' <button type="button" class="button ghost small" data-action="open-profile">' + esc(t("sched.trayOpen")) + "</button>";
+    var checker = state.checkerRunning ? '<div class="notice mb-12 sch-inapp">' + icon("clock") + "<span>" + esc(t("schedules.inApp")) + " " + esc(trayLine) + "</span>" + trayButton + "</div>" : '<div class="notice warning mb-12">' + icon("alert") + "<span>" + esc(t("schedules.checkerOff")) + "</span></div>";
     if (!state.items.length) {
       return checker + '<div class="card">' + ui.emptyState("clock", t("schedules.empty"), t("schedules.emptyBody"), "") + "</div>";
     }
@@ -305,6 +330,7 @@
       state.items = data && Array.isArray(data.schedules) ? data.schedules : [];
       state.checkerRunning = !!(data && data.checkerRunning);
       state.keepReports = !(data && data.keepReports === false);
+      state.tray = !!(data && data.tray);
       state.loaded = true;
       state.error = "";
     }).catch(function (error) {
@@ -323,6 +349,23 @@
     return null;
   }
 
+  // 1.0.23: time zone and repeat of a schedule (the time above is in that zone).
+  function zoneRepeatHtml(zone, repeat) {
+    var current = repeat === "daily" || repeat === "weekly" ? repeat : "once";
+    var zoneValue = YAJES.schedule && zone === YAJES.schedule.localZone() ? "" : (zone || "");
+    return '<div class="sch-zone-repeat mt-12">' +
+      (YAJES.schedule ? YAJES.schedule.zoneSelectHtml("sch-zone", zoneValue) : "") +
+      '<label class="field mt-12"><span>' + esc(t("sched.repeat")) + '</span><select class="select" id="sch-repeat">' + ["once", "daily", "weekly"].map(function (value) {
+        return '<option value="' + value + '"' + (value === current ? " selected" : "") + ">" + esc(t("launch.repeat." + value)) + "</option>";
+      }).join("") + "</select></label></div>";
+  }
+
+  function zoneRepeatValues(body) {
+    var zone = body.querySelector("#sch-zone");
+    var repeat = body.querySelector("#sch-repeat");
+    return { timeZone: zone ? zone.value : "", repeat: repeat ? repeat.value : "once" };
+  }
+
   function openEdit(item) {
     var body = ui.showModal(t("schedules.editTitle"), "", [
       { label: t("common.cancel") },
@@ -330,7 +373,8 @@
     ]);
     body.innerHTML = '<div class="sch-form">' +
       '<label class="field"><span>' + esc(t("schedules.name")) + '</span><input id="sch-name" type="text" maxlength="120" value="' + esc(item.name) + '"></label>' +
-      '<label class="field mt-12"><span>' + esc(t("schedules.date")) + '</span><input id="sch-date" type="datetime-local" min="' + esc(minDate()) + '" value="' + esc(item.dateValue || "") + '"></label>' +
+      '<label class="field mt-12"><span>' + esc(t("schedules.date")) + '</span><input id="sch-date" type="datetime-local" value="' + esc(item.dateValue || "") + '"></label>' +
+      zoneRepeatHtml(item.timeZone, item.repeat) +
       '<p class="muted text-xs">' + esc(t("schedules.editHint")) + "</p>" +
     "</div>";
   }
@@ -350,7 +394,8 @@
       if (dateInput) dateInput.focus();
       return false;
     }
-    ui.bridge.send("schedules.save", { id: item.id, name: name, date: date }).then(function () {
+    var extra = zoneRepeatValues(body);
+    ui.bridge.send("schedules.save", { id: item.id, name: name, date: date, timeZone: extra.timeZone, repeat: extra.repeat }).then(function () {
       ui.closeModal();
       ui.toast(t("schedules.saved"), "success");
       reload(true);
@@ -368,6 +413,7 @@
     body.innerHTML = '<div class="sch-form">' +
       '<label class="field"><span>' + esc(t("schedules.cloneName")) + '</span><input id="sch-name" type="text" maxlength="120" value="' + esc((item.name || "") + " " + t("schedules.clone")) + '"></label>' +
       '<label class="field mt-12"><span>' + esc(t("schedules.date")) + '</span><input id="sch-date" type="datetime-local" min="' + esc(minDate()) + '" value="' + esc(defaultDate(10)) + '"></label>' +
+      zoneRepeatHtml(item.timeZone, "once") +
       '<p class="muted text-xs">' + esc(t("schedules.cloneHint")) + "</p>" +
     "</div>";
   }
@@ -387,7 +433,8 @@
       if (dateInput) dateInput.focus();
       return false;
     }
-    ui.bridge.send("schedules.clone", { id: item.id, name: name, date: date }).then(function () {
+    var extra = zoneRepeatValues(body);
+    ui.bridge.send("schedules.clone", { id: item.id, name: name, date: date, timeZone: extra.timeZone, repeat: extra.repeat }).then(function () {
       ui.closeModal();
       ui.toast(t("schedules.cloned"), "success");
       reload(true);
@@ -543,13 +590,16 @@
 
   injectStyle();
 
+  // 1.0.23: the catch-up prompt (p0-schedule.js) changed some schedules.
+  window.addEventListener("yajes:schedules-changed", function () { if (currentRoute() === "schedules") reload(true); else state.loaded = false; });
+
   YAJES.registerToolPage("schedules", {
     titleKey: "schedules.title",
     render: pageHtml,
     bind: function () {
       var keep = document.getElementById("sch-keep-reports");
       if (keep) keep.onchange = onKeepReportsChanged;
-      reload(false);
+      reload(state.loaded);
     },
     actions: {
       "schedules-refresh": function () { reload(true); },

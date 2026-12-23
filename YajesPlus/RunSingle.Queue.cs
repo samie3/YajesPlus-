@@ -57,11 +57,14 @@ public partial class RunSingle
 
 	private bool QueueSettled(int index) => SendQueueFor.Settled(index);
 
-	private void QueueBeforeSend(int index) => SendQueueFor.BeforeSend(index);
+	private bool QueueBeforeSend(int index, string account = "") => SendQueueFor.BeforeSend(index, account);
+
+	private void QueuePaused(bool paused) => SendQueueFor.SetPaused(paused);
 
 	private void QueueAfter(int index, ContactModel contact) => SendQueueFor.After(index, contact, contact?.sendStatusModel);
 
-	private void QueueFinish() => SendQueueFor.Finish(runReleased);
+	// 1.0.23: a run that stopped at the daily limit stays open in the queue (offered for resume), like a release.
+	private void QueueFinish() => SendQueueFor.Finish(runReleased || dailyLimitStop);
 
 	private void QueueRelease() => SendQueueFor.Release();
 
@@ -90,6 +93,7 @@ public partial class RunSingle
 		}
 		List<ContactModel> contacts = (wASenderSingleTransModel.contactList ?? new List<ContactModel>())
 			.Where(c => c != null && (c.sendStatusModel == null || !c.sendStatusModel.isDone)).ToList();
+		WireControl();
 		precheckActive = true;
 		precheckSkip = false;
 		precheckDone = 0;
@@ -184,9 +188,14 @@ public partial class RunSingle
 					{
 						return false;
 					}
-					if (runReleased || runMonitor.StopRequested)
+					// 1.0.23: Pause holds the check too (before 1.0.23 Pause did nothing until sending began).
+					if (!await control.HoldWhilePausedAsync() || runReleased || runMonitor.StopRequested)
 					{
 						return true;
+					}
+					if (precheckSkip)
+					{
+						return false;
 					}
 					WaJsResult.Check check = await WaJs.CheckAsync(wv, contact.number);
 					ApplyCheck(contact, check);
@@ -226,8 +235,9 @@ public partial class RunSingle
 			if (b < batches.Count - 1)
 			{
 				int wait = Utils.getRandom(from, to);
-				for (int s = 0; s < wait * 4 && !precheckSkip; s++)
+				for (int s = 0; s < wait * 4 && !precheckSkip && !runMonitor.StopRequested; s++)
 				{
+					await control.HoldWhilePausedAsync();
 					await Task.Delay(250);
 				}
 			}

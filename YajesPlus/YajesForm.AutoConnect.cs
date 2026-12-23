@@ -11,7 +11,7 @@ using WASender;
 namespace YajesPlus;
 
 /// <summary>
-/// 1.0.17: WhatsApp connects by itself.
+/// 1.0.17: WhatsApp connects by itself. 1.0.23: every saved account (WhatsAppAccounts), not only the default one.
 /// - On start, when the default account has a saved WhatsApp session (it was signed in before), its WhatsApp window is
 ///   opened hidden in the background (no window, no QR shown), so the status icon turns green and a campaign starts
 ///   at once. Never for an account that was never signed in.
@@ -107,35 +107,28 @@ public partial class YajesForm
 			{
 				return;
 			}
+			if (!autoConnectTried)
+			{
+				// 1.0.23: every saved account with a saved session connects in the background (one after the other),
+				// not only the default one. Accounts that were never linked wait for the user (no QR shown by itself).
+				autoConnectTried = true;
+				InitAccountsRegistry();
+				WhatsAppAccounts.Start(connectSaved: true);
+				SendDiagnostics.Write("auto", "connecting " + WhatsAppAccounts.List().Count(a => a.HasSession) + " saved account(s) in the background");
+				return;
+			}
 			YajesBrowser browser = WhatsAppSession.Find();
 			if (browser == null || browser.IsDisposed)
 			{
-				if (autoConnectTried)
-				{
-					return;
-				}
-				autoConnectTried = true;
-				string session = ResolveDefaultSessionId();
-				if (!HasSavedSession(session))
-				{
-					return;
-				}
-				browser = new YajesBrowser(session);
-				lock (webAccountBrowsers)
-				{
-					webAccountBrowsers[session] = browser;
-					webAccountBrowserOrder.Remove(session);
-					webAccountBrowserOrder.Add(session);
-				}
-				webBrowserSession = session;
-				Utils.waSenderBrowser = browser;
-				if (!toolHost.Park(browser))
-				{
-					return;
-				}
-				browser.singleMainUC?.InitializeInBackground();
-				SendDiagnostics.Write("auto", "connecting WhatsApp in the background (saved session)");
 				return;
+			}
+			if (woke && WhatsAppAccounts.Container != null)
+			{
+				// After sleep / network loss every account is looked at again soon (stuck pages are reloaded there).
+				foreach (AccountState account in WhatsAppAccounts.List())
+				{
+					account.CheckedAt = DateTime.MinValue;
+				}
 			}
 			WebView2 view = null;
 			try

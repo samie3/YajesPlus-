@@ -467,7 +467,7 @@
           <input type="checkbox" data-action="${act("toggle-account")}" data-account-id="${esc(account.id)}" ${S.selected.has(account.id) ? "checked" : ""}>
           <span class="wu-account-main"><strong>${esc(account.name || account.id)}</strong></span>
           ${account.isDefault ? `<span class="badge default">${esc(t("groupWarmUp.default"))}</span>` : ""}
-          <span class="wu-flag ${account.open ? "ok" : ""}">${esc(t(account.open ? "groupWarmUp.open" : "groupWarmUp.closed"))}</span>
+          ${account.status && window.YAJES.accounts ? window.YAJES.accounts.statusHtml(window.YAJES.accounts.find(account.id) || account) : `<span class="wu-flag ${account.open ? "ok" : ""}">${esc(t(account.open ? "groupWarmUp.open" : "groupWarmUp.closed"))}</span>`}
         </label>`).join("")
       : `<div class="empty-inline">${esc(t("groupWarmUp.noAccounts"))}</div>`;
     return `<div class="wu-step-head"><span class="wu-step-num">1</span><div><h2>${esc(t("groupWarmUp.accountsTitle"))}</h2><p>${esc(t("groupWarmUp.accountsBody"))}</p></div></div>

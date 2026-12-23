@@ -194,6 +194,11 @@ public partial class YajesForm
 				}
 			}
 		}
+		if (source["daily_accounts"] is JObject savedAccounts)
+		{
+			// 1.0.23: sends per WhatsApp number per day (daily limit per number).
+			history["daily_accounts"] = savedAccounts.DeepClone();
+		}
 		SafetyTrimHistory(numbers);
 		return history;
 	}
@@ -748,7 +753,9 @@ public partial class YajesForm
 		}
 	}
 
-	internal void SendGuardRecord(string number, string name)
+	/// <summary>Records one CONFIRMED send: the recipient's cooldown and the day's count (per sending account when
+	/// known). 1.0.23: called only after the message was sent, never before.</summary>
+	internal void SendGuardRecord(string number, string name, string accountId = null)
 	{
 		try
 		{
@@ -761,38 +768,9 @@ public partial class YajesForm
 			lock (safetyLock)
 			{
 				safetyHistory = safetyHistory ?? SafetyNormalizeHistory(null);
-				JObject numbers = safetyHistory["numbers"] as JObject;
-				if (numbers == null)
-				{
-					numbers = new JObject();
-					safetyHistory["numbers"] = numbers;
-				}
-				JObject daily = safetyHistory["daily"] as JObject;
-				if (daily == null)
-				{
-					daily = new JObject();
-					safetyHistory["daily"] = daily;
-				}
-				JObject entry = numbers[key] as JObject;
-				if (entry == null)
-				{
-					entry = new JObject { ["lastSent"] = "", ["count"] = 0, ["name"] = "" };
-				}
-				entry["lastSent"] = SafetyStamp(DateTime.UtcNow);
-				entry["count"] = Math.Max(0, SafetyInt(entry["count"], 0)) + 1;
-				string cleanName = (name ?? "").Trim();
-				if (cleanName.Length > 0)
-				{
-					entry["name"] = cleanName.Length > 120 ? cleanName.Substring(0, 120) : cleanName;
-				}
-				else if (entry["name"] == null)
-				{
-					entry["name"] = "";
-				}
-				numbers[key] = entry;
-				string today = SafetyToday();
-				daily[today] = Math.Max(0, SafetyInt(daily[today], 0)) + 1;
-				SafetyTrimHistory(numbers);
+				SendLedger.RecordCooldown(safetyHistory, key, name, DateTime.UtcNow);
+				SendLedger.CountSend(safetyHistory, SafetyToday(), accountId ?? SendLedger.NoAccount);
+				SafetyTrimHistory(safetyHistory["numbers"] as JObject);
 				SafetyPersistHistory();
 			}
 		}
@@ -802,10 +780,93 @@ public partial class YajesForm
 		}
 	}
 
-	internal bool SendGuardDailyCapReached()
+	/// <summary>1.0.23: only the recipient's cooldown (not the global pause, which holds a run instead of skipping).</summary>
+	internal bool SendGuardInCooldown(string number)
 	{
 		try
 		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				JObject settings = safetySettings ?? SafetyDefaultSettings();
+				if (!SafetyBool(settings["cooldownEnabled"], true))
+				{
+					return false;
+				}
+				string key = SafetyNormalizeNumber(number);
+				int cooldownDays = Math.Max(0, Math.Min(365, SafetyInt(settings["cooldownDays"], 14)));
+				return key.Length > 0 && SafetyDaysLeft(key, cooldownDays) > 0;
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Safety", ex);
+			return false;
+		}
+	}
+
+	internal int SendGuardDailyCap()
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				JObject settings = safetySettings ?? SafetyDefaultSettings();
+				return Math.Max(1, Math.Min(1000, SafetyInt(settings["dailyCap"], 80)));
+			}
+		}
+		catch (Exception)
+		{
+			return 80;
+		}
+	}
+
+	/// <summary>1.0.23: messages this WhatsApp account may still send today (daily limit per number). Sends of the day
+	/// without an account count against every account.</summary>
+	internal int SendGuardAccountRemaining(string accountId)
+	{
+		try
+		{
+			int cap = SendGuardDailyCap();
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return SendLedger.Remaining(safetyHistory ?? SafetyNormalizeHistory(null), SafetyToday(), accountId ?? "", cap);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Safety", ex);
+			return 0;
+		}
+	}
+
+	internal int SendGuardAccountSentToday(string accountId)
+	{
+		try
+		{
+			SafetyEnsureLoaded();
+			lock (safetyLock)
+			{
+				return SendLedger.AccountTodayCount(safetyHistory ?? SafetyNormalizeHistory(null), SafetyToday(), accountId ?? "");
+			}
+		}
+		catch (Exception)
+		{
+			return 0;
+		}
+	}
+
+	/// <summary>Daily limit reached: for one account when given (1.0.23, limit per number), else for the whole day.</summary>
+	internal bool SendGuardDailyCapReached(string accountId = null)
+	{
+		try
+		{
+			if (!string.IsNullOrEmpty(accountId))
+			{
+				return SendGuardAccountRemaining(accountId) <= 0;
+			}
 			SafetyEnsureLoaded();
 			lock (safetyLock)
 			{

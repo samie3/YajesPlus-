@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace YajesPlus;
 
@@ -85,6 +86,153 @@ CREATE TABLE IF NOT EXISTS acks (
   read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS acks_campaign ON acks (campaign_id, target);");
+		Upgrade(connection);
+	}
+
+	/// <summary>1.0.23 columns: campaigns.paused (Pause survives a restart) and items.account (which WhatsApp account
+	/// sent it). Added with ALTER TABLE ... ADD COLUMN, which older versions ignore (they never select them), after a
+	/// one-time backup copy of the queue (send-queue.db.before-1.0.23.bak). Idempotent.</summary>
+	private void Upgrade(SQLiteConnection connection)
+	{
+		bool campaignsPaused = HasColumn(connection, "campaigns", "paused");
+		bool itemsAccount = HasColumn(connection, "items", "account");
+		if (campaignsPaused && itemsAccount)
+		{
+			return;
+		}
+		BackupOnce(connection, ".before-1.0.23.bak");
+		if (!campaignsPaused)
+		{
+			Execute(connection, null, "ALTER TABLE campaigns ADD COLUMN paused INTEGER NOT NULL DEFAULT 0");
+		}
+		if (!itemsAccount)
+		{
+			Execute(connection, null, "ALTER TABLE items ADD COLUMN account TEXT NOT NULL DEFAULT ''");
+		}
+	}
+
+	internal static bool HasColumn(SQLiteConnection connection, string table, string column)
+	{
+		using SQLiteCommand command = new SQLiteCommand("PRAGMA table_info(" + table + ")", connection);
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			if (string.Equals(Convert.ToString(reader["name"]), column, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>A consistent copy of the whole queue (SQLite online backup, includes the WAL) next to it, kept once.</summary>
+	private void BackupOnce(SQLiteConnection connection, string suffix)
+	{
+		string backup = path + suffix;
+		if (File.Exists(backup))
+		{
+			return;
+		}
+		try
+		{
+			using SQLiteConnection target = new SQLiteConnection("Data Source=" + backup + ";Version=3;Pooling=False;");
+			target.Open();
+			connection.BackupDatabase(target, "main", "main", -1, null, 0);
+		}
+		catch (Exception)
+		{
+			// The backup is a convenience; the upgrade itself only adds columns with defaults.
+			try
+			{
+				File.Delete(backup);
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	/// <summary>1.0.23: remembers that the user paused this campaign (shown as paused after a restart; it is never
+	/// resumed without the user).</summary>
+	public void SetPaused(string campaignId, bool paused)
+	{
+		using SQLiteConnection connection = Open();
+		Execute(connection, null, "UPDATE campaigns SET paused = @p1, updated_at = @p2 WHERE id = @p0", campaignId, paused ? 1 : 0, Now());
+	}
+
+	public bool IsPaused(string campaignId)
+	{
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT paused FROM campaigns WHERE id = @p0", connection);
+		command.Parameters.AddWithValue("@p0", campaignId);
+		object value = command.ExecuteScalar();
+		return value != null && value != DBNull.Value && Convert.ToInt32(value) != 0;
+	}
+
+	/// <summary>Per sending account: sent / failed counts of a campaign (1.0.23 per-account tracking).</summary>
+	public Dictionary<string, int[]> CountByAccount(string campaignId)
+	{
+		Dictionary<string, int[]> map = new Dictionary<string, int[]>(StringComparer.Ordinal);
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT account, SUM(CASE WHEN state = 'sent' THEN 1 ELSE 0 END), SUM(CASE WHEN state IN ('failed', 'interrupted') THEN 1 ELSE 0 END) FROM items WHERE campaign_id = @p0 AND account <> '' GROUP BY account", connection);
+		command.Parameters.AddWithValue("@p0", campaignId);
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			map[reader.GetString(0)] = new[] { reader.IsDBNull(1) ? 0 : reader.GetInt32(1), reader.IsDBNull(2) ? 0 : reader.GetInt32(2) };
+		}
+		return map;
+	}
+
+	/// <summary>1.0.23: per sending account of a campaign: sent, failed, delivered and read (ticks are kept per
+	/// recipient under the run's own id, <paramref name="ackCampaignId"/>, which differs from the queue id after a
+	/// resume). Pending recipients have no account yet (the sender is chosen at send time), so pending is per campaign.</summary>
+	public Dictionary<string, AccountProgress> ProgressByAccount(string campaignId, string ackCampaignId)
+	{
+		Dictionary<string, AccountProgress> map = new Dictionary<string, AccountProgress>(StringComparer.Ordinal);
+		Dictionary<string, int> ticks = new Dictionary<string, int>(StringComparer.Ordinal);
+		foreach (string id in new[] { campaignId, ackCampaignId }.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.Ordinal))
+		{
+			foreach (KeyValuePair<string, int> pair in AcksByTarget(id))
+			{
+				ticks[pair.Key] = ticks.TryGetValue(pair.Key, out int best) ? Math.Max(best, pair.Value) : pair.Value;
+			}
+		}
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT account, target, state FROM items WHERE campaign_id = @p0 AND account <> ''", connection);
+		command.Parameters.AddWithValue("@p0", campaignId ?? "");
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			string account = reader.GetString(0);
+			if (!map.TryGetValue(account, out AccountProgress progress))
+			{
+				progress = new AccountProgress();
+				map[account] = progress;
+			}
+			string state = reader.GetString(2);
+			if (state == Sent)
+			{
+				progress.Sent++;
+				if (ticks.TryGetValue(AckTarget(reader.GetString(1)), out int tick))
+				{
+					progress.Tracked++;
+					if (tick >= 2)
+					{
+						progress.Delivered++;
+					}
+					if (tick >= 3)
+					{
+						progress.Read++;
+					}
+				}
+			}
+			else if (state == Failed || state == Interrupted)
+			{
+				progress.Failed++;
+			}
+		}
+		return map;
 	}
 
 	public string DatabasePath => path;
@@ -178,10 +326,13 @@ CREATE INDEX IF NOT EXISTS acks_campaign ON acks (campaign_id, target);");
 		return items;
 	}
 
-	internal void MarkSending(string campaignId, int index)
+	/// <summary>Claims the recipient for sending. 1.0.23: idempotent: only a "pending" recipient is claimed (the key is
+	/// campaign id + position), so the same recipient can never be dispatched twice, even when two paths (a resume, a
+	/// reassignment to another account) reach it. Returns false when it was not pending.</summary>
+	internal bool MarkSending(string campaignId, int index, string account = "")
 	{
 		using SQLiteConnection connection = Open();
-		Execute(connection, null, "UPDATE items SET state = @p2, attempts = attempts + 1, updated_at = @p3 WHERE campaign_id = @p0 AND idx = @p1", campaignId, index, Sending, Now());
+		return Execute(connection, null, "UPDATE items SET state = @p2, attempts = attempts + 1, updated_at = @p3, account = @p4 WHERE campaign_id = @p0 AND idx = @p1 AND state = 'pending'", campaignId, index, Sending, Now(), account ?? "") == 1;
 	}
 
 	internal void MarkDone(string campaignId, int index, string state, string reason, string texts)
@@ -209,7 +360,8 @@ CREATE INDEX IF NOT EXISTS acks_campaign ON acks (campaign_id, target);");
   SUM(CASE WHEN i.state = 'sent' THEN 1 ELSE 0 END),
   SUM(CASE WHEN i.state = 'pending' THEN 1 ELSE 0 END),
   SUM(CASE WHEN i.state IN ('sending', 'interrupted') THEN 1 ELSE 0 END),
-  SUM(CASE WHEN i.state IN ('failed', 'skipped') THEN 1 ELSE 0 END)
+  SUM(CASE WHEN i.state IN ('failed', 'skipped') THEN 1 ELSE 0 END),
+  MAX(c.paused)
 FROM campaigns c LEFT JOIN items i ON i.campaign_id = c.id
 WHERE c.state = 'active' AND c.id <> @p0
 GROUP BY c.id ORDER BY c.updated_at DESC", connection);
@@ -228,7 +380,8 @@ GROUP BY c.id ORDER BY c.updated_at DESC", connection);
 				Sent = reader.IsDBNull(6) ? 0 : reader.GetInt32(6),
 				Pending = reader.IsDBNull(7) ? 0 : reader.GetInt32(7),
 				Interrupted = reader.IsDBNull(8) ? 0 : reader.GetInt32(8),
-				Other = reader.IsDBNull(9) ? 0 : reader.GetInt32(9)
+				Other = reader.IsDBNull(9) ? 0 : reader.GetInt32(9),
+				Paused = !reader.IsDBNull(10) && reader.GetInt32(10) != 0
 			});
 		}
 		return list;
@@ -380,6 +533,21 @@ GROUP BY campaign_id", connection);
 	}
 }
 
+/// <summary>1.0.23: one sending account's results in a campaign.</summary>
+internal sealed class AccountProgress
+{
+	public int Sent;
+
+	public int Failed;
+
+	/// <summary>Sent recipients whose ticks are followed (wa-js sends); delivered / read count among these.</summary>
+	public int Tracked;
+
+	public int Delivered;
+
+	public int Read;
+}
+
 internal sealed class AckCounts
 {
 	/// <summary>Recipients with at least one message whose ticks are followed.</summary>
@@ -441,6 +609,9 @@ internal sealed class SendQueueCampaign
 	public string CreatedAt;
 
 	public string UpdatedAt;
+
+	/// <summary>1.0.23: the user had paused it when the app stopped.</summary>
+	public bool Paused;
 }
 
 /// <summary>One campaign's place in the queue, used by the sending loop: ask IsSettled before a recipient, call
@@ -473,16 +644,18 @@ internal sealed class SendJournal
 		return item != null && item.State != SendQueue.Pending;
 	}
 
-	/// <summary>Written and committed before the message goes out.</summary>
-	public void BeforeSend(int index)
+	/// <summary>Written and committed before the message goes out. False when the queue no longer had it pending
+	/// (already claimed): the caller must not send.</summary>
+	public bool BeforeSend(int index, string account = "")
 	{
-		queue.MarkSending(CampaignId, index);
+		bool claimed = queue.MarkSending(CampaignId, index, account);
 		SendItem item = Item(index);
-		if (item != null)
+		if (item != null && claimed)
 		{
 			item.State = SendQueue.Sending;
 			item.Attempts++;
 		}
+		return claimed;
 	}
 
 	public void After(int index, string state, string reason, string texts)

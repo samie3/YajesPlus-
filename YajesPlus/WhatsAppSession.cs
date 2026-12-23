@@ -13,6 +13,8 @@ namespace YajesPlus;
 /// One place that answers "which WhatsApp window is the app using right now?" for the connection card, the campaign
 /// runs and the tools. A campaign reuses the window that is already connected and only closes it when it cannot send
 /// from the accounts the user picked (for example a single-account window while the campaign rotates two accounts).
+/// 1.0.23: the accounts container (WhatsAppAccounts) holds every saved account, so it serves every campaign and is never
+/// closed for a handover.
 /// </summary>
 internal static class WhatsAppSession
 {
@@ -92,6 +94,16 @@ internal static class WhatsAppSession
 	/// can. Null when none can (the caller then opens a new one). The found window becomes the shared one.</summary>
 	internal static YajesBrowser FindFor(List<ConnectedAccountModel> accounts)
 	{
+		YajesBrowser registry = WhatsAppAccounts.Container;
+		if (registry != null)
+		{
+			// 1.0.23: every saved account is a tab of the accounts container; a just-added account gets its tab now.
+			WhatsAppAccounts.Sync();
+			if (CanServe(registry, accounts))
+			{
+				return registry;
+			}
+		}
 		YajesBrowser shared = Find();
 		if (CanServe(shared, accounts))
 		{
@@ -235,6 +247,11 @@ internal static class WhatsAppSession
 		YajesBrowser shared = Utils.waSenderBrowser;
 		foreach (YajesBrowser window in AllWindows())
 		{
+			if (WhatsAppAccounts.IsContainer(window))
+			{
+				// 1.0.23: the accounts container holds every account and is never closed for a handover.
+				continue;
+			}
 			if (ReferenceEquals(window, shared) || (chosen.Count > 0 && UsesAny(window, chosen)))
 			{
 				CloseForHandover(window);

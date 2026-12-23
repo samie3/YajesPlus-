@@ -56,10 +56,6 @@ public partial class YajesForm
 
 	private const int SchedulerIntervalMs = 15000;
 
-	/// <summary>Minutes after its time a pending schedule still starts; later ones are marked missed (same rule as
-	/// PCUtils.checkSchedule).</summary>
-	private const double ScheduleGraceMinutes = 3.0;
-
 	private Timer inAppScheduler;
 
 	private readonly HashSet<string> schedulesStarted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -104,7 +100,50 @@ public partial class YajesForm
 		if (!string.IsNullOrWhiteSpace(id))
 		{
 			schedulesStarted.Add(id);
+			try
+			{
+				// 1.0.23: also in the schedule table, so a restart never starts it again.
+				SyncScheduleBook();
+				Book.TryClaim(id, DateTime.UtcNow);
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("Schedules.Claim", ex);
+			}
 		}
+	}
+
+	// ----- 1.0.23 (P0.4): the app's own schedule table (ScheduleBook) ----------------------------------------------
+
+	private static ScheduleBook scheduleBook;
+
+	/// <summary>SysFiles\schedule-book.json: when each schedule starts (UTC + its time zone + repeat) and whether it
+	/// already started (claimed before it starts, so never twice, also across a restart).</summary>
+	internal static ScheduleBook Book
+	{
+		get
+		{
+			if (scheduleBook == null)
+			{
+				scheduleBook = new ScheduleBook(Path.Combine(Config.GetSysFolderPath(), ScheduleBook.FileName));
+			}
+			return scheduleBook;
+		}
+	}
+
+	/// <summary>Brings the schedule table in step with the vendor table (new, edited, deleted, completed rows).</summary>
+	private static List<ScheduleEntry> SyncScheduleBook(List<SchedulesModel> schedules = null)
+	{
+		schedules = schedules ?? LoadSchedules();
+		Dictionary<string, string> repeats = CampaignRepeat.Load(CampaignDataPath(CampaignRepeat.FileName));
+		return Book.Sync(schedules.Where(item => item != null).Select(item => new ScheduleBook.VendorRow
+		{
+			Id = item.Id ?? "",
+			Name = item.ScheduleName ?? "",
+			Type = item.Type ?? "",
+			LocalDue = item.scheduleDatetime,
+			Status = item.status ?? ""
+		}), repeats, TimeZoneInfo.Local, DateTime.UtcNow);
 	}
 
 	private void SchedulerTick()
@@ -118,27 +157,47 @@ public partial class YajesForm
 		{
 			if (FindRunningCampaign() != null)
 			{
-				// One campaign at a time; the due schedule starts on a later tick (or is marked missed after 3 minutes,
-				// as before).
+				// One campaign at a time. 1.0.23: the due schedule waits in the schedule table and starts as soon as this
+				// one ends (before 1.0.23 it was marked missed after 3 minutes).
 				return;
 			}
-			DateTime now = DateTime.Now;
-			SchedulesModel due = LoadSchedules()
-				.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Id) && !schedulesStarted.Contains(item.Id))
-				.Where(item => string.Equals(item.status, "PENDING", StringComparison.OrdinalIgnoreCase))
-				.Where(item => item.scheduleDatetime <= now && (now - item.scheduleDatetime).TotalMinutes <= ScheduleGraceMinutes)
-				.OrderBy(item => item.scheduleDatetime)
-				.FirstOrDefault();
+			List<SchedulesModel> schedules = LoadSchedules();
+			SyncScheduleBook(schedules);
+			DateTime utcNow = DateTime.UtcNow;
+			ScheduleEntry due = Book.NextDue(utcNow, Program.StartedUtc);
 			if (due == null)
 			{
 				return;
 			}
+			SchedulesModel row = schedules.FirstOrDefault(item => item != null && string.Equals(item.Id, due.Id, StringComparison.OrdinalIgnoreCase));
+			if (row == null)
+			{
+				Book.Remove(due.Id);
+				return;
+			}
+			if (schedulesStarted.Contains(due.Id))
+			{
+				// Started already in this session (command line, Send now from an older path): only record it.
+				Book.TryClaim(due.Id, utcNow);
+				return;
+			}
+			if (!Book.TryClaim(due.Id, utcNow))
+			{
+				return;
+			}
+			if (!string.Equals(row.status, "PENDING", StringComparison.OrdinalIgnoreCase))
+			{
+				// The vendor check marks a row missed 3 minutes after its time; the run itself wants it pending.
+				new SqLiteBaseRepository().updatescheduleStatus(row.Id, "PENDING");
+			}
 			schedulesStarted.Add(due.Id);
+			Notify(SchedulesText("Scheduled campaign started", "بدأت حملة مجدولة"), row.ScheduleName ?? "");
 			runSceduleById(due.Id);
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("Schedules", ex);
+			Notify(SchedulesText("A scheduled campaign could not start", "تعذّر بدء حملة مجدولة"), SchedulesText("Open Scheduled sends to see it and send it again.", "افتح الإرسال المجدول لعرضها وإرسالها من جديد."), warning: true);
 		}
 		finally
 		{
@@ -211,6 +270,12 @@ public partial class YajesForm
 			return SchedulesSave(payload ?? new JObject());
 		case "schedules.clone":
 			return SchedulesClone(payload ?? new JObject());
+		case "schedules.timezones":
+			return SchedulesTimeZones();
+		case "schedules.missed":
+			return SchedulesMissed();
+		case "schedules.catchup":
+			return SchedulesCatchUp(payload ?? new JObject());
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
@@ -219,23 +284,162 @@ public partial class YajesForm
 	private WebCommandResult SchedulesList()
 	{
 		List<SchedulesModel> schedules = LoadSchedules();
+		Dictionary<string, ScheduleEntry> book = new Dictionary<string, ScheduleEntry>(StringComparer.OrdinalIgnoreCase);
+		try
+		{
+			foreach (ScheduleEntry entry in SyncScheduleBook(schedules))
+			{
+				book[entry.Id] = entry;
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Schedules.Book", ex);
+		}
+		BackgroundOptions background = LoadBackgroundOptions();
 		return new WebCommandResult
 		{
 			Data = new
 			{
 				checkerRunning = IsScheduleCheckerRunning(),
 				keepReports = KeepScheduleReportHistory(),
-				schedules = schedules.Where(schedule => schedule != null).Select(schedule => new
+				// 1.0.23: where schedules run when the window is closed, and the PC's own zone.
+				tray = background.Tray,
+				startWithWindows = background.StartWithWindows,
+				localZone = TimeZoneInfo.Local.Id,
+				localZoneName = ZoneLabel(TimeZoneInfo.Local),
+				schedules = schedules.Where(schedule => schedule != null).Select(schedule =>
 				{
-					id = schedule.Id,
-					name = schedule.ScheduleName ?? "",
-					type = schedule.Type ?? "",
-					status = schedule.status ?? "",
-					date = ScheduleDateText(schedule.scheduleDatetime),
-					dateValue = ScheduleDateInput(schedule.scheduleDatetime),
-					hasResult = !string.IsNullOrWhiteSpace(schedule.result)
+					book.TryGetValue(schedule.Id ?? "", out ScheduleEntry entry);
+					TimeZoneInfo zone = ScheduleBook.Zone(entry?.TimeZone);
+					DateTime wall = entry != null ? ScheduleBook.ToWall(entry.DueUtc, zone) : schedule.scheduleDatetime;
+					return new
+					{
+						id = schedule.Id,
+						name = schedule.ScheduleName ?? "",
+						type = schedule.Type ?? "",
+						status = schedule.status ?? "",
+						// The time in the schedule's own zone (what the user picked); localDate is the same moment on this PC.
+						date = ScheduleDateText(wall),
+						dateValue = ScheduleDateInput(wall),
+						localDate = ScheduleDateText(schedule.scheduleDatetime),
+						timeZone = zone.Id,
+						timeZoneName = ZoneLabel(zone),
+						otherZone = zone.Id != TimeZoneInfo.Local.Id,
+						repeat = entry?.Repeat ?? ScheduleBook.Once,
+						// pending / started / missed / skipped / done, from the app's own table.
+						bookState = entry?.State ?? "",
+						hasResult = !string.IsNullOrWhiteSpace(schedule.result)
+					};
 				}).ToList()
 			}
+		};
+	}
+
+	private static string ZoneLabel(TimeZoneInfo zone)
+	{
+		TimeSpan offset = zone.GetUtcOffset(DateTime.UtcNow);
+		string sign = offset < TimeSpan.Zero ? "-" : "+";
+		offset = offset.Duration();
+		string name = zone.DisplayName ?? zone.Id;
+		if (name.StartsWith("(", StringComparison.Ordinal) && name.IndexOf(')') > 0)
+		{
+			name = name.Substring(name.IndexOf(')') + 1).Trim();
+		}
+		return "UTC" + sign + offset.Hours.ToString("00", CultureInfo.InvariantCulture) + ":" + offset.Minutes.ToString("00", CultureInfo.InvariantCulture) + " " + name;
+	}
+
+	private WebCommandResult SchedulesTimeZones()
+	{
+		List<object> zones = new List<object>();
+		foreach (TimeZoneInfo zone in TimeZoneInfo.GetSystemTimeZones().OrderBy(z => z.GetUtcOffset(DateTime.UtcNow)).ThenBy(z => z.DisplayName, StringComparer.Ordinal))
+		{
+			zones.Add(new { id = zone.Id, name = zone.DisplayName });
+		}
+		return new WebCommandResult { Data = new { local = TimeZoneInfo.Local.Id, localName = ZoneLabel(TimeZoneInfo.Local), zones } };
+	}
+
+	/// <summary>1.0.23 catch-up: schedules that became due while Yajes Plus was closed and never started. Asked once
+	/// per start of the app (the page calls this after it loads); the answer is "schedules.catchup".</summary>
+	private WebCommandResult SchedulesMissed()
+	{
+		List<SchedulesModel> schedules = LoadSchedules();
+		SyncScheduleBook(schedules);
+		DateTime utcNow = DateTime.UtcNow;
+		List<ScheduleEntry> missed = Book.MissedWhileClosed(utcNow, Program.StartedUtc)
+			.Where(entry => schedules.Any(row => row != null && string.Equals(row.Id, entry.Id, StringComparison.OrdinalIgnoreCase) && !string.Equals(row.status, "COMPLETED", StringComparison.OrdinalIgnoreCase)))
+			.ToList();
+		Book.MarkMissed(missed.Select(entry => entry.Id), utcNow);
+		if (missed.Count > 0)
+		{
+			// Started hidden at sign-in: the prompt is in the hidden window, so say it on the desktop as well.
+			Notify(SchedulesText("Scheduled campaigns were missed", "فاتت حملات مجدولة"),
+				SchedulesText("Open Yajes Plus to send them now or skip them.", "افتح ياجس بلس لإرسالها الآن أو تخطيها."),
+				force: Program.StartedInBackground, warning: true);
+		}
+		return new WebCommandResult
+		{
+			Data = new
+			{
+				missed = missed.Select(entry =>
+				{
+					TimeZoneInfo zone = ScheduleBook.Zone(entry.TimeZone);
+					return new
+					{
+						id = entry.Id,
+						name = entry.Name ?? "",
+						type = entry.Type ?? "",
+						date = ScheduleDateText(ScheduleBook.ToWall(entry.DueUtc, zone)),
+						dateValue = ScheduleDateInput(ScheduleBook.ToWall(entry.DueUtc, zone)),
+						timeZoneName = ZoneLabel(zone),
+						repeat = entry.Repeat
+					};
+				}).ToList()
+			}
+		};
+	}
+
+	/// <summary>1.0.23 catch-up answer: {run: [ids], skip: [ids]}. Run = due now (started one after the other when the
+	/// app is free); skip = not sent (stays in the list as missed, with Send now).</summary>
+	private WebCommandResult SchedulesCatchUp(JObject payload)
+	{
+		List<string> run = (payload["run"] as JArray)?.Select(item => Convert.ToString(item)).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new List<string>();
+		List<string> skip = (payload["skip"] as JArray)?.Select(item => Convert.ToString(item)).Where(id => !string.IsNullOrWhiteSpace(id) && !run.Contains(id, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new List<string>();
+		DateTime utcNow = DateTime.UtcNow;
+		SqLiteBaseRepository repository = new SqLiteBaseRepository();
+		int queued = 0;
+		List<string> gone = new List<string>();
+		foreach (string id in run)
+		{
+			SchedulesModel schedule = FindSchedule(id);
+			if (schedule == null || string.Equals(schedule.status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+			{
+				gone.Add(id);
+				continue;
+			}
+			DateTime local = DateTime.Now;
+			repository.UpdateSchedule(schedule.Id, schedule.ScheduleName, local, schedule.JsonString, schedule.Type);
+			repository.updatescheduleStatus(schedule.Id, "PENDING");
+			ScheduleEntry entry = Book.Find(schedule.Id);
+			Book.Upsert(schedule.Id, schedule.ScheduleName, schedule.Type, utcNow, entry?.TimeZone, entry?.Repeat, local, utcNow);
+			queued++;
+		}
+		int skipped = 0;
+		foreach (string id in skip)
+		{
+			if (Book.Skip(id, utcNow))
+			{
+				skipped++;
+			}
+		}
+		if (queued > 0 && gone.Count == 0 && !IsScheduleCheckerRunning())
+		{
+			StartInAppScheduler();
+		}
+		return new WebCommandResult
+		{
+			Data = new { queued, skipped, gone = gone.Count, checkerRunning = IsScheduleCheckerRunning() },
+			After = KickInAppScheduler
 		};
 	}
 
@@ -368,6 +572,24 @@ public partial class YajesForm
 			throw new InvalidOperationException(SchedulesText("That schedule no longer exists. Refresh the list.", "لم يعد هذا الجدول موجودًا. حدّث القائمة."));
 		}
 		int deleted = new SqLiteBaseRepository().DeleteSchedule(schedule.Id);
+		try
+		{
+			Book.Remove(schedule.Id);
+			string rulesPath = CampaignDataPath(CampaignRepeat.FileName);
+			Dictionary<string, string> rules = CampaignRepeat.Load(rulesPath);
+			if (rules.Remove(schedule.Id))
+			{
+				CampaignRepeat.Save(rulesPath, rules);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Schedules.Delete", ex);
+		}
+		if (deleted <= 0 && FindSchedule(schedule.Id) != null)
+		{
+			throw new InvalidOperationException(SchedulesText("The schedule could not be deleted. Close other Yajes Plus windows and try again.", "تعذّر حذف الجدول. أغلق نوافذ ياجس بلس الأخرى ثم أعد المحاولة."));
+		}
 		return new WebCommandResult
 		{
 			Data = new
@@ -385,14 +607,22 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(SchedulesText("That schedule no longer exists. Refresh the list.", "لم يعد هذا الجدول موجودًا. حدّث القائمة."));
 		}
-		if (!string.Equals(schedule.status, "MISSED", StringComparison.OrdinalIgnoreCase))
+		ScheduleEntry entry = Book.Find(schedule.Id);
+		bool bookMissed = entry != null && (entry.State == ScheduleEntry.Missed || entry.State == ScheduleEntry.Skipped);
+		if (!string.Equals(schedule.status, "MISSED", StringComparison.OrdinalIgnoreCase) && !bookMissed)
 		{
 			throw new InvalidOperationException(SchedulesText("Only missed schedules can be sent now.", "يمكن إرسال الجداول الفائتة فقط الآن."));
 		}
+		if (!IsScheduleCheckerRunning())
+		{
+			StartInAppScheduler();
+		}
 		bool checkerRunning = IsScheduleCheckerRunning();
 		SqLiteBaseRepository repository = new SqLiteBaseRepository();
-		repository.UpdateSchedule(schedule.Id, schedule.ScheduleName, DateTime.Now, schedule.JsonString, schedule.Type);
+		DateTime local = DateTime.Now;
+		repository.UpdateSchedule(schedule.Id, schedule.ScheduleName, local, schedule.JsonString, schedule.Type);
 		repository.updatescheduleStatus(schedule.Id, "PENDING");
+		Book.Upsert(schedule.Id, schedule.ScheduleName, schedule.Type, DateTime.UtcNow, entry?.TimeZone, entry?.Repeat, local, DateTime.UtcNow);
 		return new WebCommandResult
 		{
 			Data = new
@@ -400,7 +630,8 @@ public partial class YajesForm
 				id = schedule.Id,
 				queued = true,
 				checkerRunning
-			}
+			},
+			After = KickInAppScheduler
 		};
 	}
 
@@ -416,18 +647,35 @@ public partial class YajesForm
 			throw new InvalidOperationException(SchedulesText("Only pending schedules can be edited.", "يمكن تعديل الجداول المعلّقة فقط."));
 		}
 		string name = (payload.Value<string>("name") ?? "").Trim();
-		DateTime date = ReadScheduleDate(payload, schedule.scheduleDatetime);
+		SyncScheduleBook();
+		ScheduleEntry entry = Book.Find(schedule.Id);
+		if (entry != null && entry.State == ScheduleEntry.Started)
+		{
+			throw new InvalidOperationException(SchedulesText("This schedule has already started. Edit it from the campaign page.", "بدأ هذا الجدول بالفعل. عدّله من صفحة الحملة."));
+		}
+		TimeZoneInfo zone = ScheduleBook.Zone(payload.Value<string>("timeZone") ?? entry?.TimeZone);
+		DateTime fallbackWall = entry != null ? ScheduleBook.ToWall(entry.DueUtc, zone) : schedule.scheduleDatetime;
+		DateTime wall = ReadScheduleDate(payload, fallbackWall, zone);
+		DateTime utc = ScheduleBook.ToUtc(wall, zone);
+		DateTime date = LocalFromUtc(utc);
+		string repeat = ScheduleBook.NormalizeRepeat(payload.Value<string>("repeat") ?? entry?.Repeat);
 		ValidateScheduleSlot(schedule.Id, name, date);
 		new SqLiteBaseRepository().UpdateSchedule(schedule.Id, name, date, schedule.JsonString, schedule.Type);
+		SaveRepeatRule(schedule.Id, repeat);
+		Book.Upsert(schedule.Id, name, schedule.Type, utc, zone.Id, repeat, date, DateTime.UtcNow);
 		return new WebCommandResult
 		{
 			Data = new
 			{
 				id = schedule.Id,
 				name,
-				date = ScheduleDateText(date),
-				dateValue = ScheduleDateInput(date)
-			}
+				date = ScheduleDateText(wall),
+				dateValue = ScheduleDateInput(wall),
+				localDate = ScheduleDateText(date),
+				timeZone = zone.Id,
+				repeat
+			},
+			After = KickInAppScheduler
 		};
 	}
 
@@ -443,37 +691,87 @@ public partial class YajesForm
 		{
 			name = ((source.ScheduleName ?? "") + " " + Strings.Clone).Trim();
 		}
-		DateTime date = ReadScheduleDate(payload, DateTime.Now.AddMinutes(10));
+		ScheduleEntry sourceEntry = Book.Find(source.Id);
+		TimeZoneInfo zone = ScheduleBook.Zone(payload.Value<string>("timeZone") ?? sourceEntry?.TimeZone);
+		DateTime wall = ReadScheduleDate(payload, ScheduleBook.ToWall(DateTime.UtcNow.AddMinutes(10), zone), zone);
+		DateTime utc = ScheduleBook.ToUtc(wall, zone);
+		DateTime date = LocalFromUtc(utc);
+		string repeat = ScheduleBook.NormalizeRepeat(payload.Value<string>("repeat"));
 		ValidateScheduleSlot(null, name, date);
+		HashSet<string> before = new HashSet<string>(LoadSchedules().Where(item => item != null).Select(item => item.Id), StringComparer.OrdinalIgnoreCase);
 		new SqLiteBaseRepository().InsertSchedule(name, date, source.JsonString, source.Type);
+		SchedulesModel created = LoadSchedules().FirstOrDefault(item => item != null && !before.Contains(item.Id));
+		if (created == null)
+		{
+			throw new InvalidOperationException(SchedulesText("The copy could not be saved. Try again.", "تعذّر حفظ النسخة. أعد المحاولة."));
+		}
+		SaveRepeatRule(created.Id, repeat);
+		Book.Upsert(created.Id, name, source.Type, utc, zone.Id, repeat, date, DateTime.UtcNow);
 		return new WebCommandResult
 		{
 			Data = new
 			{
+				id = created.Id,
 				name,
-				date = ScheduleDateText(date),
-				dateValue = ScheduleDateInput(date)
-			}
+				date = ScheduleDateText(wall),
+				dateValue = ScheduleDateInput(wall),
+				timeZone = zone.Id,
+				repeat
+			},
+			After = KickInAppScheduler
 		};
 	}
 
-	private static DateTime ReadScheduleDate(JObject payload, DateTime fallback)
+	/// <summary>Reads the wall clock time the user typed in <paramref name="zone"/> and checks it is in the future.</summary>
+	private static DateTime ReadScheduleDate(JObject payload, DateTime fallbackWall, TimeZoneInfo zone)
 	{
 		string text = (payload.Value<string>("date") ?? "").Trim();
+		DateTime date;
 		if (string.IsNullOrEmpty(text))
 		{
-			return fallback;
+			date = fallbackWall;
 		}
-		DateTime date;
-		if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out date) && !DateTime.TryParse(text, out date))
+		else if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out date) && !DateTime.TryParse(text, out date))
 		{
 			throw new InvalidOperationException(SchedulesText("Enter a valid date and time.", "أدخل تاريخًا ووقتًا صالحين."));
 		}
-		if (date < DateTime.Now.AddMinutes(-1))
+		if (ScheduleBook.ToUtc(date, zone) < DateTime.UtcNow.AddMinutes(-1))
 		{
 			throw new InvalidOperationException(SchedulesText("Choose a date and time in the future.", "اختر تاريخًا ووقتًا في المستقبل."));
 		}
-		return date;
+		return new DateTime(date.Year, date.Month, date.Day, date.Hour, date.Minute, 0);
+	}
+
+	/// <summary>The PC's local time of a moment (what the vendor table keeps).</summary>
+	private static DateTime LocalFromUtc(DateTime utc)
+	{
+		DateTime local = ScheduleBook.ToWall(utc, TimeZoneInfo.Local);
+		return new DateTime(local.Year, local.Month, local.Day, local.Hour, local.Minute, 0, DateTimeKind.Unspecified);
+	}
+
+	private static void SaveRepeatRule(string id, string repeat)
+	{
+		if (string.IsNullOrWhiteSpace(id))
+		{
+			return;
+		}
+		string path = CampaignDataPath(CampaignRepeat.FileName);
+		Dictionary<string, string> rules = CampaignRepeat.Load(path);
+		string normalized = CampaignRepeat.Normalize(repeat);
+		bool changed;
+		if (normalized == CampaignRepeat.Once)
+		{
+			changed = rules.Remove(id);
+		}
+		else
+		{
+			changed = !rules.TryGetValue(id, out string current) || current != normalized;
+			rules[id] = normalized;
+		}
+		if (changed)
+		{
+			CampaignRepeat.Save(path, rules);
+		}
 	}
 
 	private static void ValidateScheduleSlot(string id, string name, DateTime date)

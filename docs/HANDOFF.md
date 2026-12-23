@@ -4,12 +4,44 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 ## Current state (updated 23 Dec 2026)
 
+- **1.0.23 (P0: multi-account, multi-number campaigns, real controls, scheduling)**: draft PR #33 `hark/1.0.23-p0`, stacked on #32 (`hark/1.0.22`). Not merged or released; will ship as a **pre-release** (`docs/release-notes/1.0.23.prerelease`). Nothing in it is proven against real WhatsApp until the 1.0.23 real-PC checklist (section "1.0.23" right below) is run.
 - **1.0.22 (data folder per Windows user)**: branch `hark/1.0.22` from `release/1.0.0` at `f2f2ec8` (= v1.0.21 + handoff), PR into `release/1.0.0`, published as a **pre-release** (`docs/release-notes/1.0.22.prerelease`); v1.0.20 stays `releases/latest`. Section "1.0.22" right below; PR number, merge commit and CI run ids are added there once merged and tagged.
 - **1.0.21 released as a PRE-RELEASE** (23 Dec 2026): PR #28 `hark/ui-rtl-6` -> `release/1.0.0` merged as merge commit `b99f88f` (parents `40b0c75` = #29 Mac preview, `1d6fbe1` = PR head), tag `v1.0.21` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.21 (YajesPlus-1.0.21.msi, YajesPlus-1.0.21.zip, YajesPlus-MapsEngine-1.30.1-1248-63ac9915.zip, SHA256SUMS.txt, update.json), `prerelease: true`, not latest: **v1.0.20 is still `releases/latest`**, so installed copies are not offered 1.0.21 (the `docs/release-notes/1.0.21.prerelease` switch worked; nothing had to be patched). CI: PR head `6ebcc93` run 51168385672 green, PR head `1d6fbe1` (polish) run 51177183530 green; `release/1.0.0` push run 51179381262 green; tag run 51179401049 green (build + release). To make 1.0.21 the public update later: PATCH the release `prerelease: false`, `make_latest: "true"` (or ship 1.0.22 without the marker). Section "1.0.21" below; its real-PC checks are open.
 - **Mac preview** (#29, `40b0c75`): `mac/`, `build-mac.yml` (own `mac-v*` tags), `docs/MAC.md`. Not part of the Windows release.
 - **dev/1.1.0 synced with v1.0.21**: PR #30 `hark/sync-1.0.21-into-1.1.0` (see the 1.1.0 section on `dev/1.1.0`).
 
 - **1.0.20 released** (22 Dec 2026): PR #25 `hark/ux-1.0.20` -> `release/1.0.0` squash-merged as `3dcf304`, tag `v1.0.20` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.20 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `fbc682c` run 51059425775 green; `release/1.0.0` push run 51061700910 green; tag run 51061713394 green (build + release). The real-PC checks at the end of the 1.0.20 section are still open. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
+
+### 1.0.23: P0 (multi-account, multi-number campaigns, real controls, scheduling) (keep current on every push)
+
+State: work in progress, draft PR #33, branch `hark/1.0.23-p0`, stacked on PR #32 (`hark/1.0.22`, starts at `dad2410`). Merge #32 first. Not merged, not tagged, not released. Version 1.0.23 (csproj, AssemblyInfo, README). Notes `docs/release-notes/1.0.23.md` (EN + AR). Pre-release marker `docs/release-notes/1.0.23.prerelease`: the release job publishes 1.0.23 as a pre-release (not latest) until the real-PC checklist below passes.
+
+One commit per P0 item (CI on each; shas and run results are in the PR body):
+- P0.1 account registry (`94db53e`): `WhatsAppAccounts` keeps every saved account's WebView2 alive in one hidden container; per-account status connecting / connected / logged-out / error, number, profile name; "connected" only after the page probe confirms it; all saved accounts connect at start; `accounts.*` bridge commands + live `accounts` event; modules (auto reply, sync, Broadcast Studio, group campaigns) use an explicit account.
+- P0.2+3 multi-number campaigns and controls (`770878f`): `AccountRotation` picks the sender per recipient (signed-out / restricted / at-limit numbers skipped); daily limit per number on every send path, rest stays pending; cooldown and daily count only after a confirmed send; idempotent queue claim (`MarkSending`), `items.account` / `campaigns.paused` columns (guarded ALTER after a one-time backup of `send-queue.db`); `RunControl` makes every wait cancellable and pause-aware; Safety Center pause = hold; paused state persists; bridge answers errors instead of fake success.
+- P0.4 scheduling (`15ed90d`): `ScheduleBook` (`SysFiles\schedule-book.json`) claims a schedule before it starts (at most once, also across crash / restart), kept in step with the vendor `db.db` table; due-while-busy starts when free; due-while-closed goes to a catch-up prompt (Send now / Skip); time zone per schedule, repeats keep clock time across DST; Settings > General > Background: tray, start with Windows (HKCU Run, hidden), optional notifications (never required).
+- P0.5 quick fixes (`3bd2c19`): Active members Clear / Export command names fixed; contact picker dialog (own scroll list, search, Select all / Select shown / Deselect all, count, sticky Cancel / Done); per-account sent / delivered / failed on the Run page (`SendQueue.ProgressByAccount`); account health (`AccountStatusRules.Health`), 3 failed checks in a row = not connected + recovered.
+- P0.6 tests in CI: `tools/tests/campaign-engine` (plan / pick / blocked / daily cap / every recipient at most once / pause, stop, safety hold / cooldown), `tools/tests/scheduler`, `tools/tests/bridge-commands` (every command the Web UI sends has a handler), CI step "Campaign engine, scheduler and bridge command tests".
+- P0.7 version 1.0.23, release notes, this section.
+
+What CI proves: the app builds, the pure logic above (rotation, caps, pause / stop, cooldown, schedule claim / catch-up / time zones) passes its tests, every Web UI bridge command has a handler, the installer tests pass. What CI cannot prove: anything against real WhatsApp (no account in CI), the tray / start with Windows on a real desktop session, real notifications, real DPI. Treat every behaviour below as unproven until it is ticked on a real PC.
+
+Only a real PC can confirm (1.0.23), with 1.0.22 installed and at least two linked WhatsApp accounts (two test numbers of your own as recipients):
+1. Install `YajesPlus-1.0.23.msi` over 1.0.22: every linked account connects by itself after the upgrade, no QR code asked.
+2. Sign one account out on the phone (Linked devices > Log out): the app shows it as signed out (not connected) within a minute; Connect / Show QR code on the Accounts page brings it back after a scan.
+3. Warm-up lists every account (accounts 2 and 3 too), each with its own status.
+4. Campaign with 2 senders ticked to the test numbers (switch every 1): sends alternate between the two numbers; sign one sender out mid-run: its recipients go to the other number; afterwards nobody got the message twice.
+5. Pause and Stop act at once (also during a long pause between messages and while connecting / checking numbers); a paused campaign is still paused after closing and reopening the app, and Resume continues it.
+6. Daily cap: set a low daily limit per number; the run stops at the limit and the rest stays pending (resumable next day / after raising the limit).
+7. Delivered counts per sending number on the Run page match the double ticks on the phone.
+8. Catch-up: schedule a send, close the app before its time, reopen after: the catch-up prompt lists it once; Send now sends it once; Skip never sends it; reopening again does not ask again.
+9. Tray: with "keep running in the tray" on, close the window: the app stays in the tray and a schedule still fires at its time.
+10. Start with Windows on: after a Windows sign-in the app starts hidden in the tray (no window), and a second start shows the window.
+11. Notifications off (in the app and / or blocked in Windows): schedules still run at their time.
+12. Time zone + daily repeat: a schedule in another time zone fires at the right local moment; a daily repeat fires again the next day at the same clock time in its zone.
+13. Kill the app from Task Manager while a scheduled campaign runs: after restart the schedule is not started again from the beginning (no second start, no duplicates); the unfinished campaign is offered to resume.
+14. Active members: Clear (with its red confirm) and Export work on a real group.
+15. Contact picker fits on a 1280x720 screen at 125% scaling: list scrolls, Cancel / Done stay visible, Select all / Deselect all and the count work.
 
 ### 1.0.22: user data moves to %LOCALAPPDATA% (keep current on every push)
 

@@ -62,21 +62,28 @@ public partial class YajesForm
 				inboxHookHandlers.Remove(dead);
 			}
 		}
+		List<WebView2> views = new List<WebView2>();
 		foreach (YajesBrowser browser in WebAccountBrowsersSnapshot())
 		{
-			if (browser == null || browser.IsDisposed)
+			if (browser == null || browser.IsDisposed || WhatsAppAccounts.IsContainer(browser))
 			{
 				continue;
 			}
-			WebView2 view;
 			try
 			{
-				view = Utils.GetActiveWebView(browser);
+				views.Add(Utils.GetActiveWebView(browser));
 			}
 			catch (Exception)
 			{
-				continue;
 			}
+		}
+		if (WhatsAppAccounts.Container != null)
+		{
+			// 1.0.23: the account chosen for auto reply (primary by default), not the selected tab.
+			views.Add(AccountViewFor("autoReply"));
+		}
+		foreach (WebView2 view in views)
+		{
 			if (view == null || view.IsDisposed || view.CoreWebView2 == null || inboxHookHandlers.ContainsKey(view))
 			{
 				continue;

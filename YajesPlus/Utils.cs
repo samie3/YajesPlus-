@@ -49,15 +49,23 @@ public static class Utils
 		}
 	}
 
+	/// <summary>The WhatsApp window the old code paths use. 1.0.23: when nothing else was set (or it was closed), this is
+	/// the accounts container that keeps every saved account open (WhatsAppAccounts), so setting it to null no longer
+	/// "disconnects" the other modules.</summary>
 	public static YajesBrowser waSenderBrowser
 	{
 		get
 		{
-			return _waSenderBrowser;
+			YajesBrowser browser = _waSenderBrowser;
+			if (browser != null && !browser.IsDisposed)
+			{
+				return browser;
+			}
+			return WhatsAppAccounts.Container;
 		}
 		set
 		{
-			_waSenderBrowser = value;
+			_waSenderBrowser = value != null && value.IsAccountsContainer ? null : value;
 		}
 	}
 

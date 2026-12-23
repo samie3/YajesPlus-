@@ -199,10 +199,10 @@ public partial class YajesForm
 			return new WebCommandResult { Data = new { accounts = ReadAccountsForWeb() } };
 		case "set-default-account":
 			SetDefaultWebAccount(payload.Value<string>("id") ?? "");
-			return new WebCommandResult { Data = new { ok = true }, After = PushWebState };
+			return new WebCommandResult { Data = new { ok = true }, After = delegate { PushWebState(); PushAccountsEvent(); } };
 		case "delete-account":
 			DeleteWebAccount(payload.Value<string>("sessionId") ?? "");
-			return new WebCommandResult { Data = new { ok = true } };
+			return new WebCommandResult { Data = new { ok = true }, After = PushAccountsEvent };
 		case "add-account":
 			return AddWebAccount(payload);
 		case "account-save-proxy":
@@ -292,11 +292,11 @@ public partial class YajesForm
 				}
 			};
 		case "pause-campaign":
-			ClickCampaignButton("materialButton1");
-			return new WebCommandResult { Data = new { ok = true } };
+			// 1.0.23: the old studio card buttons go through the real run controls (an error when nothing runs, the
+			// answer says paused or resumed) instead of clicking hidden buttons and always answering "ok".
+			return ExecuteCampaignRunCommand(activeRun != null && activeRun.PauseHeld ? "campaign-run.resume" : "campaign-run.pause", payload ?? new JObject());
 		case "stop-campaign":
-			ClickCampaignButton("materialButton2");
-			return new WebCommandResult { Data = new { ok = true } };
+			return ExecuteCampaignRunCommand("campaign-run.stop", payload ?? new JObject());
 		default:
 			if (type.StartsWith("contacts-file-", StringComparison.Ordinal))
 			{
@@ -305,6 +305,10 @@ public partial class YajesForm
 			if (type.StartsWith("maps-", StringComparison.Ordinal))
 			{
 				return ExecuteMapsCommand(type, payload);
+			}
+			if (type.StartsWith("accounts.", StringComparison.Ordinal))
+			{
+				return ExecuteAccountsCommand(type, payload);
 			}
 			if (type.StartsWith("send-queue.", StringComparison.Ordinal))
 			{
@@ -842,33 +846,134 @@ public partial class YajesForm
 
 	private static readonly List<string> webAccountBrowserOrder = new List<string>();
 
+	/// <summary>Shows one account's WhatsApp page inside the main window (the default account when none is given).
+	/// 1.0.23: every account lives in the accounts container (WhatsAppAccounts); this selects its tab instead of opening
+	/// a separate window, so the other accounts stay connected.</summary>
 	private void OpenWebBrowser(string sessionId = "")
 	{
 		string effectiveSession = string.IsNullOrWhiteSpace(sessionId) ? ResolveDefaultSessionId() : sessionId;
-		YajesBrowser browser = null;
-		if (effectiveSession.Length > 0)
-		{
-			lock (webAccountBrowsers)
-			{
-				webAccountBrowsers.TryGetValue(effectiveSession, out browser);
-			}
-		}
-		if (browser == null || browser.IsDisposed)
-		{
-			browser = string.IsNullOrWhiteSpace(sessionId) ? new YajesBrowser() : new YajesBrowser(sessionId);
-			if (effectiveSession.Length > 0)
-			{
-				lock (webAccountBrowsers)
-				{
-					webAccountBrowsers[effectiveSession] = browser;
-					webAccountBrowserOrder.Remove(effectiveSession);
-					webAccountBrowserOrder.Add(effectiveSession);
-				}
-			}
-		}
+		InitAccountsRegistry();
+		WhatsAppAccounts.Sync();
 		webBrowserSession = effectiveSession;
-		Utils.waSenderBrowser = browser;
-		OpenTool(browser, Strings.Browser);
+		WhatsAppAccounts.Show(WhatsAppAccounts.IdForSession(effectiveSession));
+	}
+
+	private bool accountsRegistryHooked;
+
+	/// <summary>1.0.23: connects the account registry to the main window (where its hidden window lives, how it is shown,
+	/// and the live "accounts" event for the pages).</summary>
+	private void InitAccountsRegistry()
+	{
+		HookWhatsAppSession();
+		if (accountsRegistryHooked)
+		{
+			return;
+		}
+		accountsRegistryHooked = true;
+		WhatsAppAccounts.Park = browser => toolHost != null && toolHost.Park(browser);
+		WhatsAppAccounts.Present = browser => OpenTool(browser, Strings.Browser);
+		WhatsAppAccounts.Changed += PushAccountsEvent;
+	}
+
+	/// <summary>Used by the campaign runs: the registry is hooked and its window exists (accounts not yet started are
+	/// started by the run that needs them).</summary>
+	internal void EnsureAccountsRegistry()
+	{
+		GeneralSettingsModelSafe(out int browserType);
+		if (browserType != 2)
+		{
+			return;
+		}
+		InitAccountsRegistry();
+		WhatsAppAccounts.Start(connectSaved: false);
+	}
+
+	private DateTime accountsPushedAt = DateTime.MinValue;
+
+	/// <summary>Sends every account with its live status to the Web UI ("accounts" event; pages refresh their lists).</summary>
+	private void PushAccountsEvent()
+	{
+		if (webShell == null || !webShell.IsReady || IsDisposed)
+		{
+			return;
+		}
+		try
+		{
+			accountsPushedAt = DateTime.UtcNow;
+			webShell.PostObject(new { type = "accounts", accounts = AccountsSnapshotForWeb(), use = AccountUseSnapshot() });
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Accounts.Push", ex);
+		}
+		// The single connection dot (primary account) follows too.
+		RefreshWebConnection();
+	}
+
+	internal List<object> AccountsSnapshotForWeb()
+	{
+		return WhatsAppAccounts.Snapshot(SendGuardAccountRemaining, SendGuardAccountSentToday);
+	}
+
+	/// <summary>1.0.23 bridge: "accounts.state" (every account and its live status), "accounts.connect" (start one),
+	/// "accounts.connect-all", "accounts.show" (show its WhatsApp page, for the QR code), "accounts.check" (look again
+	/// now).</summary>
+	private WebCommandResult ExecuteAccountsCommand(string type, JObject payload)
+	{
+		InitAccountsRegistry();
+		string id = payload?.Value<string>("id") ?? "";
+		if (id.Length == 0 && !string.IsNullOrEmpty(payload?.Value<string>("sessionId")))
+		{
+			WhatsAppAccounts.Sync();
+			id = WhatsAppAccounts.IdForSession(payload.Value<string>("sessionId"));
+		}
+		switch (type)
+		{
+		case "accounts.state":
+			if (WhatsAppAccounts.Container == null)
+			{
+				// Not started yet (very first look, or WhatsApp is set to the old Chrome mode): the saved accounts with
+				// their saved-session status, nothing assumed connected.
+				WhatsAppAccounts.Sync();
+			}
+			return new WebCommandResult { Data = new { accounts = AccountsSnapshotForWeb(), dailyCap = SendGuardDailyCap(), use = AccountUseSnapshot() } };
+		case "accounts.use-for":
+		{
+			string kind = payload?.Value<string>("kind") ?? "";
+			AccountUseSet(kind, id);
+			return new WebCommandResult { Data = new { ok = true, use = AccountUseSnapshot() }, After = PushAccountsEvent };
+		}
+		case "accounts.connect":
+			RequireAccount(id);
+			return new WebCommandResult { Data = new { ok = true }, After = delegate { WhatsAppAccounts.Connect(id); } };
+		case "accounts.connect-all":
+			return new WebCommandResult { Data = new { ok = true }, After = WhatsAppAccounts.ConnectAll };
+		case "accounts.show":
+			RequireAccount(id);
+			return new WebCommandResult { Data = new { ok = true }, After = delegate { WhatsAppAccounts.Show(id); } };
+		case "accounts.check":
+			RequireAccount(id);
+			return new WebCommandResult
+			{
+				Data = new { ok = true },
+				After = async delegate
+				{
+					await WhatsAppAccounts.CheckNowAsync(id);
+					PushAccountsEvent();
+				}
+			};
+		default:
+			throw new InvalidOperationException("Unknown command: " + type);
+		}
+	}
+
+	private static void RequireAccount(string id)
+	{
+		WhatsAppAccounts.Sync();
+		if (string.IsNullOrEmpty(id) || WhatsAppAccounts.StateOf(id) == null)
+		{
+			throw new InvalidOperationException(Strings.IsRTL() ? "هذا الحساب لم يعد موجودًا." : "That account no longer exists.");
+		}
 	}
 
 	private static List<YajesBrowser> WebAccountBrowsersSnapshot()
@@ -910,6 +1015,17 @@ public partial class YajesForm
 
 	private void CloseWebBrowser()
 	{
+		if (WhatsAppAccounts.Container != null)
+		{
+			// 1.0.23: the accounts container is never closed (every account stays connected); just leave its page.
+			webBrowserSession = "";
+			if (toolHost != null && toolHost.Current is YajesBrowser shown && WhatsAppAccounts.IsContainer(shown))
+			{
+				toolHost.CloseCurrent();
+			}
+			WhatsAppAccounts.Sync();
+			return;
+		}
 		YajesBrowser browser = Utils.waSenderBrowser;
 		string closing = webBrowserSession;
 		webBrowserSession = "";
@@ -977,6 +1093,8 @@ public partial class YajesForm
 			}
 		}
 		new SqLiteBaseRepository().DeleteSession(sessionId);
+		// 1.0.23: closes the deleted account's WhatsApp view in the accounts container (its tab goes away).
+		WhatsAppAccounts.Sync();
 		YajesBrowser target = null;
 		lock (webAccountBrowsers)
 		{
@@ -1042,8 +1160,10 @@ public partial class YajesForm
 			Data = new { ok = true, sessionId },
 			After = delegate
 			{
+				// 1.0.23: the new account gets its own tab in the accounts container and its QR code is shown.
 				OpenWebBrowser(sessionId);
 				PushWebState();
+				PushAccountsEvent();
 			}
 		};
 	}

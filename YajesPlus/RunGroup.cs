@@ -48,7 +48,26 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 
 	private bool IsStopped = true;
 
-	private bool IsPaused;
+	/// <summary>1.0.23: Pause / Stop act at once, also during the waits (RunControl).</summary>
+	private readonly RunControl control = new RunControl();
+
+	private bool IsPaused
+	{
+		get => control.IsPaused;
+		set
+		{
+			if (value)
+			{
+				control.Pause();
+			}
+			else
+			{
+				control.Resume();
+			}
+		}
+	}
+
+	private bool dailyLimitStop;
 
 	private Logger logger;
 
@@ -160,6 +179,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
+		waSenderForm?.EnsureAccountsRegistry();
 		if (WhatsAppSession.Find() != null)
 		{
 			browser = Utils.waSenderBrowser;
@@ -191,6 +211,28 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			}
 		}
 		checkQRScanDoneBrowser();
+	}
+
+	/// <summary>1.0.23: the WhatsApp view group messages go out from. With the account registry: the scheduled
+	/// campaign's account (when it has one) or the primary account, never "whichever tab is selected". Group campaigns
+	/// send from one account: each account is a member of different groups, and the group path still uses the vendor
+	/// scripts (see HANDOFF 1.0.23).</summary>
+	private Microsoft.Web.WebView2.WinForms.WebView2 GroupView()
+	{
+		if (WhatsAppAccounts.IsContainer(browser))
+		{
+			string id = string.IsNullOrEmpty(wASenderGroupTransModel?.sessionId) ? "" : WhatsAppAccounts.IdForSession(wASenderGroupTransModel.sessionId);
+			if (id.Length == 0)
+			{
+				id = WhatsAppAccounts.DefaultId();
+			}
+			if (WhatsAppAccounts.StateOf(id) != null && !WhatsAppAccounts.StateOf(id).Started)
+			{
+				WhatsAppAccounts.Connect(id);
+			}
+			return WhatsAppAccounts.ViewFor(id);
+		}
+		return Utils.GetActiveWebView(browser);
 	}
 
 	private void checkQRScanDoneBrowser()
@@ -593,7 +635,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 					bool flag12 = WPPHelper.SendsendVCardContactMessageSync(wv, item.GroupId, file.contactMessageModel.number, file.contactMessageModel.name);
 				}
 			}
-			Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
+			control.Wait(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 		}
 		if (!flag)
 		{
@@ -697,7 +739,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			{
 				browser.Invoke((MethodInvoker)delegate
 				{
-					wv = Utils.GetActiveWebView(browser);
+					wv = GroupView();
 				});
 				if (!(await WPPHelper.isWPPinjectedAsync(wv)))
 				{
@@ -726,15 +768,18 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				runOnce.Add(item.GroupId);
 				continue;
 			}
-			if (IsPaused)
+			// 1.0.23: held while paused (user or Safety Center); nobody is skipped because of a pause.
+			control.ExternalHold = () => waSenderForm != null && waSenderForm.SendGuardIsPaused();
+			control.ExternalStop = () => IsStopped || runReleased;
+			if (!await control.HoldWhilePausedAsync() || IsStopped)
 			{
-				while (IsPaused)
-				{
-					await Task.Delay(1000);
-				}
+				return;
 			}
-			if (IsStopped)
+			if (waSenderForm != null && waSenderForm.SendGuardDailyCapReached(GroupAccountId()))
 			{
+				// 1.0.23: the daily limit applies to group campaigns too; the rest stays pending (resumable).
+				dailyLimitStop = true;
+				runProblem = Strings.IsRTL() ? "بلغ الرقم حده اليومي (مركز الأمان). يبقى الباقي معلّقًا: استأنفه غدًا." : "The number reached its daily limit (Safety Center). The rest stays pending: resume it tomorrow.";
 				return;
 			}
 			queuePrevious = item;
@@ -752,7 +797,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				{
 					browser.Invoke((MethodInvoker)delegate
 					{
-						wv = Utils.GetActiveWebView(browser);
+						wv = GroupView();
 					});
 				}
 				catch (Exception)
@@ -786,7 +831,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				worker.ReportProgress(percentProgress);
 				continue;
 			}
-			if (waSenderForm != null && (waSenderForm.SendGuardIsPaused() || waSenderForm.SendGuardIsBlocked(item.GroupId)))
+			if (waSenderForm != null && waSenderForm.SendGuardInCooldown(item.GroupId))
 			{
 				item.sendStatusModel.isDone = true;
 				item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
@@ -808,7 +853,13 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				worker.ReportProgress(totalCounter * 100 / Math.Max(1, wASenderGroupTransModel.groupList.Count()));
 				continue;
 			}
-			QueueBeforeSend(queueIndex);
+			if (!QueueBeforeSend(queueIndex))
+			{
+				// 1.0.23: already claimed in the queue (idempotent): never sent twice.
+				runOnce.Add(item.GroupId);
+				queuePrevious = null;
+				continue;
+			}
 			runOnce.Add(item.GroupId);
 			if (wASenderGroupTransModel.IsRotateMessages)
 			{
@@ -820,19 +871,19 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				{
 					SendMessagetoGroup(mesageModel, item, wv, isFirstMessage);
 					isFirstMessage = false;
-					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
+					waSenderForm?.SendGuardRecord(item.GroupId, item.Name, GroupAccountId());
 				}
 				catch (Exception)
 				{
 				}
-				Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
+				control.Wait(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				try
 				{
 					counter++;
 					if (wASenderGroupTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
+						control.Wait(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception)
@@ -852,19 +903,19 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				{
 					SendMessagetoGroup(item2, item, wv, isFirstMessage);
 					isFirstMessage = false;
-					waSenderForm?.SendGuardRecord(item.GroupId, item.Name);
+					waSenderForm?.SendGuardRecord(item.GroupId, item.Name, GroupAccountId());
 				}
 				catch (Exception)
 				{
 				}
-				Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
+				control.Wait(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderGroupTransModel.settings.delayAfterEveryMessageTo * 1000));
 				try
 				{
 					counter++;
 					if (wASenderGroupTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
+						control.Wait(Utils.getRandom(wASenderGroupTransModel.settings.delayAfterMessagesFrom * 1000, wASenderGroupTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception)
@@ -1121,6 +1172,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 	{
 		runMonitor.SetPaused(true);
 		IsPaused = true;
+		SendQueueFor.SetPaused(true);
 		ChangeCampStatus(CampaignStatusEnum.Paused);
 		stopProgressbar();
 	}
@@ -1132,6 +1184,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		stopProgressbar();
 		IsStopped = true;
 		IsPaused = false;
+		control.Stop();
 	}
 
 	// ----- Run page in the main window -----------------------------------------------------------------
@@ -1214,13 +1267,47 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		{
 			materialButton1_Click(this, EventArgs.Empty);
 		}
+		else if (campaignStatusEnum == CampaignStatusEnum.NotStarted && !runReleased)
+		{
+			// 1.0.23: also before the first group (connecting): the start holds until Resume.
+			IsPaused = true;
+			runMonitor.SetPaused(true);
+			SendQueueFor.SetPaused(true);
+		}
+	}
+
+	bool ICampaignRunEngine.PauseHeld => IsPaused && campaignStatusEnum != CampaignStatusEnum.Finish && campaignStatusEnum != CampaignStatusEnum.Stopped;
+
+	string ICampaignRunEngine.Hold => dailyLimitStop ? "daily-limit" : control.HoldReason();
+
+	List<CampaignRunAccount> ICampaignRunEngine.Accounts()
+	{
+		return new List<CampaignRunAccount>();
+	}
+
+	/// <summary>The account group messages go out from (registry id), "" for the old single window.</summary>
+	private string GroupAccountId()
+	{
+		if (!WhatsAppAccounts.IsContainer(browser))
+		{
+			return null;
+		}
+		string id = string.IsNullOrEmpty(wASenderGroupTransModel?.sessionId) ? "" : WhatsAppAccounts.IdForSession(wASenderGroupTransModel.sessionId);
+		return id.Length > 0 ? id : WhatsAppAccounts.DefaultId();
 	}
 
 	void ICampaignRunEngine.Resume()
 	{
 		if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
+			SendQueueFor.SetPaused(false);
 			btnStartClick();
+		}
+		else if (IsPaused)
+		{
+			IsPaused = false;
+			runMonitor.SetPaused(false);
+			SendQueueFor.SetPaused(false);
 		}
 	}
 
@@ -1229,6 +1316,11 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		if (campaignStatusEnum == CampaignStatusEnum.Running || campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
 			materialButton2_Click(this, EventArgs.Empty);
+		}
+		else
+		{
+			runMonitor.StopRequested = true;
+			control.Stop();
 		}
 	}
 
@@ -1241,6 +1333,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		runReleased = true;
 		IsStopped = true;
 		IsPaused = false;
+		control.Stop();
 		QueueRelease();
 		try
 		{

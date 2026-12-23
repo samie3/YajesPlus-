@@ -61,7 +61,7 @@ public partial class RunGroup
 		initTickBusy = true;
 		try
 		{
-			Microsoft.Web.WebView2.WinForms.WebView2 view = Utils.GetActiveWebView(browser);
+			Microsoft.Web.WebView2.WinForms.WebView2 view = GroupView();
 			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 			{
 				return;
@@ -120,7 +120,7 @@ public partial class RunGroup
 
 	private bool QueueSettled(int index) => SendQueueFor.Settled(index);
 
-	private void QueueBeforeSend(int index) => SendQueueFor.BeforeSend(index);
+	private bool QueueBeforeSend(int index) => SendQueueFor.BeforeSend(index);
 
 	private void QueueAfter(int index, GroupModel group)
 	{
@@ -130,7 +130,7 @@ public partial class RunGroup
 		}
 	}
 
-	private void QueueFinish() => SendQueueFor.Finish(runReleased);
+	private void QueueFinish() => SendQueueFor.Finish(runReleased || dailyLimitStop);
 
 	private void QueueRelease() => SendQueueFor.Release();
 

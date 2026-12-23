@@ -693,20 +693,8 @@ public partial class YajesForm
 
 	private WebView2 InboxResolveView()
 	{
-		YajesBrowser browser = Utils.waSenderBrowser;
-		if (browser == null || browser.IsDisposed)
-		{
-			return null;
-		}
-		WebView2 view;
-		try
-		{
-			view = Utils.GetActiveWebView(browser);
-		}
-		catch (Exception)
-		{
-			return null;
-		}
+		// 1.0.23: the account chosen for auto reply (primary by default), not whichever window is current.
+		WebView2 view = AccountViewFor("autoReply");
 		if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 		{
 			return null;

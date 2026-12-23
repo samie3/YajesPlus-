@@ -304,6 +304,12 @@ public sealed class CampaignLaunchRequest
 
 	public string Repeat { get; private set; } = CampaignRepeat.Once;
 
+	/// <summary>1.0.23: Windows time zone id the time was picked in ("" = the PC's zone). <see cref="At"/> is always the
+	/// PC's local time (what the vendor schedule table keeps); <see cref="AtUtc"/> is the same moment in UTC.</summary>
+	public string TimeZone { get; private set; } = "";
+
+	public DateTime AtUtc { get; private set; }
+
 	public bool IsGroups => Audience == "groups";
 
 	/// <summary>Reads and checks the panel's values. Throws <see cref="InvalidOperationException"/> with a
@@ -338,11 +344,18 @@ public sealed class CampaignLaunchRequest
 			{
 				throw new InvalidOperationException(arabic ? "اختر تاريخ ووقت الإرسال." : "Choose the date and time to send.");
 			}
-			if (at <= now)
+			string zoneId = (payload.Value<string>("timeZone") ?? "").Trim();
+			TimeZoneInfo zone = ScheduleBook.Zone(zoneId);
+			DateTime wall = new DateTime(at.Year, at.Month, at.Day, at.Hour, at.Minute, 0);
+			DateTime atUtc = ScheduleBook.ToUtc(wall, zone);
+			DateTime local = new DateTime(ScheduleBook.ToWall(atUtc, TimeZoneInfo.Local).Ticks, DateTimeKind.Unspecified);
+			if (local <= now)
 			{
 				throw new InvalidOperationException(arabic ? "اختر وقتًا لاحقًا للإرسال." : "Choose a time later than now.");
 			}
-			request.At = new DateTime(at.Year, at.Month, at.Day, at.Hour, at.Minute, 0);
+			request.TimeZone = zone.Id;
+			request.AtUtc = atUtc;
+			request.At = new DateTime(local.Year, local.Month, local.Day, local.Hour, local.Minute, 0);
 		}
 		return request;
 	}
