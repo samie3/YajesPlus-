@@ -1,0 +1,102 @@
+/* 1.0.25 UX: five-section side bar with favourites, recent and a folded Advanced group; one-line Account Health bar on
+   Home; two-column campaign composer (setup | message); viewport-sized shell (100dvh, the content scrolls inside).
+   Loaded last, so these rules win over the older layers. */
+
+/* ---- Viewport: the window never scrolls, the content area does ------------------------------------------------ */
+html, body { height: 100%; overflow: hidden; }
+.app { height: 100vh; height: 100dvh; }
+.main { height: 100vh; height: 100dvh; min-height: 0; }
+.content { overscroll-behavior: contain; }
+.sidebar .nav { overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; }
+
+/* ---- Icons: one stroke weight, 20 px in the bars and 24 px in the big marks ----------------------------------- */
+svg.icon { stroke-width: 1.5; }
+.nav-item .icon, .topbar .icon, .panel-tab .icon { width: 20px; height: 20px; }
+.x21-tool-grid .icon, .ov-next-icon .icon { width: 24px; height: 24px; }
+
+/* ---- Side bar ------------------------------------------------------------------------------------------------- */
+.sidebar .nav-group .nav-label {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 4px 10px; margin: 0;
+  border: 0; background: transparent; color: var(--subtle); font-size: 11px; font-weight: 650; letter-spacing: 0.02em; text-align: start;
+}
+.sidebar .nav-fold { cursor: pointer; border-radius: 8px; }
+.sidebar .nav-fold:hover { background: var(--surface-strong); color: var(--ink-soft); }
+.sidebar .nav-fold > span:first-child { flex: 1; }
+.sidebar .nav-fold .nav-fold-chevron { display: inline-flex; }
+.sidebar .nav-fold svg { width: 16px; height: 16px; transition: transform 140ms ease; transform: rotate(90deg); }
+.sidebar .nav-fold.open svg { transform: rotate(-90deg); }
+.nav-fav { position: relative; display: flex; align-items: center; }
+.nav-fav > .nav-item { flex: 1; min-width: 0; padding-inline-end: 30px; cursor: grab; }
+.nav-fav > .nav-item > span:not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-fav.dragging { opacity: 0.45; }
+.nav-unstar {
+  position: absolute; inset-inline-end: 4px; width: 24px; height: 24px; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--warning, #b7791f); opacity: 0; cursor: pointer;
+}
+.nav-unstar .icon { width: 16px; height: 16px; fill: currentColor; }
+.nav-fav:hover .nav-unstar, .nav-fav:focus-within .nav-unstar { opacity: 1; }
+.nav-recent-item > span:not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app.sidebar-collapsed .sidebar .nav-label, .app.sidebar-collapsed .nav-unstar { display: none; }
+.app.sidebar-collapsed #nav-advanced-items[hidden] { display: block; }
+.app.sidebar-collapsed .nav-fav > .nav-item { padding-inline-end: 10px; }
+
+/* ---- Home: one-line Account Health bar ------------------------------------------------------------------------- */
+.home-page.ov20 { padding-top: 16px; }
+.ux25-health { padding: 8px 12px; margin-bottom: var(--x21-gap, 12px); }
+.ux25-health-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.ux25-health-title { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 6px; font-size: 13px; }
+.ux25-health-title .icon { width: 18px; height: 18px; color: var(--muted); }
+.ux25-health-item {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.ux25-health-item:hover { border-color: var(--brand-line-soft, var(--line)); background: var(--surface-strong); }
+.ux25-health-item .ov-chip-dot { background: var(--subtle); }
+.ux25-health-item.ok .ov-chip-dot, .ux25-health-item.live .ov-chip-dot { background: var(--success); }
+.ux25-health-item.live .ov-chip-dot { animation: hm-pulse 1.6s infinite; }
+.ux25-health-item.warn .ov-chip-dot { background: var(--warning); }
+.ux25-health-item.bad .ov-chip-dot { background: var(--danger, #c53030); }
+.ux25-health-label { color: var(--muted); }
+.ux25-health-value { font-weight: 650; color: var(--ink); }
+.ux25-health-more svg { transform: rotate(90deg); transition: transform 140ms ease; }
+.ux25-health.open .ux25-health-more svg { transform: rotate(-90deg); }
+.ux25-health-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ux25-progress { display: block; height: 4px; margin-top: 5px; border-radius: 99px; background: var(--surface-strong); overflow: hidden; }
+.ux25-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width 400ms ease; }
+.ux25-progress.live > span { background: var(--success); }
+.ux25-progress.danger > span { background: var(--danger, #c53030); }
+
+/* ---- Campaign composer: setup (audience, senders, schedule, settings) | message (editor, variables, preview) ---- */
+.x21-studio .x21-studio-grid.ux25-composer { grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); }
+.ux25-composer-setup { order: 0; }
+.ux25-composer-message { order: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+.ux25-composer-message > .cmp-editor { margin: 0; }
+.ux25-preview-bar { display: flex; justify-content: flex-end; }
+.ux25-preview .phone-canvas { height: clamp(200px, calc(100dvh - 520px), 420px); min-height: 200px; }
+.ux25-preview-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (min-width: 1600px) {
+  .ux25-composer-message { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+  .ux25-composer.no-preview .ux25-composer-message { grid-template-columns: minmax(0, 1fr); }
+  .ux25-preview .phone-canvas { height: clamp(260px, calc(100dvh - 330px), 720px); }
+}
+@media (max-width: 1100px) { .x21-studio .x21-studio-grid.ux25-composer { grid-template-columns: minmax(0, 1fr); } }
+/* Variables and other chip rows wrap instead of scrolling sideways. */
+.cmp-vars, .x21-studio .cmp-vars, .recent-tools, .tool-categories { flex-wrap: wrap; overflow-x: visible; }
+
+/* ---- More tools: tools that moved into a section ---------------------------------------------------------------- */
+.ux25-moved { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.ux25-moved-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; margin-inline-end: 4px; }
+.ux25-moved-label .icon { width: 16px; height: 16px; }
+.ux25-moved .recent-chip small { color: var(--subtle); font-size: 10.5px; margin-inline-start: 4px; }
+
+/* ---- Top bar tabs: never wider than the bar ------------------------------------------------------------------- */
+.topbar-left { min-width: 0; flex: 1 1 auto; }
+.x21-tabs { min-width: 0; }
+.x21-tabs .panel-tabs { flex-wrap: nowrap; }
+@media (max-width: 1440px) { .x21-tabs .panel-tab { padding-inline: 8px; } }
+/* The Insert variables row wraps (was a sideways-scrolling strip). */
+.token-row.cmp-tokens { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+/* Tabs: icon and label apart; less empty space above the screens' content. */
+.x21-tabs .panel-tab { gap: 6px; }
+.x21-studio > .page-header, .x21-tools > .page-header { margin-bottom: 8px; }
+.hm-steps.gs5.gs3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -85,6 +85,17 @@
       case "leads-import.commit": setTimeout(function () { push({ type: "leads-import", phase: "progress", done: 100, total: 215 }); }, 1); return { importId: 1, added: 168, addedToList: 168, updated: 1, unchanged: 31, conflictsKept: 2, invalid: 9, duplicates: 4, landlines: 22, listId: payload.list ? "l9" : "", listName: payload.list || "", listAdded: 202, count: 2168 };
       case "leads-import.history": return { contacts: 2168, imports: [{ id: 1, source: "maps", label: "عيادات أسنان في الرياض", at: new Date().toISOString(), added: 168, updated: 1, unchanged: 31, conflictsKept: 2, list: "عيادات أسنان في الرياض" }] };
       case "google-sync.pull": throw Object.assign(new Error("Your Google connection has expired."), { code: "google.reconnect" });
+      case "open-tool": {
+        // Mirrors YajesForm.OpenToolSwitch: the app answers by sending { type: "navigate", route } to the page.
+        var routes = { GrabGroupMembers: "group-members", GrabActiveGroupMembers: "active-members", ContactListGrabber: "save-contacts", GrabChatList: "chat-export", PollReport: "poll-results",
+          AutoGroupJoiner: "group-joiner", GetWhatsAppGroupLinksfromweb: "group-links", GroupFinder: "group-finder", BulkGroupGenerator: "create-groups", BulkAddGroupMembers: "add-members",
+          GroupLinkVerify: "check-links", WhatsAppAutoreplyBot: "auto-reply", WhatsAppNumberFilter: "number-checker", WhatsAppWarmer: "warm-up", Scheduler: "schedules",
+          GoogleMagDataExtractor: "leads", WebsiteEmailMobileExtractor: "web-contacts", SocialMediaExtractor: "social-finder", GoogleContactCSVGenerator: "contact-csv",
+          WhatsAppWarmerGroup: "group-warm-up", AIReply: "ai-reply", BroadcastStudio: "broadcast", SavedNumbers: "saved-numbers", GoogleContactsSync: "google-sync",
+          MessageTemplates: "templates", SafetyCenter: "safety" };
+        if (routes[payload.id]) setTimeout(function () { push({ type: "navigate", route: routes[payload.id] }); }, 10);
+        return {};
+      }
       default: return {};
     }
   }
