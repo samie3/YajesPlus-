@@ -163,6 +163,20 @@ jobs:
           $exeText = $latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path "$out\YajesPlus.exe")))
           $needle = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($engineSha))
           if ($exeText.IndexOf($needle, [StringComparison]::Ordinal) -lt 0) { throw 'YajesPlus.exe does not carry the SHA-256 of the packed Google Maps engine.' }
+          # 1.0.24 audit: every binding redirect points at the assembly version that actually ships (a package bump
+          # that leaves an older copy in lib\ fails here instead of with FileLoadException on a real PC).
+          foreach ($cfgName in @('YajesPlus.exe.config', 'ScheduleChecker.exe.config')) {
+            [xml]$cfg = Get-Content (Join-Path $out $cfgName) -Raw
+            $ns = New-Object Xml.XmlNamespaceManager $cfg.NameTable; $ns.AddNamespace('b', 'urn:schemas-microsoft-com:asm.v1')
+            foreach ($dep in $cfg.SelectNodes('//b:dependentAssembly', $ns)) {
+              $name = $dep.SelectSingleNode('b:assemblyIdentity', $ns).name; $want = $dep.SelectSingleNode('b:bindingRedirect', $ns).newVersion
+              $file = Join-Path $out ($name + '.dll')
+              if (-not (Test-Path $file)) { continue }
+              $have = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $file)).Version.ToString()
+              if ($have -ne $want) { throw "$cfgName redirects $name to $want but the build ships $have" }
+            }
+          }
+          Write-Host 'Binding redirects match the shipped assemblies'
           $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
           if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
           $unwanted = Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Where-Object { $_.Name -notlike '*.exe.config' }
