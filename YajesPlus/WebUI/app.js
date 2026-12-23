@@ -104,6 +104,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let activity = loadJson(ACTIVITY_KEY, []);
 
   const ICONS = {
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.7V21h14V9.7"/><path d="M9.5 21v-6h5v6"/>',
     compose: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
     contacts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -291,7 +292,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function icon(name, className) {
-    return `<svg class="icon icon-${name} ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
+    return `<svg class="icon icon-${name} ${className || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`;
   }
 
   // 1.0.16: a short explanation shown as an info icon with a tooltip (and read by screen readers) instead of a
@@ -604,17 +605,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
-      toolCount.textContent = num(state.tools.length);
-      toolCount.hidden = state.tools.length === 0;
+      const shown = state.tools.filter((tool) => !MERGED_TOOLS[tool.id]).length;
+      toolCount.textContent = num(shown);
+      toolCount.hidden = shown === 0;
     }
     const versionLabel = document.getElementById("version-label");
     if (versionLabel) versionLabel.textContent = "v" + state.version;
     const favoritesGroup = document.getElementById("nav-favorites");
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
+      // 1.0.25: starred tools in the side bar, in the user's order (drag, or Alt+Up / Alt+Down), saved on this PC's
+      // Windows user profile (localStorage of the app's WebView2 profile).
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      favoritesHost.innerHTML = items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join("");
       favoritesGroup.hidden = items.length === 0;
+    }
+    const recentGroup = document.getElementById("nav-recent");
+    const recentHost = document.getElementById("nav-recent-items");
+    if (recentGroup && recentHost) {
+      const items = recentTools.filter((id) => favorites.indexOf(id) < 0).map(toolById).filter(Boolean).slice(0, 3);
+      recentHost.innerHTML = items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      recentGroup.hidden = items.length === 0;
+    }
+    const advancedItems = document.getElementById("nav-advanced-items");
+    const advancedToggle = document.getElementById("nav-advanced-toggle");
+    if (advancedItems && advancedToggle) {
+      const screen = screenOf(route);
+      const open = !!prefs.navAdvancedOpen || !!screen.advanced;
+      advancedItems.hidden = !open;
+      advancedToggle.setAttribute("aria-expanded", String(open));
+      advancedToggle.classList.toggle("open", open);
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
     if (profileAvatar) profileAvatar.innerHTML = avatarHtml();
@@ -635,7 +655,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       // ux20: Campaigns shows a live dot while a campaign is sending; its tooltip says so.
       const live = item.getAttribute("data-screen") === "send" && !!state.running;
       item.classList.toggle("is-live", live);
-      if (label) item.setAttribute("data-tip", label.textContent.trim() + (live ? " · " + t("home.next.running") : ""));
+      const tipKey = item.getAttribute("data-tip-key");
+      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) item.setAttribute("data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -677,16 +698,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // 1.0.21: six screens in the side bar. Every older route still opens: it belongs to one screen (and is shown as
   // that screen's sub-tab), and the few routes that were merged into another page open that page (ROUTE_ALIASES).
   const ROUTE_ALIASES = { overview: "home", send: "quick-send", studio: "quick-send", audience: "contacts", automation: "auto-reply", control: "settings", "accounts-settings": "settings", composer: "campaigns", compose: "campaigns", groups: "contacts", "recent-chats": "contacts" };
+  // 1.0.25: five sections in the side bar (Home, Campaigns, Contacts, WhatsApp accounts, Settings) and two under
+  // Advanced (Auto-reply, More tools). Tools that did the same job as a section open as that section's tab
+  // (MERGED_TOOLS), so each feature has one home; every route still opens.
   const SCREENS = [
     { id: "overview", icon: "home", route: "home", routes: ["home"] },
-    { id: "send", icon: "bolt", route: "quick-send", routes: ["quick-send", "campaigns", "campaign-run", "campaign-results"],
-      tabs: [{ route: "quick-send", icon: "bolt", key: "x21.tab.quick" }, { route: "campaigns", icon: "calendar", key: "x21.tab.campaign", also: ["campaign-run", "campaign-results"] }] },
+    { id: "send", icon: "campaigns", route: "campaigns", routes: ["campaigns", "quick-send", "campaign-run", "campaign-results", "broadcast", "schedules", "templates"],
+      tabs: [{ route: "campaigns", icon: "compose", key: "ux25.tab.newCampaign", also: ["campaign-run", "campaign-results"] }, { route: "quick-send", icon: "bolt", key: "ux25.tab.quick" },
+        { route: "broadcast", icon: "campaigns", key: "ux25.tab.allCampaigns" }, { route: "schedules", icon: "calendar", key: "ux25.tab.scheduled" }, { route: "templates", icon: "template", key: "ux25.tab.templates" }] },
     { id: "audience", icon: "contacts", route: "contacts", routes: ["contacts", "leads", "contact-csv", "group-members"] },
-    { id: "automation", icon: "spark", route: "auto-reply", routes: ["auto-reply", "ai-reply"],
+    { id: "whatsapp", icon: "device", route: "accounts", routes: ["accounts", "warm-up", "group-warm-up"],
+      tabs: [{ route: "accounts", icon: "device", key: "ux25.tab.accounts" }, { route: "warm-up", icon: "flame", key: "ux25.tab.warm" }, { route: "group-warm-up", icon: "group", key: "ux25.tab.groupWarm" }] },
+    { id: "settings", icon: "settings", route: "settings", routes: ["settings", "activity", "safety"] },
+    { id: "automation", icon: "bot", route: "auto-reply", routes: ["auto-reply", "ai-reply"], advanced: true,
       tabs: [{ route: "auto-reply", icon: "bot", key: "x21.tab.rules" }, { route: "ai-reply", icon: "spark", key: "x21.tab.ai" }] },
-    { id: "tools", icon: "tools", route: "tools", routes: ["tools"] },
-    { id: "settings", icon: "settings", route: "settings", routes: ["settings", "accounts", "activity"] }
+    { id: "tools", icon: "tools", route: "tools", routes: ["tools"], advanced: true }
   ];
+  // Tool id -> the section tab it now lives in. Hidden from the More tools grid (still found by its search and Ctrl K).
+  const MERGED_TOOLS = {
+    BroadcastStudio: "send", Scheduler: "send", MessageTemplates: "send",
+    WhatsAppWarmer: "whatsapp", WhatsAppWarmerGroup: "whatsapp",
+    WhatsAppAutoreplyBot: "automation", AIReply: "automation",
+    SafetyCenter: "settings", GoogleMagDataExtractor: "audience"
+  };
   function resolveRoute(name) {
     const key = String(name || "");
     if (key === "groups") contactsAudience = "groups";
@@ -695,7 +729,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
   function screenOf(name) {
     const key = ROUTE_ALIASES[name] || name;
-    return SCREENS.find((screen) => screen.routes.indexOf(key) >= 0) || SCREENS[4];
+    return SCREENS.find((screen) => screen.routes.indexOf(key) >= 0) || SCREENS.find((screen) => screen.id === "tools");
   }
   function isComposeRoute() { return route === "composer" || route === "campaigns"; }
   // Numbers, phone numbers, ratios (2/80), compact counts (63.1K) and shortcuts read left to right inside Arabic text.
@@ -749,9 +783,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const tabs = settingsTabList();
       const current = SETTINGS_TAB_ALIASES[settingsTab] || settingsTab;
       return `<div class="panel-tabs x21-seg" role="tablist">${tabs.map((tab) => {
-        const on = route === "settings" && current === tab.id;
+        const on = route === "settings" && current === tab.id && route !== "safety";
         return `<button type="button" role="tab" aria-selected="${on}" class="panel-tab ${on ? "active" : ""}" data-settings-tab="${tab.id}">${tab.icon ? icon(tab.icon) : ""}<span>${esc(tab.label)}</span></button>`;
-      }).join("")}${(() => { const on = route === "accounts"; return `<button type="button" role="tab" aria-selected="${on}" class="panel-tab ${on ? "active" : ""}" data-route="accounts">${icon("device")}<span>${esc(t("x21.tab.accounts"))}</span></button>`; })()}</div>`;
+      }).join("")}${(() => { const on = route === "safety"; return `<button type="button" role="tab" aria-selected="${on}" class="panel-tab ${on ? "active" : ""}" data-route="safety">${icon("shield")}<span>${esc(t("ux25.tab.safety"))}</span></button>`; })()}</div>`;
     }
     if (!screen.tabs) return "";
     return `<div class="panel-tabs x21-seg" role="tablist">${screen.tabs.map((tab) => {
@@ -1031,25 +1065,46 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let homeSafety = null;
   let homeSafetyAt = 0;
   let homeAccountsAt = 0;
+  let homeSyncOkAt = 0;
+  let homeSyncFailAt = 0;
+  // 1.0.25: while Home is on screen and the window is visible, its health and recent campaigns refresh every 5 s; the
+  // Sync item's age ticks in place (no full re-render unless a value changed).
+  setInterval(() => {
+    if (route !== "home" || document.hidden) return;
+    const wasSync = homeSyncOkAt;
+    loadHomeHealth();
+    if (state.running && Date.now() - reportsCampaignsAt > 5000) loadReportsCampaigns(true);
+    const chip = document.querySelector("[data-sync-chip]");
+    if (chip && wasSync) {
+      const age = Math.round((Date.now() - homeSyncOkAt) / 1000);
+      const item = chip.closest(".ux25-health-item");
+      const late = homeSyncFailAt > homeSyncOkAt || age > 30;
+      if (item && item.classList.contains(late ? "ok" : "warn")) render();
+      else if (item) item.setAttribute("data-tip", t("ux25.health.sync") + ": " + (late ? t("ux25.health.syncStale", { time: num(age) }) : t("ux25.health.syncAgo", { time: num(age) })));
+    }
+  }, 5000);
+
   function loadHomeHealth() {
     if (!bridge.available) return;
-    if (Date.now() - homeSafetyAt > 15000) {
+    if (Date.now() - homeSafetyAt > 4500) {
       homeSafetyAt = Date.now();
       bridge.send("safety.state", {}, 15000).then((data) => {
         const next = data ? { paused: !!data.paused, sentToday: Number(data.sentToday) || 0, dailyCap: Number(data.dailyCap) || 0 } : null;
         const changed = JSON.stringify(next) !== JSON.stringify(homeSafety);
         homeSafety = next;
+        homeSyncOkAt = Date.now();
         if (changed && route === "home") render();
-      }).catch(() => { homeSafetyAt = 0; });
+      }).catch(() => { homeSafetyAt = 0; homeSyncFailAt = Date.now(); });
     }
-    if (!loadingAccounts && Date.now() - homeAccountsAt > 15000) {
+    if (!loadingAccounts && Date.now() - homeAccountsAt > 4500) {
       homeAccountsAt = Date.now();
       bridge.send("list-accounts", {}, 15000).then((data) => {
         const next = Array.isArray(data && data.accounts) ? data.accounts : [];
         const changed = JSON.stringify(next) !== JSON.stringify(accountsCache);
         accountsCache = next;
+        homeSyncOkAt = Date.now();
         if (changed && route === "home") render();
-      }).catch(() => { homeAccountsAt = 0; });
+      }).catch(() => { homeAccountsAt = 0; homeSyncFailAt = Date.now(); });
     }
   }
 
@@ -1107,7 +1162,27 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       else if (safety.dailyCap > 0 && safety.sentToday >= safety.dailyCap) rows.push({ tone: "warn", icon: "shield", label: t("ov20.health.safety"), detail: t("ov20.health.capReached") + " · " + today, chip: t("ov20.health.capChip"), attrs: 'data-route="safety"' });
       else rows.push({ tone: "ok", icon: "shield", label: t("ov20.health.safety"), detail: today, chip: t("ov20.health.okChip"), attrs: 'data-route="safety"' });
     }
+    // 1.0.25: Sync, when the window last got fresh state from the app (accounts and safety are re-read every 5 s on
+    // Home). Stale after 30 s; a failed read shows as such, never as "live".
+    const age = homeSyncOkAt ? Math.round((Date.now() - homeSyncOkAt) / 1000) : -1;
+    if (age < 0) rows.push({ tone: homeSyncFailAt ? "bad" : "idle", icon: "refresh", label: t("ux25.health.sync"), detail: homeSyncFailAt ? t("ux25.health.syncFailed") : t("ov20.health.checking"), chip: homeSyncFailAt ? t("ux25.health.syncOff") : "…", attrs: 'data-action="ux25-sync-now"', sync: true });
+    else if (homeSyncFailAt > homeSyncOkAt || age > 30) rows.push({ tone: "warn", icon: "refresh", label: t("ux25.health.sync"), detail: t("ux25.health.syncStale", { time: num(age) }), chip: t("ux25.health.syncLate"), attrs: 'data-action="ux25-sync-now"', sync: true });
+    else rows.push({ tone: "ok", icon: "refresh", label: t("ux25.health.sync"), detail: t("ux25.health.syncAgo", { time: num(age) }), chip: t("ux25.health.syncLive"), attrs: 'data-action="ux25-sync-now"', sync: true });
     return rows;
+  }
+
+  // One line: WhatsApp | Accounts | Queue | Security | Sync. Each item opens its page; the chevron shows the details.
+  function healthBarHtml(rows, healthChip) {
+    const open = !!prefs.homeHealthOpen;
+    return `<section class="card ux25-health ${open ? "open" : ""}" aria-label="${esc(t("ov20.health.title"))}">
+      <div class="ux25-health-line">
+        <span class="ux25-health-title">${icon("shield")}<strong>${esc(t("ov20.health.title"))}</strong></span>
+        ${rows.map((row) => `<button type="button" class="ux25-health-item ${row.tone}" ${row.attrs} data-tip="${esc(row.label + ": " + (row.detail || row.chip))}"><span class="ov-chip-dot"></span><span class="ux25-health-label">${esc(row.label)}</span><span class="ux25-health-value"${row.sync ? " data-sync-chip" : ""}>${esc(row.chip)}</span></button>`).join("")}
+        <span class="spacer"></span>${healthChip}
+        <button type="button" class="icon-button ux25-health-more" data-action="ux25-health-toggle" aria-expanded="${open}" aria-label="${esc(t(open ? "ux25.health.less" : "ux25.health.more"))}" data-tip="${esc(t(open ? "ux25.health.less" : "ux25.health.more"))}">${icon("chevron")}</button>
+      </div>
+      ${open ? `<div class="ov-health-list ux25-health-list">${rows.map(healthRow).join("")}</div>` : ""}
+    </section>`;
   }
 
   function home() {
@@ -1121,11 +1196,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const gs = getStarted || {};
     const templateCount = Number(gs.templates || 0) + templates.length;
     const sentCampaign = reportsCampaigns.some((campaign) => Number(campaign.sent) > 0);
+    // 1.0.25: three first-run steps (connect, add contacts, first campaign); a template and a test are optional and
+    // live on the campaign page (Save as template, Test to me).
     const steps = [
       { done: connected, icon: "qr", title: t("ux19.gs.connect"), sub: connected ? t("home.step.connectDone") : t("home.step.connectSub"), state: connected ? t("ov20.step.connected") : "", button: `<button class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`, attrs: connected ? 'data-route="accounts"' : 'data-action="connect"' },
       { done: contacts > 0 || groups > 0, icon: "upload", title: t("ux19.gs.contacts"), sub: contacts > 0 ? t("home.step.contactsDone", { count: num(contacts) }) : t("home.step.contactsSub"), state: contacts > 0 ? t("ov20.step.contacts", { count: num(contacts) }) : groups > 0 ? t("ov20.step.groups", { count: num(groups) }) : "", button: `<button class="button primary" data-action="import-contacts">${icon("upload")}${esc(t("home.quick.import"))}</button>${pasteIconButton("button secondary hm-paste")}`, attrs: 'data-route="contacts"' },
-      { done: templateCount > 0, icon: "template", title: t("ux19.gs.template"), sub: templateCount > 0 ? t("ux19.gs.templateDone") : t("ux19.gs.templateSub"), state: templateCount > 0 ? t("ov20.step.templates", { count: num(templateCount) }) : "", button: `<button class="button primary" data-route="templates">${icon("template")}${esc(t("ux19.gs.templateGo"))}</button>`, attrs: 'data-route="templates"' },
-      { done: !!gs.testSent, icon: "message", title: t("ux19.gs.test"), sub: gs.testSent ? t("ux19.gs.testDone") : t("ux19.gs.testSub"), state: gs.testSent ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="composer">${icon("compose")}${esc(t("ux19.gs.testGo"))}</button>`, attrs: 'data-route="composer"' },
       { done: sentCampaign, icon: "campaigns", title: t("ux19.gs.campaign"), sub: sentCampaign ? t("ux19.gs.campaignDone") : t("ux19.gs.campaignSub"), state: sentCampaign ? t("ov20.step.sent") : "", button: `<button class="button primary" data-route="campaigns">${icon("campaigns")}${esc(t("ux19.gs.campaignGo"))}</button>`, attrs: 'data-route="campaigns"' }
     ];
     const done = steps.filter((step) => step.done).length;
@@ -1164,17 +1239,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     // Shown until every step is done; then it can be hidden (Hide checklist).
     const showSteps = !state.running && !(gs.hidden && !next) && getStarted !== null;
     const stepList = !showSteps ? "" : `<div class="ov-steps-wrap"><div class="ov-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="${esc(t("home.next.eyebrow", { done: num(done), total: num(steps.length) }))}"><span style="width:${progress}%"></span></div>
-      <ol class="hm-steps gs5 ov-steps" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
+      <ol class="hm-steps gs5 gs3 ov-steps" aria-label="${esc(t("ux19.gs.title"))}">${steps.map((step, index) => `<li><button type="button" class="hm-step${step.done ? " done" : ""}${step === next ? " current" : ""}" ${step.attrs} title="${esc(step.sub)}">
         <span class="hm-step-mark">${step.done ? icon("check") : icon(step.icon)}</span><span class="ov-step-copy"><span class="hm-step-title">${esc(step.title)}</span><small>${esc(step.done ? step.state || t("ov20.step.done") : step === next ? t("ov20.step.next") : t("ov20.step.number", { n: num(index + 1) }))}</small></span></button></li>`).join("")}${!next ? `<li class="gs-hide"><button type="button" class="text-link" data-action="ux19-gs-hide">${esc(t("ux19.gs.hide"))}</button></li>` : ""}</ol></div>`;
 
     // Account health: WhatsApp, accounts, the send queue and the Safety Center, each a tap away from its page.
-    const healthRows = homeHealthRows(key, unfinished);
+    const healthRows = homeHealthRows(key, unfinished).map((row) => row.icon === "shield" ? Object.assign({}, row, { label: t("ux25.health.security") }) : row);
     const attention = healthRows.filter((row) => row.tone === "warn" || row.tone === "bad").length;
     const healthChip = attention
       ? `<span class="ov-chip warn"><span class="ov-chip-dot"></span>${esc(t("ov20.health.attention", { count: num(attention) }))}</span>`
       : healthRows.some((row) => row.tone === "idle") ? "" : `<span class="ov-chip ok"><span class="ov-chip-dot"></span>${esc(t("ov20.health.allGood"))}</span>`;
 
-    if (Date.now() - reportsCampaignsAt > 30000) loadReportsCampaigns(true);
+    if (Date.now() - reportsCampaignsAt > (state.running ? 5000 : 30000)) loadReportsCampaigns(true);
     const recent = reportsCampaigns.slice().sort((x, y) => String(y.lastRun || "").localeCompare(String(x.lastRun || ""))).slice(0, 4);
     const campaignRows = recent.length
       ? recent.map((campaign) => {
@@ -1185,7 +1260,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return `<button type="button" class="hm-campaign" data-route="broadcast">
           <span class="ov-campaign-icon ${tone}">${icon(status === "error" ? "alert" : status === "done" ? "check" : "campaigns")}</span>
           <span class="hm-campaign-copy"><strong dir="auto">${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
-          <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small></span>
+          <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""}</small>
+          ${Number(campaign.total) > 0 ? `<span class="ux25-progress ${tone}" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(campaign.total)}" aria-valuenow="${esc(campaign.sent)}"><span style="width:${Math.min(100, Math.round(Number(campaign.sent) / Number(campaign.total) * 100))}%"></span></span>` : ""}</span>
           <span class="hm-campaign-side"><span class="hm-status ${tone}">${esc(label)}</span><small>${esc(when)}</small></span>
         </button>`;
       }).join("")
@@ -1203,7 +1279,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     ];
 
     return `<div class="page home-page ov20">
-      ${header(greetingKey(), "", `<button type="button" class="button secondary" data-route="quick-send" data-keep-label>${icon("bolt")}${esc(t("ov20.quickSend"))}</button>`, `<span>${esc(formatDate(Date.now(), "weekday"))}</span>`)}
+      ${healthBarHtml(healthRows, healthChip)}
       <div class="hm-grid">
         <div class="hm-main">
           <section class="card hm-next ov-next ${nextTone}" aria-label="${esc(t("ov20.next.label"))}">
@@ -1214,10 +1290,6 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           </section>
         </div>
         <div class="hm-side">
-          <section class="card hm-wa hm-side-card ov-health ${key}" aria-label="${esc(t("ov20.health.title"))}">
-            <div class="ov-side-head"><div class="ov-card-title">${icon("shield")}<h2>${esc(t("ov20.health.title"))}</h2></div>${healthChip}</div>
-            <div class="ov-health-list">${healthRows.map(healthRow).join("")}</div>
-          </section>
           <section class="card hm-side-card ov-audience" aria-label="${esc(t("ov20.audience.title"))}">
             <div class="ov-side-head"><div class="ov-card-title">${icon("contacts")}<h2>${esc(t("ov20.audience.title"))}</h2></div><button class="text-link" data-route="contacts">${esc(t("ov20.audience.manage"))}</button></div>
             <div class="hm-wa-foot ov-metrics">
@@ -2063,12 +2135,15 @@ ${parts.editor}${parts.side}
         <button class="button ghost" data-route="campaign-results">${icon("doc")}${esc(t("campaigns.results"))}</button>
         <button class="button ghost" data-action="open-pace-settings" title="${esc(paceDetail(state.campaign.pace))}">${icon("gauge")}${esc(paceName(state.campaign.pace.preset))}</button>`)}
       ${running}
-      <div class="cmp-grid x21-studio-grid">
-        ${parts.editor}
-        <aside class="cmp-side x21-studio-side">
+      <div class="cmp-grid x21-studio-grid ux25-composer${prefs.composerPreview === false ? " no-preview" : ""}">
+        <aside class="cmp-side x21-studio-side ux25-composer-setup" aria-label="${esc(t("ux25.composer.setup"))}">
           <section class="card mb-16 launch-panel" id="launch-panel">${launchPanelHtml(recipients, filled.length)}</section>
-          ${parts.side.replace('<aside class="cmp-side">', '<div class="x21-preview">').replace(/<\/aside>\s*$/, "</div>")}
         </aside>
+        <div class="ux25-composer-message" aria-label="${esc(t("ux25.composer.message"))}">
+          ${parts.editor}
+          <div class="ux25-preview-col"><div class="ux25-preview-bar"><button type="button" class="button ghost small" data-action="ux25-toggle-preview" aria-pressed="${prefs.composerPreview !== false}" data-tip="${esc(t("ux25.composer.previewTip"))}">${icon("message")}${esc(t(prefs.composerPreview === false ? "ux25.composer.showPreview" : "ux25.composer.hidePreview"))}</button></div>
+          ${prefs.composerPreview === false ? "" : parts.side.replace('<aside class="cmp-side">', '<div class="x21-preview ux25-preview">').replace(/<\/aside>\s*$/, "</div>")}</div>
+        </div>
       </div>
     </div>`;
   }
@@ -2452,8 +2527,9 @@ ${parts.editor}${parts.side}
 
   function toolsVisible() {
     const query = toolQuery.trim();
-    let list = state.tools.slice();
-    if (toolFavoritesOnly) list = list.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    // 1.0.25: tools that now live in a section (MERGED_TOOLS) leave the grid; a search still finds them.
+    let list = query ? state.tools.slice() : state.tools.filter((tool) => !MERGED_TOOLS[tool.id]);
+    if (toolFavoritesOnly) list = state.tools.filter((tool) => favorites.indexOf(tool.id) >= 0);
     if (toolCategory !== "all") list = list.filter((tool) => toolJob(tool) === toolCategory);
     if (query) list = searchTools(list, query);
     else list.sort((a, b) => toolJobOrder(a) - toolJobOrder(b));
@@ -2462,12 +2538,14 @@ ${parts.editor}${parts.side}
 
   function tools() {
     const query = toolQuery.trim();
-    const all = state.tools;
+    const all = state.tools.filter((tool) => !MERGED_TOOLS[tool.id]);
+    const moved = state.tools.filter((tool) => MERGED_TOOLS[tool.id]);
     if (!TOOL_JOBS.some((job) => job.id === toolCategory) && toolCategory !== "all") toolCategory = "all";
     const list = toolsVisible();
     const jobs = TOOL_JOBS.map((job) => Object.assign({}, job, { items: all.filter((tool) => toolJob(tool) === job.id).sort((a, b) => toolJobOrder(a) - toolJobOrder(b)) })).filter((job) => job.items.length);
     const recent = recentTools.map(toolById).filter(Boolean).slice(0, 4);
-    const favoritesList = all.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    const favoritesList = state.tools.filter((tool) => favorites.indexOf(tool.id) >= 0);
+    const movedRow = !query && moved.length ? `<div class="ux25-moved" role="note"><span class="ux25-moved-label">${icon("info")}${esc(t("ux25.tools.moved"))}</span>${moved.map((tool) => `<button type="button" class="recent-chip" data-tool-id="${esc(tool.id)}" data-tip="${esc(t("ux25.tools.movedTip", { section: t("ux25.screen." + MERGED_TOOLS[tool.id]) }))}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span><small>${esc(t("ux25.screen." + MERGED_TOOLS[tool.id]))}</small></button>`).join("")}</div>` : "";
     const grouped = !toolFavoritesOnly && toolCategory === "all" && !query;
     const chip = (id, label, count) => `<button type="button" class="category-chip ${!toolFavoritesOnly && toolCategory === id ? "active" : ""}" data-category="${id}" aria-pressed="${!toolFavoritesOnly && toolCategory === id}">${esc(label)}<span class="tools20-chip-count">${esc(num(count))}</span></button>`;
     const strip = (label, iconName, items, kind) => items.length ? `<div class="tools20-strip ${kind}"><span class="tools20-strip-label">${icon(iconName)}${esc(label)}</span><div class="recent-tools">${items.map((tool) => `<button type="button" class="recent-chip" data-tool-id="${esc(tool.id)}">${icon(categoryIcon(tool.category, tool.id))}<span>${esc(toolTitle(tool))}</span></button>`).join("")}</div></div>` : "";
@@ -2495,8 +2573,8 @@ ${parts.editor}${parts.side}
           <button type="button" class="category-chip ${toolFavoritesOnly ? "active" : ""}" data-action="toggle-favorites" aria-pressed="${toolFavoritesOnly}">${icon("star")}${esc(t("tools.favorites"))}${favoritesList.length ? `<span class="tools20-chip-count">${esc(num(favoritesList.length))}</span>` : ""}</button>
         </div>
       </div>
-      ${grouped ? strip(t("tools.recent"), "clock", recent, "recent") : ""}
       ${body}
+      ${grouped ? movedRow : ""}
     </div>`;
   }
 
@@ -2581,11 +2659,6 @@ ${parts.editor}${parts.side}
       </div>
       <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}${window.YAJES.accounts && window.YAJES.accounts.connectAllHtml ? window.YAJES.accounts.connectAllHtml() : ""}</div>
       ${body}
-      <div class="cc-tiles">
-        <button type="button" class="cc-tile" data-route="warm-up"><span class="cc-link-icon">${icon("flame")}</span><span class="cc-link-copy"><strong>${esc(t("cc.warm.accounts"))}</strong><small>${esc(t("cc.tile.warm"))}</small></span>${icon("chevron")}</button>
-        <button type="button" class="cc-tile" data-route="safety"><span class="cc-link-icon">${icon("shield")}</span><span class="cc-link-copy"><strong>${esc(t("cc.safety.open"))}</strong><small>${esc(t("cc.tile.safety"))}</small></span>${icon("chevron")}</button>
-        <button type="button" class="cc-tile" data-action="open-control-center"><span class="cc-link-icon">${icon("gauge")}</span><span class="cc-link-copy"><strong>${esc(t("cc.tab"))}</strong><small>${esc(t("cc.tile.control"))}</small></span>${icon("chevron")}</button>
-      </div>
     </div>`;
   }
 
@@ -3706,7 +3779,8 @@ ${parts.editor}${parts.side}
     if (connectionKey() !== "connected") return `<button type="button" class="button primary" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
     if (cc.safety && cc.safety.paused === true) return `<button type="button" class="button primary" data-action="cc-safety-resume">${icon("play")}${esc(t("cc.safety.resumeAll"))}</button>`;
     if (updateInfo && updateInfo.available) return `<button type="button" class="button primary" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`;
-    return `<button type="button" class="button primary" data-action="add-account">${icon("plus")}${esc(t("cc.addWhatsApp"))}</button>`;
+    // 1.0.25: adding a WhatsApp number is in WhatsApp accounts; nothing else is waiting, so no header button.
+    return "";
   }
 
   function ccStatusChips() {
@@ -3716,7 +3790,8 @@ ${parts.editor}${parts.side}
     if (googleLoaded && google.available !== false) {
       chips.push(google.needsReconnect ? ccChip("danger", "alert", t("google.chipExpired")) : google.connected ? ccChip("success", "check", t("cc.chip.googleOn")) : ccChip("muted", "", t("cc.google.off")));
     }
-    chips.push(ccChip(updateInfo && updateInfo.available ? "warning" : "muted", updateInfo && updateInfo.available ? "download" : "refresh", updateInfo && updateInfo.available ? t("cc.chip.update", { version: updateInfo.latest || "" }) : "v" + state.version));
+    // 1.0.25: the version is in the Workspace card; the chip shows only when an update is waiting.
+    if (updateInfo && updateInfo.available) chips.push(ccChip("warning", "download", t("cc.chip.update", { version: updateInfo.latest || "" })));
     return `<div class="cc-status" role="status">${chips.join("")}</div>`;
   }
 
@@ -3724,8 +3799,8 @@ ${parts.editor}${parts.side}
     ccLoad(false);
     return `${ccStatusChips()}
       <div class="cc-grid">
-        <div class="cc-col">${ccAccountsCard()}${ccSafetyCard()}${ccGoogleCard()}</div>
-        <div class="cc-col">${ccWarmCard()}${ccWorkspaceCard()}${ccAllSettingsCard()}</div>
+        <div class="cc-col">${ccSafetyCard()}</div>
+        <div class="cc-col">${ccWorkspaceCard()}${ccGoogleCard()}</div>
       </div>`;
   }
 
@@ -4727,6 +4802,18 @@ ${parts.editor}${parts.side}
     saveJson(RECENT_KEY, recentTools);
   }
 
+  function moveFavorite(id, toIndex) {
+    const from = favorites.indexOf(id);
+    if (from < 0) return;
+    const next = favorites.filter((item) => item !== id);
+    next.splice(Math.max(0, Math.min(next.length, toIndex)), 0, id);
+    favorites = next;
+    saveJson(FAVORITES_KEY, favorites);
+    renderChrome();
+    const moved = document.querySelector(`.nav-fav[data-fav-id="${CSS.escape(id)}"] .nav-item`);
+    if (moved) moved.focus();
+  }
+
   function toggleFavorite(id) {
     favorites = favorites.indexOf(id) >= 0 ? favorites.filter((item) => item !== id) : favorites.concat(id);
     saveJson(FAVORITES_KEY, favorites);
@@ -4984,6 +5071,10 @@ ${parts.editor}${parts.side}
       case "open-site": openSite(element.getAttribute("data-url")); break;
       case "open-tool": openTool(element.getAttribute("data-tool-id")); break;
       case "favorite": toggleFavorite(element.getAttribute("data-favorite")); break;
+      case "ux25-toggle-advanced": prefs.navAdvancedOpen = !(element.getAttribute("aria-expanded") === "true"); if (!prefs.navAdvancedOpen && screenOf(route).advanced) prefs.navAdvancedOpen = true; saveJson(PREFS_KEY, prefs); renderChrome(); break;
+      case "ux25-toggle-preview": prefs.composerPreview = prefs.composerPreview === false; saveJson(PREFS_KEY, prefs); render(); break;
+      case "ux25-health-toggle": prefs.homeHealthOpen = !prefs.homeHealthOpen; saveJson(PREFS_KEY, prefs); render(); break;
+      case "ux25-sync-now": homeSafetyAt = 0; homeAccountsAt = 0; loadHomeHealth(); break;
       case "toggle-favorites": toolFavoritesOnly = !toolFavoritesOnly; toolCategory = "all"; render(); break;
       case "tools-clear-search": toolQuery = ""; render(); { const box = document.getElementById("tool-search"); if (box) box.focus(); } break;
       case "tools-show-all": toolQuery = ""; toolCategory = "all"; toolFavoritesOnly = false; render(); break;
@@ -5799,6 +5890,46 @@ ${parts.editor}${parts.side}
   document.addEventListener("focusout", (event) => { if (event.target === tooltipFor) hideTooltip(); });
   document.addEventListener("mousedown", hideTooltip, true);
   document.addEventListener("keydown", hideTooltip, true);
+
+  // 1.0.25: reorder side bar favourites by dragging, or with Alt+Up / Alt+Down on a focused favourite.
+  let dragFav = null;
+  document.addEventListener("dragstart", (event) => {
+    const row = event.target.closest && event.target.closest(".nav-fav");
+    if (!row) return;
+    dragFav = row.getAttribute("data-fav-id");
+    row.classList.add("dragging");
+    try { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", dragFav); } catch (error) { /* ignore */ }
+  });
+  document.addEventListener("dragover", (event) => {
+    if (!dragFav || !event.target.closest || !event.target.closest("#nav-favorites-items")) return;
+    event.preventDefault();
+  });
+  document.addEventListener("drop", (event) => {
+    if (!dragFav || !event.target.closest) return;
+    const row = event.target.closest(".nav-fav");
+    const id = dragFav;
+    dragFav = null;
+    if (!row || !event.target.closest("#nav-favorites-items")) return;
+    event.preventDefault();
+    const target = row.getAttribute("data-fav-id");
+    if (target === id) return;
+    const rect = row.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    const rest = favorites.filter((item) => item !== id);
+    moveFavorite(id, rest.indexOf(target) + (after ? 1 : 0));
+  });
+  document.addEventListener("dragend", () => {
+    dragFav = null;
+    document.querySelectorAll(".nav-fav.dragging").forEach((row) => row.classList.remove("dragging"));
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    const row = document.activeElement && document.activeElement.closest && document.activeElement.closest(".nav-fav");
+    if (!row) return;
+    event.preventDefault();
+    const id = row.getAttribute("data-fav-id");
+    moveFavorite(id, favorites.indexOf(id) + (event.key === "ArrowUp" ? -1 : 1));
+  });
   document.addEventListener("scroll", hideTooltip, true);
   window.addEventListener("blur", hideTooltip);
 

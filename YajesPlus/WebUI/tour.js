@@ -7,7 +7,7 @@
   // Every page and tool has a short guide (2 to 6 steps; English and Arabic texts in i18n-shell.js).
   // Step 1 of a tool guide is a centred summary (""), so a guide never shows fewer than 2 steps.
   var TOURS = {
-    home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="quick-send"]', ".ytour-btn"],
+    home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="campaigns"]', ".ytour-btn"],
     accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
     contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
     composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],

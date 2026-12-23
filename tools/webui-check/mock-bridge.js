@@ -80,6 +80,17 @@
       case "background.state": return window.__bg || { tray: false, startWithWindows: false, startRegistered: false, notify: false, trayVisible: false };
       case "background.save": { var b = Object.assign({ tray: false, startWithWindows: false, notify: false }, window.__bg || {}, payload); if (!b.tray) b.startWithWindows = false; b.startRegistered = b.startWithWindows; window.__bg = b; return b; }
       case "auto-reply.save": window.__saved = payload; rules.push({ index: rules.length, sender: payload.sender, type: payload.type, fallback: payload.fallback, active: true, messageCount: 1, message: payload.message, attachments: 0 }); return {};
+      case "open-tool": {
+        // Mirrors YajesForm.OpenToolSwitch: the app answers by sending { type: "navigate", route } to the page.
+        var routes = { GrabGroupMembers: "group-members", GrabActiveGroupMembers: "active-members", ContactListGrabber: "save-contacts", GrabChatList: "chat-export", PollReport: "poll-results",
+          AutoGroupJoiner: "group-joiner", GetWhatsAppGroupLinksfromweb: "group-links", GroupFinder: "group-finder", BulkGroupGenerator: "create-groups", BulkAddGroupMembers: "add-members",
+          GroupLinkVerify: "check-links", WhatsAppAutoreplyBot: "auto-reply", WhatsAppNumberFilter: "number-checker", WhatsAppWarmer: "warm-up", Scheduler: "schedules",
+          GoogleMagDataExtractor: "leads", WebsiteEmailMobileExtractor: "web-contacts", SocialMediaExtractor: "social-finder", GoogleContactCSVGenerator: "contact-csv",
+          WhatsAppWarmerGroup: "group-warm-up", AIReply: "ai-reply", BroadcastStudio: "broadcast", SavedNumbers: "saved-numbers", GoogleContactsSync: "google-sync",
+          MessageTemplates: "templates", SafetyCenter: "safety" };
+        if (routes[payload.id]) setTimeout(function () { push({ type: "navigate", route: routes[payload.id] }); }, 10);
+        return {};
+      }
       default: return {};
     }
   }
