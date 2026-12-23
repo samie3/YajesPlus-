@@ -136,6 +136,16 @@ jobs:
           if (Test-Path $bridge) { Get-Content $bridge -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
 
+      - name: Contacts store and Maps import tests (E.164 dedup, field mapping, preview, name choices, re-import adds nothing, history)
+        run: |
+          $failed = @()
+          $store = Join-Path $env:RUNNER_TEMP 'contact-store-tests.txt'
+          $env:CONTACT_STORE_TEST_REPORT = $store
+          dotnet run --project tools\tests\contact-store\contact-store-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { $failed += "contact store ($LASTEXITCODE)" }
+          if (Test-Path $store) { Get-Content $store -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
+
       - name: Check Web UI scripts
         run: |
           Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {

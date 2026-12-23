@@ -136,6 +136,10 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(GoogleText("Google is still working on the last request. Wait a moment.", "ما زالت Google تعالج الطلب السابق. انتظر لحظة."));
 		}
+		if (!GoogleConfig.Available)
+		{
+			throw new GoogleException(GoogleErrorKind.NotConfigured, GoogleArabic());
+		}
 		if (!Google.Connected)
 		{
 			throw new GoogleException(GoogleErrorKind.NotConnected, GoogleArabic());

@@ -493,44 +493,11 @@ public partial class YajesForm
 		}
 	}
 
+	// 1.0.24 (P1): E.164 dedup through the contacts store (YajesForm.LeadsImport.cs); "0501234567" and
+	// "966501234567" are one person now, and a saved name is never overwritten here.
 	private WebCommandResult AddMapsLeadsToContacts(JObject payload)
 	{
-		List<MapsPlaceRow> rows = MapsDb.QueryAllPlaces(payload.Value<string>("q") ?? "")
-			.Where(row => !string.IsNullOrWhiteSpace(row.Phone))
-			.ToList();
-		if (rows.Count == 0)
-		{
-			throw new InvalidOperationException(MapsJobRules.Text("There are no leads with phone numbers to add.", "لا توجد نتائج تحتوي على أرقام هواتف لإضافتها."));
-		}
-		HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		foreach (DataGridViewRow row in gridTargets.Rows)
-		{
-			if (!row.IsNewRow)
-			{
-				existing.Add(MapsDigits(Convert.ToString(row.Cells[0].Value)));
-			}
-		}
-		int added = 0;
-		int landlines = 0;
-		foreach (MapsPlaceRow lead in rows)
-		{
-			string digits = MapsDigits(lead.Phone);
-			if (digits.Length == 0 || !existing.Add(digits))
-			{
-				continue;
-			}
-			gridTargets.Rows.Add(lead.Phone.Replace("+", "").Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", ""), lead.Title);
-			added++;
-			string kind = MapsPhoneKind(lead.Phone);
-			if (kind == "landline" || kind == "service")
-			{
-				// 1.0.19: added as before; the page says how many are landlines or service numbers (likely no WhatsApp).
-				landlines++;
-			}
-		}
-		RefreshMainScreens();
-		PushWebState();
-		return new WebCommandResult { Data = new { added = added, landlines = landlines, count = ContactRowCount() } };
+		return LeadsImportDirect(payload);
 	}
 
 	private static string MapsPhoneKind(string phone)

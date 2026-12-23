@@ -494,40 +494,9 @@ public partial class YajesForm
 		}
 	}
 
+	// 1.0.24 (P1): same planner and store as the Maps import preview (E.164 dedup, saved names kept).
 	private WebCommandResult LeadsViewToContacts(JObject payload)
 	{
-		List<MapsPlaceRow> rows = LeadViewFiltered(payload["filter"] as JObject, out HashSet<string> _).Select(item => item.Row).Where(row => !string.IsNullOrWhiteSpace(row.Phone)).ToList();
-		if (rows.Count == 0)
-		{
-			throw new InvalidOperationException(MapsJobRules.Text("There are no leads with phone numbers to add.", "لا توجد نتائج تحتوي على أرقام هواتف لإضافتها."));
-		}
-		HashSet<string> existing = new HashSet<string>(ContactNumbersInGrid().Select(MapsDigits), StringComparer.OrdinalIgnoreCase);
-		int added = 0;
-		int landlines = 0;
-		SuspendMainRefresh();
-		try
-		{
-			foreach (MapsPlaceRow lead in rows)
-			{
-				string digits = MapsDigits(lead.Phone);
-				if (digits.Length == 0 || !existing.Add(digits))
-				{
-					continue;
-				}
-				gridTargets.Rows.Add(lead.Phone.Replace("+", "").Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", ""), lead.Title);
-				added++;
-				string kind = MapsPhoneKind(lead.Phone);
-				if (kind == "landline" || kind == "service")
-				{
-					landlines++;
-				}
-			}
-		}
-		finally
-		{
-			ResumeMainRefresh();
-		}
-		RefreshMainScreens();
-		return new WebCommandResult { Data = new { added, landlines, count = ContactRowCount() }, After = PushWebState };
+		return LeadsImportDirect(new JObject { ["filter"] = payload["filter"] as JObject ?? new JObject() });
 	}
 }

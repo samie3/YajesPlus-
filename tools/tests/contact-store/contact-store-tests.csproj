@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.24 (P1) tests for the central contacts store and the Maps -> contacts import (YajesPlus/Contacts/ContactStore.cs):
+       E.164 dedup of Saudi numbers (05 / 5 / 966 / +966 / 00966 / Arabic digits are one person), lead field mapping,
+       preview statuses (new / already there / conflict / not a phone / twice in the results), conflict choices,
+       idempotent re-import, import history, seeding from the old contacts list, opt-out kept.
+       Run: dotnet run -c Release (from this folder). Runs in CI ("Contacts store and Maps import tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Contacts/ContactStore.cs" Link="src/ContactStore.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+</Project>
