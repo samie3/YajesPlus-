@@ -19,7 +19,7 @@ Your data stays on your PC. Yajes Plus has no server of its own.
 
 ## Download
 
-Get the latest installer (`YajesPlus-<version>.msi`) from the [releases page](https://github.com/samie3/YajesPlus-/releases/latest). Installed copies update themselves from Settings › About.
+Get the latest installer (`YajesPlus-<version>.msi`) from the [releases page](https://github.com/samie3/YajesPlus-/releases/latest). Installed copies update themselves from Settings › About. Windows may warn because the app is not code-signed yet: see [Install on Windows](INSTALL-WINDOWS.html) for the safe steps and how to check the file.
 
 ## Help and policies
 

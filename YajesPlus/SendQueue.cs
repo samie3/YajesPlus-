@@ -39,7 +39,7 @@ internal sealed class SendQueue
 
 	private readonly string path;
 
-	public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "send-queue.db");
+	public static string DefaultPath => AppPaths.SendQueueFile;
 
 	private static SendQueue shared;
 

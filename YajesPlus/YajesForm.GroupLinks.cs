@@ -1228,7 +1228,7 @@ public partial class YajesForm
 			{
 				// A dedicated profile keeps Google cookies away from the WhatsApp WebView profile.
 				// Client hints are disabled so a rotated User-Agent is not contradicted by the real one.
-				string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2-GroupLinks");
+				string userData = AppPaths.WebView2Folder("WebView2-GroupLinks");
 				Directory.CreateDirectory(userData);
 				CoreWebView2EnvironmentOptions options = new CoreWebView2EnvironmentOptions("--disable-features=UserAgentClientHint");
 				groupLinksEnvironment = await CoreWebView2Environment.CreateAsync(null, userData, options);

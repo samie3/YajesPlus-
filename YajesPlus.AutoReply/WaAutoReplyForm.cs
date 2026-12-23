@@ -294,8 +294,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		gridRulesets.Columns[2].ReadOnly = true;
 		gridRulesets.Columns[3].ReadOnly = true;
 		string text = JsonConvert.SerializeObject(ruleTransactionModelList);
-		string folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-		string path = Path.Combine(folderPath, "WaAutoreplyRules.json");
+		string path = YajesPlus.AppPaths.AutoReplyRulesFile;
 		if (!File.Exists(path))
 		{
 			return;
@@ -1046,8 +1045,7 @@ public class WaAutoReplyForm : MyMaterialForm
 		try
 		{
 			string contents = JsonConvert.SerializeObject(ruleTransactionModelList);
-			string folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-			string path = Path.Combine(folderPath, "WaAutoreplyRules.json");
+			string path = YajesPlus.AppPaths.AutoReplyRulesFile;
 			if (!File.Exists(path))
 			{
 				File.Create(path).Close();

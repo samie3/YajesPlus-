@@ -1,5 +1,5 @@
 """Builds assets/db.db, the empty accounts/schedules database that Yajes Plus copies into
-%ProgramData%\\YajesPlus\\SysFiles on first start.
+%LOCALAPPDATA%\\YajesPlus\\Data\\SysFiles on first start (%ProgramData%\\YajesPlus\\SysFiles up to 1.0.21).
 
 The schema matches what ProjectCommon.dll (WASender.SqLiteBaseRepository) reads and writes:
 Sessions with the isDefault and proxy columns it would otherwise add on the fly, and schedules.

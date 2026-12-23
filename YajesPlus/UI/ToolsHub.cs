@@ -69,7 +69,7 @@ public sealed class ToolsHub : UserControl
 	{
 		BackColor = Theme.Canvas;
 		Font = Theme.BodyFont;
-		recentPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "recent-tools.txt");
+		recentPath = AppPaths.RecentToolsFile;
 		LoadRecent();
 
 		body.Dock = DockStyle.Fill;

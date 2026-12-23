@@ -64,7 +64,7 @@ internal static class WebUiAssets
 	public static string Folder => Path.Combine(AppContext.BaseDirectory, "WebUI");
 
 	/// <summary>The WebView2 profile shared by the workspace and the activation window.</summary>
-	public static string DefaultUserDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
+	public static string DefaultUserDataFolder => AppPaths.WebView2Folder();
 
 	private static Task<CoreWebView2Environment> prewarmed;
 

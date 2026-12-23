@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the 1.0.22 data move (%ProgramData%\YajesPlus -> %LocalAppData%\YajesPlus\Data): copy not move, atomic,
+       verified, deferred while a campaign is unfinished, fallback to the old folder on failure, sending queue untouched.
+       Run: dotnet run -c Release (from this folder). Runs in CI ("Data folder migration tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/DataMigration.cs" Link="src/DataMigration.cs" />
+    <Compile Include="../../../YajesPlus/AppPaths.cs" Link="src/AppPaths.cs" />
+    <Compile Include="../../../YajesPlus/SendQueue.cs" Link="src/SendQueue.cs" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+</Project>

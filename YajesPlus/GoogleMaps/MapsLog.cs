@@ -41,7 +41,7 @@ internal static class MapsLog
 	{
 		try
 		{
-			string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus");
+			string folder = AppPaths.LocalRoot;
 			Directory.CreateDirectory(folder);
 			File.AppendAllText(Path.Combine(folder, "maps-fallback.log"), line, Encoding.UTF8);
 		}

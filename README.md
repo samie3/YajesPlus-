@@ -33,7 +33,7 @@
 ## ⬇️ Install
 
 1. Download `YajesPlus-<version>.msi` from the [latest release](https://github.com/samie3/YajesPlus-/releases/latest) (or from [plus.yaajes.com](https://plus.yaajes.com/)).
-2. Double-click it. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. (The app is not digitally signed yet, so Windows warns.)
+2. Double-click it. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. (The app is not digitally signed yet, so Windows warns. Download it only from the two places above; how to check the file: [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md).)
 3. It installs for you only, no admin needed, and adds Desktop and Start menu shortcuts.
 4. Open Yajes Plus, enter your license key, then go to **Accounts** and scan the QR code with WhatsApp on your phone (**Settings → Linked devices**).
 
@@ -43,7 +43,7 @@
 
 - The app checks for a new version by itself shortly after it starts.
 - Or open **Settings → About → Check for updates**, then **Install update**. The app closes, updates and opens again.
-- Your contacts, messages, campaigns and settings stay as they are.
+- Your contacts, messages, campaigns and settings stay as they are. From 1.0.22 they live in `%LOCALAPPDATA%\YajesPlus\Data` (your Windows user only); the first start of 1.0.22 copies them from `C:\ProgramData\YajesPlus` and keeps that folder as a backup.
 - What changed in each version: [docs/release-notes](docs/release-notes/)
 
 ## 🔗 Works together
@@ -94,7 +94,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 ### ⬇️ التثبيت
 
 1. نزّل ملف `YajesPlus-<version>.msi` من [آخر إصدار](https://github.com/samie3/YajesPlus-/releases/latest) أو من [plus.yaajes.com](https://plus.yaajes.com/).
-2. افتحه. إذا ظهرت رسالة **«تم حماية الكمبيوتر بواسطة Windows»** اضغط **مزيد من المعلومات ← تشغيل على أي حال** (البرنامج غير موقّع رقميًا بعد).
+2. افتحه. إذا ظهرت رسالة **«تم حماية الكمبيوتر بواسطة Windows»** اضغط **مزيد من المعلومات ← تشغيل على أي حال** (البرنامج غير موقّع رقميًا بعد؛ نزّله فقط من المصدرين أعلاه، وطريقة التحقق من الملف في [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)).
 3. يُثبَّت لحسابك فقط بدون صلاحيات مدير، ويضيف اختصارًا على سطح المكتب وقائمة ابدأ.
 4. افتح البرنامج، أدخل مفتاح الترخيص، ثم من **الحسابات** امسح رمز QR بواتساب جوالك (**الإعدادات ← الأجهزة المرتبطة**).
 
@@ -127,7 +127,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-1.0.21-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.22-0b7265)
 
 Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -136,7 +136,7 @@ Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 - **Installer (recommended):** `YajesPlus-<version>.msi`. Installs for the current user without admin rights and adds Desktop and Start menu shortcuts.
 - **Portable:** `YajesPlus-<version>.zip`. Unzip the whole folder and run `YajesPlus.exe` from it.
 - Each release also has `SHA256SUMS.txt` and the `update.json` manifest used by in-app updates.
-- Requirements: Windows 10 or 11 with the WebView2 Evergreen Runtime (included with Windows 11). The build is not code-signed yet, so Windows SmartScreen may warn on first launch.
+- Requirements: Windows 10 or 11 with the WebView2 Evergreen Runtime (included with Windows 11). The build is not code-signed yet, so Windows SmartScreen may warn on first launch; [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md) (EN + AR) explains the warning, the official download places and how to check the file against `SHA256SUMS.txt`. The MSI carries the publisher (Yajes), icon, description and support / update links that Windows shows in Settings › Apps.
 
 ### Features in detail
 
@@ -169,8 +169,8 @@ The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.21 -EngineId 1.30.1-1248
-wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.21.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.22 -EngineId 1.30.1-1248
+wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.22.msi -arch x86
 ```
 
 The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, Google Maps engine zip, checksums and update manifest as artifacts.
@@ -187,7 +187,7 @@ The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of thi
 | `Installer/` | WiX source generator for the per-user MSI. |
 | `tools/gosom/` | Scripts that build and pack the Google Maps engine download. |
 
-App data lives in `C:\ProgramData\YajesPlus`. Most exports are saved to `Documents\Yajes Plus\Exports`.
+App data lives in `%LOCALAPPDATA%\YajesPlus\Data` (per Windows user, since 1.0.22; up to 1.0.21 it was `C:\ProgramData\YajesPlus`, which the first start of 1.0.22 copies and keeps as a backup). Paths are defined in `YajesPlus/AppPaths.cs`. Most exports are saved to `Documents\Yajes Plus\Exports`.
 
 ### Notes
 
