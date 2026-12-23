@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.23 (P0.6) tests for the multi-number campaign engine: account rotation (AccountRotation), Pause / Resume /
+       Stop that act at once (RunControl), the 14-day cooldown and the daily limit per number (SendLedger), the
+       account status rules (never a false "connected", health, recovery) and the queue's per-account results and
+       idempotent claim (SendQueue). Nothing here talks to WhatsApp. Run: dotnet run -c Release (from this folder).
+       Runs in CI ("Campaign engine tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Sending/AccountRotation.cs" Link="src/AccountRotation.cs" />
+    <Compile Include="../../../YajesPlus/Sending/RunControl.cs" Link="src/RunControl.cs" />
+    <Compile Include="../../../YajesPlus/Sending/SendLedger.cs" Link="src/SendLedger.cs" />
+    <Compile Include="../../../YajesPlus/Accounts/AccountStatus.cs" Link="src/AccountStatus.cs" />
+    <Compile Include="../../../YajesPlus/WaReadiness.cs" Link="src/WaReadiness.cs" />
+    <Compile Include="../../../YajesPlus/SendQueue.cs" Link="src/SendQueue.cs" />
+    <Compile Include="../../../YajesPlus/AppPaths.cs" Link="src/AppPaths.cs" />
+    <Compile Include="../../../YajesPlus/DataMigration.cs" Link="src/DataMigration.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+</Project>

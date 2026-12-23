@@ -13,7 +13,7 @@ namespace YajesPlus;
 /// Every wait in a run goes through <see cref="WaitAsync"/> (UI thread) or <see cref="Wait"/> (worker thread): it
 /// sleeps in short slices, stops counting while paused (the remaining time is kept, not restarted), and returns false as
 /// soon as the run is stopped. An extra hold (the Safety Center's "Pause all sending") holds the run the same way as
-/// Pause, without marking anyone as skipped. Pure logic, unit tested (tools/tests/send-queue).
+/// Pause, without marking anyone as skipped. Pure logic, unit tested (tools/tests/campaign-engine).
 /// </summary>
 internal sealed class RunControl
 {

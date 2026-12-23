@@ -29,7 +29,7 @@ internal sealed class RotationAccount
 
 /// <summary>
 /// 1.0.23: which account sends to the next recipient of a multi-number campaign. Pure logic, unit tested
-/// (tools/tests/send-queue).
+/// (tools/tests/campaign-engine).
 ///
 /// The campaign's plan (switch every N recipients, least used first) gives each recipient a planned sender. At send
 /// time the planned sender is used when it is ready and still has daily capacity. Otherwise the recipient goes to the

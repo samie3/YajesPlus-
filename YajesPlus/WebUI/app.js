@@ -2557,6 +2557,7 @@ ${parts.editor}${parts.side}
         <div class="account-copy"><strong><span class="truncate">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>${account.proxy ? `<small>${esc(t("accounts.proxy"))}: <bdi dir="ltr">${esc(account.proxy)}</bdi></small>` : ""}</div>
         <span class="cc-chips">${ccAccountChips(account, true)}</span>
         <div class="account-actions">
+          ${window.YAJES.accounts && window.YAJES.accounts.connectButtonHtml ? window.YAJES.accounts.connectButtonHtml(account) : ""}
           ${account.isDefault ? "" : `<button class="icon-button" data-action="set-default-account" data-account-id="${esc(account.id || "")}" title="${esc(t("accounts.setDefault"))}" aria-label="${esc(t("accounts.setDefault"))}">${icon("star")}</button>`}
           <button class="icon-button" data-action="account-proxy" data-account-session="${esc(account.sessionId || "")}" data-account-name="${esc(name)}" title="${esc(t("accounts.proxyTitle"))}" aria-label="${esc(t("accounts.proxyTitle"))}">${icon("server")}</button>
           <button class="icon-button" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}" aria-label="${esc(t("accounts.openSession"))}">${icon("external")}</button>
@@ -2578,7 +2579,7 @@ ${parts.editor}${parts.side}
           ? `<button class="button secondary small" data-action="open-browser">${icon("external")}${esc(t("contacts.openWhatsApp"))}</button>`
           : `<button class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`}
       </div>
-      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}</div>
+      <div class="section-heading"><h2>${esc(t("accounts.list"))}${list.length ? tip(t("accounts.intro")) : ""}</h2>${list.length ? ccChip("muted", "", list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) })) : ""}${window.YAJES.accounts && window.YAJES.accounts.connectAllHtml ? window.YAJES.accounts.connectAllHtml() : ""}</div>
       ${body}
       <div class="cc-tiles">
         <button type="button" class="cc-tile" data-route="warm-up"><span class="cc-link-icon">${icon("flame")}</span><span class="cc-link-copy"><strong>${esc(t("cc.warm.accounts"))}</strong><small>${esc(t("cc.tile.warm"))}</small></span>${icon("chevron")}</button>

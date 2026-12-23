@@ -126,7 +126,50 @@
     });
   });
 
+  // 1.0.23 (P0.6 audit): Connect WhatsApp for one account (accounts.connect) or every saved account (accounts.connect-all)
+  // from the Accounts page. The answer only means "started": the row then follows the real status (connecting ->
+  // connected / scan the QR code), so nothing claims a connection that was not confirmed.
+  function connectButtonHtml(account) {
+    var u = ui();
+    var esc = u.esc || function (v) { return String(v == null ? "" : v); };
+    var t = u.t || function (k) { return k; };
+    var live = find(account && (account.id || account.sessionId)) || find(account && account.sessionId);
+    if (!live || live.status === "connected" || (live.started && live.status === "connecting")) return "";
+    var label = live.status === "logged-out" ? t("acc.showQr") : t("acc.connect");
+    return '<button type="button" class="button secondary small" data-p0-acc-action="' + (live.status === "logged-out" && live.started ? "show" : "connect") + '" data-p0-acc-id="' + esc(live.id) + '">' + esc(label) + "</button>";
+  }
+
+  function connectAllHtml() {
+    var u = ui();
+    var esc = u.esc || function (v) { return String(v == null ? "" : v); };
+    var t = u.t || function (k) { return k; };
+    var list = store.list || [];
+    if (list.length < 2 || !list.some(function (a) { return !a.started; })) return "";
+    return '<button type="button" class="button secondary small" data-p0-acc-action="connect-all">' + esc(t("acc.connectAll")) + "</button>";
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target && event.target.closest && event.target.closest("[data-p0-acc-action]");
+    if (!button) return;
+    event.preventDefault();
+    var u = ui();
+    var action = button.getAttribute("data-p0-acc-action");
+    var id = button.getAttribute("data-p0-acc-id") || "";
+    var command = action === "connect-all" ? "accounts.connect-all" : action === "show" ? "accounts.show" : "accounts.connect";
+    if (!u.bridge) return;
+    button.disabled = true;
+    u.bridge.send(command, id ? { id: id } : {}).then(function () {
+      if (u.toast && action !== "show") u.toast(u.t(action === "connect-all" ? "acc.connectingAll" : "acc.connecting"), "info");
+      load();
+    }).catch(function (error) {
+      button.disabled = false;
+      if (u.toast) u.toast((error && error.message) || u.t("toast.error"), "error");
+    });
+  }, true);
+
   YAJES.accounts = {
+    connectButtonHtml: connectButtonHtml,
+    connectAllHtml: connectAllHtml,
     pickerHtml: pickerHtml,
     use: function (kind) { return store.use[kind] || ""; },
     list: function () { if (!store.list) load(); return store.list || []; },

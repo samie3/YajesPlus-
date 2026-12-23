@@ -116,6 +116,26 @@ jobs:
           if (Test-Path $readiness) { Get-Content $readiness -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($code -ne 0) { throw "wa-readiness tests failed ($code)" }
 
+      - name: Campaign engine, scheduler and bridge command tests (rotation, pause/stop, cooldown, daily cap, schedules, every button's command)
+        run: |
+          $failed = @()
+          $engine = Join-Path $env:RUNNER_TEMP 'campaign-engine-tests.txt'
+          $env:CAMPAIGN_ENGINE_TEST_REPORT = $engine
+          dotnet run --project tools\tests\campaign-engine\campaign-engine-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { $failed += "campaign engine ($LASTEXITCODE)" }
+          if (Test-Path $engine) { Get-Content $engine -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          $scheduler = Join-Path $env:RUNNER_TEMP 'scheduler-tests.txt'
+          $env:SCHEDULER_TEST_REPORT = $scheduler
+          dotnet run --project tools\tests\scheduler\scheduler-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { $failed += "scheduler ($LASTEXITCODE)" }
+          if (Test-Path $scheduler) { Get-Content $scheduler -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          $bridge = Join-Path $env:RUNNER_TEMP 'bridge-commands-tests.txt'
+          $env:BRIDGE_TEST_REPORT = $bridge
+          node tools\tests\bridge-commands\bridge-commands.test.js
+          if ($LASTEXITCODE -ne 0) { $failed += "bridge commands ($LASTEXITCODE)" }
+          if (Test-Path $bridge) { Get-Content $bridge -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
+
       - name: Check Web UI scripts
         run: |
           Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {

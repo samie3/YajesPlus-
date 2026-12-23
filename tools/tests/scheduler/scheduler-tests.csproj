@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.23 (P0.4) tests for the app's own schedule table (YajesPlus/Scheduling/ScheduleBook.cs) and the Background
+       settings (BackgroundOptions.cs): started once (also across a restart), catch-up for schedules due while the app
+       was closed, a busy app starts the due schedule later instead of losing it, time zones and repeats (also across
+       daylight saving), notifications never required. Run: dotnet run -c Release (from this folder). Runs in CI
+       ("Campaign engine tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Scheduling/ScheduleBook.cs" Link="src/ScheduleBook.cs" />
+    <Compile Include="../../../YajesPlus/Scheduling/BackgroundOptions.cs" Link="src/BackgroundOptions.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

@@ -8,7 +8,7 @@ namespace YajesPlus;
 /// <summary>
 /// 1.0.23: the Safety Center's send history (send-history.json) rules that every sending path shares: the 14-day
 /// cooldown per recipient and the daily limit per WhatsApp number. Pure logic over the JSON, unit tested
-/// (tools/tests/send-queue).
+/// (tools/tests/campaign-engine).
 ///
 /// - A recipient enters cooldown only when a message was confirmed sent (before 1.0.23 it was written before the send,
 ///   so a failed number was blocked for 14 days).

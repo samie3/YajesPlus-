@@ -17,7 +17,7 @@ internal enum AccountStatus
 }
 
 /// <summary>What the registry knows about one account. Plain data, no WinForms, so the rules are unit tested
-/// (tools/tests/accounts).</summary>
+/// (tools/tests/campaign-engine).</summary>
 internal sealed class AccountState
 {
 	public string Id = "";
