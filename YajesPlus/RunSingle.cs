@@ -2223,20 +2223,48 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	List<CampaignRunAccount> ICampaignRunEngine.Accounts()
 	{
 		List<CampaignRunAccount> list = new List<CampaignRunAccount>();
+		Dictionary<string, AccountProgress> progress = AccountProgressCached();
 		foreach (RotationAccount account in rotation)
 		{
 			AccountState live = WhatsAppAccounts.StateOf(account.Id);
+			progress.TryGetValue(account.Id, out AccountProgress done);
 			list.Add(new CampaignRunAccount
 			{
 				Id = account.Id,
 				Name = account.Name,
 				Number = live?.Number ?? "",
 				Status = live != null ? live.StatusName : "",
-				Sent = account.Used,
-				RemainingToday = account.Remaining == int.MaxValue ? -1 : account.Remaining
+				Sent = Math.Max(account.Used, done?.Sent ?? 0),
+				RemainingToday = account.Remaining == int.MaxValue ? -1 : account.Remaining,
+				Failed = done?.Failed ?? 0,
+				Delivered = done != null && done.Tracked > 0 ? done.Delivered : -1,
+				Read = done != null && done.Tracked > 0 ? done.Read : -1
 			});
 		}
 		return list;
+	}
+
+	private DateTime accountProgressAt = DateTime.MinValue;
+
+	private Dictionary<string, AccountProgress> accountProgress = new Dictionary<string, AccountProgress>(StringComparer.Ordinal);
+
+	/// <summary>1.0.23: per-account sent / failed / delivered / read from the queue, read at most every 4 seconds.</summary>
+	private Dictionary<string, AccountProgress> AccountProgressCached()
+	{
+		if (rotation.Count == 0 || DateTime.UtcNow - accountProgressAt < TimeSpan.FromSeconds(4))
+		{
+			return accountProgress;
+		}
+		accountProgressAt = DateTime.UtcNow;
+		try
+		{
+			accountProgress = SendQueue.Shared.ProgressByAccount(QueueId, runMonitor?.Id);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("CampaignRun.AccountProgress", ex);
+		}
+		return accountProgress;
 	}
 
 	/// <summary>1.0.23: which account sends to this recipient. The planned one (switch every N) when it is confirmed

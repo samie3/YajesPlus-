@@ -19,11 +19,22 @@
     store.loading = true;
     bridge.send("accounts.state", {}).then(function (data) {
       store.loading = false;
-      store.list = Array.isArray(data && data.accounts) ? data.accounts : [];
+      var list = Array.isArray(data && data.accounts) ? data.accounts : [];
+      var before = signature(store.list);
+      store.list = list;
       if (data && data.dailyCap) store.dailyCap = data.dailyCap;
       if (data && data.use) store.use = data.use;
-      emit();
+      // Pages re-render only when something they show changed (not for every new check time).
+      if (before !== signature(list)) emit();
     }).catch(function () { store.loading = false; });
+  }
+
+  function signature(list) {
+    if (!list) return "";
+    return JSON.stringify(list.map(function (a) {
+      var age = a.checkedAt ? (Date.now() - Date.parse(a.checkedAt)) / 1000 : -1;
+      return [a.id, a.sessionId, a.name, a.isDefault, a.status, a.detail, a.number, a.profileName, a.started, a.remainingToday, a.health, a.recoveries, a.started && age > 60];
+    }));
   }
 
   window.addEventListener("yajes:accounts", function (event) {
@@ -54,10 +65,25 @@
     var bits = '<span class="p0-acc-status p0-' + esc(status) + '" title="' + esc(detail) + '"><span class="p0-dot" aria-hidden="true"></span>' + esc(t("acc.status." + status)) + "</span>";
     if (account.number) bits += '<span class="p0-acc-number" dir="ltr">+' + esc(account.number) + "</span>";
     if (account.profileName) bits += '<span class="p0-acc-profile" dir="auto">' + esc(account.profileName) + "</span>";
+    // 1.0.23: connection health. The age of the last check is worked out here, so a check that stopped shows as out of
+    // date even when no new event came.
+    var age = account.checkedAt ? Math.max(0, Math.round((Date.now() - Date.parse(account.checkedAt)) / 1000)) : -1;
+    var health = account.health || "";
+    if (account.started && age > 60 && health !== "idle") health = "stale";
+    if (health === "stale") bits += '<span class="p0-acc-health" title="' + esc(t("acc.health.checked", { time: ago(age) })) + '">' + esc(t("acc.health.stale", { time: ago(age) })) + "</span>";
+    else if (health === "failing") bits += '<span class="p0-acc-health">' + esc(t("acc.health.failing")) + "</span>";
+    else if (health === "recovering" && account.recoveries) bits += '<span class="p0-acc-health">' + esc(t("acc.health.recovering", { count: (u.num || String)(account.recoveries) })) + "</span>";
     if (typeof account.remainingToday === "number" && account.remainingToday >= 0) {
       bits += '<span class="p0-acc-cap">' + esc(account.remainingToday > 0 ? t("acc.remaining", { count: (u.num || String)(account.remainingToday) }) : t("acc.remainingNone")) + "</span>";
     }
     return '<span class="p0-acc">' + bits + "</span>";
+  }
+
+  function ago(seconds) {
+    if (seconds < 0) return "—";
+    if (seconds < 90) return seconds + "s";
+    if (seconds < 5400) return Math.round(seconds / 60) + "m";
+    return Math.round(seconds / 3600) + "h";
   }
 
   // Which account a single-account module uses (kind: "autoReply", "sync", "broadcast"). Shown only with 2+ accounts.
@@ -119,4 +145,7 @@
   };
 
   setTimeout(load, 800);
+  // 1.0.23: background sync of the account list every 20 s while the window is visible (one request at a time; the
+  // live "accounts" event still brings every change at once).
+  setInterval(function () { if (!document.hidden && store.list) load(); }, 20000);
 })();

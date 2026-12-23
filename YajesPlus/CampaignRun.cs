@@ -97,6 +97,14 @@ internal sealed class CampaignRunAccount
 	public int Sent;
 
 	public int RemainingToday;
+
+	/// <summary>Failed from this account in this campaign (queue).</summary>
+	public int Failed;
+
+	/// <summary>Delivered / read ticks of what this account sent; -1 when ticks are not followed for it.</summary>
+	public int Delivered = -1;
+
+	public int Read = -1;
 }
 
 internal sealed class CampaignRunTarget

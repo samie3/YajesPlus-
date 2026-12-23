@@ -62,6 +62,7 @@
     "activeMembers.selected": "Selected",
     "activeMembers.exportHint": "One row per contact with the number of messages.",
     "activeMembers.clearBlocked": "Stop the running extraction before clearing.",
+    "activeMembers.cleared": "Results cleared",
     "activeMembers.pausedTitle": "WhatsApp disconnected",
     "activeMembers.pausedBody": "The extraction is paused. Reconnect WhatsApp and it continues automatically.",
     "activeMembers.progressGroup": "Group: {name}",
@@ -132,6 +133,7 @@
     "activeMembers.selected": "محددة",
     "activeMembers.exportHint": "صف واحد لكل جهة اتصال مع عدد الرسائل.",
     "activeMembers.clearBlocked": "أوقف الاستخراج الجاري قبل المسح.",
+    "activeMembers.cleared": "تم مسح النتائج",
     "activeMembers.pausedTitle": "انقطع اتصال واتساب",
     "activeMembers.pausedBody": "تم إيقاف الاستخراج مؤقتًا. أعد ربط واتساب وسيكمل تلقائيًا.",
     "activeMembers.progressGroup": "المجموعة: {name}",
@@ -525,14 +527,15 @@
     ui.showModal(ui.t("activeMembers.clearTitle"), ui.t("activeMembers.clearBody"), [
       { label: ui.t("common.cancel") },
       {
-        label: ui.t("common.clear"), kind: "primary", onClick: function () {
-          ui.bridge.send("active-members-clear", {}, 15000).then(function (data) {
+        label: ui.t("common.clear"), kind: "danger", onClick: function () {
+          ui.bridge.send("active-members.clear", {}, 15000).then(function (data) {
             applySnapshot(data);
             am.members = [];
             am.totalMembers = 0;
             am.totalEntries = 0;
             am.truncated = false;
             am.exportedPath = "";
+            ui.toast(ui.t("activeMembers.cleared"), "success");
             if (onPage()) ui.render();
           }).catch(function (error) {
             ui.toast(error.message || ui.t("toast.error"), "error");
@@ -547,7 +550,7 @@
       ui.toast(ui.t("activeMembers.exportEmpty"), "warning");
       return;
     }
-    ui.bridge.send("active-members-export", {}, 120000).then(function (data) {
+    ui.bridge.send("active-members.export", {}, 120000).then(function (data) {
       if (!data || data.cancelled || !data.path) return;
       am.exportedPath = data.path;
       ui.toast(ui.t("activeMembers.exported", { count: ui.num(data.exported), path: data.path }), "success");

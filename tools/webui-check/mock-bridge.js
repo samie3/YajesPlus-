@@ -61,7 +61,7 @@
       case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
       case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
       case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };
-      case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240 }, { id: "l2", name: "VIP", count: 86 }], last: null, total: all.length };
+      case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240, phones: [] }, { id: "l2", name: "VIP", count: 86, phones: [] }], last: null, total: all.length, contacts: all.slice(0, 1200).map(function (c) { return { name: c.name, phone: c.phone }; }) };
       case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0]; }), lists: [] };
       case "views.list": return { views: [] };
       case "maps-state": return { state: { engine: { available: true, ready: true }, jobs: [{ id: "j1", name: "عيادات أسنان - مكة", queries: "عيادات أسنان في مكة", places: 215, lastRun: new Date().toISOString() }], stats: { places: 215, jobs: 1, runs: 1 } } };

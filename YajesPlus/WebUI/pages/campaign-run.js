@@ -400,8 +400,11 @@
     var live = window.YAJES.accounts;
     return '<div class="cr20-card p0-run-accounts" style="grid-column:1/-1">' + list.map(function (a) {
       var state = (live && live.find(a.id)) || { status: a.status, number: a.number, remainingToday: a.remainingToday };
-      return '<div class="p0-run-account"><strong dir="auto">' + esc(a.name || a.id) + "</strong> " + (live ? live.statusHtml(state) : "") +
-        ' <span class="p0-acc-cap">' + esc(t("acc.sentRun", { count: num(a.sent || 0) })) + "</span></div>";
+      // 1.0.23: sent, delivered (WhatsApp's ticks, when followed) and failed per sending account.
+      var bits = '<span class="p0-acc-cap">' + esc(t("acc.sentRun", { count: num(a.sent || 0) })) + "</span>";
+      if (typeof a.delivered === "number" && a.delivered >= 0) bits += ' <span class="p0-acc-cap p0-acc-delivered">' + esc(t("acc.deliveredRun", { count: num(a.delivered) })) + "</span>";
+      if (a.failed) bits += ' <span class="p0-acc-cap p0-acc-failed">' + esc(t("acc.failedRun", { count: num(a.failed) })) + "</span>";
+      return '<div class="p0-run-account"><strong dir="auto">' + esc(a.name || a.id) + "</strong> " + (live ? live.statusHtml(state) : "") + " " + bits + "</div>";
     }).join("") + "</div>";
   }
 

@@ -25,6 +25,12 @@
       "ap.none": "Choose all contacts, a list, or pick contacts.",
       "ap.search": "Search name or number",
       "ap.selectShown": "Select shown",
+      "ap.selectShownCount": "Select the {count} shown",
+      "ap.selectAll": "Select all",
+      "ap.deselectAll": "Deselect all",
+      "ap.pickedOf": "{count} of {total} selected",
+      "ap.moreHidden": "{count} more: search to narrow the list",
+      "ap.noMatch": "No contact matches the search.",
       "ap.clearPicked": "Clear",
       "ap.done": "Done",
       "ap.picked": "{count} picked",
@@ -47,6 +53,12 @@
       "ap.none": "اختر كل جهات الاتصال أو قائمة أو جهات محددة.",
       "ap.search": "ابحث بالاسم أو الرقم",
       "ap.selectShown": "تحديد الظاهر",
+      "ap.selectShownCount": "تحديد الظاهر ({count})",
+      "ap.selectAll": "تحديد الكل",
+      "ap.deselectAll": "إلغاء تحديد الكل",
+      "ap.pickedOf": "تم تحديد {count} من {total}",
+      "ap.moreHidden": "{count} أخرى: ابحث لتضييق القائمة",
+      "ap.noMatch": "لا توجد جهة تطابق البحث.",
       "ap.clearPicked": "مسح",
       "ap.done": "تم",
       "ap.picked": "تم اختيار {count}",
@@ -176,23 +188,32 @@
         "</span></div></div>";
   }
 
+  // 1.0.23 (P0.5): a wide dialog with a scrolling list and a footer that stays visible (Cancel / Done), Select all (every
+  // contact), Select shown (the search results), Deselect all, and "n of total selected". Cancel (or Esc / the close
+  // button) discards every change made in the dialog; only Done applies it.
   function openPicker() {
     var contacts = (ap.data && ap.data.contacts) || [];
     var picked = {};
     ap.sel.add.forEach(function (phone) { picked[key(phone)] = phone; });
     var body = ui.showModal(t("ap.pick"), "", [
+      { label: t("common.cancel") },
       { label: t("ap.done"), kind: "primary", onClick: function () {
         if (ap.sel.mode === "all") ap.sel = { mode: "pick", lists: [], add: [], remove: [] };
         ap.sel.add = Object.keys(picked).map(function (k) { return picked[k]; });
         ap.sel.remove = [];
         changed();
       } }
-    ]);
-    body.innerHTML = '<div class="ap-picker"><div class="ap-picker-bar"><input type="search" class="select" id="ap-search" dir="auto" placeholder="' + esc(t("ap.search")) + '">' +
-      '<button type="button" class="button ghost small" data-ap-pick="shown">' + esc(t("ap.selectShown")) + "</button>" +
-      '<button type="button" class="button ghost small" data-ap-pick="clear">' + esc(t("ap.clearPicked")) + "</button></div>" +
-      '<div class="ap-picker-count" id="ap-picked"></div><div class="ap-picker-list" id="ap-list"></div></div>';
+    ], { wide: true });
+    var modal = body && body.closest ? body.closest(".modal") : null;
+    if (modal) modal.classList.add("p0-wide-modal");
+    body.innerHTML = '<div class="ap-picker"><div class="ap-picker-bar"><input type="search" class="select" id="ap-search" dir="auto" placeholder="' + esc(t("ap.search")) + '" aria-label="' + esc(t("ap.search")) + '">' +
+      '<span class="ap-picker-actions">' +
+      '<button type="button" class="button ghost small" data-ap-pick="all">' + esc(t("ap.selectAll")) + "</button>" +
+      '<button type="button" class="button ghost small" data-ap-pick="shown" hidden style="display:none">' + esc(t("ap.selectShown")) + "</button>" +
+      '<button type="button" class="button ghost small" data-ap-pick="clear">' + esc(t("ap.deselectAll")) + "</button></span></div>" +
+      '<div class="ap-picker-count" id="ap-picked" aria-live="polite"></div><div class="ap-picker-list" id="ap-list"></div></div>';
     var list = body.querySelector("#ap-list"), search = body.querySelector("#ap-search"), countEl = body.querySelector("#ap-picked");
+    var shownButton = body.querySelector('[data-ap-pick="shown"]');
     var LIMIT = 400;
     function shown() {
       var q = (search.value || "").trim().toLowerCase(), qd = key(q);
@@ -201,26 +222,37 @@
         return String(c.name || "").toLowerCase().indexOf(q) >= 0 || (qd && key(c.phone).indexOf(qd) >= 0);
       });
     }
+    function paintCount() {
+      countEl.textContent = t("ap.pickedOf", { count: num(Object.keys(picked).length), total: num(contacts.length) });
+    }
     function paint() {
       var rows = shown();
+      var filtered = !!(search.value || "").trim();
+      if (shownButton) {
+        shownButton.hidden = !filtered;
+        shownButton.style.display = filtered ? "" : "none";
+        shownButton.textContent = t("ap.selectShownCount", { count: num(rows.length) });
+      }
       list.innerHTML = rows.slice(0, LIMIT).map(function (c) {
         var k = key(c.phone);
         return '<label class="check-row ap-pick-row"><input type="checkbox" data-ap-phone="' + esc(c.phone) + '"' + (picked[k] ? " checked" : "") + '><span><bdi dir="auto">' + esc(c.name || c.phone) + '</bdi><small dir="ltr">' + esc(c.phone) + "</small></span></label>";
-      }).join("") + (rows.length > LIMIT ? '<div class="subtle">+' + esc(num(rows.length - LIMIT)) + "</div>" : "");
-      countEl.textContent = t("ap.picked", { count: num(Object.keys(picked).length) });
+      }).join("") + (rows.length > LIMIT ? '<div class="subtle">' + esc(t("ap.moreHidden", { count: num(rows.length - LIMIT) })) + "</div>" : "") +
+        (rows.length ? "" : '<div class="empty-inline">' + esc(t("ap.noMatch")) + "</div>");
+      paintCount();
     }
     search.addEventListener("input", paint);
     body.addEventListener("change", function (event) {
       var phone = event.target && event.target.getAttribute("data-ap-phone");
       if (phone === null || phone === undefined) return;
       if (event.target.checked) picked[key(phone)] = phone; else delete picked[key(phone)];
-      countEl.textContent = t("ap.picked", { count: num(Object.keys(picked).length) });
+      paintCount();
     });
     body.addEventListener("click", function (event) {
       var b = event.target.closest && event.target.closest("[data-ap-pick]");
       if (!b) return;
-      if (b.getAttribute("data-ap-pick") === "clear") picked = {};
-      else shown().forEach(function (c) { picked[key(c.phone)] = c.phone; });
+      var what = b.getAttribute("data-ap-pick");
+      if (what === "clear") picked = {};
+      else (what === "all" ? contacts : shown()).forEach(function (c) { var k = key(c.phone); if (k) picked[k] = c.phone; });
       paint();
     });
     paint();

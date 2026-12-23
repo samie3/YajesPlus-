@@ -51,6 +51,12 @@ internal sealed class AccountState
 	/// <summary>When the account was last looked at (UTC).</summary>
 	public DateTime CheckedAt = DateTime.MinValue;
 
+	/// <summary>1.0.23: status checks in a row that threw (the page navigating, WebView2 busy). Reset by a good check.</summary>
+	public int ProbeFailures;
+
+	/// <summary>1.0.23: times the registry reloaded this account's page to recover it (WhatsApp keeps the session).</summary>
+	public int Recoveries;
+
 	public string StatusName => AccountStatusRules.Name(Status);
 }
 
@@ -85,6 +91,59 @@ internal static class AccountStatusRules
 		}
 	}
 
+	/// <summary>Seconds without a status check after which a started account's status is shown as out of date.</summary>
+	public const int StaleSeconds = 60;
+
+	/// <summary>Failed status checks in a row after which the account is reported as an error (and recovered).</summary>
+	public const int MaxProbeFailures = 3;
+
+	/// <summary>1.0.23 connection health for the pages: "good" (connected, checked recently), "idle" (not started),
+	/// "action" (needs the user: QR code, open in another window), "failing" (checks keep failing, being retried),
+	/// "recovering" (not responding, its page was reloaded), "stale" (no check for a while), "working" (connecting).</summary>
+	public static string Health(AccountState state, DateTime now)
+	{
+		if (state == null || !state.Started)
+		{
+			return "idle";
+		}
+		if (state.ProbeFailures >= MaxProbeFailures)
+		{
+			return "failing";
+		}
+		if (state.CheckedAt != DateTime.MinValue && (now - state.CheckedAt).TotalSeconds > StaleSeconds)
+		{
+			return "stale";
+		}
+		switch (state.Status)
+		{
+		case AccountStatus.Connected:
+			return "good";
+		case AccountStatus.LoggedOut:
+			return "action";
+		case AccountStatus.Error:
+			return state.Detail == "not responding" ? "recovering" : "action";
+		default:
+			return "working";
+		}
+	}
+
+	/// <summary>A status check threw. After <see cref="MaxProbeFailures"/> in a row the account is no longer shown as
+	/// connected (never a false "connected"); the registry keeps checking and recovers it. Returns true when the status
+	/// changed.</summary>
+	public static bool ProbeFailed(AccountState state, DateTime now)
+	{
+		state.ProbeFailures++;
+		state.CheckedAt = now;
+		if (state.ProbeFailures >= MaxProbeFailures && state.Status == AccountStatus.Connected)
+		{
+			Set(state, AccountStatus.Error, "not responding", now);
+			state.Number = "";
+			state.ProfileName = "";
+			return true;
+		}
+		return false;
+	}
+
 	/// <summary>Only a confirmed sign-in can send.</summary>
 	public static bool CanSend(AccountStatus status)
 	{
@@ -105,6 +164,7 @@ internal static class AccountStatusRules
 		AccountStatus before = state.Status;
 		string beforeDetail = state.Detail;
 		state.CheckedAt = now;
+		state.ProbeFailures = 0;
 		if (!state.Started)
 		{
 			Initial(state, now);

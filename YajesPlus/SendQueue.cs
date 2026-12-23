@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace YajesPlus;
 
@@ -179,6 +180,57 @@ CREATE INDEX IF NOT EXISTS acks_campaign ON acks (campaign_id, target);");
 		while (reader.Read())
 		{
 			map[reader.GetString(0)] = new[] { reader.IsDBNull(1) ? 0 : reader.GetInt32(1), reader.IsDBNull(2) ? 0 : reader.GetInt32(2) };
+		}
+		return map;
+	}
+
+	/// <summary>1.0.23: per sending account of a campaign: sent, failed, delivered and read (ticks are kept per
+	/// recipient under the run's own id, <paramref name="ackCampaignId"/>, which differs from the queue id after a
+	/// resume). Pending recipients have no account yet (the sender is chosen at send time), so pending is per campaign.</summary>
+	public Dictionary<string, AccountProgress> ProgressByAccount(string campaignId, string ackCampaignId)
+	{
+		Dictionary<string, AccountProgress> map = new Dictionary<string, AccountProgress>(StringComparer.Ordinal);
+		Dictionary<string, int> ticks = new Dictionary<string, int>(StringComparer.Ordinal);
+		foreach (string id in new[] { campaignId, ackCampaignId }.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.Ordinal))
+		{
+			foreach (KeyValuePair<string, int> pair in AcksByTarget(id))
+			{
+				ticks[pair.Key] = ticks.TryGetValue(pair.Key, out int best) ? Math.Max(best, pair.Value) : pair.Value;
+			}
+		}
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT account, target, state FROM items WHERE campaign_id = @p0 AND account <> ''", connection);
+		command.Parameters.AddWithValue("@p0", campaignId ?? "");
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			string account = reader.GetString(0);
+			if (!map.TryGetValue(account, out AccountProgress progress))
+			{
+				progress = new AccountProgress();
+				map[account] = progress;
+			}
+			string state = reader.GetString(2);
+			if (state == Sent)
+			{
+				progress.Sent++;
+				if (ticks.TryGetValue(AckTarget(reader.GetString(1)), out int tick))
+				{
+					progress.Tracked++;
+					if (tick >= 2)
+					{
+						progress.Delivered++;
+					}
+					if (tick >= 3)
+					{
+						progress.Read++;
+					}
+				}
+			}
+			else if (state == Failed || state == Interrupted)
+			{
+				progress.Failed++;
+			}
 		}
 		return map;
 	}
@@ -479,6 +531,21 @@ GROUP BY campaign_id", connection);
 		Execute(connection, transaction, "DELETE FROM acks WHERE sent_at < @p0", ackCutoff);
 		transaction.Commit();
 	}
+}
+
+/// <summary>1.0.23: one sending account's results in a campaign.</summary>
+internal sealed class AccountProgress
+{
+	public int Sent;
+
+	public int Failed;
+
+	/// <summary>Sent recipients whose ticks are followed (wa-js sends); delivered / read count among these.</summary>
+	public int Tracked;
+
+	public int Delivered;
+
+	public int Read;
 }
 
 internal sealed class AckCounts

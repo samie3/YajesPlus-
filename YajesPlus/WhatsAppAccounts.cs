@@ -473,9 +473,26 @@ internal static class WhatsAppAccounts
 				{
 					continue;
 				}
-				if (await ProbeAsync(state))
+				// 1.0.23: one account whose check throws never stops the others from being checked; it is retried on
+				// the next tick and, after a few failures in a row, no longer shown as connected.
+				try
 				{
-					changed = true;
+					if (await ProbeAsync(state))
+					{
+						changed = true;
+					}
+				}
+				catch (Exception ex)
+				{
+					if (AccountStatusRules.ProbeFailed(state, DateTime.UtcNow))
+					{
+						changed = true;
+					}
+					if (state.ProbeFailures == AccountStatusRules.MaxProbeFailures)
+					{
+						SendDiagnostics.Write("accounts", "account " + state.Id + " check failing: " + ex.GetType().Name + " " + ex.Message);
+						changed = true;
+					}
 				}
 			}
 			if (changed)
@@ -539,7 +556,8 @@ internal static class WhatsAppAccounts
 			if ((DateTime.UtcNow - last).TotalMinutes >= 3 && System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
 			{
 				lastReload[state.Id] = DateTime.UtcNow;
-				SendDiagnostics.Write("accounts", "account " + state.Id + " not responding: reloading its page");
+				state.Recoveries++;
+				SendDiagnostics.Write("accounts", "account " + state.Id + " not responding: reloading its page (" + state.Recoveries + ")");
 				try
 				{
 					view.Reload();
@@ -642,7 +660,11 @@ internal static class WhatsAppAccounts
 				started = state.Started,
 				since = state.Since.ToString("o"),
 				remainingToday = remaining,
-				sentToday = sent
+				sentToday = sent,
+				// 1.0.23: connection health (AccountStatusRules.Health), when it was last checked, recoveries so far.
+				health = AccountStatusRules.Health(state, DateTime.UtcNow),
+				checkedAt = state.CheckedAt == DateTime.MinValue ? "" : state.CheckedAt.ToString("o"),
+				recoveries = state.Recoveries
 			});
 		}
 		return list;

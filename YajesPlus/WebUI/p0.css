@@ -31,3 +31,11 @@
 .p0-missed-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p0-missed-when { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .p0-bg-warn { margin-top: 8px; }
+/* 1.0.23 (P0.5): contact picker: search + Select all / Deselect all stay on top, Cancel / Done stay at the bottom. */
+.modal.p0-wide-modal .ap-picker-bar { position: sticky; top: 0; z-index: 1; background: var(--surface, #fff); padding-bottom: 6px; flex-wrap: wrap; }
+.modal.p0-wide-modal .ap-picker-list { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 12px; }
+.ap-picker-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* 1.0.23 (P0.5): per-account delivered / failed on the run page, account health. */
+.p0-acc-delivered { background: #ecfdf3; color: #027a48; }
+.p0-acc-failed { background: #fef3f2; color: #b42318; }
+.p0-acc-health { font-size: 11px; color: #b54708; }
