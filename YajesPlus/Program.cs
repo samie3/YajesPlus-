@@ -15,11 +15,12 @@ namespace YajesPlus;
 
 internal static class Program
 {
-	private static readonly string DataFolder = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"YajesPlus");
+	private static readonly string DataFolder = AppPaths.LocalRoot;
 
-	private static readonly string LogPath = Path.Combine(DataFolder, "yajesplus_crash.log");
+	private static readonly string LogPath = AppPaths.CrashLogFile;
+
+	// Only the main window process (holding the single-instance lock) may copy the data from %ProgramData% (1.0.22).
+	private static bool dataMigrationAllowed;
 
 	private static Mutex singleInstanceMutex;
 
@@ -31,7 +32,7 @@ internal static class Program
 		if (MapsCommandLine.Handles(args))
 		{
 			// Background Google Maps commands (the daily refresh, the engine download) run while the app is open too,
-			// so they come before the single-instance check and never show a window.
+			// so they come before the single-instance check and never show a window. They never copy the data folder.
 			PrepareSysFiles();
 			PrepareDataFolders();
 			Environment.ExitCode = MapsCommandLine.Run(args);
@@ -45,7 +46,8 @@ internal static class Program
 			return;
 		}
 		StartupStatus.Begin(Application.ProductVersion);
-		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(DataFolder, "WebView2"));
+		dataMigrationAllowed = true;
+		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppPaths.WebView2Folder());
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
 		Application.ThreadException += OnThreadException;
@@ -122,19 +124,20 @@ internal static class Program
 	private static bool sysFilesWarningShown;
 
 	/// <summary>
-	/// Runs before anything can call WASender.Config.GetSysFolderPath(): moves an old data folder into place,
-	/// then makes sure SysFiles holds db.db and chatTemplate.csv so that method never has to copy them from
+	/// Runs before anything can call WASender.Config.GetSysFolderPath(): decides the data folder (1.0.22: copies
+	/// %ProgramData%\YajesPlus to %LocalAppData%\YajesPlus\Data once, see AppPaths), then makes sure SysFiles holds db.db and chatTemplate.csv so that method never has to copy them from
 	/// the working directory (the cause of "Could not find file 'db.db'").
 	/// </summary>
 	private static void PrepareSysFiles()
 	{
 		try
 		{
-			MigrateDataFolder();
+			DataMigrationResult data = AppPaths.Initialize(dataMigrationAllowed);
+			StartupTrace.Mark("Data folder " + data.State + ": " + data.Root);
 		}
 		catch (Exception ex)
 		{
-			Utils.LogError("DataFolder.Migrate", ex);
+			AppPaths.Log("Data folder: " + ex);
 		}
 		try
 		{
@@ -165,7 +168,7 @@ internal static class Program
 
 	internal static void PrepareDataFolders()
 	{
-		MigrateDataFolder();
+		AppPaths.Initialize(dataMigrationAllowed);
 		TightenDataFolderPermissions();
 		try
 		{
@@ -202,12 +205,21 @@ internal static class Program
 		StartupTrace.Mark("Data folders prepared");
 	}
 
+	// Only for the old shared %ProgramData% folder (while it is still in use). The per-user folder in %LocalAppData%
+	// already belongs to the user alone, and nothing is created in %ProgramData% any more.
 	private static void TightenDataFolderPermissions()
 	{
+		if (!AppPaths.UsingLegacyData)
+		{
+			return;
+		}
 		try
 		{
-			string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "YajesPlus");
-			Directory.CreateDirectory(folder);
+			string folder = AppPaths.DataRoot;
+			if (!Directory.Exists(folder))
+			{
+				return;
+			}
 			System.Security.AccessControl.DirectorySecurity security = Directory.GetAccessControl(folder);
 			security.SetAccessRuleProtection(true, false);
 			foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.NTAccount)))
@@ -223,38 +235,6 @@ internal static class Program
 		catch (Exception ex)
 		{
 			Utils.LogError("DataFolder.Acl", ex);
-		}
-	}
-
-	private static void MigrateDataFolder()
-	{
-		string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-		string targetName = "YajesPlus";
-		string targetPath = Path.Combine(common, targetName);
-		string currentName = WASender.Config.GetDataFolderName();
-		if (string.Equals(currentName, targetName, StringComparison.OrdinalIgnoreCase))
-		{
-			return;
-		}
-		if (Directory.Exists(targetPath))
-		{
-			WASender.Config.SetDataFolderName(targetName);
-			return;
-		}
-		string currentPath = Path.Combine(common, currentName);
-		if (!Directory.Exists(currentPath))
-		{
-			WASender.Config.SetDataFolderName(targetName);
-			return;
-		}
-		try
-		{
-			Directory.Move(currentPath, targetPath);
-			WASender.Config.SetDataFolderName(targetName);
-		}
-		catch (Exception ex)
-		{
-			Utils.LogError("DataFolder.Migrate", ex);
 		}
 	}
 

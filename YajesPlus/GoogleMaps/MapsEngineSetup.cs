@@ -80,7 +80,7 @@ internal static class MapsEngineSetup
 
 	public static string Root
 	{
-		get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "maps-engine"); }
+		get { return AppPaths.MapsEngineRoot; }
 	}
 
 	public static string InstallFolder

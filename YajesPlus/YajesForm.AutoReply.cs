@@ -22,7 +22,8 @@ public partial class YajesForm
 
 	private static string AutoReplyRulesPath()
 	{
-		return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WaAutoreplyRules.json");
+		// %LocalAppData%\YajesPlus\Data\WaAutoreplyRules.json since 1.0.22 (%ProgramData%\WaAutoreplyRules.json before).
+		return AppPaths.AutoReplyRulesFile;
 	}
 
 	private WebCommandResult ExecuteAutoReplyCommand(string type, JObject payload)

@@ -41,7 +41,7 @@ internal static class SendDiagnostics
 			}
 			if (string.IsNullOrWhiteSpace(folder))
 			{
-				folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "logs");
+				folder = AppPaths.LogsFolder;
 			}
 			path = Path.Combine(folder, "send-diagnostics.log");
 			return path;

@@ -35,7 +35,7 @@ internal static class AppFiles
 }
 
 /// <summary>
-/// Prepares %ProgramData%\&lt;data folder&gt;\SysFiles before anything in ProjectCommon.dll touches it.
+/// Prepares &lt;data folder&gt;\SysFiles (AppPaths.DataRoot: %LocalAppData%\YajesPlus\Data since 1.0.22) before anything in ProjectCommon.dll touches it.
 /// WASender.Config.GetSysFolderPath() copies "db.db" and "chatTemplate.csv" from the CURRENT directory
 /// the first time they are missing, so a missing db.db (it was never shipped before 1.0.8) or a
 /// different working directory (ScheduleChecker.exe at Windows sign-in runs in System32) crashed with
@@ -59,8 +59,7 @@ internal static class SysFilesBootstrap
 	{
 		get
 		{
-			string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WASender.Config.GetDataFolderName());
-			return Path.Combine(root, WASender.Config.SysFilesFolder);
+			return Path.Combine(AppPaths.DataRoot, WASender.Config.SysFilesFolder);
 		}
 	}
 

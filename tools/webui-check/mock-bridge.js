@@ -23,7 +23,7 @@
   var bigN = Number(window.__MOCK_CONTACTS || 2000);
   var all = contacts(bigN);
   var state = {
-    language: lang, version: "1.0.21", webview: "131.0", dataFolder: "C:\\ProgramData\\YajesPlus", connection: "connected", connected: true,
+    language: lang, version: "1.0.22", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", connection: "connected", connected: true,
     counts: { contacts: all.length, groups: 34 }, contacts: all.slice(0, 2000),
     groups: Array.from({ length: 34 }, function (_, i) { return { name: "مجموعة العملاء " + (i + 1), id: "1203" + i + "@g.us", canSend: i % 3 ? true : (i % 2 ? false : null) }; }),
     recentChats: Array.from({ length: 12 }, function (_, i) { return { name: AR[i % 8], phone: "96655" + (1000000 + i), isGroup: i % 5 === 0 }; }),
@@ -57,7 +57,7 @@
       }
       case "numbers.clipboard": return { text: window.__clip || "" };
       case "campaign-run.state": return { active: false };
-      case "auto-reply.list": return { path: "C:\\ProgramData\\WaAutoreplyRules.json", rules: rules };
+      case "auto-reply.list": return { path: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data\\WaAutoreplyRules.json", rules: rules };
       case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
       case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
       case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };

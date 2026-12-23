@@ -10,7 +10,13 @@
 $ErrorActionPreference = 'Stop'
 # Page opened after a real uninstall: read from YajesPlus\AppLinks.cs, the one place every app link is named.
 $linksFile = Join-Path $PSScriptRoot '..\YajesPlus\AppLinks.cs'
-$GoodbyeUrl = if ((Get-Content -LiteralPath $linksFile -Raw -Encoding UTF8) -match 'const string Goodbye = "(https://[^"]+)"') { $Matches[1] } else { throw "No Goodbye URL in $linksFile." }
+$linksText = Get-Content -LiteralPath $linksFile -Raw -Encoding UTF8
+$GoodbyeUrl = if ($linksText -match 'const string Goodbye = "(https://[^"]+)"') { $Matches[1] } else { throw "No Goodbye URL in $linksFile." }
+# Programs and Features links (the same places the app opens): product site and support mail from AppLinks.cs.
+$SiteUrl = if ($linksText -match 'const string Site = "(https://[^"]+)"') { $Matches[1] } else { throw "No Site URL in $linksFile." }
+$SupportEmail = if ($linksText -match 'const string SupportEmail = "([^"]+@[^"]+)"') { $Matches[1] } else { throw "No SupportEmail in $linksFile." }
+$ProductUrl = 'https://plus.yaajes.com/'
+$ReleasesUrl = 'https://github.com/samie3/YajesPlus-/releases'
 $src = $Src
 $out = $Out
 $icon = $Icon
@@ -50,6 +56,9 @@ $xml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="Yajes Plus" Manufacturer="Yajes" Version="__VERSION__" UpgradeCode="__UPGRADE__" Scope="perUser" InstallerVersion="500" Compressed="yes" Codepage="1256">
+    <!-- What Windows shows in the file's Properties > Details: "Yajes Plus" by Yajes, so the download is recognisable
+         even without a code-signing certificate. -->
+    <SummaryInformation Description="Yajes Plus __VERSION__ installer (WhatsApp sender for Windows)" Keywords="Yajes Plus, WhatsApp, Installer" />
     <!--
       Upgrades are authored by hand (instead of MajorUpgrade) so the same version can be detected too:
         - older version installed  -> YAJES_OLDER_FOUND, removed after InstallValidate, then this one installs (in-place upgrade)
@@ -114,11 +123,13 @@ $xml = @'
       <Custom Action="YajesLaunchApp" After="YajesGoodbye" Condition="NOT REMOVE AND UILevel &gt; 2 AND NOT YAJES_NO_LAUNCH" />
     </InstallExecuteSequence>
 
-    <!-- Programs and Features -->
+    <!-- Programs and Features: icon, publisher (Manufacturer), version, and the links under "Support information". -->
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
-    <Property Id="ARPURLINFOABOUT" Value="https://yaajes.com" />
-    <Property Id="ARPHELPLINK" Value="https://yaajes.com" />
-    <Property Id="ARPCONTACT" Value="help@yaajes.com" />
+    <Property Id="ARPURLINFOABOUT" Value="__SITE__" />
+    <Property Id="ARPHELPLINK" Value="__PRODUCTURL__" />
+    <Property Id="ARPURLUPDATEINFO" Value="__RELEASES__" />
+    <Property Id="ARPCONTACT" Value="__SUPPORT__" />
+    <Property Id="ARPCOMMENTS" Value="WhatsApp sender for Windows. Your data stays on this PC, per Windows user. / مرسل واتساب لويندوز. بياناتك تبقى على هذا الجهاز." />
     <Property Id="ARPNOREPAIR" Value="1" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
@@ -187,6 +198,13 @@ exit 0
 $closeScript = $closeScript.Replace('__ENGINEID__', $EngineId)
 $removeEngineScript = @'
 $ErrorActionPreference = 'SilentlyContinue'
+# 1.0.22: an unfinished copy of the user's data (Data.migrating-*, left only when the PC stopped in the middle of the
+# one-time copy from %ProgramData%) is never used, so it goes. The user's data itself (%LOCALAPPDATA%\YajesPlus\Data,
+# the old %ProgramData%\YajesPlus kept as a backup, send-queue.db, WhatsApp sessions) is kept, as before.
+Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'YajesPlus') -Directory -Filter 'Data.migrating-*' | ForEach-Object {
+    & "$env:SystemRoot\System32\cmd.exe" /d /c rd /s /q $_.FullName 2>$null
+    Write-Output ('Removed unfinished copy ' + $_.FullName)
+}
 $root = Join-Path $env:LOCALAPPDATA 'YajesPlus\maps-engine'
 if (-not (Test-Path -LiteralPath $root)) { exit 0 }
 $prefix = $root.TrimEnd('\') + '\'
@@ -212,6 +230,6 @@ exit 0
 $removeEngineEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($removeEngineScript))
 $closeEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($closeScript))
 $sameVersion = 'Yajes Plus ' + $Version + ' is already installed on this PC. Nothing was changed.&#13;&#10;&#13;&#10;ياجس بلس ' + $Version + ' مثبت بالفعل على هذا الجهاز. لم يتم تغيير أي شيء.'
-$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__GOODBYE__', $GoodbyeUrl).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__REMOVEENGINESCRIPT__', $removeEngineEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
+$xml = $xml.Replace('__SAMEVERSION__', $sameVersion).Replace('__UPGRADE__', $upgradeCode).Replace('__GOODBYE__', $GoodbyeUrl).Replace('__SITE__', $SiteUrl).Replace('__PRODUCTURL__', $ProductUrl).Replace('__RELEASES__', $ReleasesUrl).Replace('__SUPPORT__', $SupportEmail).Replace('__VERSION__', $Version).Replace('__CLOSESCRIPT__', $closeEncoded).Replace('__REMOVEENGINESCRIPT__', $removeEngineEncoded).Replace('__ICON__', $icon).Replace('__TREE__', $tree.TrimEnd()).Replace('__REFS__', $refs)
 [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
 Write-Output ('wrote ' + $out + ' components=' + $script:comps.Count)

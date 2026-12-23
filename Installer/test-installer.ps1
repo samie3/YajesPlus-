@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Msi,
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$PreviousMsiUrl = '',
+    # More older releases (separated by ';') that must upgrade cleanly to this one (quick silent check at the end).
+    [string]$ExtraPreviousMsiUrls = '',
     [string]$WorkDir = (Join-Path $env:RUNNER_TEMP 'installer-test'),
     # The packed Google Maps engine (tools\gosom\pack-engine.py): the zip and maps-engine.json next to it.
     [Parameter(Mandatory = $true)][string]$EngineZip
@@ -14,6 +16,9 @@ param(
 #   Google Maps engine (not in the MSI, downloaded on first use): installed size under 199 MB with no engine files, an
 #   upgrade from 1.0.8 keeps its engine and uses it without downloading, a damaged download is rejected, an interrupted
 #   download resumes, a real Google Maps search runs from the downloaded engine, and uninstall removes the engine.
+#   Data folder (1.0.22): the user's data moves from %ProgramData%\YajesPlus to %LOCALAPPDATA%\YajesPlus\Data by a COPY on
+#   the first start (not while a campaign is unfinished), the old folder stays as it was, the send queue is the same file,
+#   the vendor code (ScheduleChecker) follows, uninstall keeps the data, a fresh install writes nothing to %ProgramData%.
 $ErrorActionPreference = 'Stop'
 $upgradeCode = '{6F1C3B2A-8D4E-4B7A-9C21-5E0F7A3D2B11}'
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
@@ -37,6 +42,15 @@ $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
 $runValue = 'RUnONStartUpScheduleChecker'
 $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Yajes Plus.lnk'
+# Data folder (1.0.22): per Windows user. Up to 1.0.21 it was %ProgramData%\YajesPlus (+ %ProgramData%\WaAutoreplyRules.json).
+$localRoot = Join-Path $env:LOCALAPPDATA 'YajesPlus'
+$newData = Join-Path $localRoot 'Data'
+$newMarker = Join-Path $newData 'yajes-data.txt'
+$legacyData = Join-Path $env:ProgramData 'YajesPlus'
+$legacyRules = Join-Path $env:ProgramData 'WaAutoreplyRules.json'
+$bootstrap = Join-Path $env:LOCALAPPDATA 'WASender\datafolder.txt'
+$queueDb = Join-Path $localRoot 'send-queue.db'
+$migrationLog = Join-Path $localRoot 'logs\data-migration.log'
 $startLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Yajes Plus.lnk'
 
 function Fail([string]$message) { [void]$failures.Add($message); Write-Host "::error::$message" }
@@ -74,7 +88,7 @@ function Show-Arp {
         if (-not (Test-Path $root)) { continue }
         Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object { $k = $_.PSPath; if (Test-Path "$k\InstallProperties") { Get-ItemProperty "$k\InstallProperties" } else { Get-ItemProperty $k } } | Where-Object { $_.DisplayName -eq 'Yajes Plus' } | ForEach-Object {
             Write-Host "ARP entry under $root"
-            foreach ($k in 'DisplayName', 'DisplayVersion', 'Publisher', 'DisplayIcon', 'URLInfoAbout', 'HelpLink', 'Contact', 'EstimatedSize', 'NoRepair', 'NoModify') { Write-Host ("  {0,-15} {1}" -f $k, $_.$k) }
+            foreach ($k in 'DisplayName', 'DisplayVersion', 'Publisher', 'DisplayIcon', 'URLInfoAbout', 'HelpLink', 'URLUpdateInfo', 'Contact', 'Comments', 'EstimatedSize', 'NoRepair', 'NoModify') { Write-Host ("  {0,-15} {1}" -f $k, $_.$k) }
             $script:arp = $_
         }
     }
@@ -276,6 +290,75 @@ function Invoke-EngineSearch($installResult) {
     return $rows
 }
 
+# The folder ProjectCommon.dll uses: datafolder.txt holds a full path (1.0.22) or a folder name in %ProgramData% (before).
+function Get-DataRoot {
+    $value = if (Test-Path $bootstrap) { (Get-Content $bootstrap -Raw -Encoding UTF8).Trim() } else { '' }
+    if (-not $value) { return (Join-Path $env:ProgramData 'WaSender_original') }
+    if ([IO.Path]::IsPathRooted($value)) { return $value }
+    return (Join-Path $env:ProgramData $value)
+}
+
+function Read-Marker([string]$key) {
+    if (-not (Test-Path $newMarker)) { return '' }
+    $line = Get-Content $newMarker -Encoding UTF8 | Where-Object { $_ -like "$key=*" } | Select-Object -First 1
+    if ($line) { return $line.Substring($key.Length + 1) }
+    return ''
+}
+
+function File-Hash([string]$path) { if (Test-Path -LiteralPath $path) { return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } return 'missing' }
+
+# Files a 1.0.21 user has in %ProgramData%\YajesPlus (a linked WhatsApp account's session in its WebView2 profile, a
+# settings-like file) plus a browser cache file that is not copied.
+$seedFiles = @(
+    'SysFiles\installer-test-seed.json',
+    'installer-test-blocklist.txt',
+    'Profiles\installer-test-account\EBWebView\Local State',
+    'Profiles\installer-test-account\EBWebView\Default\Network\Cookies',
+    'Profiles\installer-test-account\EBWebView\Default\Local Storage\leveldb\000003.log',
+    'Profiles\installer-test-account\EBWebView\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb\000005.ldb'
+)
+$seedCache = 'Profiles\installer-test-account\EBWebView\Default\Cache\Cache_Data\data_1'
+function Seed-LegacyData {
+    $i = 0
+    foreach ($rel in @($seedFiles) + @($seedCache)) {
+        $path = Join-Path $legacyData $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+        $bytes = New-Object byte[] (32768 + 4096 * $i); (New-Object Random (22 + $i)).NextBytes($bytes); $i++
+        [IO.File]::WriteAllBytes($path, $bytes)
+    }
+    if (-not (Test-Path $legacyRules)) { [IO.File]::WriteAllText($legacyRules, '[]') }
+    New-Item -ItemType Directory -Force -Path (Split-Path $bootstrap) | Out-Null
+    [IO.File]::WriteAllText($bootstrap, 'YajesPlus')
+}
+
+# A campaign in the sending queue (what a crash in the middle of a campaign leaves): one recipient sent, one pending.
+$queueScript = @'
+import sqlite3, sys
+db, state = sys.argv[1], sys.argv[2]
+c = sqlite3.connect(db)
+c.executescript("""
+CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', total INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS items (campaign_id TEXT NOT NULL, idx INTEGER NOT NULL, target TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', texts TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, sent_at TEXT, PRIMARY KEY (campaign_id, idx));
+""")
+if state == "read":
+    row = c.execute("SELECT state, (SELECT COUNT(*) FROM items WHERE campaign_id = 'installer-test-seed'), (SELECT COUNT(*) FROM items WHERE campaign_id = 'installer-test-seed' AND state = 'sent') FROM campaigns WHERE id = 'installer-test-seed'").fetchone()
+    print("%s %d %d" % row if row else "none 0 0")
+else:
+    now = "2026-12-23T10:00:00.000"
+    c.execute("INSERT OR REPLACE INTO campaigns VALUES ('installer-test-seed', 'contacts', 'Installer test', ?, '{}', 2, ?, ?)", (state, now, now))
+    c.execute("INSERT OR REPLACE INTO items VALUES ('installer-test-seed', 0, '966500000001', 'A', 'sent', 1, 'Success', 'Hi', ?, ?)", (now, now))
+    c.execute("INSERT OR REPLACE INTO items VALUES ('installer-test-seed', 1, '966500000002', 'B', 'pending', 0, '', '', ?, NULL)", (now,))
+    c.commit()
+c.close()
+'@
+$queuePy = Join-Path $WorkDir 'queue.py'
+[IO.File]::WriteAllText($queuePy, $queueScript)
+function Queue([string]$state) {
+    New-Item -ItemType Directory -Force -Path $localRoot | Out-Null
+    $out = & python $queuePy $queueDb $state
+    return "$out".Trim()
+}
+
 function Test-RunEntry { return [bool](Get-ItemProperty -Path $runKey -Name $runValue -ErrorAction SilentlyContinue) }
 
 function Check-Shortcuts([string]$label) {
@@ -327,6 +410,13 @@ if ($PreviousMsiUrl) {
         else { Write-Host 'Reproduced on the previous release: ScheduleChecker is stuck (the unhandled db.db exception dialog). Stopping it.'; Stop-Process -Id $p.Id -Force }
     }
     Remove-ItemProperty -Path $runKey -Name $runValue -ErrorAction SilentlyContinue
+    # User data as the previous release keeps it, and a campaign that was not finished (so the first start must wait).
+    Seed-LegacyData
+    [void](Queue 'active')
+    $seedHashes = @{}
+    foreach ($rel in @($seedFiles) + @($seedCache)) { $seedHashes[$rel] = File-Hash (Join-Path $legacyData $rel) }
+    $seedRulesHash = File-Hash $legacyRules
+    if (Test-Path $newData) { Fail "$newData exists before the upgrade." }
 }
 
 # 2. Install the new version in basic UI (interactive, like double-clicking) while the previous version is running:
@@ -353,6 +443,40 @@ if ($app) {
     Start-Sleep -Seconds 2
     Save-Screen 'after-upgrade.png'
 }
+if ($previousMsi) {
+    $log = if (Test-Path $migrationLog) { Get-Content $migrationLog -Raw -Encoding UTF8 } else { '' }
+    Check 'Upgrade: data copy waits while a campaign is unfinished (old folder still used)' ((-not (Test-Path $newMarker)) -and ((Get-DataRoot) -ieq $legacyData) -and $log.Contains('campaign is not finished')) ("data folder $(Get-DataRoot); log: " + (($log -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 1) -join ''))
+
+    # 2b. The campaign is discarded; the next start copies %ProgramData%\YajesPlus to %LOCALAPPDATA%\YajesPlus\Data.
+    Stop-InstallProcs
+    [void](Queue 'discarded')
+    $crashLog0 = Join-Path $localRoot 'yajesplus_crash.log'
+    if (Test-Path $crashLog0) { Remove-Item $crashLog0 -Force }
+    $since = Get-Date
+    $app = Start-Process $exe -WorkingDirectory "$env:SystemRoot\System32" -PassThru
+    $st = Wait-StartupStatus $since 120
+    Check 'Upgrade: Yajes Plus starts after copying the data' ($st.State -eq 'activation-ready' -or $st.State -eq 'workspace-ready') "$($st.State) in $($st.Seconds) s"
+    Check 'Upgrade: data copied to %LOCALAPPDATA%\YajesPlus\Data (marker: migrated from %ProgramData%\YajesPlus)' ((Read-Marker 'state') -eq 'migrated' -and (Read-Marker 'source') -ieq $legacyData) ("state $(Read-Marker 'state'), source $(Read-Marker 'source'), files $(Read-Marker 'files')")
+    Check 'Upgrade: the app and the vendor code now use the new folder (datafolder.txt)' ((Get-DataRoot) -ieq $newData) (Get-DataRoot)
+    $different = @($seedFiles | Where-Object { (File-Hash (Join-Path $newData $_)) -ne $seedHashes[$_] })
+    Check 'Upgrade: WhatsApp session files and settings copied byte for byte' ($different.Count -eq 0) (($different) -join ', ')
+    $oldFiles = @(Get-ChildItem $legacyData -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*\Cache\*' })
+    $notCopied = @($oldFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $newData $_.FullName.Substring($legacyData.Length + 1))) })
+    Check 'Upgrade: every file of the old folder is in the new one (except browser caches)' ($notCopied.Count -eq 0) ("{0} files, missing: {1}" -f $oldFiles.Count, (($notCopied | Select-Object -First 5 | ForEach-Object { $_.FullName }) -join ', '))
+    Check 'Upgrade: browser cache not copied' (-not (Test-Path -LiteralPath (Join-Path $newData $seedCache)))
+    Check 'Upgrade: auto-reply rules copied into Data' ((File-Hash (Join-Path $newData 'WaAutoreplyRules.json')) -eq $seedRulesHash)
+    $changed = @(@($seedFiles) + @($seedCache) | Where-Object { (File-Hash (Join-Path $legacyData $_)) -ne $seedHashes[$_] })
+    Check 'Upgrade: old %ProgramData%\YajesPlus kept unchanged as a backup' ($changed.Count -eq 0 -and (File-Hash $legacyRules) -eq $seedRulesHash) (($changed) -join ', ')
+    $queueRow = Queue 'read'
+    Check 'Upgrade: the sending queue is the same file with the same campaign (no second queue)' ($queueRow -eq 'discarded 2 1' -and -not (Test-Path (Join-Path $newData 'send-queue.db'))) "queue: $queueRow"
+    Check 'Upgrade: no unfinished copy left' (-not (Get-ChildItem $localRoot -Directory -Filter 'Data.migrating-*' -ErrorAction SilentlyContinue))
+    Check 'Upgrade: SysFiles\db.db in the new folder' (Test-Path (Join-Path $newData 'SysFiles\db.db'))
+    $crashed = Test-Path $crashLog0
+    if ($crashed) { Write-Host (Get-Content $crashLog0 -Raw) }
+    Check 'Upgrade: no crash log after the copy' (-not $crashed)
+    if (Test-Path $migrationLog) { Write-Host "data-migration.log:"; Get-Content $migrationLog -Encoding UTF8 | ForEach-Object { Write-Host "    $_" }; Copy-Item $migrationLog (Join-Path $WorkDir 'data-migration.log') -Force }
+    Stop-InstallProcs
+}
 $installedFiles = Get-ChildItem $installDir -Recurse -File
 $installedBytes = ($installedFiles | Measure-Object Length -Sum).Sum
 Write-Host ("Installed: {0} files, {1:N1} MiB" -f $installedFiles.Count, ($installedBytes / 1MB))
@@ -373,12 +497,19 @@ if (-not $script:arp) { Fail 'No Programs and Features entry found.' }
 else {
     $icon = Get-ChildItem 'HKCU:\Software\Microsoft\Installer\Products' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.ProductName -eq 'Yajes Plus' } | Select-Object -First 1 -ExpandProperty ProductIcon
     Check 'Programs and Features: publisher, link, icon' ($script:arp.Publisher -eq 'Yajes' -and $script:arp.URLInfoAbout -eq 'https://yaajes.com' -and $icon -and (Test-Path $icon)) "publisher $($script:arp.Publisher), icon $icon"
+    Check 'Programs and Features: help, update and support links, description' ($script:arp.HelpLink -eq 'https://plus.yaajes.com/' -and $script:arp.URLUpdateInfo -eq 'https://github.com/samie3/YajesPlus-/releases' -and $script:arp.Contact -eq 'help@yaajes.com' -and $script:arp.Comments) "help $($script:arp.HelpLink), updates $($script:arp.URLUpdateInfo)"
 }
 $missing = @('YajesPlus.exe', 'WaSender.exe', 'db.db', 'chatTemplate.csv', 'wapi.js', 'wa\wppconnect-wa.js', 'wa\wa-bridge.js', 'wa\wa-probe.js', 'ScheduleChecker.exe', 'x86\SQLite.Interop.dll', 'WebUI\index.html', 'WebUI\logo.png') | Where-Object { -not (Test-Path (Join-Path $installDir $_)) }
 Check 'Installed folder has the expected files' ($missing.Count -eq 0) (($missing) -join ', ')
 Check-Shortcuts 'After install'
 
 # 3. Same MSI again: must stop with the same-version message and change nothing (the open app keeps running).
+# Step 2b (upgrade) stops the app it started, so open Yajes Plus again for this check.
+if ($app -and $app.HasExited) {
+    $since = Get-Date
+    $app = Start-Process $exe -WorkingDirectory "$env:SystemRoot\System32" -PassThru
+    [void](Wait-StartupStatus $since 90)
+}
 $r = Invoke-Msi '/i' $Msi 'same-exact'
 Check 'Same MSI again is blocked' ($r.Code -ne 0 -and (LogHas $r.Log 'is already installed on this PC')) "exit $($r.Code)"
 if ($app) { Check 'Same MSI again leaves the open app alone' (-not $app.HasExited) }
@@ -424,10 +555,7 @@ if ($previousMsi) {
 Stop-InstallProcs
 $crashLog = Join-Path $env:LOCALAPPDATA 'YajesPlus\yajesplus_crash.log'
 if (Test-Path $crashLog) { Remove-Item $crashLog -Force }
-$folderName = 'YajesPlus'
-$bootstrap = Join-Path $env:LOCALAPPDATA 'WASender\datafolder.txt'
-if (Test-Path $bootstrap) { $folderName = (Get-Content $bootstrap -Raw).Trim() }
-$sysDb = Join-Path $env:ProgramData "$folderName\SysFiles\db.db"
+$sysDb = Join-Path (Get-DataRoot) 'SysFiles\db.db'
 if (Test-Path $sysDb) { Remove-Item $sysDb -Force }
 # A profile without the HKCU Run key (new accounts, some images): the app must create it, or ScheduleChecker cannot add
 # itself to startup. The key is only removed here when it holds nothing.
@@ -447,13 +575,12 @@ $legacyChecker = @(Get-Process ScheduleChecker -ErrorAction SilentlyContinue)
 Check 'First start: the old ScheduleChecker window is not started' ($legacyChecker.Count -eq 0) "ScheduleChecker processes: $($legacyChecker.Count)"
 if ($runKeyRemoved) { Check 'First start: creates the HKCU Run key when Windows has none' (Test-Path $runKey) }
 if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }
-if (Test-Path $bootstrap) { $folderName = (Get-Content $bootstrap -Raw).Trim() }
-$sysDb = Join-Path $env:ProgramData "$folderName\SysFiles\db.db"
+$sysDb = Join-Path (Get-DataRoot) 'SysFiles\db.db'
 Check 'First start: SysFiles\db.db created' (Test-Path $sysDb) $sysDb
 $crashed = Test-Path $crashLog
 if ($crashed) { Write-Host (Get-Content $crashLog -Raw) }
 Check 'First start: no crash log' (-not $crashed)
-$errors = Join-Path $env:ProgramData "$folderName\ErrorLogger"
+$errors = Join-Path (Get-DataRoot) 'ErrorLogger'
 if (Test-Path $errors) { Get-ChildItem $errors -Recurse -File | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -TotalCount 20 } }
 Stop-InstallProcs
 
@@ -477,6 +604,7 @@ Check 'ScheduleChecker from System32 finishes without an error dialog' $exited $
 $hasRun = Test-RunEntry
 Check 'ScheduleChecker adds itself to Windows startup (HKCU Run)' $hasRun "$runValue present: $hasRun"
 if (-not $hasRun) { Set-ItemProperty -Path $runKey -Name $runValue -Value (Join-Path $installDir 'ScheduleChecker.exe') }
+Check 'ScheduleChecker (vendor code) uses the per-user data folder' (((Get-DataRoot) -ieq $newData) -and (Test-Path (Join-Path $newData 'SCParams.txt'))) ("data folder " + (Get-DataRoot))
 
 # 9. WaSender.exe (started by ScheduleChecker for a due schedule) must open YajesPlus.exe from the install folder.
 $since = Get-Date
@@ -495,8 +623,14 @@ $node = Join-Path $engineDir 'ms-playwright-go\node.exe'
 if (Test-Path $node) { [void](Start-Process $node -ArgumentList '-e "setInterval(function(){},1000)"' -WindowStyle Hidden -PassThru) }
 Start-Sleep -Seconds 2
 Write-Host ("Running from the install folder before uninstall: {0}" -f (((Get-InstallProcs) | ForEach-Object { "$($_.Name) $($_.ProcessId)" }) -join ', '))
+$leftCopy = Join-Path $localRoot 'Data.migrating-installertest'
+New-Item -ItemType Directory -Force -Path $leftCopy | Out-Null; Set-Content (Join-Path $leftCopy 'half.txt') 'half'
+$hadLegacy = Test-Path $legacyData
 $r = Invoke-Msi '/x' $Msi 'uninstall-open' '/qb' 120
 Check-Removed 'Uninstall with app open' $r
+Check 'Uninstall keeps the user data (Data, send queue)' ((Test-Path $newMarker) -and (Test-Path (Join-Path $newData 'SysFiles\db.db')) -and (Test-Path $queueDb))
+if ($hadLegacy) { Check 'Uninstall keeps the old %ProgramData%\YajesPlus backup' (Test-Path $legacyData) }
+Check 'Uninstall removes an unfinished data copy (Data.migrating-*)' (-not (Test-Path $leftCopy))
 Check 'Uninstall with app open: app closed' ($app.HasExited)
 Check 'Uninstall with app open: goodbye page action ran' (LogHas $r.Log 'Doing action: YajesGoodbye')
 # The goodbye page opened a browser; close it so the next screenshots show Yajes Plus (CI only).
@@ -504,7 +638,14 @@ Start-Sleep -Seconds 3
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Stop-InstallProcs
 
-# 11. Fresh install (nothing installed), basic UI: Yajes Plus opens by itself and reaches its first screen.
+# 11. Fresh install (nothing installed, no data from before), basic UI: Yajes Plus opens by itself and reaches its first
+#     screen; its data folder is created per user and nothing is written to %ProgramData%.
+$stamp = Get-Date -Format 'HHmmss'
+foreach ($old in @($newData, $legacyData, (Join-Path $env:ProgramData 'WaSender_original'), $legacyRules, $bootstrap)) {
+    if (-not (Test-Path $old)) { continue }
+    try { Rename-Item -LiteralPath $old -NewName ((Split-Path $old -Leaf) + '.installer-test-' + $stamp) -ErrorAction Stop }
+    catch { Fail "Could not set $old aside for the fresh install: $($_.Exception.Message)" }
+}
 $since = Get-Date
 $r = Invoke-Msi '/i' $Msi 'fresh-install' '/qb'
 Check 'Fresh install: msiexec exit 0' ($r.Code -eq 0) ("exit {0}, {1:N1} s" -f $r.Code, $r.Seconds)
@@ -514,6 +655,9 @@ $st = Wait-StartupStatus $since 90
 Start-Sleep -Seconds 2
 Save-Screen 'fresh-install.png'
 Check 'Fresh install: first screen reached' ($st.State -eq 'activation-ready' -or $st.State -eq 'workspace-ready') "$($st.State) after $($st.Seconds) s of waiting"
+Check 'Fresh install: data folder is per user (%LOCALAPPDATA%\YajesPlus\Data, new)' ((Read-Marker 'state') -eq 'fresh' -and (Get-DataRoot) -ieq $newData -and (Test-Path (Join-Path $newData 'SysFiles\db.db'))) ("state $(Read-Marker 'state'), data folder $(Get-DataRoot)")
+$programDataLeft = @($legacyData, (Join-Path $env:ProgramData 'WaSender_original'), $legacyRules) | Where-Object { Test-Path $_ }
+Check 'Fresh install: nothing written to %ProgramData%' ($programDataLeft.Count -eq 0) (($programDataLeft) -join ', ')
 Check-Shortcuts 'Fresh install'
 
 # 11b. Google Maps on a fresh install: nothing is there until first use; then the one-time download is checked against
@@ -555,6 +699,25 @@ Set-ItemProperty -Path $runKey -Name $runValue -Value (Join-Path $installDir 'Sc
 $r = Invoke-Msi '/x' $Msi 'uninstall-closed' '/qb' 120
 Check-Removed 'Uninstall with app closed' $r
 Stop-InstallProcs
+
+# 13. Older releases upgrade cleanly to this one (silent install of the old one, then this MSI over it, then uninstall).
+$n = 0
+foreach ($url in @($ExtraPreviousMsiUrls -split ';' | Where-Object { $_ })) {
+    $n++
+    $name = Split-Path $url -Leaf
+    $old = Join-Path $WorkDir "extra-previous-$n.msi"
+    try { Invoke-WebRequest -Uri $url -OutFile $old -UseBasicParsing } catch { Fail "Could not download $url"; continue }
+    $r = Invoke-Msi '/i' $old "extra-$n-old"
+    Check "Upgrade from $name`: old release installs" ($r.Code -eq 0) "exit $($r.Code)"
+    $r = Invoke-Msi '/i' $Msi "extra-$n-upgrade" '/qn' 180 @('YAJES_NO_LAUNCH=1')
+    $items = Show-Installed "upgrade from $name"
+    Check "Upgrade from $name`: upgrades to $Version (one version registered)" ($r.Code -eq 0 -and $items.Count -eq 1 -and $items[0].Version -eq $Version) ("exit {0}; registered: {1}" -f $r.Code, (($items | ForEach-Object { $_.Version }) -join ', '))
+    Stop-InstallProcs
+    $r = Invoke-Msi '/x' $Msi "extra-$n-uninstall" '/qn' 120
+    $items = Show-Installed "uninstall after $name"
+    Check "Upgrade from $name`: uninstalls cleanly afterwards" ($r.Code -eq 0 -and $items.Count -eq 0) "exit $($r.Code)"
+    Stop-InstallProcs
+}
 
 Write-Host 'Timings:'; $script:timings | ForEach-Object { Write-Host ("  {0,-18} {1,6:N1} s  exit {2}  {3}" -f $_.Step, $_.Seconds, $_.Exit, $_.UI) }
 $md = New-Object System.Text.StringBuilder

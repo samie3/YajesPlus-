@@ -201,7 +201,7 @@ public class ActivateOnline : Form
 				ShowFallback(Strings.IsRTL() ? "يلزم Microsoft Edge WebView2" : "Microsoft Edge WebView2 is required", Strings.IsRTL() ? "ثبّت WebView2 Evergreen Runtime المجاني ثم حاول مجددًا." : "Install the free WebView2 Evergreen Runtime, then try again.", canRetry: false);
 				return;
 			}
-			string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YajesPlus", "WebView2");
+			string userData = AppPaths.WebView2Folder();
 			Directory.CreateDirectory(userData);
 			if (StartupStatus.SimulateHang)
 			{

@@ -226,7 +226,7 @@ Open **Settings** for language, country code and auto-prefix, appearance, report
 ## 15. Where files go
 
 - Exports: `Documents\Yajes Plus\Exports`
-- App data (settings, caches, saved numbers): `C:\ProgramData\YajesPlus`
+- App data (settings, accounts, WhatsApp sessions, saved numbers, auto-reply rules): `%LOCALAPPDATA%\YajesPlus\Data`, for your Windows user only (since 1.0.22). Older versions used `C:\ProgramData\YajesPlus`; the first start of 1.0.22 copies it and keeps the old folder as a backup. Uninstalling keeps your data.
 - Logs for troubleshooting: inside the app data folder
 
 ---

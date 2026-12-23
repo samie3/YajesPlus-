@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../YajesPlus/SendQueue.cs" Link="src/SendQueue.cs" />
+    <Compile Include="../../../YajesPlus/AppPaths.cs" Link="src/AppPaths.cs" />
+    <Compile Include="../../../YajesPlus/DataMigration.cs" Link="src/DataMigration.cs" />
     <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
   </ItemGroup>
 </Project>

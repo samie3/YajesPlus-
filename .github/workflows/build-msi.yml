@@ -80,6 +80,15 @@ jobs:
           if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($code -ne 0) { throw "Send queue tests failed ($code)" }
 
+      - name: Data folder migration tests (ProgramData -> LocalAppData copy, atomic, deferred while a campaign runs, fallback)
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'data-migration-tests.txt'
+          $env:DATA_MIGRATION_TEST_REPORT = $report
+          dotnet run --project tools\tests\data-migration\data-migration-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "Data migration tests failed ($code)" }
+
       - name: Phone number and paste tests (formats, Arabic digits, duplicates; never twice in one campaign run)
         run: |
           dotnet run --project tools\tests\phone-parser\phone-parser-tests.csproj -c Release
@@ -226,16 +235,39 @@ jobs:
         run: Write-Host '::notice::Unsigned build (no ES_USERNAME / ES_PASSWORD / ES_CREDENTIAL_ID / ES_TOTP_SECRET secrets). See docs/HANDOFF.md "Code signing".'
 
       - name: Test installer and first start on Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Upgrade sources: the newest published release (pre-releases included) older than this version is the full
+          # upgrade test (with the data folder copy); the next two older ones and releases/latest get a quick silent
+          # upgrade check. Versions are compared as numbers (1.0.22 < 1.1.0); tags with a suffix are not used.
           $previous = ''
+          $extra = @()
           try {
-            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:RELEASES_REPO/releases/latest" -Headers @{ 'User-Agent' = 'ci' }
-            $asset = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
-            if ($asset) { $previous = $asset.browser_download_url }
+            $headers = @{ 'User-Agent' = 'ci'; 'Authorization' = "Bearer $env:GH_TOKEN" }
+            $current = [version]$env:VERSION
+            $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:RELEASES_REPO/releases?per_page=50" -Headers $headers
+            $older = @($releases | Where-Object { -not $_.draft -and $_.tag_name -match '^v\d+\.\d+\.\d+$' } | ForEach-Object {
+              $rel = $_
+              $tagVersion = $rel.tag_name.Substring(1)
+              $v = [version]$tagVersion
+              $asset = $rel.assets | Where-Object { $_.name -eq "YajesPlus-$tagVersion.msi" } | Select-Object -First 1
+              if ($asset -and $v -lt $current) { [pscustomobject]@{ Version = $v; Url = $asset.browser_download_url; Pre = $rel.prerelease } }
+            } | Sort-Object Version -Descending)
+            if ($older.Count) {
+              $previous = $older[0].Url
+              $extra = @($older | Select-Object -Skip 1 -First 2 | ForEach-Object { $_.Url })
+            }
+            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:RELEASES_REPO/releases/latest" -Headers $headers
+            $latestMsi = $latest.assets | Where-Object { $_.name -like 'YajesPlus-*.msi' -and $_.name -ne "YajesPlus-$env:VERSION.msi" } | Select-Object -First 1
+            if ($latestMsi -and $latestMsi.browser_download_url -ne $previous -and $extra -notcontains $latestMsi.browser_download_url -and [version]$latest.tag_name.TrimStart('v') -lt $current) { $extra += $latestMsi.browser_download_url }
+            $older | Select-Object -First 4 | ForEach-Object { Write-Host ("  older release {0}{1}" -f $_.Version, $(if ($_.Pre) { ' (pre-release)' } else { '' })) }
           } catch { Write-Host "No previous release to upgrade from: $($_.Exception.Message)" }
-          Write-Host "Previous release MSI: $previous"
+          Write-Host "Previous release MSI (full upgrade test): $previous"
+          Write-Host "Other older MSIs (quick upgrade check): $($extra -join ', ')"
           $testArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Installer\test-installer.ps1', '-Msi', "YajesPlus-$env:VERSION.msi", '-Version', $env:VERSION, '-WorkDir', "$env:RUNNER_TEMP\installer-test", '-EngineZip', "tools\gosom\out\$env:ENGINE_ASSET")
           if ($previous) { $testArgs += @('-PreviousMsiUrl', $previous) }
+          if ($extra.Count) { $testArgs += @('-ExtraPreviousMsiUrls', ($extra -join ';')) }
           & powershell @testArgs
           if ($LASTEXITCODE -ne 0) { throw "Installer tests failed ($LASTEXITCODE)" }
 
