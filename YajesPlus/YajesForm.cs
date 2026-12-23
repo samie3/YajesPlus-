@@ -3199,6 +3199,8 @@ public partial class YajesForm : MaterialForm
 
 	private void YajesForm_FormClosing(object sender, FormClosingEventArgs e)
 	{
+		// 1.0.23: the accounts container may now close for real.
+		WhatsAppAccounts.Shutdown();
 		if (Utils.Driver != null)
 		{
 			try

@@ -1598,6 +1598,7 @@
   function pageHtml() {
     return '<div class="page bc-page">' +
       ui.header("broadcast.title", "broadcast.subtitle",
+        (window.YAJES.accounts ? window.YAJES.accounts.pickerHtml("broadcast") : "") +
         '<button class="button secondary" data-action="broadcast-refresh">' + icon("refresh") + esc(t("broadcast.refresh")) + "</button>" +
         '<button class="button primary" data-action="broadcast-new">' + icon("plus") + esc(t("broadcast.newCampaign")) + "</button>") +
       '<div id="bc-banner">' + bannerHtml() + "</div>" +

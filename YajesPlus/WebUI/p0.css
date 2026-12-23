@@ -1,0 +1,23 @@
+/* 1.0.23 (P0): live account status (shared by Send, Campaigns, Warm-up, Accounts) and the wider contact picker. */
+.p0-acc { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #667085); }
+.p0-acc-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.p0-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; flex: none; }
+.p0-connected .p0-dot { background: #12b76a; }
+.p0-connecting .p0-dot { background: #f79009; }
+.p0-logged-out .p0-dot { background: #98a2b3; }
+.p0-error .p0-dot { background: #f04438; }
+.p0-connected { color: #027a48; }
+.p0-error { color: #b42318; }
+.p0-acc-number { font-variant-numeric: tabular-nums; }
+.p0-acc-cap { padding: 0 6px; border-radius: 999px; background: var(--surface-2, #f2f4f7); }
+.qs-accounts .check-row, .p0-senders .check-row { align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.p0-senders { display: grid; gap: 6px; margin: 8px 0; }
+.p0-note { font-size: 12px; color: var(--muted, #667085); }
+/* Contact picker: wide dialog, rows may wrap, the footer (Select shown / Clear / Done) stays visible. */
+.modal.p0-wide-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.modal.p0-wide-modal .modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; }
+.modal.p0-wide-modal .modal-actions, .modal.p0-wide-modal .modal-footer { position: sticky; bottom: 0; background: var(--surface, #fff); z-index: 1; }
+.modal.p0-wide-modal .ap-picker { min-width: 0; }
+.modal.p0-wide-modal .ap-picker .check-row, .modal.p0-wide-modal .ap-row { white-space: normal; min-width: 0; }
+.p0-use { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.p0-use .select { min-width: 160px; max-width: 260px; height: 32px; }

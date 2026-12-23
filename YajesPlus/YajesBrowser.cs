@@ -29,6 +29,13 @@ public class YajesBrowser : Form
 
 	public MainUC singleMainUC { get; private set; }
 
+	/// <summary>1.0.23: the one window that keeps every saved WhatsApp account open as a tab (WhatsAppAccounts). It is
+	/// never closed by the old code paths that close "the WhatsApp window": they only hide it.</summary>
+	public bool IsAccountsContainer { get; set; }
+
+	/// <summary>Set by the registry right before it really closes the container (app exit).</summary>
+	public bool AllowClose { get; set; }
+
 	public YajesBrowser(List<ConnectedAccountModel> _selectedAccounts)
 	{
 		InitializeComponent();
@@ -215,59 +222,171 @@ public class YajesBrowser : Form
 				singleMainUC.BringToFront();
 				return;
 			}
-			bool flag = false;
-			List<string> list = new List<string>();
-			foreach (TabPage tabPage3 in tabControl1.TabPages)
-			{
-				list.Add(tabPage3.Text);
-			}
-			int num2 = list.Where((string _) => _ == item2["sessionName"].ToString()).ToList().Count();
-			if (num2 > 0)
-			{
-				flag = true;
-			}
-			if (flag)
+			if (IsAccountsContainer ? HasAccountTab(Convert.ToString(item2["ID"])) : HasTabNamed(item2["sessionName"].ToString()))
 			{
 				continue;
 			}
-			TabPage tabPage2 = new TabPage(item2["sessionName"].ToString());
-			int num3 = 0;
+			AddAccountTab(item2);
+		}
+	}
+
+	private bool HasTabNamed(string name)
+	{
+		foreach (TabPage tabPage3 in tabControl1.TabPages)
+		{
+			if (tabPage3.Text == name)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private bool HasAccountTab(string id)
+	{
+		foreach (TabPage page in tabControl1.TabPages)
+		{
+			if (page.Tag is DataRow row && Convert.ToString(row["ID"]) == id)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void AddAccountTab(DataRow item2)
+	{
+		TabPage tabPage2 = new TabPage(item2["sessionName"].ToString());
+		int num3 = 0;
+		try
+		{
+			num3 = Convert.ToInt32(item2["Proxy_Enabled"]);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("YajesBrowser", ex);
+		}
+		ProxyModel proxyModel = null;
+		if (num3 == 1)
+		{
 			try
 			{
-				num3 = Convert.ToInt32(item2["Proxy_Enabled"]);
+				proxyModel = new ProxyModel();
+				proxyModel.Proxy_Server = item2["Proxy_Server"].ToString();
+				proxyModel.Proxy_Port = item2["Proxy_Port"].ToString();
+				proxyModel.Proxy_UserName = item2["Proxy_UserName"].ToString();
+				proxyModel.Proxy_Password = Utils.UnprotectSecret(item2["Proxy_Password"].ToString());
 			}
-			catch (Exception ex)
+			catch (Exception)
 			{
-				Utils.LogError("YajesBrowser", ex);
 			}
-			ProxyModel proxyModel = null;
-			if (num3 == 1)
+		}
+		MainUC mainUC = new MainUC(item2["sesionID"].ToString(), proxyModel);
+		mainUC.Dock = DockStyle.Fill;
+		tabPage2.Dock = DockStyle.Fill;
+		tabPage2.Controls.Add(mainUC);
+		tabPage2.Tag = item2;
+		tabControl1.TabPages.Add(tabPage2);
+		tabControl1.Visible = true;
+		label1.Visible = false;
+	}
+
+	/// <summary>1.0.23 (accounts container): adds a tab for every saved account that has none yet and removes the tab of
+	/// an account that was deleted (its WhatsApp view is closed). Returns true when anything changed.</summary>
+	public bool SyncAccountTabs()
+	{
+		if (!IsAccountsContainer || IsDisposed)
+		{
+			return false;
+		}
+		DataTable table = new SqLiteBaseRepository().ReadData();
+		try
+		{
+			table.DefaultView.Sort = "isDefault desc";
+			table = table.DefaultView.ToTable();
+		}
+		catch (Exception)
+		{
+		}
+		HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
+		bool changed = false;
+		foreach (DataRow row in table.Rows)
+		{
+			string id = Convert.ToString(row["ID"]);
+			ids.Add(id);
+			if (!HasAccountTab(id))
 			{
+				AddAccountTab(row);
+				changed = true;
+			}
+			else
+			{
+				foreach (TabPage page in tabControl1.TabPages)
+				{
+					if (page.Tag is DataRow old && Convert.ToString(old["ID"]) == id)
+					{
+						// Name or primary flag may have changed; the WhatsApp view stays as it is.
+						page.Tag = row;
+						page.Text = row["sessionName"].ToString();
+					}
+				}
+			}
+		}
+		foreach (TabPage page in tabControl1.TabPages.Cast<TabPage>().ToList())
+		{
+			if (page.Tag is DataRow row && !ids.Contains(Convert.ToString(row["ID"])))
+			{
+				MainUC gone = page.Controls["MainUC"] as MainUC;
+				tabControl1.TabPages.Remove(page);
 				try
 				{
-					proxyModel = new ProxyModel();
-					proxyModel.Proxy_Server = item2["Proxy_Server"].ToString();
-					proxyModel.Proxy_Port = item2["Proxy_Port"].ToString();
-					proxyModel.Proxy_UserName = item2["Proxy_UserName"].ToString();
-					proxyModel.Proxy_Password = Utils.UnprotectSecret(item2["Proxy_Password"].ToString());
+					gone?.webView21?.Dispose();
+					page.Dispose();
 				}
-				catch (Exception)
+				catch (Exception ex)
 				{
+					Utils.LogError("YajesBrowser.Sync", ex);
 				}
+				changed = true;
 			}
-			MainUC mainUC = new MainUC(item2["sesionID"].ToString(), proxyModel);
-			mainUC.Dock = DockStyle.Fill;
-			tabPage2.Dock = DockStyle.Fill;
-			tabPage2.Controls.Add(mainUC);
-			tabPage2.Tag = item2;
-			tabControl1.TabPages.Add(tabPage2);
-			tabControl1.Visible = true;
-			label1.Visible = false;
 		}
+		return changed;
+	}
+
+	/// <summary>Every account tab: (account id, tab, WhatsApp view).</summary>
+	public List<Tuple<string, TabPage, MainUC>> AccountTabs()
+	{
+		List<Tuple<string, TabPage, MainUC>> list = new List<Tuple<string, TabPage, MainUC>>();
+		if (IsDisposed)
+		{
+			return list;
+		}
+		foreach (TabPage page in tabControl1.TabPages)
+		{
+			if (page.Tag is DataRow row)
+			{
+				list.Add(Tuple.Create(Convert.ToString(row["ID"]), page, page.Controls["MainUC"] as MainUC));
+			}
+		}
+		return list;
 	}
 
 	private void YajesBrowser_FormClosing(object sender, FormClosingEventArgs e)
 	{
+		if (IsAccountsContainer && !AllowClose && e.CloseReason != CloseReason.ApplicationExitCall && e.CloseReason != CloseReason.WindowsShutDown)
+		{
+			// 1.0.23: every account stays signed in and keeps working; the old "close the WhatsApp window" paths only
+			// hide it.
+			e.Cancel = true;
+			try
+			{
+				Hide();
+			}
+			catch (Exception)
+			{
+			}
+			return;
+		}
 		if (object.ReferenceEquals(Utils.waSenderBrowser, this))
 		{
 			Utils.waSenderBrowser = null;

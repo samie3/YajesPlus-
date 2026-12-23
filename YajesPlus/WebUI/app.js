@@ -255,6 +255,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         handleGoogleEvent(message);
         return;
       }
+      if (message.type === "accounts") {
+        // 1.0.23: every WhatsApp account with its live status (p0.js keeps the list; pages re-render on it).
+        try { window.dispatchEvent(new CustomEvent("yajes:accounts", { detail: message })); } catch (error) { }
+        return;
+      }
       if (message.type === "navigate" && typeof message.route === "string") {
         navigate(message.route);
         return;
@@ -1347,7 +1352,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <option value="off"${groupsSendFilter === "off" ? " selected" : ""}>${esc(t("aud.send.off"))}</option>
             <option value="unknown"${groupsSendFilter === "unknown" ? " selected" : ""}>${esc(t("aud.send.unknown"))}</option>
           </select>` : ""}
-          <button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
+          ${window.YAJES.accounts ? window.YAJES.accounts.pickerHtml("sync") : ""}<button class="button secondary small" data-action="whatsapp-sync">${icon("refresh")}${esc(t(syncKey))}</button>
         </div>
       </div>
       ${isRecent || total === 0 ? "" : `<div class="list-actions">
@@ -2051,9 +2056,7 @@ ${parts.editor}${parts.side}
     const parts = composerParts();
     const running = state.running ? `<section class="card x21-running">
         <div class="x21-running-row"><span class="status-dot connected"></span><strong>${esc(t("home.next.running"))}</strong><span class="spacer"></span>
-          <button class="button secondary small" data-route="campaign-run" data-keep-label>${icon("gauge")}${esc(t("campaigns.openLive"))}</button>
-          <button class="button secondary small" data-action="pause-campaign" data-keep-label>${icon("pause")}${esc(t("campaigns.pause"))}</button>
-          <button class="button ghost small danger-text" data-action="stop-campaign" data-keep-label>${icon("x")}${esc(t("campaigns.stop"))}</button></div>
+          <button class="button secondary small" data-route="campaign-run" data-keep-label>${icon("gauge")}${esc(t("campaigns.openLive"))}</button></div>
       </section>` : "";
     return `<div class="page page-compose3 x21-studio">
       ${header("campaigns.title", "", `
@@ -2117,6 +2120,29 @@ ${parts.editor}${parts.side}
       renderLaunchPanel();
     });
   }
+
+  // 1.0.23: the launch panel follows the live account list (added / removed / new primary reloads it; a status
+  // change only repaints it, keeping the user's choices).
+  window.addEventListener("yajes:accounts-changed", (event) => {
+    const list = (event.detail && event.detail.accounts) || [];
+    if (!launch.info || !Array.isArray(launch.info.accounts)) return;
+    const known = launch.info.accounts.map((a) => a.sessionId).sort().join(",");
+    const now = list.map((a) => a.sessionId).sort().join(",");
+    if (known !== now) {
+      const keep = launch.selected ? Array.from(launch.selected).filter((id) => now.split(",").includes(id)) : [];
+      const target = launch.audience;
+      bridge.send("campaign.launch-info", { audience: target }).then((data) => {
+        if (launch.audience !== target) return;
+        launch.info = data || {};
+        const accounts = Array.isArray(launch.info.accounts) ? launch.info.accounts : [];
+        const primary = accounts.find((item) => item.primary) || accounts[0];
+        launch.selected = new Set(keep.length ? keep : (primary ? [primary.sessionId] : []));
+        renderLaunchPanel();
+      }).catch(() => { });
+    } else if (route === "campaigns") {
+      renderLaunchPanel();
+    }
+  });
 
   function openLaunchPanel(nextAudience) {
     audience = nextAudience;
@@ -2185,7 +2211,9 @@ ${parts.editor}${parts.side}
     if (!accounts.length) {
       from = `<div class="notice warning">${icon("alert")}<span>${esc(t("launch.noAccounts"))}</span></div><button type="button" class="button secondary small mt-8" data-route="accounts">${icon("plus")}${esc(t("launch.addAccount"))}</button>`;
     } else if (info.multiAccount) {
-      from = `<div class="launch-accounts" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}</label>`).join("")}</div>`;
+      // 1.0.23: every sender with its live status, number and what it may still send today.
+      const live = window.YAJES.accounts;
+      from = `<div class="launch-accounts p0-senders" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}${live ? live.statusHtml(live.find(item.id || item.sessionId) || item) : ""}</label>`).join("")}</div>${accounts.length > 1 ? `<div class="p0-note">${esc(t("acc.skipNote"))}</div>` : ""}`;
     } else {
       const primary = accounts.find((item) => item.primary) || accounts[0];
       from = `<div class="audience-row"><span>${esc(t("launch.sendsFrom"))}</span><strong dir="auto">${esc(primary.name || t("launch.unnamedAccount"))}</strong></div>`;
@@ -3485,6 +3513,13 @@ ${parts.editor}${parts.side}
   // for every account, whether its WhatsApp window is open now (the same "open" the warm-up page shows).
   function ccAccountChips(account, noProxy) {
     const chips = [];
+    // 1.0.23: each account's own live status, number and today's capacity (the account registry).
+    const live = window.YAJES.accounts && window.YAJES.accounts.find(account.id || account.sessionId);
+    if (live) {
+      chips.push(window.YAJES.accounts.statusHtml(live));
+      if (account.proxy && !noProxy) chips.push(ccChip("muted", "server", t("accounts.proxy")));
+      return chips.join("");
+    }
     if (account.isDefault) {
       const key = connectionKey();
       chips.push(`<span class="cc-chip ${key === "connected" ? "success" : key === "qr" || key === "connecting" ? "warning" : ""}"><span class="status-dot ${key}"></span><span>${esc(connectionValue())}</span></span>`);
@@ -4725,6 +4760,20 @@ ${parts.editor}${parts.side}
       render();
     });
   }
+
+  // 1.0.23: account pages and the Overview follow the live account list.
+  window.addEventListener("yajes:accounts-changed", (event) => {
+    const list = (event.detail && event.detail.accounts) || [];
+    const known = (accountsCache || []).map((a) => a.sessionId).sort().join(",");
+    const now = list.map((a) => a.sessionId).sort().join(",");
+    if (accountsCache !== null && known !== now) {
+      refreshAccounts();
+      return;
+    }
+    if (route === "accounts" || route === "settings" || route === "home") {
+      try { ccRender(); } catch (error) { }
+    }
+  });
 
   function refreshAccounts() {
     accountsCache = null;

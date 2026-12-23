@@ -310,12 +310,36 @@ public partial class YajesForm
 
 	private async Task WarmUpPrepareAsync(List<string> ids, bool isGroup, string groupId, int generation, CancellationToken token)
 	{
+		EnsureAccountsRegistry();
+		if (WhatsAppAccounts.Container != null)
+		{
+			// 1.0.23: every chosen account is started (if it is not yet) and must be confirmed connected by its own
+			// probe; no window has to be opened by hand.
+			foreach (string id in ids)
+			{
+				if (WhatsAppAccounts.StateOf(id) != null && !WhatsAppAccounts.StateOf(id).Started)
+				{
+					WhatsAppAccounts.Connect(id);
+				}
+			}
+			for (int wait = 0; wait < 120 && ids.Any(id => WhatsAppAccounts.StateOf(id) != null && WhatsAppAccounts.StateOf(id).Status == AccountStatus.Connecting); wait++)
+			{
+				await Task.Delay(500, token);
+			}
+			foreach (string id in ids)
+			{
+				if (WhatsAppAccounts.StateOf(id) != null)
+				{
+					await WhatsAppAccounts.CheckNowAsync(id);
+				}
+			}
+		}
 		YajesBrowser browser = Utils.waSenderBrowser;
 		if (browser == null || browser.IsDisposed)
 		{
 			throw new InvalidOperationException(WarmUpText("Open the WhatsApp browser first, then connect your accounts.", "افتح متصفح واتساب أولًا ثم اربط حساباتك."));
 		}
-		if (webConnection != "connected")
+		if (webConnection != "connected" && WhatsAppAccounts.Container == null)
 		{
 			for (int attempt = 0; attempt < 6 && webConnection != "connected"; attempt++)
 			{
@@ -323,7 +347,7 @@ public partial class YajesForm
 				await Task.Delay(500, token);
 			}
 		}
-		if (webConnection != "connected")
+		if (webConnection != "connected" && WhatsAppAccounts.Container == null)
 		{
 			throw new InvalidOperationException(WarmUpText("WhatsApp is not connected. Open the browser and scan the QR code first.", "واتساب غير متصل. افتح المتصفح وامسح رمز QR أولًا."));
 		}
@@ -344,8 +368,9 @@ public partial class YajesForm
 				continue;
 			}
 			WebView2 view;
-			if (!open.TryGetValue(id, out view) || view == null || view.IsDisposed)
+			if (!open.TryGetValue(id, out view) || view == null || view.IsDisposed || (WhatsAppAccounts.IsContainer(browser) && !WhatsAppAccounts.IsConnected(id)))
 			{
+				// 1.0.23: with the account registry an account counts only once its own probe confirmed it is signed in.
 				missing.Add(Convert.ToString(row["sessionName"]));
 				continue;
 			}
@@ -358,7 +383,9 @@ public partial class YajesForm
 		}
 		if (missing.Count > 0)
 		{
-			throw new InvalidOperationException(WarmUpText("Open these accounts in the WhatsApp browser first: ", "افتح هذه الحسابات في متصفح واتساب أولًا: ") + string.Join(", ", missing));
+			throw new InvalidOperationException(WhatsAppAccounts.Container != null
+				? WarmUpText("These accounts are not connected (open them and scan the QR code): ", "هذه الحسابات غير متصلة (افتحها وامسح رمز QR): ") + string.Join(", ", missing)
+				: WarmUpText("Open these accounts in the WhatsApp browser first: ", "افتح هذه الحسابات في متصفح واتساب أولًا: ") + string.Join(", ", missing));
 		}
 		if (!isGroup && prepared.Count < 2)
 		{
@@ -984,16 +1011,24 @@ public partial class YajesForm
 		List<object> list = new List<object>();
 		DataTable table = new SqLiteBaseRepository().ReadData();
 		Dictionary<string, WebView2> open = WarmUpOpenViews(Utils.waSenderBrowser, table);
+		bool registry = WhatsAppAccounts.Container != null;
 		foreach (DataRow row in table.Rows)
 		{
 			string id = Convert.ToString(row["ID"]);
+			AccountState live = WhatsAppAccounts.StateOf(id);
 			list.Add(new
 			{
 				id = id,
 				sessionId = Convert.ToString(row["sesionID"]),
 				name = Convert.ToString(row["sessionName"]),
 				isDefault = Convert.ToString(row["isDefault"]) == "1",
-				open = open.ContainsKey(id)
+				// 1.0.23: every account of the registry, "open" = confirmed connected by its own probe.
+				open = registry ? WhatsAppAccounts.IsConnected(id) : open.ContainsKey(id),
+				status = live != null ? live.StatusName : (open.ContainsKey(id) ? "connecting" : "logged-out"),
+				detail = live != null ? live.Detail : "",
+				number = live != null ? live.Number : "",
+				profileName = live != null ? live.ProfileName : "",
+				canStart = live != null && (live.HasSession || live.Started)
 			});
 		}
 		return list;

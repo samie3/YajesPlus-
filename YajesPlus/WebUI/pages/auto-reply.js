@@ -263,7 +263,7 @@
   function headerHtml() {
     return '<div class="page-header"><div><div class="ux20-title-row"><h1>' + esc(t("autoReply.title")) + ui.tip(t("autoReply.subtitle")) + "</h1>" +
       '<span id="ar-engine-chip">' + chipHtml() + "</span></div></div>" +
-      '<div class="header-actions">' + headerActionsHtml() + "</div></div>";
+      '<div class="header-actions">' + (window.YAJES.accounts ? window.YAJES.accounts.pickerHtml("autoReply") : "") + headerActionsHtml() + "</div></div>";
   }
 
   function injectStyle() {

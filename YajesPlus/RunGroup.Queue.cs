@@ -61,7 +61,7 @@ public partial class RunGroup
 		initTickBusy = true;
 		try
 		{
-			Microsoft.Web.WebView2.WinForms.WebView2 view = Utils.GetActiveWebView(browser);
+			Microsoft.Web.WebView2.WinForms.WebView2 view = GroupView();
 			if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 			{
 				return;

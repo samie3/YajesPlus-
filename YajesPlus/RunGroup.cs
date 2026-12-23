@@ -160,6 +160,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
+		waSenderForm?.EnsureAccountsRegistry();
 		if (WhatsAppSession.Find() != null)
 		{
 			browser = Utils.waSenderBrowser;
@@ -191,6 +192,28 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			}
 		}
 		checkQRScanDoneBrowser();
+	}
+
+	/// <summary>1.0.23: the WhatsApp view group messages go out from. With the account registry: the scheduled
+	/// campaign's account (when it has one) or the primary account, never "whichever tab is selected". Group campaigns
+	/// send from one account: each account is a member of different groups, and the group path still uses the vendor
+	/// scripts (see HANDOFF 1.0.23).</summary>
+	private Microsoft.Web.WebView2.WinForms.WebView2 GroupView()
+	{
+		if (WhatsAppAccounts.IsContainer(browser))
+		{
+			string id = string.IsNullOrEmpty(wASenderGroupTransModel?.sessionId) ? "" : WhatsAppAccounts.IdForSession(wASenderGroupTransModel.sessionId);
+			if (id.Length == 0)
+			{
+				id = WhatsAppAccounts.DefaultId();
+			}
+			if (WhatsAppAccounts.StateOf(id) != null && !WhatsAppAccounts.StateOf(id).Started)
+			{
+				WhatsAppAccounts.Connect(id);
+			}
+			return WhatsAppAccounts.ViewFor(id);
+		}
+		return Utils.GetActiveWebView(browser);
 	}
 
 	private void checkQRScanDoneBrowser()
@@ -697,7 +720,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			{
 				browser.Invoke((MethodInvoker)delegate
 				{
-					wv = Utils.GetActiveWebView(browser);
+					wv = GroupView();
 				});
 				if (!(await WPPHelper.isWPPinjectedAsync(wv)))
 				{
@@ -752,7 +775,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 				{
 					browser.Invoke((MethodInvoker)delegate
 					{
-						wv = Utils.GetActiveWebView(browser);
+						wv = GroupView();
 					});
 				}
 				catch (Exception)

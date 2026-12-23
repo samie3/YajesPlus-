@@ -91,6 +91,44 @@ public partial class RunSingle
 				return;
 			}
 			MainUC pending = views.FirstOrDefault(view => view.webView21 == null || view.webView21.IsDisposed || view.webView21.CoreWebView2 == null);
+			bool container = WhatsAppAccounts.IsContainer(browser);
+			if (container)
+			{
+				// 1.0.23: accounts in the registry start in the background (no tab has to be shown).
+				foreach (MainUC view in views)
+				{
+					string id = AccountIdOf(view);
+					if (id.Length > 0 && WhatsAppAccounts.StateOf(id) != null && !WhatsAppAccounts.StateOf(id).Started)
+					{
+						WhatsAppAccounts.Connect(id);
+					}
+				}
+			}
+			if (pending != null && container)
+			{
+				// Start as soon as one chosen account is signed in, once the others had 30 s to come up; a signed-out
+				// account is skipped while sending (its recipients go to the next ready account).
+				bool anyReady = false;
+				foreach (MainUC view in views)
+				{
+					if (view.webView21 != null && !view.webView21.IsDisposed && view.webView21.CoreWebView2 != null && WaReadiness.IsSignedIn(await WaJs.StageAsync(view.webView21)))
+					{
+						anyReady = true;
+						break;
+					}
+				}
+				if (!anyReady || (DateTime.UtcNow - initStartedAt).TotalSeconds < 30)
+				{
+					if (runInApp && !initPresented && !anyReady && (DateTime.UtcNow - initStartedAt).TotalSeconds > 20)
+					{
+						initPresented = true;
+						runBrowserPresenter?.Invoke(browser);
+					}
+					return;
+				}
+				pending = null;
+				views = views.Where(view => view.webView21 != null && !view.webView21.IsDisposed && view.webView21.CoreWebView2 != null).ToList();
+			}
 			if (pending != null)
 			{
 				// A view is created when its tab is shown: show the tab of the account that has none yet.
@@ -104,18 +142,33 @@ public partial class RunSingle
 				return;
 			}
 			WaStage worst = WaStage.Ready;
+			WaStage best = WaStage.Unknown;
 			foreach (MainUC view in views)
 			{
 				WaStage stage = await WaJs.StageAsync(view.webView21);
+				if (WaReadiness.IsSignedIn(stage) && !WaReadiness.IsSignedIn(best))
+				{
+					best = stage;
+				}
 				if (!WaReadiness.IsSignedIn(stage))
 				{
 					worst = stage;
-					break;
+					if (!container)
+					{
+						break;
+					}
 				}
-				if (stage == WaStage.SignedIn)
+				else if (stage == WaStage.SignedIn && WaReadiness.IsSignedIn(worst))
 				{
 					worst = WaStage.SignedIn;
 				}
+			}
+			if (container && views.Count > 1 && WaReadiness.IsSignedIn(best) && !WaReadiness.IsSignedIn(worst) && (DateTime.UtcNow - initStartedAt).TotalSeconds >= 30)
+			{
+				// 1.0.23: one signed-out account no longer blocks the campaign: the ready ones send, the others are
+				// skipped until they are signed in again.
+				SendDiagnostics.Write("connect", "starting with the signed-in accounts; signed-out ones are skipped");
+				worst = best;
 			}
 			if (worst != initLastStage)
 			{
@@ -149,7 +202,7 @@ public partial class RunSingle
 			ChangeInitStatus(InitStatusEnum.Initialised);
 			initBackgroundWorker();
 			startAutoRun();
-			if ((schedulesModel != null || runInApp) && !isAllFocused && browser.singleMainUC == null)
+			if ((schedulesModel != null || runInApp) && !isAllFocused && browser.singleMainUC == null && !container)
 			{
 				isAllFocused = true;
 				foreach (TabPage tabPage in browser.tabControl1.TabPages)
@@ -168,6 +221,17 @@ public partial class RunSingle
 		{
 			initTickBusy = false;
 		}
+	}
+
+	/// <summary>The saved account id of a WhatsApp view in a tabbed window ("" for a single-account window).</summary>
+	private static string AccountIdOf(MainUC view)
+	{
+		Control parent = view?.Parent;
+		while (parent != null && !(parent is TabPage))
+		{
+			parent = parent.Parent;
+		}
+		return parent is TabPage page && page.Tag is System.Data.DataRow row ? Convert.ToString(row["ID"]) ?? "" : "";
 	}
 
 	private void ShowTabOf(MainUC view)

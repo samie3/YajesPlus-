@@ -172,6 +172,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	{
 		ChangeInitStatus(InitStatusEnum.Initialising);
 		retryAttempt = 0;
+		// 1.0.23: the account registry holds every saved account; the campaign sends from its tabs.
+		waSenderForm?.EnsureAccountsRegistry();
 		YajesBrowser usable = WhatsAppSession.FindFor(wASenderSingleTransModel.selectedAccounts);
 		if (usable != null)
 		{
@@ -231,8 +233,9 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		catch (Exception)
 		{
 		}
-		if (Utils.waSenderBrowser != null)
+		if (Utils.waSenderBrowser != null && !WhatsAppAccounts.IsContainer(Utils.waSenderBrowser))
 		{
+			// 1.0.23: the accounts container stays open after a campaign (every account stays connected).
 			Utils.waSenderBrowser.Close();
 		}
 		waSenderForm.formReturn(success: true);
@@ -500,6 +503,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			return views;
 		}
 		HashSet<string> chosen = new HashSet<string>((wASenderSingleTransModel.selectedAccounts ?? new List<ConnectedAccountModel>()).Where((ConnectedAccountModel x) => x != null).Select((ConnectedAccountModel x) => x.ID ?? ""), StringComparer.Ordinal);
+		if (chosen.Count == 0 && WhatsAppAccounts.IsContainer(browser))
+		{
+			// The accounts container holds every account: no choice means the primary account only.
+			chosen.Add(WhatsAppAccounts.DefaultId());
+		}
 		foreach (TabPage page in browser.tabControl1.TabPages)
 		{
 			if (chosen.Count > 0 && (!(page.Tag is System.Data.DataRow row) || !chosen.Contains(Convert.ToString(row["ID"]) ?? "")))

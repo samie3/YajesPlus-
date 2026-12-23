@@ -679,7 +679,8 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(WhatsAppSyncText("Open WhatsApp first, then keep it connected.", "افتح واتساب أولًا ثم أبقِه متصلًا."));
 		}
-		WebView2 view = Utils.GetActiveWebView(browser);
+		// 1.0.23: the account chosen for sync (primary by default).
+		WebView2 view = AccountViewFor("sync");
 		if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 		{
 			throw new InvalidOperationException(WhatsAppSyncText("Open the WhatsApp chat list first, then try again.", "افتح قائمة محادثات واتساب أولًا ثم أعد المحاولة."));

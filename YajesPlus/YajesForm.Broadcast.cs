@@ -625,8 +625,9 @@ namespace YajesPlus
 					campaignId = string.IsNullOrWhiteSpace(broadcastRunningCampaignId) ? (running == null ? "" : running.Id) : broadcastRunningCampaignId,
 					stopRequested = broadcastStopRequested
 				},
-				connected = string.Equals(webConnection, "connected", StringComparison.Ordinal),
+				connected = AccountConnectedFor("broadcast"),
 				connection = webConnection,
+				account = WhatsAppAccounts.Container != null ? AccountFor("broadcast") : "",
 				path = BroadcastStorePath(),
 				now = BroadcastNowText()
 			};
@@ -1930,7 +1931,7 @@ namespace YajesPlus
 					BroadcastPersist();
 					return;
 				}
-				if (!string.Equals(webConnection, "connected", StringComparison.Ordinal))
+				if (!AccountConnectedFor("broadcast"))
 				{
 					BroadcastStopForConnection(campaign, BroadcastText("WhatsApp is not connected. Open WhatsApp, then run the campaign again.", "واتساب غير متصل. افتح واتساب ثم شغّل الحملة مجددًا."));
 					return;
@@ -1941,7 +1942,8 @@ namespace YajesPlus
 					BroadcastStopForConnection(campaign, BroadcastText("WhatsApp is not open. Open it, then run the campaign again.", "واتساب غير مفتوح. افتحه ثم شغّل الحملة مجددًا."));
 					return;
 				}
-				WebView2 view = Utils.GetActiveWebView(browser);
+				// 1.0.23: the account chosen for Broadcast Studio (primary by default).
+				WebView2 view = AccountViewFor("broadcast");
 				if (view == null || view.IsDisposed || view.CoreWebView2 == null)
 				{
 					BroadcastStopForConnection(campaign, BroadcastText("WhatsApp is still starting. Try again in a moment.", "واتساب ما زال يبدأ. أعد المحاولة بعد لحظات."));
@@ -2010,7 +2012,7 @@ namespace YajesPlus
 						BroadcastPersist();
 						break;
 					}
-					if (!string.Equals(webConnection, "connected", StringComparison.Ordinal))
+					if (!AccountConnectedFor("broadcast"))
 					{
 						BroadcastStopForConnection(campaign, BroadcastText("WhatsApp disconnected. Sending stopped.", "انقطع اتصال واتساب. تم إيقاف الإرسال."));
 						break;
@@ -2031,7 +2033,7 @@ namespace YajesPlus
 						BroadcastPersist();
 						break;
 					}
-					if (SendGuardDailyCapReached())
+					if (SendGuardDailyCapReached(WhatsAppAccounts.Container != null ? AccountFor("broadcast") : null))
 					{
 						campaign.Status = BroadcastPaused;
 						BroadcastLog(campaign, BroadcastText("Safety Center daily cap reached. Campaign paused until tomorrow.", "تم بلوغ الحد اليومي في مركز الأمان. تم إيقاف الحملة حتى الغد."));
@@ -2123,7 +2125,7 @@ namespace YajesPlus
 						{
 							store.Daily.Sent++;
 						}
-						SendGuardRecord(target, name);
+						SendGuardRecord(target, name, WhatsAppAccounts.Container != null ? AccountFor("broadcast") : null);
 						if (string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal))
 						{
 							InboxRecordOutgoing(target, name);
@@ -2223,7 +2225,7 @@ namespace YajesPlus
 					BroadcastPersist();
 					return false;
 				}
-				if (!string.Equals(webConnection, "connected", StringComparison.Ordinal))
+				if (!AccountConnectedFor("broadcast"))
 				{
 					BroadcastStopForConnection(campaign, BroadcastText("WhatsApp disconnected. Sending stopped.", "انقطع اتصال واتساب. تم إيقاف الإرسال."));
 					return false;
@@ -2250,7 +2252,7 @@ namespace YajesPlus
 				BroadcastPersist();
 				return;
 			}
-			if (!string.Equals(webConnection, "connected", StringComparison.Ordinal))
+			if (!AccountConnectedFor("broadcast"))
 			{
 				BroadcastStopForConnection(campaign, BroadcastText("WhatsApp disconnected. Sending stopped.", "انقطع اتصال واتساب. تم إيقاف الإرسال."));
 				return;
@@ -2269,7 +2271,7 @@ namespace YajesPlus
 				BroadcastPersist();
 				return;
 			}
-			if (SendGuardDailyCapReached())
+			if (SendGuardDailyCapReached(WhatsAppAccounts.Container != null ? AccountFor("broadcast") : null))
 			{
 				campaign.Status = BroadcastPaused;
 				BroadcastLog(campaign, BroadcastText("Safety Center daily cap reached. Campaign paused until tomorrow.", "تم بلوغ الحد اليومي في مركز الأمان. تم إيقاف الحملة حتى الغد."));

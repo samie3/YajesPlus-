@@ -379,11 +379,21 @@ public partial class YajesForm
 		List<object> accounts = new List<object>();
 		foreach (DataRow row in CampaignAccountRows())
 		{
+			// 1.0.23: with the live status, the WhatsApp number and what it may still send today (daily limit per
+			// number), so the sender checkboxes show which accounts can send.
+			string accountId = Convert.ToString(row["ID"]);
+			AccountState live = WhatsAppAccounts.StateOf(accountId);
 			accounts.Add(new
 			{
+				id = accountId,
 				sessionId = Convert.ToString(row["sesionID"]),
 				name = Convert.ToString(row["sessionName"]),
-				primary = Convert.ToString(row["isDefault"]) == "1"
+				primary = Convert.ToString(row["isDefault"]) == "1",
+				status = live != null ? live.StatusName : "logged-out",
+				detail = live != null ? live.Detail : "",
+				number = live != null ? live.Number : "",
+				profileName = live != null ? live.ProfileName : "",
+				remainingToday = SendGuardAccountRemaining(accountId)
 			});
 		}
 		return new WebCommandResult

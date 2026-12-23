@@ -180,6 +180,26 @@
     });
   }
 
+  // 1.0.23: the account list follows the app live (an account added, signed in or out, or a new primary).
+  if (window.YAJES.accounts) {
+    window.YAJES.accounts.watch(function (list) {
+      var known = qs.info && Array.isArray(qs.info.accounts) ? qs.info.accounts : null;
+      if (!known) return;
+      var ids = known.map(function (a) { return a.sessionId; }).sort().join(",");
+      var now = list.map(function (a) { return a.sessionId; }).sort().join(",");
+      var primaryWas = (known.filter(function (a) { return a.primary; })[0] || {}).sessionId;
+      var primaryNow = (list.filter(function (a) { return a.isDefault; })[0] || {}).sessionId;
+      if (ids !== now || primaryWas !== primaryNow) {
+        if (qs.selected) qs.selected = qs.selected.filter(function (id) { return now.split(",").indexOf(id) >= 0; });
+        if (qs.selected && !qs.selected.length) qs.selected = null;
+        qs.info = null;
+        loadInfo();
+      } else if (isActive()) {
+        paintAdvanced();
+      }
+    });
+  }
+
   function loadTemplates() {
     if (qs.templatesLoading || qs.templates) return;
     qs.templatesLoading = true;
@@ -520,9 +540,12 @@
       var primary = accounts.filter(function (item) { return item.primary; })[0] || accounts[0];
       return '<div class="qs-field"><span class="qs-label">' + esc(t("qs.from")) + '</span><span class="qs-hint">' + esc(t("qs.sendsFrom", { name: primary.name || t("launch.unnamedAccount") })) + "</span></div>";
     }
-    return '<div class="qs-field"><span class="qs-label">' + esc(t("qs.from")) + '</span><div class="qs-accounts">' + accounts.map(function (item) {
-      return '<label class="check-row"><input type="checkbox" data-qs-account="' + esc(item.sessionId) + '"' + (selected.indexOf(item.sessionId) >= 0 ? " checked" : "") + '><span dir="auto">' + esc(item.name || t("launch.unnamedAccount")) + "</span>" + (item.primary ? '<span class="badge default">' + esc(t("launch.primary")) + "</span>" : "") + "</label>";
-    }).join("") + "</div>" +
+    // 1.0.23: each sender with its live status, number and what it may still send today; refreshed live.
+    var live = window.YAJES.accounts;
+    return '<div class="qs-field p0-senders-field"><span class="qs-label">' + esc(t("qs.from")) + '</span><div class="qs-accounts p0-senders">' + accounts.map(function (item) {
+      var state = (live && live.find(item.id || item.sessionId)) || item;
+      return '<label class="check-row"><input type="checkbox" data-qs-account="' + esc(item.sessionId) + '"' + (selected.indexOf(item.sessionId) >= 0 ? " checked" : "") + '><span dir="auto">' + esc(item.name || t("launch.unnamedAccount")) + "</span>" + (item.primary ? '<span class="badge default">' + esc(t("launch.primary")) + "</span>" : "") + (live ? live.statusHtml(state) : "") + "</label>";
+    }).join("") + '</div><div class="p0-note">' + esc(t("acc.skipNote")) + "</div>" +
       (selected.length >= 2 ? '<label class="qs-inline"><span>' + esc(t("qs.switchEvery")) + '</span><input class="select qs-number" id="qs-switch" type="number" min="1" max="1000" step="1" dir="ltr" value="' + qs.switchEvery + '"><span class="muted">' + esc(t("qs.messagesUnit")) + "</span></label>" : "") +
       "</div>";
   }
@@ -554,10 +577,12 @@
   function advancedBlock() {
     var others = otherVersions();
     var info = qs.info || {};
-    return '<details class="launch-advanced qs-advanced s20-more"' + (qs.advancedOpen ? " open" : "") + ' id="qs-advanced">' +
+    // 1.0.23: with two or more accounts the sender checkboxes are shown above "More options", not folded inside.
+    var manyAccounts = Array.isArray(info.accounts) && info.accounts.length > 1 && info.multiAccount;
+    return (manyAccounts ? accountsBlock() : "") + '<details class="launch-advanced qs-advanced s20-more"' + (qs.advancedOpen ? " open" : "") + ' id="qs-advanced">' +
       "<summary>" + icon("chevron") + "<span>" + esc(t("qs.advanced")) + '</span><small class="s20-defaults" id="qs-defaults">' + esc(defaultsLine()) + "</small></summary>" +
       '<div class="launch-advanced-body s20-more-body">' +
-        accountsBlock() +
+        (manyAccounts ? "" : accountsBlock()) +
         paceBlock() +
         whenBlock() +
         '<label class="field"><span>' + esc(t("qs.name")) + '</span><input type="text" id="qs-name" dir="auto" maxlength="80" value="' + esc(qs.name) + '" placeholder="' + esc(info.defaultName || "") + '"></label>' +
