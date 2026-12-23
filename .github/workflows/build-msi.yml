@@ -144,6 +144,11 @@ jobs:
           dotnet run --project tools\tests\contact-store\contact-store-tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { $failed += "contact store ($LASTEXITCODE)" }
           if (Test-Path $store) { Get-Content $store -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          $query = Join-Path $env:RUNNER_TEMP 'lead-query-tests.txt'
+          $env:LEAD_QUERY_TEST_REPORT = $query
+          node tools\tests\lead-query\lead-query.test.js
+          if ($LASTEXITCODE -ne 0) { $failed += "maps search box ($LASTEXITCODE)" }
+          if (Test-Path $query) { Get-Content $query -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
 
       - name: Check Web UI scripts

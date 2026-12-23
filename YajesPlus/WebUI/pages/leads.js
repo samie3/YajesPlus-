@@ -1481,13 +1481,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     ((S.facets && S.facets.cities) || []).forEach(function (item) { if (cities.indexOf(item.name) < 0) cities.push(item.name); });
     return '<section class="card m20-quick" aria-labelledby="m20-quick-title"><h2 class="sr-only" id="m20-quick-title">' + esc(t("maps20.quickTitle")) + "</h2>" +
       '<div class="m20-quick-row">' +
-      '<label class="m20-field"><span class="m20-field-icon">' + icon("search") + '</span><span class="sr-only">' + esc(t("maps20.what")) + "</span>" +
-      '<input id="m20-what" type="text" dir="auto" maxlength="120" autocomplete="off" value="' + esc(S.quickWhat) + '" placeholder="' + esc(t("maps20.whatPlaceholder")) + '" aria-label="' + esc(t("maps20.what")) + '"></label>' +
-      '<label class="m20-field"><span class="m20-field-icon">' + svg("pin") + '</span><span class="sr-only">' + esc(t("maps20.where")) + "</span>" +
-      '<input id="m20-where" type="text" dir="auto" maxlength="80" autocomplete="off" list="m20-cities" value="' + esc(S.quickWhere) + '" placeholder="' + esc(t("maps20.wherePlaceholder")) + '" aria-label="' + esc(t("maps20.where")) + '"></label>' +
-      '<datalist id="m20-cities">' + cities.map(function (name) { return '<option value="' + esc(name) + '"></option>'; }).join("") + "</datalist>" +
+      '<label class="m20-field"><span class="m20-field-icon">' + icon("search") + '</span><span class="sr-only">' + esc(t("maps20.oneBoxLabel")) + "</span>" +
+      '<input id="m20-what" type="text" dir="auto" maxlength="160" autocomplete="off" value="' + esc(S.quickWhat) + '" placeholder="' + esc(t("maps20.oneBox")) + '" aria-label="' + esc(t("maps20.oneBoxLabel")) + '" aria-describedby="m20-parse"></label>' +
       '<button class="button ' + (engineNeedsAction() || Number(snapshot().stats.places) > 0 ? "secondary" : "primary") + ' m20-go" data-leads-action="quick-search">' + icon("search") + esc(t("maps20.search")) + "</button>" +
       "</div>" +
+      '<p class="m20-parse" id="m20-parse" aria-live="polite">' + esc(parseHint()) + "</p>" +
+      '<details class="m20-where-more"' + (S.quickWhere ? " open" : "") + "><summary>" + esc(t("maps20.whereSeparate")) + "</summary>" +
+      '<input id="m20-where" type="text" dir="auto" maxlength="80" autocomplete="off" list="m20-cities" value="' + esc(S.quickWhere) + '" placeholder="' + esc(t("maps20.wherePlaceholder")) + '" aria-label="' + esc(t("maps20.where")) + '">' +
+      '<datalist id="m20-cities">' + cities.map(function (name) { return '<option value="' + esc(name) + '"></option>'; }).join("") + "</datalist></details>" +
       '<div class="m20-quick-foot"><div class="m20-presets" role="group" aria-label="' + esc(t("maps20.presets")) + '">' + icon("spark") +
       PRESETS.map(function (id) { return '<button type="button" class="m20-chip" data-leads-action="preset" data-preset="' + id + '">' + esc(t("maps20.preset." + id)) + "</button>"; }).join("") +
       '<button type="button" class="m20-link" data-leads-action="quick-more">' + esc(t("maps20.moreOptions")) + "</button></div>" +
@@ -1495,11 +1496,23 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       "</section>";
   }
 
+  // 1.0.24 (P1): one box. "dentists in Riyadh" is split by YAJES.leadQuery; the optional City field wins when filled.
+  function quickParts() {
+    var parsed = YAJES.leadQuery ? YAJES.leadQuery.parse(S.quickWhat) : { what: String(S.quickWhat || "").trim(), where: "" };
+    var where = String(S.quickWhere || "").trim() || parsed.where;
+    return { what: where && !String(S.quickWhere || "").trim() ? parsed.what : String(S.quickWhat || "").trim(), where: where };
+  }
+
+  function parseHint() {
+    var parts = quickParts();
+    if (!parts.what) return "";
+    return parts.where ? t("maps20.parsed", { what: parts.what, where: parts.where }) : t("maps20.parsedNoCity", { what: parts.what });
+  }
+
   function quickQuery() {
-    var what = String(S.quickWhat || "").trim();
-    var where = String(S.quickWhere || "").trim();
-    if (!what) return "";
-    return where ? t("maps20.queryIn", { what: what, where: where }) : what;
+    var parts = quickParts();
+    if (!parts.what) return "";
+    return parts.where ? t("maps20.queryIn", { what: parts.what, where: parts.where }) : parts.what;
   }
 
   function readQuick() {
@@ -1548,6 +1561,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return '<div class="card m20-next" role="status"><span class="m20-next-icon">' + icon("check") + "</span>" +
       '<div class="m20-next-copy"><strong><bdi>' + esc(title) + "</bdi></strong><p>" + esc(t("maps20.finishedBody")) + "</p></div>" +
       '<div class="m20-next-actions"><button class="button ghost small" data-leads-action="finished-dismiss">' + esc(t("maps20.dismiss")) + "</button>" +
+      '<button class="button secondary small" data-leads-action="import-job" data-job="' + esc(done.jobId) + '">' + icon("contacts") + esc(t("leads.toContacts")) + "</button>" +
       '<button class="button primary small" data-keep-primary data-leads-action="campaign-job" data-job="' + esc(done.jobId) + '">' + icon("campaigns") + esc(t("maps20.campaignJob")) + "</button></div></div>";
   }
 
@@ -2325,6 +2339,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     var target = event.target;
     if (target && target.id === "m20-what") S.quickWhat = target.value;
     if (target && target.id === "m20-where") S.quickWhere = target.value;
+    if (target && (target.id === "m20-what" || target.id === "m20-where")) { var hint = document.getElementById("m20-parse"); if (hint) hint.textContent = parseHint(); }
   });
   document.addEventListener("input", onFilter);
 
@@ -2389,11 +2404,11 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         if (rowAt(index)) copyText(phoneText(rowAt(index)));
         return;
       case "to-contacts":
-        ui.bridge.send("leads-view.to-contacts", { filter: filterPayload() }, 120000).then(function (data) {
-          var added = Number(data.added) || 0;
-          var fixed = Number(data.landlines) || 0;
-          ui.toast(added ? t("leads.toContactsDone", { count: ui.num(added) }) + (fixed ? " " + t("leads.toContactsLandlines", { count: ui.num(fixed) }) : "") : t("leads.toContactsNone"), added ? (fixed ? "warning" : "success") : "info");
-        }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+        // 1.0.24 (P1): a short preview first (who is new, who is already saved), then one Add.
+        if (YAJES.leadsImport) YAJES.leadsImport.open({ filter: filterPayload() });
+        return;
+      case "import-job":
+        if (YAJES.leadsImport) YAJES.leadsImport.open({ jobId: jobId });
         return;
       case "export":
         S.exportJob = "";

@@ -247,6 +247,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         showModal(String(message.title || ""), String(message.body || ""), [{ label: t("common.close"), kind: "primary" }]);
         return;
       }
+      if (message.type === "leads-import") {
+        try { window.dispatchEvent(new CustomEvent("yajes:leads-import", { detail: message })); } catch (error) { }
+        return;
+      }
       if (message.type === "maps") {
         if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
         return;
@@ -280,7 +284,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         clearTimeout(item.timer);
         this.pending.delete(message.id);
         if (message.ok) item.resolve(message.data || {});
-        else item.reject(new Error(message.error || t("toast.error")));
+        else {
+          const error = new Error(message.error || t("toast.error"));
+          // 1.0.24 (P1): a Google failure carries what fixes it; the page shows that instead of a dead-end message.
+          if (message.code) { error.code = message.code; error.scope = message.scope || ""; }
+          if (error.code && error.code.indexOf("google.") === 0) showGoogleFix(error);
+          item.reject(error);
+        }
       }
     }
   };
@@ -4038,7 +4048,33 @@ ${parts.editor}${parts.side}
     saveJson(ACTIVITY_KEY, activity);
   }
 
+  // 1.0.24 (P1): one card at the top of the page with the button that fixes a Google problem (connect, sign in
+  // again, grant the permission, update). The page's own error toast for the same failure is skipped.
+  var googleFix = null;
+  function showGoogleFix(error) {
+    const code = String(error.code || "").replace(/^google\./, "");
+    googleFix = { code: code, message: error.message, at: Date.now() };
+    const old = document.getElementById("gfix");
+    if (old) old.remove();
+    if (!content) return;
+    let action = "";
+    if (code === "not-connected") action = `<button type="button" class="button primary small" data-action="google-connect">${esc(t("gfix.connect"))}</button>`;
+    else if (code === "reconnect" || code === "permission") action = `<button type="button" class="button primary small" data-action="google-connect">${esc(t("gfix.signin"))}</button>`;
+    else if (code === "not-configured") action = `<button type="button" class="button primary small" data-action="check-updates">${esc(t("gfix.update"))}</button>`;
+    const card = document.createElement("div");
+    card.id = "gfix";
+    card.className = "gfix";
+    card.setAttribute("role", "alert");
+    card.innerHTML = `<div class="gfix-copy"><strong>${esc(t("gfix." + code + ".title"))}</strong><p>${esc(t("gfix." + code + ".body"))}</p></div>
+      <div class="gfix-actions">${action}<button type="button" class="button ghost small" data-gfix-dismiss>${esc(t("gfix.dismiss"))}</button></div>`;
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("[data-gfix-dismiss]") || event.target.closest("[data-action]")) setTimeout(() => card.remove(), 0);
+    });
+    content.prepend(card);
+  }
+
   function toast(message, kind) {
+    if (kind === "error" && googleFix && message === googleFix.message && Date.now() - googleFix.at < 3000) return;
     if (!message) return;
     const card = document.createElement("div");
     card.className = "toast " + (kind || "info");
