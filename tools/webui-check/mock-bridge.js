@@ -83,6 +83,16 @@
       default: return {};
     }
   }
+  // audit.py: with window.__MOCK_XSS every name / title / label the app answers carries an HTML payload; a page that
+  // renders it without escaping runs it and records the route in window.__xss.
+  var XSS_KEYS = /^(name|title|category|address|city|sender|label|profileName|summary|text|note|subject|defaultName|queries|keyword|reply|tag|tags|list|group|notes)$/;
+  var XSS = '<img src=x onerror="(window.__xss=window.__xss||[]).push(location.hash)">';
+  function taint(v, key) {
+    if (typeof v === "string") return key && XSS_KEYS.test(key) ? v + XSS : v;
+    if (Array.isArray(v)) return v.map(function (x) { return taint(x, key); });
+    if (v && typeof v === "object") { var o = {}; for (var k in v) o[k] = taint(v[k], k); return o; }
+    return v;
+  }
   var listeners = [];
   function push(data) { listeners.forEach(function (fn) { try { fn({ data: data }); } catch (e) { console.error(e); } }); }
   window.__mockLog = [];
@@ -94,6 +104,7 @@
       window.__mockLog.push(msg.type);
       var data;
       try { data = answer(msg.type, msg.payload || {}); } catch (e) { data = {}; }
+      if (window.__MOCK_XSS) data = taint(data);
       setTimeout(function () { push({ type: "bridgeResponse", id: msg.id, ok: true, data: data }); }, 5);
     }
   };

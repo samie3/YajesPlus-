@@ -211,6 +211,12 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     available: !!(window.chrome && window.chrome.webview),
     init() {
       if (!this.available) return false;
+      // 1.0.24 audit: a bridge call nobody handled used to fail silently (the button looked dead). Show its error once.
+      window.addEventListener("unhandledrejection", (event) => {
+        const reason = event && event.reason;
+        console.error("[yajes] unhandled", reason);
+        if (reason && reason.message) toast(reason.message, "error");
+      });
       window.chrome.webview.addEventListener("message", (event) => this.receive(event.data));
       return true;
     },
