@@ -70,7 +70,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   let previewExpanded = false;
   const previewRandom = 1000 + Math.floor(Math.random() * 9000);
   const captionTimers = {};
-  const launch = { audience: "", info: null, loading: false, failed: false, advancedOpen: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: "", time: "", repeat: "once", name: "", busy: false };
+  const launch = { audience: "", info: null, loading: false, failed: false, advancedOpen: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: "", time: "", repeat: "once", timeZone: "", name: "", busy: false };
   let reportsCampaigns = [];
   let reportsCampaignsLoaded = false;
   let reportsCampaignsLoading = false;
@@ -2097,7 +2097,7 @@ ${parts.editor}${parts.side}
 
   function resetLaunch(nextAudience) {
     const at = defaultLaunchTime();
-    Object.assign(launch, { audience: nextAudience, info: null, failed: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: dayValue(at), time: pad2(at.getHours()) + ":" + pad2(at.getMinutes()), repeat: "once", name: "", busy: false });
+    Object.assign(launch, { audience: nextAudience, info: null, failed: false, selected: null, rotate: true, switchEvery: 10, safeMode: false, when: "now", day: dayValue(at), time: pad2(at.getHours()) + ":" + pad2(at.getMinutes()), repeat: "once", timeZone: "", name: "", busy: false });
   }
 
   function loadLaunchInfo() {
@@ -2223,6 +2223,7 @@ ${parts.editor}${parts.side}
         <label class="field"><span>${esc(t("launch.day"))}</span><select class="select" id="launch-day">${launchDayOptions().map((option) => `<option value="${option.value}" ${option.value === launch.day ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
         <label class="field"><span>${esc(t("launch.time"))}</span><select class="select" id="launch-time">${launchTimeOptions().map((option) => `<option value="${option.value}" ${option.value === launch.time ? "selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>
         <label class="field"><span>${esc(t("launch.repeat"))}</span><select class="select" id="launch-repeat">${["once", "daily", "weekly"].map((value) => `<option value="${value}" ${value === launch.repeat ? "selected" : ""}>${esc(t("launch.repeat." + value))}</option>`).join("")}</select></label>
+        ${window.YAJES.schedule ? window.YAJES.schedule.zoneSelectHtml("launch-zone", launch.timeZone) : ""}
       </div>
       <p class="launch-hint">${esc(t("launch.scheduleNote"))}</p>` : "";
     const rotateRow = messageCount >= 2 ? `<div class="launch-row"><span class="launch-label">${esc(t("launch.messages"))}</span>
@@ -2284,7 +2285,9 @@ ${parts.editor}${parts.side}
       safeMode: launch.safeMode,
       when: later ? "later" : "now",
       at: later ? launch.day + "T" + launch.time : "",
-      repeat: later ? launch.repeat : "once"
+      repeat: later ? launch.repeat : "once",
+      // 1.0.23: the zone the day and time are in ("" = this PC).
+      timeZone: later ? launch.timeZone || "" : ""
     };
     const picker = window.YAJES.audiencePicker;
     if (audience !== "groups" && picker && picker.ready()) payload.recipients = picker.payload();
@@ -2334,6 +2337,7 @@ ${parts.editor}${parts.side}
       case "launch-day": launch.day = target.value; return true;
       case "launch-time": launch.time = target.value; return true;
       case "launch-repeat": launch.repeat = target.value; return true;
+      case "launch-zone": launch.timeZone = target.value; return true;
       case "launch-name": launch.name = target.value; return true;
       case "launch-safe": launch.safeMode = target.checked; return true;
       case "launch-skip-sent": saveSkipSent(target.checked); return true;
@@ -3790,7 +3794,9 @@ ${parts.editor}${parts.side}
           settingRow(t("settings.language"), t("settings.languageDesc"), language)
           + settingRow(t("settings.theme"), "", mode)
           + settingRow(t("settings.accent"), t("settings.accentDesc"), swatches)
-          + settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`));
+          + settingRow(t("settings.reset"), t("settings.resetDesc"), `<button class="button secondary small" data-action="reset-prefs">${icon("refresh")}${esc(t("settings.reset"))}</button>`))
+        // 1.0.23: keep running in the tray, start with Windows, schedule notifications (p0-schedule.js).
+        + (window.YAJES.background ? window.YAJES.background.cardHtml() : "");
     } else if (settingsTab === "sending") {
       body = paceSettingsHtml()
         + `<div class="settings-pair">`
@@ -3892,6 +3898,7 @@ ${parts.editor}${parts.side}
     if (skipSent) skipSent.addEventListener("change", () => saveSkipSent(skipSent.checked));
     const typing = document.getElementById("adv-typing");
     if (typing) typing.addEventListener("change", () => saveTyping(typing.checked));
+    if (window.YAJES.background && document.getElementById("p0-background-card")) window.YAJES.background.bind();
   }
 
   // 1.0.18: "Skip numbers already sent" (the Safety Center cooldown). Saved on its own so it never touches the other

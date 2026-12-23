@@ -70,7 +70,15 @@
       case "google.status": return { available: true, connected: false };
       case "blocklist.get": return { numbers: [] };
       case "updates.check": return { configured: true, available: false, latest: "1.0.21" };
-      case "schedules.list": return { schedules: [] };
+      case "schedules.list": return { checkerRunning: true, keepReports: true, tray: false, localZone: "Arab Standard Time", localZoneName: "UTC+03:00 Kuwait, Riyadh", schedules: [
+        { id: "s1", name: "عروض الجمعة", type: "SINGLE", status: "PENDING", date: "2026-12-25 09:00", dateValue: "2026-12-25T09:00", localDate: "2026-12-25 09:00", timeZone: "Arab Standard Time", timeZoneName: "UTC+03:00 Kuwait, Riyadh", otherZone: false, repeat: "weekly", bookState: "pending", hasResult: false },
+        { id: "s2", name: "London clients", type: "SINGLE", status: "PENDING", date: "2026-12-26 09:00", dateValue: "2026-12-26T09:00", localDate: "2026-12-26 12:00", timeZone: "GMT Standard Time", timeZoneName: "UTC+00:00 Dublin, Edinburgh, Lisbon, London", otherZone: true, repeat: "once", bookState: "pending", hasResult: false },
+        { id: "s3", name: "تذكير المجموعات", type: "GROUP", status: "MISSED", date: "2026-12-22 18:00", dateValue: "2026-12-22T18:00", localDate: "2026-12-22 18:00", timeZone: "Arab Standard Time", timeZoneName: "UTC+03:00 Kuwait, Riyadh", otherZone: false, repeat: "once", bookState: "missed", hasResult: false }] };
+      case "schedules.timezones": return { local: "Arab Standard Time", localName: "UTC+03:00 Kuwait, Riyadh", zones: [{ id: "GMT Standard Time", name: "(UTC+00:00) Dublin, Edinburgh, Lisbon, London" }, { id: "Arab Standard Time", name: "(UTC+03:00) Kuwait, Riyadh" }, { id: "Arabian Standard Time", name: "(UTC+04:00) Abu Dhabi, Muscat" }] };
+      case "schedules.missed": return { missed: window.__noMissed ? [] : [{ id: "s3", name: "تذكير المجموعات", type: "GROUP", date: "2026-12-22 18:00", dateValue: "2026-12-22T18:00", timeZoneName: "UTC+03:00 Kuwait, Riyadh", repeat: "daily" }] };
+      case "schedules.catchup": window.__catchup = payload; return { queued: (payload.run || []).length, skipped: (payload.skip || []).length, gone: 0, checkerRunning: true };
+      case "background.state": return window.__bg || { tray: false, startWithWindows: false, startRegistered: false, notify: false, trayVisible: false };
+      case "background.save": { var b = Object.assign({ tray: false, startWithWindows: false, notify: false }, window.__bg || {}, payload); if (!b.tray) b.startWithWindows = false; b.startRegistered = b.startWithWindows; window.__bg = b; return b; }
       case "auto-reply.save": window.__saved = payload; rules.push({ index: rules.length, sender: payload.sender, type: payload.type, fallback: payload.fallback, active: true, messageCount: 1, message: payload.message, attachments: 0 }); return {};
       default: return {};
     }

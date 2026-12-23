@@ -33,6 +33,7 @@
     when: "now",
     at: "",
     repeat: "once",
+    timeZone: "",
     name: "",
     switchEvery: 10,
     safeMode: false,
@@ -524,7 +525,8 @@
         '<label class="field"><span>' + esc(t("qs.at")) + '</span><input type="datetime-local" id="qs-at" dir="ltr" value="' + esc(qs.at) + '" min="' + esc(localValue(new Date())) + '"></label>' +
         '<label class="field"><span>' + esc(t("qs.repeat")) + '</span><select class="select" id="qs-repeat">' + ["once", "daily", "weekly"].map(function (value) {
           return '<option value="' + value + '"' + (value === qs.repeat ? " selected" : "") + ">" + esc(t("launch.repeat." + value)) + "</option>";
-        }).join("") + "</select></label></div>" : "") +
+        }).join("") + "</select></label>" +
+        (YAJES.schedule ? YAJES.schedule.zoneSelectHtml("qs-zone", qs.timeZone) : "") + "</div>" : "") +
       "</div>";
   }
 
@@ -1087,6 +1089,7 @@
       switch (target.id) {
         case "qs-at": qs.at = target.value; break;
         case "qs-repeat": qs.repeat = target.value; break;
+        case "qs-zone": qs.timeZone = target.value; break;
         case "qs-safe": qs.safeMode = target.checked; break;
         case "qs-rotate": qs.rotateOthers = target.checked; break;
         case "qs-skip-sent": {
@@ -1179,6 +1182,7 @@
       when: later ? "later" : "now",
       at: later ? qs.at : "",
       repeat: later ? qs.repeat : "once",
+      timeZone: later ? qs.timeZone || "" : "",
       // 1.0.20: progress stays on this page.
       stay: ROUTE
     };

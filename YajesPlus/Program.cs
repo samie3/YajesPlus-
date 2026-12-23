@@ -24,6 +24,17 @@ internal static class Program
 
 	private static Mutex singleInstanceMutex;
 
+	/// <summary>1.0.23: when this process started (UTC). Schedules due before it belong to the catch-up prompt.</summary>
+	internal static readonly DateTime StartedUtc = DateTime.UtcNow;
+
+	/// <summary>1.0.23: started by the Windows sign-in entry (Settings > Background > Start with Windows): open hidden in
+	/// the tray.</summary>
+	internal static bool StartedInBackground;
+
+	/// <summary>1.0.23: a second start signals this event so the running copy shows its window (also when it is hidden in
+	/// the tray, where it has no window handle another process could find).</summary>
+	internal const string ShowWindowEventName = "YajesPlus.ShowWindow";
+
 	[STAThread]
 	private static void Main(string[] args)
 	{
@@ -38,11 +49,15 @@ internal static class Program
 			Environment.ExitCode = MapsCommandLine.Run(args);
 			return;
 		}
+		StartedInBackground = BackgroundOptions.TakeBackgroundSwitch(ref args);
 		bool createdNew;
 		singleInstanceMutex = new Mutex(true, "YajesPlus.SingleInstance", out createdNew);
 		if (!createdNew)
 		{
-			ActivateExistingInstance();
+			if (!StartedInBackground)
+			{
+				ActivateExistingInstance();
+			}
 			return;
 		}
 		StartupStatus.Begin(Application.ProductVersion);
@@ -97,6 +112,20 @@ internal static class Program
 
 	private static void ActivateExistingInstance()
 	{
+		try
+		{
+			// 1.0.23: the running copy listens for this (it may be hidden in the tray).
+			if (EventWaitHandle.TryOpenExisting(ShowWindowEventName, out EventWaitHandle show))
+			{
+				using (show)
+				{
+					show.Set();
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
 		try
 		{
 			using (Process current = Process.GetCurrentProcess())

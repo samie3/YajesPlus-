@@ -23,3 +23,11 @@
 .p0-use .select { min-width: 160px; max-width: 260px; height: 32px; }
 .p0-run-accounts { display: grid; gap: 6px; padding: 10px 12px; }
 .p0-run-account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* 1.0.23 (P0.4): schedule time zone, the catch-up list, Settings > Background. */
+.p0-zone-field .select { min-width: 0; width: 100%; max-width: 100%; }
+.p0-missed { display: grid; gap: 6px; max-height: min(50vh, 420px); overflow: auto; }
+.p0-missed-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+.p0-missed-row .p0-note { grid-column: 2 / -1; }
+.p0-missed-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p0-missed-when { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p0-bg-warn { margin-top: 8px; }

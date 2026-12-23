@@ -552,20 +552,29 @@ public partial class YajesForm
 		HashSet<string> before = new HashSet<string>(LoadSchedules().Select(item => item.Id), StringComparer.OrdinalIgnoreCase);
 		new SqLiteBaseRepository().InsertSchedule(request.Name, request.At, json, type);
 		SchedulesModel created = LoadSchedules().FirstOrDefault(item => item != null && !before.Contains(item.Id));
-		if (created != null && request.Repeat != CampaignRepeat.Once)
+		if (created == null)
+		{
+			// Never report a schedule that was not saved (1.0.23: no fake success).
+			throw new InvalidOperationException(CampaignText("The schedule could not be saved. Try again.", "تعذّر حفظ الجدول. أعد المحاولة."));
+		}
+		if (request.Repeat != CampaignRepeat.Once)
 		{
 			Dictionary<string, string> rules = CampaignRepeat.Load(CampaignDataPath(CampaignRepeat.FileName));
 			rules[created.Id] = request.Repeat;
 			CampaignRepeat.Save(CampaignDataPath(CampaignRepeat.FileName), rules);
 		}
+		// 1.0.23: the app's own schedule table (time zone, repeat, started once).
+		Book.Upsert(created.Id, request.Name, type, request.AtUtc, request.TimeZone, request.Repeat, request.At, DateTime.UtcNow);
 		return new WebCommandResult
 		{
 			Data = new
 			{
+				id = created.Id,
 				started = false,
 				scheduled = true,
 				at = request.At.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture),
-				repeat = request.Repeat
+				repeat = request.Repeat,
+				timeZone = request.TimeZone
 			},
 			After = delegate { scheduleAdded(forceRetart: true); }
 		};
@@ -587,7 +596,12 @@ public partial class YajesForm
 			{
 				return;
 			}
-			DateTime next = CampaignRepeat.NextOccurrence(schedule.scheduleDatetime, repeat, DateTime.Now);
+			// 1.0.23: the next run keeps the clock time in the schedule's own time zone (across daylight saving changes).
+			ScheduleEntry entry = Book.Find(schedule.Id);
+			DateTime nextUtc = entry != null
+				? ScheduleBook.NextOccurrenceUtc(entry.DueUtc, entry.TimeZone, repeat, DateTime.UtcNow)
+				: ScheduleBook.ToUtc(CampaignRepeat.NextOccurrence(schedule.scheduleDatetime, repeat, DateTime.Now), TimeZoneInfo.Local);
+			DateTime next = LocalFromUtc(nextUtc);
 			HashSet<string> before = new HashSet<string>(LoadSchedules().Select(item => item.Id), StringComparer.OrdinalIgnoreCase);
 			new SqLiteBaseRepository().InsertSchedule(schedule.ScheduleName, next, schedule.JsonString, schedule.Type);
 			List<SchedulesModel> all = LoadSchedules();
@@ -596,6 +610,7 @@ public partial class YajesForm
 			if (created != null)
 			{
 				rules[created.Id] = repeat;
+				Book.Upsert(created.Id, schedule.ScheduleName, schedule.Type, nextUtc, entry?.TimeZone, repeat, next, DateTime.UtcNow);
 			}
 			HashSet<string> existing = new HashSet<string>(all.Select(item => item.Id), StringComparer.OrdinalIgnoreCase);
 			foreach (string stale in rules.Keys.Where(id => !existing.Contains(id)).ToList())

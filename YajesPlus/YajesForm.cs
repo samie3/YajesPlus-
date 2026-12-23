@@ -707,6 +707,15 @@ public partial class YajesForm : MaterialForm
 		{
 			Utils.LogError("Schedules", ex);
 		}
+		try
+		{
+			// 1.0.23: tray icon, start with Windows, "show your window" from a second start.
+			InitBackgroundHost();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Tray", ex);
+		}
 		StartupTrace.Mark("YajesForm_Load end");
 	}
 
@@ -3199,6 +3208,12 @@ public partial class YajesForm : MaterialForm
 
 	private void YajesForm_FormClosing(object sender, FormClosingEventArgs e)
 	{
+		// 1.0.23: with Settings > Background > tray on, closing the window keeps the app (and its schedules) running.
+		if (TrayInterceptClose(e))
+		{
+			return;
+		}
+		DisposeTrayIcon();
 		// 1.0.23: the accounts container may now close for real.
 		WhatsAppAccounts.Shutdown();
 		if (Utils.Driver != null)
