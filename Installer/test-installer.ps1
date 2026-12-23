@@ -504,6 +504,12 @@ Check 'Installed folder has the expected files' ($missing.Count -eq 0) (($missin
 Check-Shortcuts 'After install'
 
 # 3. Same MSI again: must stop with the same-version message and change nothing (the open app keeps running).
+# Step 2b (upgrade) stops the app it started, so open Yajes Plus again for this check.
+if ($app -and $app.HasExited) {
+    $since = Get-Date
+    $app = Start-Process $exe -WorkingDirectory "$env:SystemRoot\System32" -PassThru
+    [void](Wait-StartupStatus $since 90)
+}
 $r = Invoke-Msi '/i' $Msi 'same-exact'
 Check 'Same MSI again is blocked' ($r.Code -ne 0 -and (LogHas $r.Log 'is already installed on this PC')) "exit $($r.Code)"
 if ($app) { Check 'Same MSI again leaves the open app alone' (-not $app.HasExited) }
