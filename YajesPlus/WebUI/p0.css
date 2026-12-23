@@ -21,3 +21,5 @@
 .modal.p0-wide-modal .ap-picker .check-row, .modal.p0-wide-modal .ap-row { white-space: normal; min-width: 0; }
 .p0-use { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .p0-use .select { min-width: 160px; max-width: 260px; height: 32px; }
+.p0-run-accounts { display: grid; gap: 6px; padding: 10px 12px; }
+.p0-run-account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -111,7 +111,28 @@ internal sealed class CampaignRunQueue
 		return journal != null && journal.IsSettled(index);
 	}
 
-	public void BeforeSend(int index)
+	/// <summary>Claims the recipient right before its message goes out. False only when the queue says it was already
+	/// claimed (never send then). Without a working queue the old behaviour stays (send).</summary>
+	public bool BeforeSend(int index, string account = "")
+	{
+		if (journal == null)
+		{
+			return true;
+		}
+		try
+		{
+			return journal.BeforeSend(index, account);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SendQueue.BeforeSend", ex);
+			journal = null;
+			return true;
+		}
+	}
+
+	/// <summary>1.0.23: Pause survives a restart (the "Campaign not finished" card says it was paused).</summary>
+	public void SetPaused(bool paused)
 	{
 		if (journal == null)
 		{
@@ -119,12 +140,11 @@ internal sealed class CampaignRunQueue
 		}
 		try
 		{
-			journal.BeforeSend(index);
+			SendQueue.Shared.SetPaused(journal.CampaignId, paused);
 		}
 		catch (Exception ex)
 		{
-			Utils.LogError("SendQueue.BeforeSend", ex);
-			journal = null;
+			Utils.LogError("SendQueue.Paused", ex);
 		}
 	}
 

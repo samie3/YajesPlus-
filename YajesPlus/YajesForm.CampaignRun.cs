@@ -304,7 +304,9 @@ public partial class YajesForm
 		foreach (CampaignRunTarget target in engine.Targets())
 		{
 			CampaignRunRow row = BuildRunRow(engine, target);
-			if (row.Outcome == "sent" || row.Outcome == "skipped" || row.Reason == "ContactNotFound" || row.Reason == "NotAvailable" || string.IsNullOrWhiteSpace(row.Target))
+			// 1.0.23: only temporary failures are offered again (SendLedger.IsTemporaryFailure): never a number that is
+			// not on WhatsApp, blocked, invalid or in cooldown.
+			if (row.Outcome == "sent" || row.Outcome == "skipped" || !SendLedger.IsTemporaryFailure(row.Reason) || string.IsNullOrWhiteSpace(row.Target))
 			{
 				continue;
 			}
@@ -393,8 +395,11 @@ public partial class YajesForm
 				pauseTo = pace.delayAfterMessagesTo
 			},
 			reportId = monitor.ReportId ?? "",
-			check = state == "checking" ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null,
-			problem = engine.Problem ?? ""
+			check = state == "checking" || (state == "paused" && engine.Checking) ? new { done = engine.CheckedCount, total = engine.CheckTotal } : null,
+			problem = engine.Problem ?? "",
+			// 1.0.23: why it holds ("paused", "safety", "daily-limit") and the per-account progress.
+			hold = engine.Hold ?? "",
+			accounts = engine.Accounts().Select(a => new { id = a.Id, name = a.Name, number = a.Number, status = a.Status, sent = a.Sent, remainingToday = a.RemainingToday }).ToList()
 		};
 	}
 
@@ -455,6 +460,11 @@ public partial class YajesForm
 		if (runCancelled)
 		{
 			return "cancelled";
+		}
+		if (engine.PauseHeld && !engine.Monitor.StopRequested && engine.Status != CampaignStatusEnum.Finish && engine.Status != CampaignStatusEnum.Stopped)
+		{
+			// 1.0.23: paused in any state, also while connecting or checking the numbers.
+			return "paused";
 		}
 		if (engine.Checking && engine.Status == CampaignStatusEnum.NotStarted)
 		{
@@ -663,14 +673,37 @@ public partial class YajesForm
 			RequireRun(engine).StartSending();
 			return RunCommandDone();
 		case "campaign-run.pause":
-			RequireRun(engine).Pause();
+		{
+			// 1.0.23: valid in every state of a run that is not over; the answer says whether it really paused.
+			ICampaignRunEngine run = RequireRun(engine);
+			if (RunIsFinished(run))
+			{
+				throw new InvalidOperationException(CampaignText("The campaign has already ended.", "انتهت الحملة بالفعل."));
+			}
+			run.Pause();
+			if (!run.PauseHeld)
+			{
+				throw new InvalidOperationException(CampaignText("The campaign could not be paused right now. Try Stop.", "تعذر الإيقاف المؤقت الآن. جرّب الإيقاف."));
+			}
 			return RunCommandDone();
+		}
 		case "campaign-run.skip-check":
 			RequireRun(engine).SkipCheck();
 			return RunCommandDone();
 		case "campaign-run.resume":
-			RequireRun(engine).Resume();
+		{
+			ICampaignRunEngine run = RequireRun(engine);
+			if (RunIsFinished(run))
+			{
+				throw new InvalidOperationException(CampaignText("The campaign has already ended.", "انتهت الحملة بالفعل."));
+			}
+			run.Resume();
+			if (run.PauseHeld)
+			{
+				throw new InvalidOperationException(CampaignText("The campaign could not be resumed. Try again.", "تعذر استئناف الحملة. حاول مرة أخرى."));
+			}
 			return RunCommandDone();
+		}
 		case "campaign-run.stop":
 		{
 			ICampaignRunEngine run = RequireRun(engine);

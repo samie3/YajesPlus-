@@ -120,7 +120,7 @@ public partial class RunGroup
 
 	private bool QueueSettled(int index) => SendQueueFor.Settled(index);
 
-	private void QueueBeforeSend(int index) => SendQueueFor.BeforeSend(index);
+	private bool QueueBeforeSend(int index) => SendQueueFor.BeforeSend(index);
 
 	private void QueueAfter(int index, GroupModel group)
 	{
@@ -130,7 +130,7 @@ public partial class RunGroup
 		}
 	}
 
-	private void QueueFinish() => SendQueueFor.Finish(runReleased);
+	private void QueueFinish() => SendQueueFor.Finish(runReleased || dailyLimitStop);
 
 	private void QueueRelease() => SendQueueFor.Release();
 

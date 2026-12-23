@@ -292,11 +292,11 @@ public partial class YajesForm
 				}
 			};
 		case "pause-campaign":
-			ClickCampaignButton("materialButton1");
-			return new WebCommandResult { Data = new { ok = true } };
+			// 1.0.23: the old studio card buttons go through the real run controls (an error when nothing runs, the
+			// answer says paused or resumed) instead of clicking hidden buttons and always answering "ok".
+			return ExecuteCampaignRunCommand(activeRun != null && activeRun.PauseHeld ? "campaign-run.resume" : "campaign-run.pause", payload ?? new JObject());
 		case "stop-campaign":
-			ClickCampaignButton("materialButton2");
-			return new WebCommandResult { Data = new { ok = true } };
+			return ExecuteCampaignRunCommand("campaign-run.stop", payload ?? new JObject());
 		default:
 			if (type.StartsWith("contacts-file-", StringComparison.Ordinal))
 			{

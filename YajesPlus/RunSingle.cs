@@ -49,7 +49,34 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 
 	private bool IsStopped = true;
 
-	private bool IsPaused;
+	/// <summary>1.0.23: Pause / Resume / Stop that act at once, also in the middle of a wait (RunControl).</summary>
+	private readonly RunControl control = new RunControl();
+
+	/// <summary>Paused by the user. 1.0.23: backed by <see cref="control"/>, so every wait of the run holds too.</summary>
+	private bool IsPaused
+	{
+		get => control.IsPaused;
+		set
+		{
+			if (value)
+			{
+				control.Pause();
+			}
+			else
+			{
+				control.Resume();
+			}
+		}
+	}
+
+	/// <summary>1.0.23: the sending accounts of a multi-number campaign, refreshed before each recipient.</summary>
+	private List<RotationAccount> rotation = new List<RotationAccount>();
+
+	/// <summary>1.0.23: every chosen number reached its daily limit; the rest stays pending in the queue (resumable).</summary>
+	private bool dailyLimitStop;
+
+	/// <summary>1.0.23: why the run is held right now ("paused", "safety"), for the run page.</summary>
+	private volatile string runHold;
 
 	private GeneralSettingsModel generalSettingsModel;
 
@@ -684,7 +711,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				{
 					Thread.Sleep(2000);
 				}
-				Thread.Sleep(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+				control.Wait(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
 			}
 			if (!flag)
 			{
@@ -799,7 +826,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					logger.WriteLog("Is Number Valid-" + ex8.Message);
 				}
 			}
-			Thread.Sleep(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+			control.Wait(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
 		}
 		catch (Exception ex9)
 		{
@@ -889,7 +916,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				bool? whole = await SendWholeWithWaJsAsync(mesageModel, item, wv, NewMessage, contactNameForName);
 				if (whole == true)
 				{
-					await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+					await control.WaitAsync(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
 					return true;
 				}
 			}
@@ -1020,7 +1047,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							logger.WriteLog("Is Number Valid-" + ex4.Message);
 						}
 					}
-					await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+					await control.WaitAsync(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
 				}
 				else if (file.type == StaticMethods.audio)
 				{
@@ -1175,7 +1202,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					throw new Exception(ex8.Message);
 				}
 			}
-			await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
+			await control.WaitAsync(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterEveryMessageFrom * 1000, wASenderSingleTransModel.settings.delayAfterEveryMessageTo * 1000));
 		}
 		catch (Exception ex9)
 		{
@@ -1248,15 +1275,14 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					runMonitor.Begin(item.number, item.name);
 					bool isBlockListed = false;
 					bool isAuthenticated = true;
-					if (IsPaused)
+					// 1.0.23: held while paused by the user or by the Safety Center ("Pause all sending"): nobody is skipped.
+					if (!await control.HoldWhilePausedAsync() || IsStopped)
 					{
-						while (IsPaused)
-						{
-							await Task.Delay(1000);
-						}
+						return true;
 					}
-					if (IsStopped)
+					if (generalSettingsModel.browserType == 2 && !PickSender(item))
 					{
+						// Every chosen number reached its daily limit: stop for today, the rest stays pending.
 						return true;
 					}
 					WebView2 wv = new WebView2();
@@ -1411,7 +1437,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						totalCounter++;
 						logger.WriteLog("Same number again in this campaign, skipped = " + item.number);
 					}
-					else if (waSenderForm.SendGuardIsBlocked(item.number))
+					else if (waSenderForm.SendGuardInCooldown(item.number))
 					{
 						item.sendStatusModel.isDone = true;
 						item.sendStatusModel.sendStatusEnum = SendStatusEnum.SafeMode_Ignored;
@@ -1421,11 +1447,18 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						_ = totalCounter * 100 / numCooldown;
 						logger.WriteLog("Cooldown skip = " + item.number);
 					}
+					else if (!QueueBeforeSend(queueIndex, item.senderId ?? ""))
+					{
+						// 1.0.23: the queue had already claimed this recipient (idempotent key campaign + position):
+						// never dispatched twice.
+						runOnce.Add(item.number);
+						logger.WriteLog("Already claimed in the queue, not sent again = " + item.number);
+						continue;
+					}
 					else
 					{
-						QueueBeforeSend(queueIndex);
 						runOnce.Add(item.number);
-						waSenderForm.SendGuardRecord(item.number, item.name);
+						// 1.0.23: the cooldown and the daily count are written after a confirmed send (below), not here.
 						bool IsError = false;
 						sendNotOnWhatsApp = false;
 						sendFailed = false;
@@ -1535,7 +1568,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							if (wASenderSingleTransModel.settings.delayAfterMessages == counter)
 							{
 								counter = 0;
-								await Task.Delay(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
+								await control.WaitAsync(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
 							}
 						}
 						catch (Exception ex7)
@@ -1549,6 +1582,12 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							_ = totalCounter * 100 / num6;
 							item.sendStatusModel.isDone = true;
 							item.sendStatusModel.sendStatusEnum = SendStatusEnum.Success;
+							if (runMonitor.TextsFor(item).Count > 0)
+							{
+								// Confirmed sent: now the number enters cooldown and counts for this account's day.
+								waSenderForm.SendGuardRecord(item.number, item.name, item.senderId);
+								AccountRotation.Sent(rotation.FirstOrDefault(a => a.Id == item.senderId));
+							}
 						}
 						else
 						{
@@ -1650,9 +1689,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				bool isBlockListed = false;
 				if (IsPaused)
 				{
-					while (IsPaused)
-					{
-					}
+					control.Wait(0);
 				}
 				if (IsStopped)
 				{
@@ -1850,7 +1887,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					if (wASenderSingleTransModel.settings.delayAfterMessages == counter)
 					{
 						counter = 0;
-						Thread.Sleep(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
+						control.Wait(Utils.getRandom(wASenderSingleTransModel.settings.delayAfterMessagesFrom * 1000, wASenderSingleTransModel.settings.delayAfterMessagesTo * 1000));
 					}
 				}
 				catch (Exception ex7)
@@ -1962,6 +1999,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 			try
 			{
 				IsStopped = false;
+				WireControl();
 				logger.WriteLog("worker.RunWorkerAsync");
 				ChangeCampStatus(CampaignStatusEnum.Running);
 				startProgressBar();
@@ -1980,6 +2018,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		{
 			runMonitor.SetPaused(false);
 			IsPaused = false;
+			QueuePaused(false);
 			ChangeCampStatus(CampaignStatusEnum.Running);
 			startProgressBar();
 		}
@@ -2037,6 +2076,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	{
 		runMonitor.SetPaused(true);
 		IsPaused = true;
+		QueuePaused(true);
 		ChangeCampStatus(CampaignStatusEnum.Paused);
 		stopProgressbar();
 	}
@@ -2048,6 +2088,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		stopProgressbar();
 		IsStopped = true;
 		IsPaused = false;
+		control.Stop();
 	}
 
 	// ----- Run page in the main window -----------------------------------------------------------------
@@ -2133,6 +2174,13 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		{
 			materialButton1_Click(this, EventArgs.Empty);
 		}
+		else if (campaignStatusEnum == CampaignStatusEnum.NotStarted && !runReleased && !IsFinishedRun())
+		{
+			// 1.0.23: also while connecting or checking the numbers: the check and the start hold until Resume.
+			IsPaused = true;
+			runMonitor.SetPaused(true);
+			QueuePaused(true);
+		}
 	}
 
 	void ICampaignRunEngine.Resume()
@@ -2140,6 +2188,12 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		if (campaignStatusEnum == CampaignStatusEnum.Paused)
 		{
 			btnStartClick();
+		}
+		else if (IsPaused)
+		{
+			IsPaused = false;
+			runMonitor.SetPaused(false);
+			QueuePaused(false);
 		}
 	}
 
@@ -2149,6 +2203,142 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		{
 			materialButton2_Click(this, EventArgs.Empty);
 		}
+		else
+		{
+			runMonitor.StopRequested = true;
+			control.Stop();
+		}
+	}
+
+	private bool IsFinishedRun()
+	{
+		return campaignStatusEnum == CampaignStatusEnum.Finish || campaignStatusEnum == CampaignStatusEnum.Stopped;
+	}
+
+	bool ICampaignRunEngine.PauseHeld => IsPaused && !IsFinishedRun();
+
+	string ICampaignRunEngine.Hold => dailyLimitStop ? "daily-limit" : runHold;
+
+	/// <summary>1.0.23: per sending account: name, number, status, sent in this run, left today.</summary>
+	List<CampaignRunAccount> ICampaignRunEngine.Accounts()
+	{
+		List<CampaignRunAccount> list = new List<CampaignRunAccount>();
+		foreach (RotationAccount account in rotation)
+		{
+			AccountState live = WhatsAppAccounts.StateOf(account.Id);
+			list.Add(new CampaignRunAccount
+			{
+				Id = account.Id,
+				Name = account.Name,
+				Number = live?.Number ?? "",
+				Status = live != null ? live.StatusName : "",
+				Sent = account.Used,
+				RemainingToday = account.Remaining == int.MaxValue ? -1 : account.Remaining
+			});
+		}
+		return list;
+	}
+
+	/// <summary>1.0.23: which account sends to this recipient. The planned one (switch every N) when it is confirmed
+	/// connected and still has daily capacity, else the next ready account; a signed-out or restricted number is skipped,
+	/// never waited on while another can send. False when every chosen number reached its daily limit (the run stops,
+	/// the rest stays pending).</summary>
+	private bool PickSender(ContactModel item)
+	{
+		if (!WhatsAppAccounts.IsContainer(browser))
+		{
+			// Old single window: only the daily limit (per number when known).
+			if (waSenderForm.SendGuardDailyCapReached(string.IsNullOrEmpty(item.senderId) ? null : item.senderId))
+			{
+				StopForDailyLimit();
+				return false;
+			}
+			return true;
+		}
+		if (rotation.Count == 0)
+		{
+			List<ConnectedAccountModel> chosen = (wASenderSingleTransModel.selectedAccounts ?? new List<ConnectedAccountModel>()).Where(a => a != null).ToList();
+			foreach (ConnectedAccountModel account in chosen)
+			{
+				rotation.Add(new RotationAccount { Id = account.ID ?? "", Name = account.sessionName ?? "" });
+			}
+			if (rotation.Count == 0)
+			{
+				AccountState primary = WhatsAppAccounts.StateOf(WhatsAppAccounts.DefaultId());
+				if (primary != null)
+				{
+					rotation.Add(new RotationAccount { Id = primary.Id, Name = primary.Name });
+				}
+			}
+		}
+		foreach (RotationAccount account in rotation)
+		{
+			AccountState live = WhatsAppAccounts.StateOf(account.Id);
+			account.Ready = live != null && AccountStatusRules.CanSend(live.Status);
+			account.Remaining = waSenderForm.SendGuardAccountRemaining(account.Id);
+			account.SkipReason = live == null ? "deleted" : !account.Ready ? live.StatusName : account.Remaining <= 0 ? "daily limit" : "";
+		}
+		RotationAccount sender = AccountRotation.Pick(rotation, item.senderId);
+		if (sender == null)
+		{
+			if (AccountRotation.Blocked(rotation) == "daily-limit")
+			{
+				StopForDailyLimit();
+				return false;
+			}
+			// No account is connected right now: keep the planned one; the loop waits for it to sign in again (QR).
+			return true;
+		}
+		if (!string.Equals(sender.Id, item.senderId, StringComparison.Ordinal))
+		{
+			RotationAccount planned = rotation.FirstOrDefault(a => a.Id == item.senderId);
+			logger.WriteLog("Sender for " + item.number + ": " + sender.Name + " instead of " + (planned?.Name ?? "-") + " (" + (planned?.SkipReason ?? "") + ")");
+			SendDiagnostics.Write("send", "recipient moved to account " + sender.Id + " (planned " + (item.senderId ?? "-") + ": " + (planned?.SkipReason ?? "") + ")");
+		}
+		item.senderId = sender.Id;
+		item.senderName = sender.Name;
+		return true;
+	}
+
+	private bool controlWired;
+
+	/// <summary>Connects the run's waits to the Safety Center pause and to the run's stop flag (once).</summary>
+	private void WireControl()
+	{
+		if (controlWired)
+		{
+			return;
+		}
+		controlWired = true;
+		control.ExternalHold = () => waSenderForm != null && waSenderForm.SendGuardIsPaused();
+		control.ExternalStop = () => runReleased || (IsStopped && campaignStatusEnum != CampaignStatusEnum.NotStarted) || runMonitor.StopRequested;
+		control.HoldChanged += hold =>
+		{
+			runHold = hold;
+			if (hold == "safety")
+			{
+				runProblem = Say("Sending is paused in the Safety Center. The campaign continues when you resume it there.", "الإرسال متوقف مؤقتًا من مركز الأمان. تستمر الحملة عند استئنافه من هناك.");
+				runMonitor.SetPaused(true);
+			}
+			else if (hold == null)
+			{
+				if (runProblem != null && whatsAppWait == null)
+				{
+					runProblem = null;
+				}
+				if (!IsPaused)
+				{
+					runMonitor.SetPaused(false);
+				}
+			}
+		};
+	}
+
+	private void StopForDailyLimit()
+	{
+		dailyLimitStop = true;
+		runProblem = Say("Every chosen number reached its daily limit (Safety Center). The rest stays pending: resume it tomorrow from \"Campaign not finished\".", "بلغت كل الأرقام المختارة حدها اليومي (مركز الأمان). يبقى الباقي معلّقًا: استأنفه غدًا من «حملة لم تكتمل».");
+		SendDiagnostics.Write("send", "daily limit reached on every chosen account: stopping for today, rest stays pending");
 	}
 
 	void ICampaignRunEngine.Release()
@@ -2160,6 +2350,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		runReleased = true;
 		IsStopped = true;
 		IsPaused = false;
+		control.Stop();
 		QueueRelease();
 		try
 		{

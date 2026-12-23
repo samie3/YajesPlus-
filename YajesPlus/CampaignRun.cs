@@ -71,6 +71,32 @@ internal interface ICampaignRunEngine
 
 	/// <summary>1.0.17: one line (interface language) for the run page when something needs attention; null when all is well.</summary>
 	string Problem { get; }
+
+	/// <summary>1.0.23: paused by the user, in any state (also while connecting or checking the numbers).</summary>
+	bool PauseHeld { get; }
+
+	/// <summary>1.0.23: why the run holds or stopped early: "paused", "safety" (Safety Center pause), "daily-limit";
+	/// null otherwise.</summary>
+	string Hold { get; }
+
+	/// <summary>1.0.23: per sending account (empty for group campaigns, which send from one account).</summary>
+	List<CampaignRunAccount> Accounts();
+}
+
+/// <summary>1.0.23: one sending account of a running campaign, for the run page.</summary>
+internal sealed class CampaignRunAccount
+{
+	public string Id;
+
+	public string Name;
+
+	public string Number;
+
+	public string Status;
+
+	public int Sent;
+
+	public int RemainingToday;
 }
 
 internal sealed class CampaignRunTarget

@@ -390,7 +390,19 @@
       metricCard("read", tickSvg("cr20-tick3"), tracked ? num(info.read || 0) : "—", tracked ? t("ux20.run.ofSent", { pct: num(percentOf(info.read, sent)), label: t("run.read") }) : t("run.read"), "read"),
       metricCard("notsent", icon("alert"), num(notSent), t("ux20.run.notSentSub", { failed: num(info.failed || 0), skipped: num(info.skipped || 0) }), notSent ? "bad" : ""),
       metricCard("time", icon("clock"), esc(time), timeSub, "")
-    ].join("");
+    ].join("") + accountsHtml(info);
+  }
+
+  // 1.0.23: per sending account of a multi-number campaign: live status, sent in this run, left today.
+  function accountsHtml(info) {
+    var list = Array.isArray(info.accounts) ? info.accounts : [];
+    if (list.length < 2) return "";
+    var live = window.YAJES.accounts;
+    return '<div class="cr20-card p0-run-accounts" style="grid-column:1/-1">' + list.map(function (a) {
+      var state = (live && live.find(a.id)) || { status: a.status, number: a.number, remainingToday: a.remainingToday };
+      return '<div class="p0-run-account"><strong dir="auto">' + esc(a.name || a.id) + "</strong> " + (live ? live.statusHtml(state) : "") +
+        ' <span class="p0-acc-cap">' + esc(t("acc.sentRun", { count: num(a.sent || 0) })) + "</span></div>";
+    }).join("") + "</div>";
   }
 
   function progressBlock(info) {

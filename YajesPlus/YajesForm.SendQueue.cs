@@ -83,6 +83,8 @@ public partial class YajesForm
 			left = c.Pending,
 			interrupted = c.Interrupted,
 			other = c.Other,
+			// 1.0.23: the user had paused it (or it stopped at the daily limit with recipients left).
+			paused = c.Paused,
 			at = c.UpdatedAt
 		}).ToList();
 	}

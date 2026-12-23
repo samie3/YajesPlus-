@@ -29,6 +29,25 @@ internal sealed class RunControl
 	/// <summary>Held from outside the run as well (Safety Center "Pause all sending"). Checked every slice.</summary>
 	public Func<bool> ExternalHold;
 
+	/// <summary>Stopped from outside (the run's own stop flag, the app closing). Checked every slice.</summary>
+	public Func<bool> ExternalStop;
+
+	private bool StopNow()
+	{
+		if (stopped)
+		{
+			return true;
+		}
+		try
+		{
+			return ExternalStop != null && ExternalStop();
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
 	/// <summary>Raised (on the waiting thread) when a wait starts or stops being held, with the reason ("paused",
 	/// "safety"), or null when it continues.</summary>
 	public event Action<string> HoldChanged;
@@ -102,7 +121,7 @@ internal sealed class RunControl
 		Stopwatch clock = Stopwatch.StartNew();
 		while (true)
 		{
-			if (stopped)
+			if (StopNow())
 			{
 				Announce(ref announced, null);
 				return false;
@@ -119,7 +138,7 @@ internal sealed class RunControl
 				remaining -= elapsed;
 				if (remaining <= 0)
 				{
-					return !stopped;
+					return !StopNow();
 				}
 			}
 			int slice = (int)Math.Max(1, Math.Min(SliceMs, hold == null ? remaining : SliceMs));
@@ -146,7 +165,7 @@ internal sealed class RunControl
 		Stopwatch clock = Stopwatch.StartNew();
 		while (true)
 		{
-			if (stopped)
+			if (StopNow())
 			{
 				Announce(ref announced, null);
 				return false;
@@ -163,7 +182,7 @@ internal sealed class RunControl
 				remaining -= elapsed;
 				if (remaining <= 0)
 				{
-					return !stopped;
+					return !StopNow();
 				}
 			}
 			int slice = (int)Math.Max(1, Math.Min(SliceMs, hold == null ? remaining : SliceMs));
