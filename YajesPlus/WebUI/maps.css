@@ -144,3 +144,39 @@ body.dark .m20-quick .m20-field input:focus { background: var(--surface-soft); }
 }
 @media (max-width: 760px) { .m20-quick-row, .m20-steps ol { grid-template-columns: minmax(0, 1fr); } .m20-next { flex-wrap: wrap; } }
 .m20-dlg .check-row > span { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* 1.0.24 (P1): one search box hint, Add to contacts preview, Google fix-it card. Scoped classes only. */
+.m20-parse { margin: 6px 2px 0; font-size: 12.5px; color: var(--subtle); min-height: 1.2em; }
+.m20-where-more { margin-top: 6px; font-size: 12.5px; }
+.m20-where-more summary { cursor: pointer; color: var(--subtle); }
+.m20-where-more input { margin-top: 6px; width: min(320px, 100%); height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--surface-soft); color: var(--ink); font: inherit; }
+.li-lines { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.li-lines li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.li-lines li .icon { flex: none; width: 18px; height: 18px; color: var(--subtle); }
+.li-lines li.li-good { font-weight: 600; }
+.li-lines li.li-good .icon { color: var(--good, #0b7265); }
+.li-conf-box { margin: 0 0 12px; font-size: 13px; }
+.li-conf-box summary { cursor: pointer; }
+.li-conf-all { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
+.li-conf { max-height: 220px; overflow: auto; display: grid; gap: 6px; }
+.li-conf-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
+.li-conf-num { font-variant-numeric: tabular-nums; color: var(--subtle); }
+.li-opt { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.li-opt bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-list { display: flex; gap: 8px; align-items: center; margin-top: 4px; font-size: 14px; }
+.li-list-name { margin-top: 6px; width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--surface-soft); color: var(--ink); font: inherit; }
+.li-list-name:disabled { opacity: .5; }
+.li-progress { margin-top: 12px; }
+.li-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.li-bar span { display: block; height: 100%; background: var(--accent, #0b7265); transition: width 200ms ease-out; }
+.li-hist { display: grid; gap: 4px; font-size: 13px; max-height: 360px; overflow: auto; }
+.li-hist-row { display: grid; grid-template-columns: 1.2fr 2fr .6fr 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.li-hist-head { font-weight: 600; color: var(--subtle); }
+.gfix { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius, 12px); background: var(--surface); }
+.gfix-copy { flex: 1; min-width: 0; }
+.gfix-copy strong { display: block; }
+.gfix-copy p { margin: 2px 0 0; font-size: 13px; color: var(--subtle); }
+.gfix-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.m20-quick .m20-quick-row, .m20-quick-row { grid-template-columns: minmax(0, 1fr) auto !important; }
+#modal-layer .li-list { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; }
+#modal-layer .li-list input { width: auto; height: auto; margin: 0; flex: none; }

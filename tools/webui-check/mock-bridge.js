@@ -80,8 +80,23 @@
       case "background.state": return window.__bg || { tray: false, startWithWindows: false, startRegistered: false, notify: false, trayVisible: false };
       case "background.save": { var b = Object.assign({ tray: false, startWithWindows: false, notify: false }, window.__bg || {}, payload); if (!b.tray) b.startWithWindows = false; b.startRegistered = b.startWithWindows; window.__bg = b; return b; }
       case "auto-reply.save": window.__saved = payload; rules.push({ index: rules.length, sender: payload.sender, type: payload.type, fallback: payload.fallback, active: true, messageCount: 1, message: payload.message, attachments: 0 }); return {};
+      case "leads-import.preview": return { id: "pv1", label: "عيادات أسنان في الرياض", suggestedList: "عيادات أسنان في الرياض", total: 215, added: 168, same: 31, conflicts: 3, invalid: 9, duplicates: 4, landlines: 22,
+        conflictRows: [{ e164: "966501234567", name: "عيادة الابتسامة", existingName: "د. أحمد" }, { e164: "966551112222", name: "Bright Dental", existingName: "سارة" }, { e164: "966561113333", name: "مركز النخبة", existingName: "النخبه" }], sample: [], contacts: 2000, lists: [] };
+      case "leads-import.commit": setTimeout(function () { push({ type: "leads-import", phase: "progress", done: 100, total: 215 }); }, 1); return { importId: 1, added: 168, addedToList: 168, updated: 1, unchanged: 31, conflictsKept: 2, invalid: 9, duplicates: 4, landlines: 22, listId: payload.list ? "l9" : "", listName: payload.list || "", listAdded: 202, count: 2168 };
+      case "leads-import.history": return { contacts: 2168, imports: [{ id: 1, source: "maps", label: "عيادات أسنان في الرياض", at: new Date().toISOString(), added: 168, updated: 1, unchanged: 31, conflictsKept: 2, list: "عيادات أسنان في الرياض" }] };
+      case "google-sync.pull": throw Object.assign(new Error("Your Google connection has expired."), { code: "google.reconnect" });
       default: return {};
     }
+  }
+  // audit.py: with window.__MOCK_XSS every name / title / label the app answers carries an HTML payload; a page that
+  // renders it without escaping runs it and records the route in window.__xss.
+  var XSS_KEYS = /^(name|title|category|address|city|sender|label|profileName|summary|text|note|subject|defaultName|queries|keyword|reply|tag|tags|list|group|notes)$/;
+  var XSS = '<img src=x onerror="(window.__xss=window.__xss||[]).push(location.hash)">';
+  function taint(v, key) {
+    if (typeof v === "string") return key && XSS_KEYS.test(key) ? v + XSS : v;
+    if (Array.isArray(v)) return v.map(function (x) { return taint(x, key); });
+    if (v && typeof v === "object") { var o = {}; for (var k in v) o[k] = taint(v[k], k); return o; }
+    return v;
   }
   var listeners = [];
   function push(data) { listeners.forEach(function (fn) { try { fn({ data: data }); } catch (e) { console.error(e); } }); }
@@ -93,7 +108,10 @@
     postMessage: function (msg) {
       window.__mockLog.push(msg.type);
       var data;
-      try { data = answer(msg.type, msg.payload || {}); } catch (e) { data = {}; }
+      var failure = null;
+      try { data = answer(msg.type, msg.payload || {}); } catch (e) { data = {}; failure = e; }
+      if (failure && failure.code) { setTimeout(function () { push({ type: "bridgeResponse", id: msg.id, ok: false, error: failure.message, code: failure.code }); }, 5); return; }
+      if (window.__MOCK_XSS) data = taint(data);
       setTimeout(function () { push({ type: "bridgeResponse", id: msg.id, ok: true, data: data }); }, 5);
     }
   };

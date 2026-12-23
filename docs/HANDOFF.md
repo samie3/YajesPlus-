@@ -12,6 +12,28 @@ Kept up to date on every push of the working branch. Read this first, then `READ
 
 - **1.0.20 released** (22 Dec 2026): PR #25 `hark/ux-1.0.20` -> `release/1.0.0` squash-merged as `3dcf304`, tag `v1.0.20` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.20 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json; marked latest). CI: PR head `fbc682c` run 51059425775 green; `release/1.0.0` push run 51061700910 green; tag run 51061713394 green (build + release). The real-PC checks at the end of the 1.0.20 section are still open. Before / after journey and click counts: `docs/UX-SEND-JOURNEY.md` (common case 7 clicks -> 4, returning user 9+ -> 4, resend to failed 6+ -> 2). Notes `docs/release-notes/1.0.20.md`.
 
+### 1.0.24: deep audit + P1 data integration (keep current on every push)
+
+State: work in progress, draft PR #35, branch `hark/1.0.24-audit`, stacked on PR #33 (`hark/1.0.23-p0`). Merge #32, then #33, then this. Not merged, not tagged, not released. Version 1.0.24; notes `docs/release-notes/1.0.24.md` (EN + AR); pre-release marker `docs/release-notes/1.0.24.prerelease`. Audit findings: `docs/AUDIT-1.0.24.md`.
+
+- Audit: Web UI audit tool `tools/webui-check/audit.py` (42 routes x AR/EN: page / console errors, unhandled rejections, raw keys, mojibake, HTML injection with a payload in every name); dead-button check (every `data-action` has a handler, every tour target exists) in `tools/tests/bridge-commands`; `System.Text.Json` 10.0.16 with matching `lib\` copies and redirects, CI checks every redirect against the shipped assembly version.
+- P1 store: `YajesPlus/Contacts/ContactStore.cs` = `SysFiles\contacts.db` (SQLite): `contacts` keyed by E.164 digits (`PhoneNormalizer.Normalize`) with name, category, address, city, website, email, rating, reviews, place id, Maps link, coordinates, source, first / last import, opt-out; `imports` = history. The contacts grid stays what campaigns send to; it is copied (INSERT OR IGNORE, never moved) into the store on the first preview and kept in step after each import (`YajesForm.LeadsImport.cs`).
+- P1 flow (plain words, one screen): one search box on Leads (`lead-query.js` splits "dentists in Riyadh" / "عيادات أسنان في جدة"; separate City under "City (optional)"); Add to contacts (toolbar and the "search finished" card) opens a one-screen summary (new / already saved / skipped / landlines; name differences folded, saved name kept by default, per-number or all choice), one Add button, progress, result, optional campaign list (on, named after the search), "Past additions". Old `maps-to-contacts` / `leads-view.to-contacts` use the same planner.
+- Google fix-it: bridge errors carry `code` (`google.not-connected` / `reconnect` / `permission` / `service-off` / `not-configured`); app.js shows a card with the one button that fixes it (Connect / Sign in again / Check for updates) and skips the duplicate toast.
+- Tests in CI: `tools/tests/contact-store` (Saudi E.164 forms, field mapping, preview statuses, name choices, re-import adds nothing, stale preview never duplicates, history, opt-out kept, seed from the grid), `tools/tests/lead-query` (search box parsing, wiring).
+
+Not done in 1.0.24 (P1 left): automatic sync of new leads from a saved search's daily refresh into contacts / lists ("Add new leads automatically"), rule-based Audience lists, and the grid becoming a view of the store (B1's full migration). The Maps engine is the existing local scraper; see audit A6 (Google terms, owner decision).
+
+Only a real PC can confirm (1.0.24), on top of the 1.0.23 checklist:
+1. Install `YajesPlus-1.0.24.msi` over 1.0.23 with existing contacts and lists: the app starts, every contact and list is still there, a campaign to a list sends to the same people (binding redirects: no FileLoadException anywhere, also Google Contacts sync and AI reply, which use System.Text.Json).
+2. Leads: type "dentists in Riyadh" in the one box: the hint says what and where; the search runs and finds places.
+3. Add to contacts on that search: the summary counts look right; Add adds them once; they show in Contacts and in the campaign audience picker without a refresh; the list named after the search exists.
+4. Run Add to contacts again on the same search: "No new people", nothing added twice. A number already saved as 05... is recognised as the same person.
+5. A lead whose number is saved under another name: the saved name stays unless you pick the Maps name.
+6. Past additions lists each addition with its time (local time), search and list.
+7. Google: with Google disconnected (or access revoked in the Google account), open Google Contacts sync and run it: the card "Connect your Google account" / "Google needs you to sign in again" appears with the button, the button signs in, and the action then works.
+8. `%LOCALAPPDATA%\YajesPlus\Data\SysFiles\contacts.db` exists after the first Add, and survives a restart.
+
 ### 1.0.23: P0 (multi-account, multi-number campaigns, real controls, scheduling) (keep current on every push)
 
 State: work in progress, draft PR #33, branch `hark/1.0.23-p0`, stacked on PR #32 (`hark/1.0.22`, starts at `dad2410`). Merge #32 first. Not merged, not tagged, not released. Version 1.0.23 (csproj, AssemblyInfo, README). Notes `docs/release-notes/1.0.23.md` (EN + AR). Pre-release marker `docs/release-notes/1.0.23.prerelease`: the release job publishes 1.0.23 as a pre-release (not latest) until the real-PC checklist below passes.

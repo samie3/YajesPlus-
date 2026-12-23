@@ -14,7 +14,8 @@ public enum GoogleErrorKind
 	ServiceOff,
 	Busy,
 	Offline,
-	NotFound
+	NotFound,
+	NotConfigured
 }
 
 /// <summary>A Google failure that already carries a plain message for the user.</summary>
@@ -34,6 +35,27 @@ public sealed class GoogleException : InvalidOperationException
 
 public static class GoogleErrors
 {
+	/// <summary>1.0.24 (P1): the code the Web UI gets with the error, so a page can show what fixes it (connect,
+	/// reconnect, grant the permission, install a build that has Google) instead of a toast. "" = nothing to fix there.</summary>
+	public static string Code(GoogleErrorKind kind)
+	{
+		switch (kind)
+		{
+		case GoogleErrorKind.NotConnected:
+			return "google.not-connected";
+		case GoogleErrorKind.Reconnect:
+			return "google.reconnect";
+		case GoogleErrorKind.MissingPermission:
+			return "google.permission";
+		case GoogleErrorKind.ServiceOff:
+			return "google.service-off";
+		case GoogleErrorKind.NotConfigured:
+			return "google.not-configured";
+		default:
+			return "";
+		}
+	}
+
 	public static string Message(GoogleErrorKind kind, bool arabic)
 	{
 		switch (kind)
@@ -56,6 +78,8 @@ public static class GoogleErrors
 			return arabic ? "خدمة Google مشغولة الآن. انتظر دقيقة ثم حاول مرة أخرى." : "Google is busy right now. Wait a minute and try again.";
 		case GoogleErrorKind.Offline:
 			return arabic ? "تعذّر الوصول إلى Google. تحقق من اتصال الإنترنت." : "Can't reach Google. Check your internet connection.";
+		case GoogleErrorKind.NotConfigured:
+			return arabic ? "ربط Google غير متاح في هذه النسخة من ياجس بلس. ثبّت أحدث إصدار." : "Connect Google isn't available in this copy of Yajes Plus. Install the latest version.";
 		case GoogleErrorKind.NotFound:
 			return arabic ? "لم يُعثر على هذا العنصر في Google، وربما حُذف." : "Google couldn't find that item. It may have been deleted.";
 		default:

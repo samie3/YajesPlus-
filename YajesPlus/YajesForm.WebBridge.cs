@@ -115,7 +115,7 @@ public partial class YajesForm
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
-			ReplyError(id, WebFriendlyError(ex));
+			ReplyError(id, WebFriendlyError(ex), ex);
 		}
 	}
 
@@ -133,7 +133,7 @@ public partial class YajesForm
 		catch (Exception ex)
 		{
 			Utils.LogError("WebBridge", ex);
-			ReplyError(id, WebFriendlyError(ex));
+			ReplyError(id, WebFriendlyError(ex), ex);
 		}
 	}
 
@@ -349,18 +349,24 @@ public partial class YajesForm
 		});
 	}
 
-	private void ReplyError(string id, string message)
+	private void ReplyError(string id, string message, Exception ex = null)
 	{
 		if (webShell == null || string.IsNullOrEmpty(id))
 		{
 			return;
 		}
+		// 1.0.24 (P1): a Google failure carries a code (google.not-connected / reconnect / permission / service-off /
+		// not-configured) and the permission it needs; app.js shows a fix-it card for it instead of a dead-end toast.
+		YajesPlus.Google.GoogleException google = ex as YajesPlus.Google.GoogleException ?? ex?.InnerException as YajesPlus.Google.GoogleException;
+		string code = google == null ? "" : YajesPlus.Google.GoogleErrors.Code(google.Kind);
 		webShell.PostObject(new
 		{
 			type = "bridgeResponse",
 			id = id,
 			ok = false,
-			error = message ?? "Something went wrong."
+			error = message ?? "Something went wrong.",
+			code = code,
+			scope = google != null && google.Kind == YajesPlus.Google.GoogleErrorKind.MissingPermission ? google.Detail : ""
 		});
 	}
 

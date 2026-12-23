@@ -170,6 +170,46 @@ check("schedule campaign fails when the row was not created", /if \(created == n
 const tray = cs["YajesPlus/YajesForm.Tray.cs"] || "";
 check("notifications are optional (setting, off by default)", /Notify\(string title, string text, bool force = false/.test(tray) && /!force && !LoadBackgroundOptions\(\)\.Notify/.test(tray));
 
+// ----- 1.0.24 audit: every button's data-action has a handler ------------------------------------------------------
+// A data-action="x" with no handler is a dead button (it renders, nothing happens). Handlers are object keys
+// ("x": function / x: () =>), case "x":, or comparisons (action === "x"). A name built at run time
+// (data-action="web-contacts-export-${kind}") counts when a handler starts with its literal prefix.
+// tour.js only points at buttons (selectors); the warm-up pages build their names from PREFIX + "-" + name.
+const actionFiles = Object.assign({}, js);
+delete actionFiles["YajesPlus/WebUI/tour.js"];
+const prefixPages = [];
+for (const text of Object.values(js)) { const p = /const PREFIX = "([a-z]+)";/.exec(text); if (p) prefixPages.push(p[1] + "-"); }
+for (const file of walk(webui, ".html", [])) actionFiles[path.relative(root, file).replace(/\\/g, "/")] = fs.readFileSync(file, "utf8");
+const actions = new Map();
+const actionRe = /data-action=\\?["']([A-Za-z0-9_.:\-]+)(\$\{)?/g;
+for (const [file, text] of Object.entries(actionFiles)) {
+  let a;
+  while ((a = actionRe.exec(text))) {
+    const key = a[1] + (a[2] ? "*" : "");
+    if (!actions.has(key)) actions.set(key, new Set());
+    actions.get(key).add(file);
+  }
+}
+const allJs = Object.values(js).join("\n");
+const handlerNames = new Set();
+const handlerRe = /(?:["']([A-Za-z0-9_.:\-]+)["']\s*:\s*(?:function|\(|async|[A-Za-z_$][\w$]*\s*(?:=>|[,}\n]))|\b([A-Za-z_$][\w$]*)\s*:\s*(?:function|async\s|\([^)]*\)\s*=>)|case\s+["']([A-Za-z0-9_.:\-]+)["']|===?\s*["']([A-Za-z0-9_.:\-]+)["']|["']([A-Za-z0-9_.:\-]+)["']\s*===?)/g;
+let hm;
+while ((hm = handlerRe.exec(allJs))) handlerNames.add(hm[1] || hm[2] || hm[3] || hm[4] || hm[5]);
+const deadActions = [];
+for (const [key, files] of actions) {
+  const ok = prefixPages.some((p) => key.startsWith(p)) || (key.endsWith("*") ? [...handlerNames].some((n) => n.startsWith(key.slice(0, -1))) : handlerNames.has(key));
+  if (!ok) deadActions.push(key + " (" + [...files].join(", ") + ")");
+}
+check("the Web UI has buttons with data-action (scanner works)", actions.size > 200, actions.size + " actions");
+check("every data-action button has a handler (no dead buttons)", deadActions.length === 0, deadActions.join("; "));
+// The guided tour points at buttons by data-action; each one must exist on a page.
+const tourJs = js["YajesPlus/WebUI/tour.js"] || "";
+const tourMissing = [];
+const tourRe = /data-action="([A-Za-z0-9_.:\-]+)"/g;
+let tm;
+while ((tm = tourRe.exec(tourJs))) if (!actions.has(tm[1]) && !prefixPages.some((p) => tm[1].startsWith(p))) tourMissing.push(tm[1]);
+check("every button the guided tour points at exists", tourMissing.length === 0, tourMissing.join(", "));
+
 const failed = results.filter((r) => !r.ok);
 const lines = ["### Bridge command coverage " + (failed.length ? "FAILED (" + failed.length + " of " + results.length + ")" : "PASSED (" + results.length + ")"),
   "", sent.size + " commands sent by the Web UI, " + handled.size + " handled by the app.", ""]
