@@ -397,6 +397,20 @@ Nothing removed: every button, setting and page is still there; only words moved
 
 Local check before CI: `work/harness` (outside the repo) renders all 36 routes + 6 settings tabs in Arabic and English with a mocked bridge: no page errors, no horizontal overflow, every icon-only button has an aria-label, no two icon buttons in one group share an icon with different meanings.
 
+## HANDOFF 1.0.25 (UX pass, branch hark/1.0.25-ux, draft PR #36)
+
+Web UI only; no C# changes, no Google Maps engine code touched, no new packages shipped. Details: docs/UX-INVENTORY-1.0.25.md.
+
+Done (checked headless, AR + EN, 1280x720 and 1920x1080, mocked bridge, `tools/webui-check/ux-check.py`, in CI):
+- Side bar: Home, Campaigns, Contacts, WhatsApp accounts, Settings; Favorites (reorder by drag or Alt+Up/Down), Recently used; Advanced (folded): Auto-reply, More tools.
+- Merged duplicates: Broadcast studio / Scheduled sends / Templates -> Campaigns tabs; Warm-up / Group warm-up -> WhatsApp accounts tabs; Safety center -> Settings tab; Auto reply / AI reply -> Auto-reply; Maps leads -> Contacts > Map leads (tile hidden from the grid only). Tools grid 26 -> 17; every route still opens.
+- Home: one-line Account Health bar (WhatsApp | Accounts | Queue | Security | Sync, expandable), 5 s refresh while visible, campaign progress bars, 3-step first run.
+- Composer: setup column | message column (editor, variables, preview with Hide/Show).
+- 100dvh shell with inner scroll; icon stroke 1.5 at 20/24 px; variable chips wrap.
+
+Needs a real PC: drag-reorder of favourites in WebView2; `open-tool` -> `navigate` for merged tools (mock mirrors OpenToolSwitch); Sync item on a slow PC; RTL look of the health bar and composer.
+Not done: vendored Lucide icon subset (kept the inline set); modals/forms pass; bento grid; version not bumped (stays 1.0.23; 1.0.24 is on another branch). Unused functions ccAccountsCard / ccWarmCard / ccAllSettingsCard kept one release.
+
 ## Branches
 
 | Branch | What it is |
