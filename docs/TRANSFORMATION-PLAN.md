@@ -1,5 +1,7 @@
 # Yajes Plus: transformation plan (P0 to P3) and where it stands
 
+> **Current status (24 Dec 2026): see `docs/NEXT-STEPS.md`.** P0, P1 and most of P2/P3 shipped in v1.0.26. The status below is the original 23 Dec snapshot.
+
 Status as of 23 Dec 2026. Compared against `release/1.0.0` (v1.0.21, the Arabic-first six-screen UI) and PR #33 (`hark/1.0.23-p0`, P0 work in progress, stacked on PR #32 `hark/1.0.22`). Read with `docs/HANDOFF.md`.
 
 ## The owner's brief, in short

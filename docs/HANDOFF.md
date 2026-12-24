@@ -1,6 +1,8 @@
 # Yajes Plus: handoff for the next developer
 
-Kept up to date on every push of the working branch. Read this first, then `README.md`.
+Kept up to date on every push of the working branch. Read `docs/NEXT-STEPS.md` first (what shipped and what is left, 24 Dec 2026), then this, then `README.md`.
+
+> 24 Dec 2026: everything below up to 1.0.26 is merged into `release/1.0.0` and released (Windows v1.0.26 latest, Mac mac-v1.0.25). The real-PC checklists still need the owner.
 
 ## Current state (updated 23 Dec 2026)
 
