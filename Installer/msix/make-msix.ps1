@@ -11,7 +11,12 @@ param(
     [string]$PublisherDisplayName = 'Yajes (local test build)',
     # Also writes YajesPlus-<version>-testsigned.msix signed with a throwaway self-signed certificate (subject = Publisher)
     # and its public part YajesPlus-msix-test.cer, for Add-AppxPackage on a test PC / the CI runner. Never for users.
-    [switch]$TestSign
+    [switch]$TestSign,
+    # Microsoft Store edition (docs/MICROSOFT-STORE.md "Store edition"): -Manifest Package.store.appxmanifest
+    # -Strings Strings-store -FileName YajesPlus-Store. The defaults make the full app's package exactly as before.
+    [string]$Manifest = 'Package.appxmanifest',
+    [string]$Strings = 'Strings',
+    [string]$FileName = 'YajesPlus'
 )
 # Makes the Microsoft Store package of the app that the MSI installs:
 #   YajesPlus-<version>.msix        unsigned (the Store signs it after certification)
@@ -48,9 +53,9 @@ try {
     }
     Copy-Item (Join-Path $here 'Assets') $layout -Recurse -Force
     Copy-Item (Join-Path $here 'Assets') $priRoot -Recurse -Force
-    Copy-Item (Join-Path $here 'Strings') $priRoot -Recurse -Force
+    Copy-Item (Join-Path $here $Strings) (Join-Path $priRoot 'Strings') -Recurse -Force
 
-    $manifest = Get-Content (Join-Path $here 'Package.appxmanifest') -Raw -Encoding UTF8
+    $manifest = Get-Content (Join-Path $here $Manifest) -Raw -Encoding UTF8
     $esc = { param($v) [Security.SecurityElement]::Escape($v) }
     $manifest = $manifest.Replace('$IDENTITY_NAME$', (& $esc $IdentityName)).Replace('$PUBLISHER$', (& $esc $Publisher)).Replace('$PUBLISHER_DISPLAY_NAME$', (& $esc $PublisherDisplayName)).Replace('$VERSION$', $packageVersion)
     if ($manifest -match '\$[A-Z_]+\$') { throw "Unfilled token in the manifest: $($Matches[0])" }
@@ -77,18 +82,18 @@ try {
     }
     Write-Host 'resources.pri: English and Arabic display names present'
 
-    $msix = Join-Path $OutDir "YajesPlus-$Version.msix"
+    $msix = Join-Path $OutDir "$FileName-$Version.msix"
     & $makeappx pack /d $layout /p $msix /o | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed ($LASTEXITCODE)" }
 
-    $upload = Join-Path $OutDir "YajesPlus-$Version.msixupload"
+    $upload = Join-Path $OutDir "$FileName-$Version.msixupload"
     Remove-Item $upload -Force -ErrorAction SilentlyContinue
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::Open($upload, 'Create')
     try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $msix, (Split-Path $msix -Leaf), 'Optimal') } finally { $zip.Dispose() }
 
     if ($TestSign) {
-        $signed = Join-Path $OutDir "YajesPlus-$Version-testsigned.msix"
+        $signed = Join-Path $OutDir "$FileName-$Version-testsigned.msix"
         Copy-Item $msix $signed -Force
         $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -FriendlyName 'Yajes Plus MSIX test (throwaway)' `
             -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2) `
@@ -104,7 +109,7 @@ try {
         Write-Host "Test-signed copy: $(Split-Path $signed -Leaf) (throwaway certificate $($cert.Thumbprint), valid 2 days)"
     }
 
-    Get-ChildItem $OutDir -Filter "YajesPlus-$Version*.msix*" | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
+    Get-ChildItem $OutDir -Filter "$FileName-$Version*.msix*" | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
 }
 finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

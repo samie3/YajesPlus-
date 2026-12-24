@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Yajes Plus, Microsoft Store EDITION manifest (build with -p:StoreEdition=true; docs/MICROSOFT-STORE.md "Store edition").
+  make-msix.ps1 -Manifest Package.store.appxmanifest -Strings Strings-store fills the $...$ tokens:
+    $IDENTITY_NAME$ / $PUBLISHER$ / $PUBLISHER_DISPLAY_NAME$  from Partner Center > Product identity of the Store
+                                                              edition product (repo variables STORE_EDITION_IDENTITY_NAME,
+                                                              STORE_EDITION_PUBLISHER, STORE_EDITION_PUBLISHER_DISPLAY_NAME)
+    $VERSION$                                                 <Version> of YajesPlus.csproj + ".0"
+  Differences from Package.appxmanifest (the full app's sideload package): no unvirtualized-resources capability and no write
+  virtualization switches. The app keeps its data in the package's own LocalState folder (AppPaths.LocalRoot), removed
+  with the app; it never downloads an engine, never starts ChromeDriver and has no Windows sign-in entry.
+  Only restricted capability: runFullTrust (a packaged Win32 desktop app).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+
+  <Identity Name="$IDENTITY_NAME$" Publisher="$PUBLISHER$" Version="$VERSION$" ProcessorArchitecture="x86" />
+
+  <Properties>
+    <DisplayName>ms-resource:AppDisplayName</DisplayName>
+    <PublisherDisplayName>$PUBLISHER_DISPLAY_NAME$</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="ar-sa" />
+  </Resources>
+
+  <Applications>
+    <Application Id="YajesPlus" Executable="YajesPlus.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="ms-resource:AppDisplayName"
+        Description="ms-resource:AppDescription"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" ShortName="ms-resource:AppDisplayName" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- %LocalAppData%\Microsoft\WindowsApps\YajesPlus.exe: start the app from a command line / Run box. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="YajesPlus.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="YajesPlus.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

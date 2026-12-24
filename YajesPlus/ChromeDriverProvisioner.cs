@@ -20,6 +20,11 @@ internal static class ChromeDriverProvisioner
 
 	public static string EnsureDriverFolder()
 	{
+		if (Edition.Store)
+		{
+			// Store edition: no ChromeDriver is downloaded or started (no executable code fetched at run time).
+			throw new InvalidOperationException(Strings.IsRTL() ? "هذه الميزة ليست ضمن نسخة متجر Microsoft." : "This feature is not part of the Microsoft Store edition.");
+		}
 		lock (Gate)
 		{
 			if (attempted && !string.IsNullOrWhiteSpace(resolvedFolder))

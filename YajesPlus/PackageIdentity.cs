@@ -37,6 +37,16 @@ internal static class PackageIdentity
 
 	public static bool IsPackaged => FullName.Length > 0;
 
+	/// <summary>Package family name (Name_PublisherId) from the full name (Name_Version_Arch_ResourceId_PublisherId), or "".</summary>
+	public static string FamilyName
+	{
+		get
+		{
+			string[] parts = FullName.Split('_');
+			return parts.Length >= 5 ? parts[0] + "_" + parts[parts.Length - 1] : "";
+		}
+	}
+
 	/// <summary>Test builds only: YAJES_FORCE_PACKAGED=1 behaves as the Store build (no effect on real installs' data).</summary>
 	public static bool BehaveAsStore => IsPackaged || Environment.GetEnvironmentVariable("YAJES_FORCE_PACKAGED") == "1";
 

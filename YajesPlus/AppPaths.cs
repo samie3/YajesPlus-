@@ -47,8 +47,12 @@ internal static class AppPaths
 
 	private static string CommonAppData => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
 
-	/// <summary>%LocalAppData%\YajesPlus</summary>
-	public static string LocalRoot => Path.Combine(LocalAppData, AppFolderName);
+	/// <summary>%LocalAppData%\YajesPlus. Microsoft Store edition installed from its package: the package's own folder
+	/// %LocalAppData%\Packages\&lt;family name&gt;\LocalState\YajesPlus (package-private, removed with the app; the Store
+	/// edition manifest has no unvirtualizedResources).</summary>
+	public static string LocalRoot => Edition.Store && PackageIdentity.FamilyName.Length > 0
+		? Path.Combine(LocalAppData, "Packages", PackageIdentity.FamilyName, "LocalState", AppFolderName)
+		: Path.Combine(LocalAppData, AppFolderName);
 
 	/// <summary>%LocalAppData%\YajesPlus\Data (the data folder from 1.0.22 on).</summary>
 	public static string NewDataRoot => Path.Combine(LocalRoot, DataFolderName);

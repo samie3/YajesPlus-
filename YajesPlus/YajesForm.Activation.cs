@@ -18,7 +18,7 @@ public partial class YajesForm
 
 	protected override void OnLoad(EventArgs e)
 	{
-		if (!LicenseSession.IsActive)
+		if (!LicenseSession.CanOpenWorkspace)
 		{
 			StartupStatus.Mark("main window opened without activation, showing activation");
 			try
@@ -30,7 +30,7 @@ public partial class YajesForm
 			{
 				Utils.LogError("YajesForm.Activation", ex);
 			}
-			if (!LicenseSession.IsActive)
+			if (!LicenseSession.CanOpenWorkspace)
 			{
 				// Never shown, nothing loaded (the Load handlers and Shown are skipped); close at once.
 				activationRefused = true;
@@ -46,7 +46,7 @@ public partial class YajesForm
 
 	protected override void OnShown(EventArgs e)
 	{
-		if (activationRefused || !LicenseSession.IsActive)
+		if (activationRefused || !LicenseSession.CanOpenWorkspace)
 		{
 			return;
 		}

@@ -15,6 +15,9 @@ internal static class LicenseSession
 
 	public static bool IsActive => Volatile.Read(ref active) == 1;
 
+	/// <summary>The main window may open: activated, or the Microsoft Store edition (free mode without a key).</summary>
+	public static bool CanOpenWorkspace => IsActive || Edition.Store;
+
 	/// <summary>Takes the result of LicenseControl.CheckLicenseFile or CheckLicense; true when it was a valid license.</summary>
 	public static bool Accept(IDictionary<object, object> result)
 	{

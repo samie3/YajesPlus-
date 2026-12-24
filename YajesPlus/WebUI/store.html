@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Microsoft Store edition workspace (YajesForm.StoreEdition.cs, docs/MICROSOFT-STORE.md "Store edition").
+     Opened instead of index.html only when the app is built with STORE_EDITION. Offline: no CDN, Cairo is bundled. -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'">
+  <title>Yajes Plus</title>
+  <link rel="stylesheet" href="store.css">
+</head>
+<body>
+  <div class="st-app">
+    <aside class="st-side" aria-label="Menu">
+      <div class="st-brand"><img src="logo.png" alt="" width="30" height="30"><div><strong data-t="app.name">ياجس بلس</strong><span data-t="app.tag">مراسلة عملائك</span></div></div>
+      <nav class="st-nav" id="st-nav"></nav>
+      <div class="st-side-foot" id="st-allowance"></div>
+    </aside>
+    <main class="st-main">
+      <header class="st-top">
+        <h1 id="st-title"></h1>
+        <div class="st-top-actions">
+          <div class="st-lang" role="group" aria-label="Language">
+            <button type="button" data-lang="ar" aria-label="العربية">ع</button>
+            <button type="button" data-lang="en" aria-label="English">EN</button>
+          </div>
+          <div class="st-win">
+            <button type="button" data-win="window-minimize" aria-label="Minimize">&#8211;</button>
+            <button type="button" data-win="window-toggle-maximize" aria-label="Maximize">&#9633;</button>
+            <button type="button" data-win="window-close" class="close" aria-label="Close">&#10005;</button>
+          </div>
+        </div>
+      </header>
+      <section class="st-content" id="st-content" tabindex="-1"><div class="st-boot"><div class="st-spin"></div></div></section>
+    </main>
+  </div>
+  <div class="st-toasts" id="st-toasts" aria-live="polite"></div>
+  <div class="st-modal-host" id="st-modal"></div>
+  <script src="store.js"></script>
+</body>
+</html>

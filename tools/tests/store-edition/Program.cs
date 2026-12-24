@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+using YajesPlus.StoreApp;
+
+// Microsoft Store edition: pure rules (StoreLogic) and the edition gates in the app source. No app, no network.
+internal static class Program
+{
+	private static int passed;
+	private static readonly List<string> failures = new List<string>();
+	private static readonly StringBuilder Report = new StringBuilder();
+
+	private static void Check(string name, bool ok, string detail = "")
+	{
+		if (ok)
+		{
+			passed++;
+			Report.AppendLine("- ok: " + name);
+		}
+		else
+		{
+			failures.Add(name);
+			Report.AppendLine("- FAILED: " + name + (detail.Length > 0 ? " -> " + detail : ""));
+		}
+	}
+
+	private static StoreRecipient P(string phone, bool optIn = false, bool optOut = false, string name = "")
+	{
+		return new StoreRecipient { Phone = phone, OptIn = optIn, OptOut = optOut, Name = name };
+	}
+
+	private static string Root()
+	{
+		string dir = AppContext.BaseDirectory;
+		while (dir != null && !File.Exists(Path.Combine(dir, "YajesPlus.csproj")))
+		{
+			dir = Path.GetDirectoryName(dir);
+		}
+		return dir ?? Directory.GetCurrentDirectory();
+	}
+
+	private static string Body(string source, string signature)
+	{
+		int start = source.IndexOf(signature, StringComparison.Ordinal);
+		if (start < 0)
+		{
+			return "";
+		}
+		return source.Substring(start, Math.Min(900, source.Length - start));
+	}
+
+	private static int Main()
+	{
+		// ---- consent and opt-out ----------------------------------------------------------------------------------
+		{
+			List<StoreRecipient> people = new List<StoreRecipient>
+			{
+				P("0501111111", optIn: true, name: "A"),
+				P("966501111111", optIn: true, name: "A again (same number, other form)"),
+				P("0502222222"),                       // no consent recorded
+				P("0503333333", optIn: true, optOut: true), // agreed once, then opted out
+				P("12"),                               // not a phone number
+				P("+966 50 444 4444", optIn: true)
+			};
+			StorePlan plan = StoreLogic.Plan(people, confirmedAgreed: false);
+			Check("only people who agreed get it without confirmation", plan.Send.Count == 2, plan.Send.Count.ToString());
+			Check("the same number in two forms is sent once", plan.Duplicates == 1, plan.Duplicates.ToString());
+			Check("no consent is counted", plan.NoConsent == 1, plan.NoConsent.ToString());
+			Check("opted out is never sent (even with an old opt-in)", plan.OptedOut == 1 && plan.Send.All(p => p.Phone != "966503333333"));
+			Check("invalid numbers are counted", plan.Invalid == 1, plan.Invalid.ToString());
+			Check("numbers are international digits", plan.Send.All(p => Regex.IsMatch(p.Phone, "^9665\\d{8}$")), string.Join(",", plan.Send.Select(p => p.Phone)));
+			Check("plan without confirmation does not use it", !plan.UsesConfirmation);
+
+			StorePlan confirmed = StoreLogic.Plan(people, confirmedAgreed: true);
+			Check("with the sender's confirmation people without a record are included", confirmed.Send.Count == 3 && confirmed.UsesConfirmation, confirmed.Send.Count.ToString());
+			Check("confirmation never brings back an opted-out person", confirmed.OptedOut == 1 && confirmed.Send.All(p => p.Phone != "966503333333"));
+			Check("empty audience gives an empty plan", StoreLogic.Plan(new List<StoreRecipient>(), true).Send.Count == 0);
+		}
+		Check("STOP is a stop word", StoreLogic.IsStopWord(" Stop. "));
+		Check("إيقاف is a stop word", StoreLogic.IsStopWord("إيقاف"));
+		Check("a normal reply is not a stop word", !StoreLogic.IsStopWord("stop by tomorrow"));
+
+		// ---- opt-out line -----------------------------------------------------------------------------------------
+		{
+			string ar = StoreLogic.WithOptOutLine("أهلًا أحمد", true);
+			Check("Arabic message gets the Arabic opt-out line", ar.EndsWith(StoreLogic.OptOutLineArabic) && ar.Contains("\n\n"), ar);
+			string en = StoreLogic.WithOptOutLine("Hello Ahmed", true);
+			Check("English message gets the English opt-out line", en.EndsWith(StoreLogic.OptOutLineEnglish), en);
+			Check("the line is not added twice", StoreLogic.WithOptOutLine(ar, true) == ar);
+			Check("off leaves the message as written", StoreLogic.WithOptOutLine("Hello  ", false) == "Hello");
+			Check("own line is used", StoreLogic.WithOptOutLine("Hi", true, "Text NO to stop").EndsWith("Text NO to stop"));
+		}
+
+		// ---- click-to-chat links (assisted send) ----------------------------------------------------------------
+		{
+			string app = StoreLogic.ClickToChatUrl("+966 50 123 4567", "أهلًا أحمد\nسطر 2 & 50%", true);
+			Check("app link is whatsapp://send with the number digits", app.StartsWith("whatsapp://send?phone=966501234567&text="), app);
+			Check("text is URL-encoded (Arabic, newline, &, %)", app.Contains("%0A") && app.Contains("%26") && app.Contains("%25") && !app.Contains(" "), app);
+			string web = StoreLogic.ClickToChatUrl("966501234567", "Hi", false);
+			Check("web link is wa.me", web == "https://wa.me/966501234567?text=Hi", web);
+			Check("no text gives a plain link", StoreLogic.ClickToChatUrl("966501234567", "", false) == "https://wa.me/966501234567");
+			string longText = new string('ب', 20000);
+			Check("long text is encoded without error", StoreLogic.ClickToChatUrl("966501234567", longText, true).Length > 20000);
+			bool threw = false;
+			try
+			{
+				StoreLogic.ClickToChatUrl("", "x", true);
+			}
+			catch (ArgumentException)
+			{
+				threw = true;
+			}
+			Check("no number refuses", threw);
+			Check("mask keeps the last 4 digits", StoreLogic.Mask("966501234567").EndsWith("4567") && !StoreLogic.Mask("966501234567").Contains("96650"));
+		}
+
+		// ---- free daily allowance ---------------------------------------------------------------------------------
+		{
+			string today = StoreLogic.DayKey(new DateTime(2026, 12, 24, 23, 30, 0));
+			Check("day key is the local date", today == "2026-12-24", today);
+			Check("count from another day is 0", StoreLogic.UsedToday("2026-12-23", 25, today) == 0);
+			Check("count from today is kept", StoreLogic.UsedToday("2026-12-24", 7, today) == 7);
+			Check("free remaining", StoreLogic.Remaining(false, 7) == StoreLogic.FreeDailyMessages - 7);
+			Check("free remaining never below 0", StoreLogic.Remaining(false, 999) == 0);
+			Check("a key removes the limit", StoreLogic.Remaining(true, 999) == int.MaxValue);
+			Check("the free allowance lets a reviewer send", StoreLogic.FreeDailyMessages >= 10);
+		}
+
+		// ---- Cloud API requests ---------------------------------------------------------------------------------
+		{
+			JObject text = StoreLogic.CloudTextPayload("+966501234567", "Hi");
+			Check("text payload", (string)text["messaging_product"] == "whatsapp" && (string)text["to"] == "966501234567" && (string)text["type"] == "text" && (string)text["text"]["body"] == "Hi", text.ToString());
+			JObject tpl = StoreLogic.CloudTemplatePayload("966501234567", " order_ready ", "ar", new List<string> { "أحمد", "", "line\nbreak" });
+			JArray parameters = (JArray)tpl["template"]["components"][0]["parameters"];
+			Check("template payload has name and language", (string)tpl["template"]["name"] == "order_ready" && (string)tpl["template"]["language"]["code"] == "ar", tpl.ToString());
+			Check("template body parameters in order", parameters.Count == 3 && (string)parameters[0]["text"] == "أحمد", tpl.ToString());
+			Check("empty parameter becomes a dash (Meta refuses empty)", (string)parameters[1]["text"] == "-");
+			Check("parameter has no line break (Meta refuses them)", !((string)parameters[2]["text"]).Contains("\n"));
+			Check("template without variables has no components", StoreLogic.CloudTemplatePayload("966501234567", "hello_world", "en_US", null)["template"]["components"] == null);
+			Check("parameters split on commas, Arabic comma and lines", StoreLogic.SplitParameters("[NAME], [DATE]،x\ny").Count == 4);
+			Check("graph base uses a valid version", StoreLogic.GraphBase("v20.0") == "https://graph.facebook.com/v20.0/");
+			Check("graph base refuses anything else", StoreLogic.GraphBase("../evil") == "https://graph.facebook.com/" + StoreLogic.DefaultApiVersion + "/");
+			Check("Meta ids are digits", StoreLogic.IsMetaId("106540352242922") && !StoreLogic.IsMetaId("12a45") && !StoreLogic.IsMetaId("123"));
+		}
+
+		// ---- Cloud API answers ------------------------------------------------------------------------------------
+		{
+			CloudSendResult ok = StoreLogic.ParseSendResponse(200, "{\"messaging_product\":\"whatsapp\",\"contacts\":[{\"input\":\"966501234567\",\"wa_id\":\"966501234567\"}],\"messages\":[{\"id\":\"wamid.ABC\"}]}", false);
+			Check("accepted message gives its id", ok.Ok && ok.MessageId == "wamid.ABC");
+			CloudSendResult token = StoreLogic.ParseSendResponse(401, "{\"error\":{\"message\":\"Error validating access token\",\"type\":\"OAuthException\",\"code\":190}}", false);
+			Check("bad token stops the run", !token.Ok && token.Fatal && token.ErrorCode == 190 && token.Error.Contains("token"), token.Error);
+			CloudSendResult window = StoreLogic.ParseSendResponse(400, "{\"error\":{\"message\":\"Re-engagement message\",\"code\":131047}}", true);
+			Check("24-hour window error is per person (run continues), in Arabic", !window.Ok && !window.Fatal && window.Error.Contains("24"), window.Error);
+			CloudSendResult limit = StoreLogic.ParseSendResponse(429, "{\"error\":{\"message\":\"rate\",\"code\":130429}}", false);
+			Check("rate limit pauses the run", limit.Fatal);
+			CloudSendResult offline = StoreLogic.ParseSendResponse(0, "", false);
+			Check("no connection is a plain message", !offline.Ok && offline.Error.Contains("internet"), offline.Error);
+			CloudSendResult garbage = StoreLogic.ParseSendResponse(500, "<html>", false);
+			Check("a broken answer is an error, never a success", !garbage.Ok);
+			Check("200 without a message id is not a success", !StoreLogic.ParseSendResponse(200, "{}", false).Ok);
+		}
+
+		// ---- the Store edition gates in the app source -------------------------------------------------------------
+		{
+			string root = Root();
+			string Read(string relative) => File.ReadAllText(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+			string edition = Read("YajesPlus/Store/Edition.cs");
+			Check("Edition.Store comes from STORE_EDITION only", Regex.IsMatch(edition, @"#if STORE_EDITION\s+public const bool Store = true;\s+#else\s+public const bool Store = false;\s+#endif"));
+			string csproj = Read("YajesPlus.csproj");
+			Check("csproj defines STORE_EDITION only for -p:StoreEdition=true", Regex.IsMatch(csproj, @"<PropertyGroup Condition=""'\$\(StoreEdition\)' == 'true'"">\s*<DefineConstants>\$\(DefineConstants\);STORE_EDITION</DefineConstants>"));
+			foreach (string asset in new[] { "wa\\wppconnect-wa.js", "wa\\wa-bridge.js", "wa\\wa-probe.js", "chatTemplate.csv", "ScheduleChecker.exe" })
+			{
+				Match line = Regex.Match(csproj, "<None Include=\"[^\"]*\" Link=\"" + Regex.Escape(asset) + "\"[^>]*>");
+				Check("Store edition leaves out " + asset, line.Success && line.Value.Contains("'$(StoreEdition)' != 'true'"), line.Value);
+			}
+			Check("Store edition leaves out wapi.js", csproj.Contains("<Content Include=\"assets\\wapi.js\" Condition=\"'$(StoreEdition)' != 'true'\">"));
+			Check("WhatsApp Web never loads in the Store edition (MainUC.InitBrowser)", Regex.IsMatch(Body(Read("YajesPlus/MainUC.cs"), "public async void InitBrowser()"), @"^public async void InitBrowser\(\)\s*\{\s*if \(Edition\.Store\)\s*\{[^}]*return;"));
+			Check("ChromeDriver is refused in the Store edition", Regex.IsMatch(Body(Read("YajesPlus/ChromeDriverProvisioner.cs"), "public static string EnsureDriverFolder()"), @"\{\s*if \(Edition\.Store\)\s*\{[^}]*throw new InvalidOperationException"));
+			string maps = Read("YajesPlus/GoogleMaps/MapsEngineSetup.cs");
+			Check("the Maps engine is never downloaded in the Store edition", Body(maps, "public static bool CanDownload").Contains("!Edition.Store &&") && Regex.IsMatch(Body(maps, "public static MapsEngineResult EnsureReady("), @"if \(Edition\.Store\)\s*\{[^}]*return new MapsEngineResult \{ Error"));
+			string program = Read("YajesPlus/Program.cs");
+			Check("Maps command lines are refused first in the Store edition", program.IndexOf("if (Edition.Store && MapsCommandLine.Handles(args))", StringComparison.Ordinal) >= 0
+				&& program.IndexOf("if (Edition.Store && MapsCommandLine.Handles(args))", StringComparison.Ordinal) < program.IndexOf("if (MapsCommandLine.Handles(args))", StringComparison.Ordinal));
+			Check("no ChromeDriver provisioning at start in the Store edition", Regex.IsMatch(program, @"if \(!Edition\.Store\)\s*\{\s*//[^\n]*\n\s*System\.Threading\.Tasks\.Task\.Run\(delegate\s*\{\s*try\s*\{\s*ChromeDriverProvisioner\.EnsureDriverFolder\(\);"));
+			string bridge = Read("YajesPlus/YajesForm.WebBridge.cs");
+			Check("every bridge command passes the Store gate first", Regex.IsMatch(Body(bridge, "private WebCommandResult ExecuteWebCommand("), @"\{\s*if \(Edition\.Store\)\s*\{[\s\S]*?if \(!StoreAllows\(type\)\)\s*\{\s*throw new InvalidOperationException"));
+			Check("no WhatsApp Web auto-connect in the Store edition", Regex.IsMatch(Body(bridge, "private async void InitializeWebShell()"), @"await webShell\.InitializeAsync\(\);\s*if \(Edition\.Store\)\s*\{[^}]*return;"));
+			Check("no tool window opens in the Store edition", Regex.IsMatch(Body(Read("YajesPlus/YajesForm.cs"), "private void OpenToolById(string toolId)"), @"\{\s*if \(Edition\.Store\)\s*\{[^}]*return;"));
+			Check("no inbox / auto-reply / broadcast engine in the Store edition", Regex.IsMatch(Body(Read("YajesPlus/YajesForm.Background.cs"), "private void StartBackgroundServices()"), @"if \(Edition\.Store\)\s*\{[^}]*StoreStartBackground\(\);\s*return;"));
+			Check("the Store page replaces the full workspace", Read("YajesPlus/UI/WebShell.cs").Contains("WebUiAssets.PageUrl(Edition.Store ? \"store.html\" : \"index.html\")"));
+			string store = Read("YajesPlus/YajesForm.StoreEdition.cs");
+			Match allowBlock = Regex.Match(store, @"StoreAllowedCommands = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{([\s\S]*?)\};");
+			List<string> allowed = Regex.Matches(allowBlock.Groups[1].Value, "\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+			Check("allow list was read", allowed.Count >= 10, allowed.Count.ToString());
+			string[] forbidden = { "accounts.", "account", "campaign", "maps-", "leads", "open-whatsapp", "open-tool", "auto-reply", "ai-reply", "inbox", "broadcast", "warm-up", "group", "schedules.", "number-checker", "check-links", "social-finder", "web-contacts", "save-contacts", "chat-export", "poll-results", "whatsapp-sync", "testsend", "updates.install", "google" };
+			List<string> bad = allowed.Where(command => forbidden.Any(word => command.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+			Check("the allow list has no WhatsApp Web, Maps, group or Google command", bad.Count == 0, string.Join(", ", bad));
+			string storeJs = Read("YajesPlus/WebUI/store.js");
+			List<string> sent = Regex.Matches(storeJs, "bridge\\.send\\(\\s*\"([A-Za-z0-9_.\\-]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).Distinct().ToList();
+			List<string> outside = sent.Where(command => !command.StartsWith("store.", StringComparison.Ordinal) && command != "ready" && !allowed.Contains(command)).ToList();
+			Check("the Store page only sends allowed commands", outside.Count == 0, string.Join(", ", outside));
+			Check("the Store page never builds a web.whatsapp.com page or injects a script", storeJs.IndexOf("web.whatsapp.com", StringComparison.OrdinalIgnoreCase) < 0 && storeJs.IndexOf("ExecuteScript", StringComparison.Ordinal) < 0);
+			string[] words = { "bulk", "spam", "unlimited" };
+			string visible = storeJs + Read("YajesPlus/WebUI/store.html") + Read("Installer/msix/Strings-store/en-US/Resources.resw");
+			Check("no 'bulk', 'spam' or 'unlimited' in the Store edition texts", words.All(word => !Regex.IsMatch(visible, "\\b" + word + "\\b", RegexOptions.IgnoreCase)));
+			string manifest = Read("Installer/msix/Package.store.appxmanifest");
+			Check("Store manifest has no unvirtualizedResources", manifest.IndexOf("unvirtualizedResources", StringComparison.Ordinal) < 0 && manifest.IndexOf("WriteVirtualization", StringComparison.Ordinal) < 0);
+			Check("Store manifest declares only internetClient and runFullTrust", Regex.Matches(manifest, "Capability Name=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).OrderBy(x => x).SequenceEqual(new[] { "internetClient", "runFullTrust" }));
+		}
+
+		Report.Insert(0, "### Store edition tests\n\n" + passed + " passed, " + failures.Count + " failed\n\n");
+		string reportPath = Environment.GetEnvironmentVariable("STORE_EDITION_TEST_REPORT");
+		if (!string.IsNullOrEmpty(reportPath))
+		{
+			File.WriteAllText(reportPath, Report.ToString());
+		}
+		Console.WriteLine(Report.ToString());
+		return failures.Count == 0 ? 0 : 1;
+	}
+}

@@ -1,11 +1,12 @@
 name: Submit to Microsoft Store
 
-# Sends YajesPlus-<version>.msixupload from the GitHub release v<version> to Partner Center with Microsoft's Store
+# Sends the Store EDITION package YajesPlus-Store-<version>.msixupload (built with -p:StoreEdition=true) from the GitHub release v<version> to Partner Center with Microsoft's Store
 # Developer CLI (msstore). Runs by hand (Actions > Submit to Microsoft Store > Run workflow) and after every tagged
 # release (the "store" job of build-msi.yml). See docs/MICROSOFT-STORE.md.
 #
 # Needs five repository secrets from Partner Center / Microsoft Entra: PARTNER_CENTER_TENANT_ID,
-# PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_APP_ID. While any is
+# PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_EDITION_APP_ID (or the older
+# name STORE_APP_ID). While any is
 # missing the job only writes a notice and succeeds, so a release is never failed by it.
 # The very first Store submission must be made by hand in Partner Center (the API can only update an app that already
 # has one); after that this workflow sends each new version.
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to submit, for example 1.0.26 (its GitHub release must have YajesPlus-<version>.msixupload)'
+        description: 'Version to submit, for example 1.0.27 (its GitHub release must have YajesPlus-Store-<version>.msixupload)'
         required: true
         type: string
       commit:
@@ -52,13 +53,13 @@ jobs:
     name: Submit to Microsoft Store
     runs-on: windows-latest
     env:
-      HAS_STORE: ${{ secrets.PARTNER_CENTER_TENANT_ID != '' && secrets.PARTNER_CENTER_CLIENT_ID != '' && secrets.PARTNER_CENTER_CLIENT_SECRET != '' && secrets.PARTNER_CENTER_SELLER_ID != '' && secrets.STORE_APP_ID != '' }}
+      HAS_STORE: ${{ secrets.PARTNER_CENTER_TENANT_ID != '' && secrets.PARTNER_CENTER_CLIENT_ID != '' && secrets.PARTNER_CENTER_CLIENT_SECRET != '' && secrets.PARTNER_CENTER_SELLER_ID != '' && (secrets.STORE_EDITION_APP_ID != '' || secrets.STORE_APP_ID != '') }}
       VERSION_INPUT: ${{ inputs.version }}
     steps:
       - name: Skipped (no Partner Center secrets yet)
         if: env.HAS_STORE != 'true'
         run: |
-          $msg = 'Microsoft Store submission skipped: the PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_APP_ID secrets are not all set. Nothing was sent. See docs/MICROSOFT-STORE.md.'
+          $msg = 'Microsoft Store submission skipped: the PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_EDITION_APP_ID secrets are not all set. Nothing was sent. See docs/MICROSOFT-STORE.md.'
           Write-Host "::notice title=Microsoft Store submission skipped::$msg"
           "### Microsoft Store`n`n$msg" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
 
@@ -84,7 +85,7 @@ jobs:
             return
           }
           New-Item -ItemType Directory -Force -Path store | Out-Null
-          $name = "YajesPlus-$version.msixupload"
+          $name = "YajesPlus-Store-$version.msixupload"
           $url = "https://github.com/$env:RELEASES_REPO/releases/download/v$version/$name"
           Invoke-WebRequest -Uri $url -OutFile "store\$name" -UseBasicParsing
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -105,7 +106,7 @@ jobs:
           PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
           PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
           PARTNER_CENTER_SELLER_ID: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
-          STORE_APP_ID: ${{ secrets.STORE_APP_ID }}
+          STORE_APP_ID: ${{ secrets.STORE_EDITION_APP_ID || secrets.STORE_APP_ID }}
           COMMIT: ${{ inputs.commit }}
         run: |
           msstore reconfigure --tenantId $env:PARTNER_CENTER_TENANT_ID --sellerId $env:PARTNER_CENTER_SELLER_ID --clientId $env:PARTNER_CENTER_CLIENT_ID --clientSecret $env:PARTNER_CENTER_CLIENT_SECRET

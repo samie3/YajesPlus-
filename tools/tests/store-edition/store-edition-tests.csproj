@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microsoft Store edition rules (YajesPlus/Store/StoreLogic.cs) and the edition's gates in the app source:
+       consent and opt-out filtering, the opt-out line, click-to-chat links, the free daily allowance, WhatsApp Business
+       Cloud API requests and answers, and that every WhatsApp Web / Maps engine / ChromeDriver entry point is shut in
+       the Store edition. Run: dotnet run -c Release (from this folder). Runs in CI (job "store-edition"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Store/StoreLogic.cs" Link="src/StoreLogic.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

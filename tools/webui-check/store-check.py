@@ -1,0 +1,145 @@
+"""Microsoft Store edition page check (store.html), Arabic and English, with a mocked app bridge.
+
+Every screen is opened in both languages at 1280x720: no page errors, no console errors, no raw i18n keys on screen,
+Arabic is right to left, nothing scrolls sideways, the Store page never asks the app for a command outside the Store
+edition's allow list (YajesForm.StoreEdition.cs StoreAllows) and never mentions bulk / spam / unlimited.
+Usage: python tools/webui-check/store-check.py [out-dir] [--shots]
+"""
+import json
+import os
+import re
+import sys
+import threading
+import http.server
+import functools
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+WEBUI = os.path.join(ROOT, "YajesPlus", "WebUI")
+OUT = next((a for a in sys.argv[1:] if not a.startswith("--")), os.path.join(ROOT, "store-check-out"))
+SHOTS = "--shots" in sys.argv
+os.makedirs(OUT, exist_ok=True)
+
+# The commands the Store edition bridge answers besides "store.*" (keep in step with StoreAllowedCommands).
+cs = open(os.path.join(ROOT, "YajesPlus", "YajesForm.StoreEdition.cs"), encoding="utf-8").read()
+allowed_block = re.search(r"StoreAllowedCommands = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};", cs, re.S).group(1)
+ALLOWED = set(re.findall(r'"([^"]+)"', allowed_block)) | {"ready"}
+
+MOCK = r"""
+(() => {
+  const listeners = [];
+  const sent = [];
+  window.__sent = sent;
+  const state = {
+    edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, freeLimit: 25, usedToday: 3, remaining: 22,
+    settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "", defaultOptOutAr: "لإيقاف هذه الرسائل أرسل: إيقاف", defaultOptOutEn: "Reply STOP to stop these messages." },
+    cloud: { configured: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", hasToken: false, verifiedName: "", displayNumber: "" },
+    counts: { contacts: 1240, optedIn: 830, optedOut: 12, noConsent: 398 },
+    lists: [{ id: "a", name: "عملاء الرياض", count: 120, smart: false }, { id: "b", name: "VIP", count: -1, smart: true }],
+    session: { id: "s1", mode: "assisted", title: "عرض الجمعة", status: "running", problem: "", index: 1, total: 3, sent: 1, skipped: 0, failed: 0, optedOut: 0, pending: 2,
+      current: { phone: "966501234567", name: "أحمد", status: "pending", message: "أهلًا أحمد،\nعرض خاص لك هذا الأسبوع.\n\nلإيقاف هذه الرسائل أرسل: إيقاف" },
+      items: [{ i: 0, phone: "966500000001", name: "سارة", status: "sent", detail: "", at: "" }, { i: 1, phone: "966501234567", name: "أحمد", status: "pending", detail: "", at: "" }, { i: 2, phone: "966500000003", name: "Omar", status: "pending", detail: "", at: "" }] },
+    history: [{ id: "h", mode: "cloud", title: "تذكير المواعيد", status: "finished", created: "2026-12-20T10:00:00Z", total: 40, sent: 38, failed: 2, skipped: 0, optedOut: 0 }],
+    reminders: [{ id: "r1", title: "عرض العيد", at: "2026-12-30T10:00", autoStart: false, status: "waiting", mode: "assisted" }],
+    links: { site: "https://yaajes.com", help: "mailto:help@yaajes.com", helpEmail: "help@yaajes.com", termsAr: "https://plus.yaajes.com/terms/", termsEn: "https://plus.yaajes.com/en/terms/" },
+    privacyAr: "https://plus.yaajes.com/privacy/", privacyEn: "https://plus.yaajes.com/en/privacy/"
+  };
+  const answers = {
+    "ready": () => ({ state }),
+    "store.state": () => state,
+    "store.contacts": () => ({ rows: [
+      { phone: "966501234567", name: "أحمد", city: "الرياض", optIn: true, optOut: false, source: "نموذج الحجز", at: "" },
+      { phone: "966500000002", name: "Mona", city: "Jeddah", optIn: false, optOut: false, source: "", at: "" },
+      { phone: "966500000003", name: "خالد", city: "", optIn: false, optOut: true, source: "", at: "" },
+      { phone: "966500000004", name: "Laila <b>x</b>", city: "", optIn: true, optOut: false, source: "confirmed-at-send", at: "" }], total: 4, offset: 0, limit: 200 }),
+    "store.optout.list": () => ({ phones: ["966500000003", "966555555555"] }),
+    "store.preview": () => ({ send: 830, optedOut: 12, noConsent: 398, invalid: 2, duplicates: 5, withConfirmation: 1228, preview: "أهلًا أحمد\n\nلإيقاف هذه الرسائل أرسل: إيقاف", firstName: "أحمد", firstPhone: "966501234567", remaining: 22 }),
+    "templates.state": () => ({ builtins: [{ id: "b1", name: "تحية سريعة", text: "[التحية] [الاسم الأول]" }], customs: [] })
+  };
+  window.chrome = window.chrome || {};
+  window.chrome.webview = {
+    addEventListener(type, fn) { if (type === "message") listeners.push(fn); },
+    postMessage(message) {
+      sent.push(message.type);
+      const make = answers[message.type];
+      setTimeout(() => {
+        const data = make ? make(message.payload) : { ok: true };
+        listeners.forEach((fn) => fn({ data: { type: "bridgeResponse", id: message.id, ok: true, data } }));
+      }, 5);
+    }
+  };
+})();
+"""
+
+ROUTES = ["home", "send", "run", "contacts", "optout", "history", "settings"]
+RAW_KEY = re.compile(r"\b(?:nav|home|send|run|contacts|optout|history|settings|allow|common|mode|app)\.[a-zA-Z][\w.-]*\b")
+BANNED = re.compile(r"\b(bulk|spam|unlimited)\b|جماعي|سبام|غير محدود", re.I)
+
+
+def serve():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    handler = functools.partial(Quiet, directory=WEBUI)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def main():
+    server = serve()
+    base = "http://127.0.0.1:%d/store.html" % server.server_address[1]
+    failures = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--no-sandbox"], executable_path=os.environ.get("STORE_CHECK_CHROME") or None)
+        for lang in ("ar", "en"):
+            for route in ROUTES:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                errors = []
+                page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+                page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+                page.add_init_script("window.__lang = %s;" % json.dumps(lang) + MOCK)
+                page.goto(base + "#" + route)
+                page.wait_for_selector(".st-page", timeout=10000)
+                page.wait_for_timeout(300)
+                text = page.inner_text("body")
+                name = "%s-%s" % (lang, route)
+                if errors:
+                    failures.append(name + ": " + "; ".join(errors))
+                raw = RAW_KEY.findall(text)
+                if raw:
+                    failures.append(name + ": raw keys on screen " + ", ".join(sorted(set(raw))))
+                banned = BANNED.findall(text)
+                if banned:
+                    failures.append(name + ": banned wording " + str(banned))
+                direction = page.evaluate("document.documentElement.dir")
+                if (lang == "ar") != (direction == "rtl"):
+                    failures.append(name + ": dir=" + direction)
+                if page.evaluate("document.documentElement.lang") != lang:
+                    failures.append(name + ": lang attribute is not " + lang)
+                overflow = page.evaluate("document.getElementById('st-content').scrollWidth - document.getElementById('st-content').clientWidth")
+                if overflow > 2:
+                    failures.append(name + ": scrolls sideways by %dpx" % overflow)
+                if route == "contacts" and page.evaluate("document.querySelectorAll('#st-content td b').length") > 0:
+                    failures.append(name + ": a contact name was drawn as HTML")
+                outside = sorted(set(c for c in page.evaluate("window.__sent") if not c.startswith("store.") and c not in ALLOWED))
+                if outside:
+                    failures.append(name + ": sent commands outside the Store allow list: " + ", ".join(outside))
+                if SHOTS:
+                    page.screenshot(path=os.path.join(OUT, name + ".png"))
+                print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
+                page.close()
+        browser.close()
+    server.shutdown()
+    with open(os.path.join(OUT, "store-check.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(failures) if failures else "all passed")
+    if failures:
+        print("\n".join(failures))
+        sys.exit(1)
+    print("Store page check: %d screens x 2 languages passed" % len(ROUTES))
+
+
+if __name__ == "__main__":
+    main()
