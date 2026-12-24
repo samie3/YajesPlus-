@@ -25,6 +25,9 @@ public sealed class MacContact
 
 	public string Source { get; set; } = "";
 
+	/// <summary>Comma separated (1.0.26 store column).</summary>
+	public string Tags { get; set; } = "";
+
 	public bool OptedOut { get; set; }
 
 	public string Phone => "+" + E164;
@@ -36,6 +39,9 @@ public sealed class MacContact
 /// Every way in (paste, file import, the Send page) goes through ContactImportPlanner + ContactStore.Commit, so dedup and
 /// the import history are the same as on Windows. Saved lists are contact-lists.json (ContactLists.cs, linked), the block
 /// list is blocklist.txt (one number per line, as on Windows).
+/// 1.0.28 (parity with Windows 1.0.26): the Contacts list is the store's rows with in_list = 1. Removing a contact (or
+/// clearing the list) keeps its row with in_list = 0, so nothing is lost and "Restore removed" brings it back; importing
+/// or pasting a removed number puts it back in the list. Smart lists (rule lists) are worked out from the store.
 /// </summary>
 internal sealed class MacContacts
 {
@@ -85,17 +91,35 @@ internal sealed class MacContacts
 
 	// ----- Reading ---------------------------------------------------------------------------------------------
 
+	/// <summary>People in the Contacts list (removed ones are kept in the store but not counted).</summary>
 	public int Count()
 	{
-		return Store.Count();
+		using SqliteConnection connection = Open();
+		using SqliteCommand command = new SqliteCommand("SELECT COUNT(*) FROM contacts WHERE in_list = 1 AND e164 NOT LIKE 'raw:%'", connection);
+		return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
 	}
 
-	/// <summary>Every contact, in the order they were added.</summary>
+	/// <summary>Contacts kept in the store that were removed from the Contacts list.</summary>
+	public int RemovedCount()
+	{
+		return Store.RemovedCount();
+	}
+
+	/// <summary>Puts every removed contact back in the Contacts list. Returns how many.</summary>
+	public int RestoreRemoved()
+	{
+		lock (sync)
+		{
+			return Store.RestoreRemoved();
+		}
+	}
+
+	/// <summary>Every contact of the Contacts list, in the order they were added.</summary>
 	public List<MacContact> All(int limit = int.MaxValue)
 	{
 		List<MacContact> list = new List<MacContact>();
 		using SqliteConnection connection = Open();
-		using SqliteCommand command = new SqliteCommand("SELECT rowid, e164, name, city, source, opt_out FROM contacts ORDER BY rowid LIMIT @limit", connection);
+		using SqliteCommand command = new SqliteCommand("SELECT rowid, e164, name, city, source, opt_out, tags FROM contacts WHERE in_list = 1 AND e164 NOT LIKE 'raw:%' ORDER BY rowid LIMIT @limit", connection);
 		command.Parameters.AddWithValue("@limit", limit);
 		using SqliteDataReader reader = command.ExecuteReader();
 		while (reader.Read())
@@ -107,7 +131,8 @@ internal sealed class MacContacts
 				Name = reader.GetString(2),
 				City = reader.GetString(3),
 				Source = reader.GetString(4),
-				OptedOut = reader.GetInt64(5) != 0
+				OptedOut = reader.GetInt64(5) != 0,
+				Tags = reader.GetString(6)
 			});
 		}
 		return list;
@@ -125,7 +150,8 @@ internal sealed class MacContacts
 
 	// ----- Changing --------------------------------------------------------------------------------------------
 
-	/// <summary>Adds people (new numbers only; a number already saved keeps its saved name). Returns how many were new.</summary>
+	/// <summary>Adds people (new numbers only; a number already saved keeps its saved name). A number that was removed
+	/// from the Contacts list earlier is put back in it and counted as added. Returns how many were added.</summary>
 	public ContactImportResult Add(IEnumerable<KeyValuePair<string, string>> numbersAndNames, string source, string label, Func<int, string> city = null)
 	{
 		List<ImportCandidate> candidates = new List<ImportCandidate>();
@@ -138,8 +164,38 @@ internal sealed class MacContacts
 		lock (sync)
 		{
 			ImportPlan plan = ContactImportPlanner.Plan(candidates, Store.Names(), PhoneRules.CountryCode, PhoneRules.AutoPrefix);
-			return Store.Commit(plan, null, source, label, "");
+			ContactImportResult result = Store.Commit(plan, null, source, label, "");
+			HashSet<string> added = new HashSet<string>(result.AddedContacts.Select(pair => pair.Key), StringComparer.Ordinal);
+			List<KeyValuePair<string, string>> back = Reinstate(result.Members.Where(pair => !added.Contains(pair.Key)).ToList());
+			result.AddedContacts.AddRange(back);
+			return result;
 		}
+	}
+
+	/// <summary>Puts these people back in the Contacts list when they were removed (in_list = 0). Returns the ones put back.</summary>
+	private List<KeyValuePair<string, string>> Reinstate(List<KeyValuePair<string, string>> people)
+	{
+		List<KeyValuePair<string, string>> back = new List<KeyValuePair<string, string>>();
+		if (people.Count == 0)
+		{
+			return back;
+		}
+		using SqliteConnection connection = Open();
+		using SqliteTransaction transaction = connection.BeginTransaction();
+		using SqliteCommand update = new SqliteCommand("UPDATE contacts SET in_list = 1, updated_at = @now WHERE e164 = @e AND in_list = 0", connection, transaction);
+		string now = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+		foreach (KeyValuePair<string, string> person in people)
+		{
+			update.Parameters.Clear();
+			update.Parameters.AddWithValue("@e", person.Key);
+			update.Parameters.AddWithValue("@now", now);
+			if (update.ExecuteNonQuery() > 0)
+			{
+				back.Add(person);
+			}
+		}
+		transaction.Commit();
+		return back;
 	}
 
 	public void Update(long row, string phone, string name)
@@ -157,16 +213,25 @@ internal sealed class MacContacts
 		lock (sync)
 		{
 			using SqliteConnection connection = Open();
-			using (SqliteCommand clash = new SqliteCommand("SELECT rowid FROM contacts WHERE e164 = @e AND rowid <> @r", connection))
+			using (SqliteCommand clash = new SqliteCommand("SELECT in_list FROM contacts WHERE e164 = @e AND rowid <> @r", connection))
 			{
 				clash.Parameters.AddWithValue("@e", e164);
 				clash.Parameters.AddWithValue("@r", row);
-				if (clash.ExecuteScalar() != null)
+				object inList = clash.ExecuteScalar();
+				if (inList != null && Convert.ToInt64(inList, CultureInfo.InvariantCulture) != 0)
 				{
 					throw new InvalidOperationException(T("This number is already in your contacts.", "هذا الرقم موجود في جهات الاتصال."));
 				}
+				if (inList != null)
+				{
+					// Only a removed copy has this number: the edited contact takes its place (one row per number).
+					using SqliteCommand drop = new SqliteCommand("DELETE FROM contacts WHERE e164 = @e AND rowid <> @r AND in_list = 0", connection);
+					drop.Parameters.AddWithValue("@e", e164);
+					drop.Parameters.AddWithValue("@r", row);
+					drop.ExecuteNonQuery();
+				}
 			}
-			using SqliteCommand update = new SqliteCommand("UPDATE contacts SET e164 = @e, name = @n, updated_at = @now WHERE rowid = @r", connection);
+			using SqliteCommand update = new SqliteCommand("UPDATE contacts SET e164 = @e, phone = @e, name = @n, updated_at = @now WHERE rowid = @r AND in_list = 1", connection);
 			update.Parameters.AddWithValue("@e", e164);
 			update.Parameters.AddWithValue("@n", clean);
 			update.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
@@ -178,13 +243,15 @@ internal sealed class MacContacts
 		}
 	}
 
+	/// <summary>Takes a contact out of the Contacts list. Its row is kept (in_list = 0), so Restore brings it back.</summary>
 	public void Delete(long row)
 	{
 		lock (sync)
 		{
 			using SqliteConnection connection = Open();
-			using SqliteCommand delete = new SqliteCommand("DELETE FROM contacts WHERE rowid = @r", connection);
+			using SqliteCommand delete = new SqliteCommand("UPDATE contacts SET in_list = 0, updated_at = @now WHERE rowid = @r AND in_list = 1", connection);
 			delete.Parameters.AddWithValue("@r", row);
+			delete.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
 			if (delete.ExecuteNonQuery() == 0)
 			{
 				throw new InvalidOperationException(T("That contact is no longer in the list.", "جهة الاتصال هذه لم تعد في القائمة."));
@@ -192,12 +259,14 @@ internal sealed class MacContacts
 		}
 	}
 
+	/// <summary>Empties the Contacts list. Every row is kept (in_list = 0), so Restore brings them all back.</summary>
 	public int Clear()
 	{
 		lock (sync)
 		{
 			using SqliteConnection connection = Open();
-			using SqliteCommand delete = new SqliteCommand("DELETE FROM contacts", connection);
+			using SqliteCommand delete = new SqliteCommand("UPDATE contacts SET in_list = 0, updated_at = @now WHERE in_list = 1", connection);
+			delete.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
 			return delete.ExecuteNonQuery();
 		}
 	}
@@ -274,9 +343,13 @@ internal sealed class MacContacts
 			string e164 = Normalize(number);
 			set.Add(e164.Length > 0 ? e164 : number);
 		}
-		foreach (MacContact contact in All().Where(c => c.OptedOut))
+		// Opted-out people stay opted out after they are removed from the list (a smart list or a saved list can still name them).
+		using SqliteConnection connection = Open();
+		using SqliteCommand command = new SqliteCommand("SELECT e164 FROM contacts WHERE opt_out <> 0 AND e164 NOT LIKE 'raw:%'", connection);
+		using SqliteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
 		{
-			set.Add(contact.E164);
+			set.Add(reader.GetString(0));
 		}
 		return set;
 	}
@@ -356,6 +429,69 @@ internal sealed class MacContacts
 		return ContactLists.Find(Lists(), id) ?? throw new InvalidOperationException(T("That list was deleted.", "تم حذف هذه القائمة."));
 	}
 
+	/// <summary>A list people are added to or taken out of by hand (Windows RequireManualList): never a smart list.</summary>
+	public ContactList RequireManualList(string id)
+	{
+		ContactList list = RequireList(id);
+		if (list.Rule != null)
+		{
+			throw new InvalidOperationException(T("This is a smart list: it fills itself from its conditions. Edit the conditions, or save the people as a normal list.", "هذه قائمة ذكية تمتلئ تلقائيًا حسب شروطها. عدّل الشروط، أو احفظ الأشخاص كقائمة عادية."));
+		}
+		return list;
+	}
+
+	// ----- Smart lists (rule lists, Windows 1.0.26 YajesForm.ContactsSync.cs) ---------------------------------------
+
+	private DateTime ruleListsRefreshedAt = DateTime.MinValue;
+
+	public static object RuleToWeb(ContactListRule rule)
+	{
+		return rule == null ? null : new { city = rule.City, category = rule.Category, source = rule.Source, tag = rule.Tag, addedDays = rule.AddedDays, text = rule.Text };
+	}
+
+	/// <summary>Works smart lists out again from the store. Unless forced it runs at most every 20 s. True when one changed.</summary>
+	public bool RefreshRuleLists(bool force)
+	{
+		ContactListData data = Lists();
+		List<ContactList> rules;
+		lock (sync)
+		{
+			rules = data.Lists.Where(list => list.Rule != null && !list.Rule.IsEmpty).ToList();
+			if (rules.Count == 0 || (!force && DateTime.UtcNow - ruleListsRefreshedAt < TimeSpan.FromSeconds(20)))
+			{
+				return false;
+			}
+			ruleListsRefreshedAt = DateTime.UtcNow;
+		}
+		List<ContactRecord> records;
+		try
+		{
+			records = Store.Records();
+		}
+		catch (Exception ex)
+		{
+			MacLog.Error("lists.rules", ex);
+			return false;
+		}
+		DateTime utcNow = DateTime.UtcNow;
+		bool changed = false;
+		foreach (ContactList list in rules)
+		{
+			List<ContactListMember> members = ContactRules.Members(records, list.Rule, utcNow);
+			if (members.Count != list.Members.Count || !members.Select(member => member.Phone).SequenceEqual(list.Members.Select(member => member.Phone), StringComparer.Ordinal))
+			{
+				list.Members = members;
+				list.Updated = DateTime.Now;
+				changed = true;
+			}
+		}
+		if (changed)
+		{
+			SaveLists();
+		}
+		return changed;
+	}
+
 	/// <summary>List members for these numbers, with the name each one has in the contacts.</summary>
 	public List<ContactListMember> MembersFromPhones(IEnumerable<string> phones)
 	{
@@ -374,6 +510,7 @@ internal sealed class MacContacts
 	/// <summary>The audience picker's data (Windows YajesForm.Audience.cs AudienceState, same names).</summary>
 	public object AudienceState()
 	{
+		RefreshRuleLists(force: false);
 		ContactListData data = Lists();
 		return new
 		{
@@ -382,6 +519,7 @@ internal sealed class MacContacts
 				id = list.Id,
 				name = list.Name,
 				count = list.Members.Count,
+				rule = RuleToWeb(list.Rule),
 				phones = list.Members.Select(member => member.Phone).ToList(),
 				names = list.Members.Select(member => member.Name ?? "").ToList()
 			}).ToList(),

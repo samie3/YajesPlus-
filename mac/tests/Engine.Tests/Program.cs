@@ -126,6 +126,11 @@ internal static partial class Program
 			await Scheduling();
 			await ScheduleSurvivesRestart();
 			await WindowsOnlyAnswers();
+			// 1.0.28: parity with Windows 1.0.26 / 1.0.27
+			await SmartLists();
+			await RemovedContactsRestore();
+			await NoDoubleSend();
+			await PlainErrors();
 		}
 		catch (Exception ex)
 		{
