@@ -56,6 +56,11 @@ public partial class YajesForm
 	{
 		Version currentVersion = SafeUpdateVersion(Application.ProductVersion);
 		string current = currentVersion.ToString(3);
+		if (PackageIdentity.BehaveAsStore)
+		{
+			// Microsoft Store build: the Store installs updates; this copy never reads update.json or runs an MSI.
+			return new { configured = false, store = true, current };
+		}
 		string manifestUrl = ResolveUpdateManifestUrl();
 		if (manifestUrl.Length == 0)
 		{
@@ -87,6 +92,10 @@ public partial class YajesForm
 
 	private WebCommandResult UpdatesInstall(JObject payload)
 	{
+		if (PackageIdentity.BehaveAsStore)
+		{
+			throw new InvalidOperationException(UpdateText("This copy is from the Microsoft Store. Updates are installed by the Store automatically (Microsoft Store > Library > Get updates).", "هذه النسخة من متجر Microsoft. يقوم المتجر بتثبيت التحديثات تلقائيًا (متجر Microsoft > المكتبة > الحصول على التحديثات)."));
+		}
 		string url = (payload.Value<string>("url") ?? "").Trim();
 		string sha256 = (payload.Value<string>("sha256") ?? "").Trim();
 		string version = (payload.Value<string>("version") ?? "").Trim();

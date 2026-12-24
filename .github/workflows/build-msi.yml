@@ -378,6 +378,46 @@ jobs:
           Get-ChildItem $msiName, $zipName, $env:ENGINE_ASSET | ForEach-Object { Write-Host ("{0}: {1:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
           Get-Content SHA256SUMS.txt
 
+      # Microsoft Store package (docs/MICROSOFT-STORE.md). The identity comes from the repo variables STORE_IDENTITY_NAME,
+      # STORE_PUBLISHER and STORE_PUBLISHER_DISPLAY_NAME (Partner Center > Product identity); without them it is a local
+      # test identity that installs here but that the Store would reject. The Store signs the package itself; the
+      # -testsigned copy (throwaway self-signed certificate) is only for the install test below and is never published.
+      - name: Microsoft Store package (MSIX)
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $identity = if ($env:STORE_IDENTITY_NAME) { $env:STORE_IDENTITY_NAME.Trim() } else { 'YajesPlus.LocalTest' }
+          $publisher = if ($env:STORE_PUBLISHER) { $env:STORE_PUBLISHER.Trim() } else { 'CN=YajesPlusLocalTest' }
+          $publisherName = if ($env:STORE_PUBLISHER_DISPLAY_NAME) { $env:STORE_PUBLISHER_DISPLAY_NAME.Trim() } else { 'Yajes (local test build)' }
+          if (-not $env:STORE_IDENTITY_NAME -or -not $env:STORE_PUBLISHER -or -not $env:STORE_PUBLISHER_DISPLAY_NAME) {
+            Write-Host '::notice title=MSIX uses the local test identity::Set the repo variables STORE_IDENTITY_NAME, STORE_PUBLISHER and STORE_PUBLISHER_DISPLAY_NAME (Partner Center > Product identity) so the .msixupload can go to the Store. See docs/MICROSOFT-STORE.md.'
+          }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\make-msix.ps1 -Src bin\Release\net48 -Version $env:VERSION -OutDir msix -IdentityName $identity -Publisher $publisher -PublisherDisplayName $publisherName -TestSign
+          if ($LASTEXITCODE -ne 0) { throw "make-msix.ps1 failed ($LASTEXITCODE)" }
+          "MSIX_IDENTITY=$identity" >> $env:GITHUB_ENV
+
+      - name: Test the MSIX install and first start on Windows (Add-AppxPackage, alias start, real LocalAppData, Maps engine, uninstall)
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\test-msix.ps1 -Msix "msix\YajesPlus-$env:VERSION-testsigned.msix" -Cer msix\YajesPlus-msix-test.cer -Version $env:VERSION -IdentityName $env:MSIX_IDENTITY -EngineZip "tools\gosom\out\$env:ENGINE_ASSET" -WorkDir "$env:RUNNER_TEMP\msix-test"
+          if ($LASTEXITCODE -ne 0) { throw "MSIX tests failed ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msix-test-logs
+          path: ${{ runner.temp }}/msix-test/*.*
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yajes-plus-msix-${{ env.VERSION }}
+          path: |
+            msix/YajesPlus-${{ env.VERSION }}.msixupload
+            msix/YajesPlus-${{ env.VERSION }}.msix
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: yajes-plus-${{ env.VERSION }}
@@ -404,8 +444,14 @@ jobs:
           name: yajes-plus-${{ needs.build.outputs.version }}
           path: dist
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: yajes-plus-msix-${{ needs.build.outputs.version }}
+          path: dist-msix
+
       - name: Check release files
         run: |
+          test -f "dist-msix/YajesPlus-${{ needs.build.outputs.version }}.msixupload"
           ls -l dist
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.msi"
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.zip"
@@ -439,3 +485,16 @@ jobs:
             dist/YajesPlus-MapsEngine-*.zip
             dist/SHA256SUMS.txt
             dist/update.json
+            dist-msix/YajesPlus-${{ needs.build.outputs.version }}.msixupload
+
+  # Sends the .msixupload of this release to Partner Center (docs/MICROSOFT-STORE.md). Skips with a notice while the
+  # PARTNER_CENTER_* / STORE_APP_ID secrets are missing and for pre-releases; runs after the release is published, so it
+  # never holds back or fails the GitHub release.
+  store:
+    needs: [build, release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/store-submit.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      commit: true
+    secrets: inherit
