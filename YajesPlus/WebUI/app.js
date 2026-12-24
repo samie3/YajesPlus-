@@ -607,20 +607,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // 1.0.28: runs on every render; a text or attribute is written only when it changes, so an unchanged side bar
+  // and top bar are not re-laid out (and the page observers are not woken) on each page change.
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function setText(el, value) {
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  }
+  // Markup this code wrote last time is remembered, so the same markup is not parsed and swapped in again.
+  function setHtml(el, html) {
+    if (el.__yajesHtml === html && el.childNodes.length) return;
+    el.__yajesHtml = html;
+    el.innerHTML = html;
+  }
   function applyStaticText() {
-    document.documentElement.lang = state.language;
-    document.documentElement.dir = state.language === "ar" ? "rtl" : "ltr";
+    const root = document.documentElement;
+    if (root.lang !== state.language) root.lang = state.language;
+    setAttr(root, "dir", state.language === "ar" ? "rtl" : "ltr");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
-      if (key) el.textContent = t(key);
+      if (key) { const text = t(key); if (el.textContent !== text) el.textContent = text; }
     });
     document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
       const key = el.getAttribute("data-i18n-aria");
-      if (key) el.setAttribute("aria-label", t(key));
+      if (key) setAttr(el, "aria-label", t(key));
     });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => {
       const key = el.getAttribute("data-i18n-title");
-      if (key) { el.setAttribute("title", t(key)); if (!el.hasAttribute("data-i18n-aria")) el.setAttribute("aria-label", t(key)); }
+      if (key) { setAttr(el, "title", t(key)); if (!el.hasAttribute("data-i18n-aria")) setAttr(el, "aria-label", t(key)); }
     });
     document.querySelectorAll("[data-icon]").forEach((el) => {
       el.innerHTML = icon(el.getAttribute("data-icon"));
@@ -638,44 +654,44 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const subtitle = document.getElementById("connection-subtitle");
     const dot = document.getElementById("connection-dot");
     const card = document.getElementById("connection-card");
-    if (title) title.textContent = conn.title;
-    if (subtitle) subtitle.textContent = conn.sub;
-    if (dot) dot.className = "connection-dot";
+    if (title) setText(title, conn.title);
+    if (subtitle) setText(subtitle, conn.sub);
+    if (dot && dot.className !== "connection-dot") dot.className = "connection-dot";
     if (card) {
-      card.className = "connection-card " + key;
-      card.setAttribute("aria-label", conn.title + " · " + conn.sub);
-      card.setAttribute("data-tip", conn.title);
+      if (card.className !== "connection-card " + key) card.className = "connection-card " + key;
+      setAttr(card, "aria-label", conn.title + " · " + conn.sub);
+      setAttr(card, "data-tip", conn.title);
     }
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) {
       // 1.0.21: the side bar is 192px; from 1,000 the badge reads 2K so the screen name stays on one line.
       const contacts = Number(state.counts.contacts) || 0;
-      contactCount.textContent = contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts);
-      contactCount.title = num(contacts);
+      setText(contactCount, contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts));
+      setAttr(contactCount, "title", num(contacts));
       contactCount.hidden = !state.counts.contacts;
     }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
       const shown = state.tools.filter((tool) => !MERGED_TOOLS[tool.id]).length;
-      toolCount.textContent = num(shown);
+      setText(toolCount, num(shown));
       toolCount.hidden = shown === 0;
     }
     const versionLabel = document.getElementById("version-label");
-    if (versionLabel) versionLabel.textContent = "v" + state.version;
+    if (versionLabel) setText(versionLabel, "v" + state.version);
     const favoritesGroup = document.getElementById("nav-favorites");
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       // 1.0.25: starred tools in the side bar, in the user's order (drag, or Alt+Up / Alt+Down), saved on this PC's
       // Windows user profile (localStorage of the app's WebView2 profile).
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join("");
+      setHtml(favoritesHost, items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join(""));
       favoritesGroup.hidden = items.length === 0;
     }
     const recentGroup = document.getElementById("nav-recent");
     const recentHost = document.getElementById("nav-recent-items");
     if (recentGroup && recentHost) {
       const items = recentTools.filter((id) => favorites.indexOf(id) < 0).map(toolById).filter(Boolean).slice(0, 3);
-      recentHost.innerHTML = items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      setHtml(recentHost, items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join(""));
       recentGroup.hidden = items.length === 0;
     }
     const advancedItems = document.getElementById("nav-advanced-items");
@@ -684,17 +700,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const screen = screenOf(route);
       const open = !!prefs.navAdvancedOpen || !!screen.advanced;
       advancedItems.hidden = !open;
-      advancedToggle.setAttribute("aria-expanded", String(open));
+      setAttr(advancedToggle, "aria-expanded", String(open));
       advancedToggle.classList.toggle("open", open);
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
-    if (profileAvatar) profileAvatar.innerHTML = avatarHtml();
+    if (profileAvatar) setHtml(profileAvatar, avatarHtml());
     const profileName = document.getElementById("profile-name-label");
-    if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
+    if (profileName) setText(profileName, prefs.profileName || t("app.workspace"));
     const profileButton = document.getElementById("profile-trigger");
     if (profileButton) {
-      profileButton.setAttribute("aria-label", t("profile.edit"));
-      profileButton.setAttribute("data-tip", t("profile.edit"));
+      setAttr(profileButton, "aria-label", t("profile.edit"));
+      setAttr(profileButton, "data-tip", t("profile.edit"));
     }
     document.querySelectorAll(".lang-button").forEach((button) => {
       button.classList.toggle("active", button.getAttribute("data-lang") === state.language);
@@ -707,7 +723,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const live = item.getAttribute("data-screen") === "send" && !!state.running;
       item.classList.toggle("is-live", live);
       const tipKey = item.getAttribute("data-tip-key");
-      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) item.setAttribute("data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
+      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) setAttr(item, "data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -1116,7 +1132,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // Audience: one line to start a Google Maps search from the contacts list (the Leads page runs it).
   function mapsQuickBar() {
     const toolbar = content.querySelector(".aud-toolbar");
-    if (!toolbar || content.querySelector(".x21-maps-bar") || !(window.YAJES.leads && window.YAJES.leads.quickStart)) return;
+    // The Leads page (pages/leads.js) runs the search; it loads when the search is sent (1.0.28).
+    if (!toolbar || content.querySelector(".x21-maps-bar")) return;
     toolbar.insertAdjacentHTML("afterend", `<form class="x21-maps-bar" data-x21-maps>
       <span class="x21-maps-icon">${icon("map")}</span>
       <input type="text" name="what" dir="auto" maxlength="120" autocomplete="off" placeholder="${esc(t("x21.maps.what"))}" aria-label="${esc(t("x21.maps.what"))}">
@@ -1132,7 +1149,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const where = String(form.elements.where.value || "").trim();
     if (!what) { form.elements.what.focus(); return; }
     navigate("leads");
-    setTimeout(() => { if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where); }, 0);
+    loadPage("leads").then(() => {
+      setTimeout(() => {
+        if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where);
+      }, 0);
+    });
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target && event.target.id === "x21-sb-text") { event.preventDefault(); runSandbox(); }
