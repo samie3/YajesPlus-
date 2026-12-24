@@ -24,6 +24,32 @@ public sealed class ContactList
 	public DateTime Created { get; set; }
 
 	public DateTime Updated { get; set; }
+
+	/// <summary>1.0.26: set for a rule list ("smart list"): its members are the contacts that match, worked out again
+	/// from the contacts store after every import and before every send. Null for a list the user fills by hand.</summary>
+	public ContactListRule Rule { get; set; }
+}
+
+/// <summary>1.0.26: the conditions of a rule list. Every condition that is set must match (AND); an empty one is ignored.</summary>
+public sealed class ContactListRule
+{
+	public string City { get; set; } = "";
+
+	public string Category { get; set; } = "";
+
+	/// <summary>Where the contact came from: maps, contacts-list, list, whatsapp, google, file.</summary>
+	public string Source { get; set; } = "";
+
+	public string Tag { get; set; } = "";
+
+	/// <summary>Added to the contacts in the last N days (0 = any time).</summary>
+	public int AddedDays { get; set; }
+
+	/// <summary>Words that must be in the name, category or city.</summary>
+	public string Text { get; set; } = "";
+
+	public bool IsEmpty => string.IsNullOrWhiteSpace(City) && string.IsNullOrWhiteSpace(Category) && string.IsNullOrWhiteSpace(Source)
+		&& string.IsNullOrWhiteSpace(Tag) && AddedDays <= 0 && string.IsNullOrWhiteSpace(Text);
 }
 
 /// <summary>

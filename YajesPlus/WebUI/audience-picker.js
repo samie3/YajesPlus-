@@ -174,7 +174,9 @@
     (ap.data.lists || []).forEach(function (list) {
       var on = !all && ap.sel.lists.indexOf(list.id) >= 0;
       var del = '<button type="button" class="ap-chip-x" data-ap-action="delete" data-id="' + esc(list.id) + '" title="' + esc(t("ap.deleteList")) + '" aria-label="' + esc(t("ap.deleteList")) + '">' + icon("x") + "</button>";
-      chips.push(chip(list.name, list.count, on, 'data-ap-action="list" data-id="' + esc(list.id) + '"', del));
+      // 1.0.26: a smart list (rule) shows a mark and opens its conditions for editing.
+      var edit = list.rule ? '<button type="button" class="ap-chip-x" data-ap-action="edit-rule" data-id="' + esc(list.id) + '" title="' + esc(t("sl.edit")) + '" aria-label="' + esc(t("sl.edit")) + '">' + icon("spark") + "</button>" : "";
+      chips.push(chip(list.name, list.count, on, 'data-ap-action="list" data-id="' + esc(list.id) + '"' + (list.rule ? ' data-smart="1"' : ""), edit + del));
     });
     var picked = all ? 0 : ap.sel.add.length;
     var total = resolved().length;
@@ -185,6 +187,7 @@
         '<span class="ap-tools">' +
           '<button type="button" class="button ghost small" data-ap-action="pick">' + icon("contacts") + esc(picked ? t("ap.picked", { count: num(picked) }) : t("ap.pick")) + "</button>" +
           (!all && total ? '<button type="button" class="button ghost small" data-ap-action="save">' + icon("star") + esc(t("ap.saveList")) + "</button>" : "") +
+          (YAJES.smartLists ? '<button type="button" class="button ghost small" data-ap-action="smart" title="' + esc(t("sl.newTip")) + '">' + icon("spark") + esc(t("sl.new")) + "</button>" : "") +
         "</span></div></div>";
   }
 
@@ -274,6 +277,13 @@
       changed();
     } else if (action === "pick") {
       openPicker();
+    } else if (action === "smart" || action === "edit-rule") {
+      if (!YAJES.smartLists) return;
+      YAJES.smartLists.open({ list: action === "edit-rule" ? findList(id) : null, onSaved: function (data) {
+        if (data && data.state) ap.data = data.state;
+        if (data && data.id && action === "smart") ap.sel = { mode: "pick", lists: [data.id], add: [], remove: [] };
+        changed();
+      } });
     } else if (action === "save") {
       ui.promptAction(t("ap.saveList"), t("ap.listName"), "", function (name) {
         ui.bridge.send("audience.list-create", { name: name, phones: resolved() }).then(function (data) {

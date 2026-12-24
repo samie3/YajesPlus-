@@ -75,7 +75,15 @@
       "cp.noMatch": "No contacts match this view.",
       "cp.listFromView": "Save as list",
       "cp.loading": "Loading…",
-      "cp.retry": "Retry"
+      "cp.retry": "Retry",
+      "cp.storeRemoved": "{count} removed contacts are kept",
+      "cp.storeRemovedOne": "1 removed contact is kept",
+      "cp.storeRestore": "Restore",
+      "cp.storeRestoreTip": "Put every removed contact back in the list",
+      "cp.storeRestored": "{count} contacts are back in your list.",
+      "cp.storeRestoredNone": "There were no removed contacts to restore.",
+      "cp.storeSaved": "Saved on this PC",
+      "cp.storeSavedTip": "Your contacts list is kept in the contacts file and is there after Yajes Plus restarts."
     });
     I.add("ar", {
       "cp.importTitle": "استيراد جهات الاتصال",
@@ -126,7 +134,15 @@
       "cp.noMatch": "لا توجد جهات اتصال تطابق هذا العرض.",
       "cp.listFromView": "حفظ كقائمة",
       "cp.loading": "جارٍ التحميل…",
-      "cp.retry": "إعادة المحاولة"
+      "cp.retry": "إعادة المحاولة",
+      "cp.storeRemoved": "{count} جهة اتصال محذوفة محفوظة",
+      "cp.storeRemovedOne": "جهة اتصال محذوفة واحدة محفوظة",
+      "cp.storeRestore": "استعادة",
+      "cp.storeRestoreTip": "إرجاع كل جهات الاتصال المحذوفة إلى القائمة",
+      "cp.storeRestored": "عادت {count} جهة اتصال إلى قائمتك.",
+      "cp.storeRestoredNone": "لا توجد جهات اتصال محذوفة لاستعادتها.",
+      "cp.storeSaved": "محفوظة على هذا الجهاز",
+      "cp.storeSavedTip": "قائمة جهات الاتصال محفوظة في ملف جهات الاتصال وتبقى بعد إعادة تشغيل يجيس بلس."
     });
   }
 
@@ -716,11 +732,33 @@
     else if (!CG.rows) body = '<tr><td colspan="' + columnCount() + '"><div class="empty-inline"><span class="spinner"></span> ' + esc(t("cp.loading")) + "</div></td></tr>";
     else body = "";
     return '<div class="cp-bar" id="cg-bar">' + viewsBar("contacts", CG.viewId) + '<span class="cp-filters" id="cg-filters">' + filtersHtml() + "</span>" +
-      '<span class="cp-bar-end"><button type="button" class="icon-button" data-cg-reset title="' + esc(t("cp.reset")) + '" aria-label="' + esc(t("cp.reset")) + '"' + (isFiltered() || CG.viewId ? "" : " hidden") + ">" + icon("refresh") + "</button>" +
+      '<span class="cp-bar-end">' + (YAJES.smartLists ? '<button type="button" class="button ghost small" data-cg-smart title="' + esc(t("sl.newTip")) + '">' + icon("spark") + esc(t("sl.new")) + "</button>" : "") +
+      '<button type="button" class="icon-button" data-cg-reset title="' + esc(t("cp.reset")) + '" aria-label="' + esc(t("cp.reset")) + '"' + (isFiltered() || CG.viewId ? "" : " hidden") + ">" + icon("refresh") + "</button>" +
       '<button type="button" class="icon-button" data-cg-list title="' + esc(t("cp.listFromView")) + '" aria-label="' + esc(t("cp.listFromView")) + '"' + (isFiltered() && CG.shown.length ? "" : " hidden") + ">" + icon("layers") + "</button></span></div>" +
       bulkHtml() +
       '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="cg-scroll"><table class="cp-vt"><thead><tr>' + head + '</tr></thead><tbody id="cg-body">' + body + "</tbody></table></div>" +
-      '<div class="table-footer"><span id="cg-footer">' + (CG.rows ? esc(footerText()) : "") + '</span><span class="aud-health-row" id="cg-health">' + healthHtml() + "</span></div></div>";
+      '<div class="table-footer"><span id="cg-footer">' + (CG.rows ? esc(footerText()) : "") + '</span><span class="cp-store" id="cg-store">' + storeHtml() + '</span><span class="aud-health-row" id="cg-health">' + healthHtml() + "</span></div></div>";
+  }
+
+  // 1.0.26: the contacts list is kept in the contacts store; removed contacts stay there and can be restored.
+  function storeHtml() {
+    var s = CG.store;
+    if (!s) return "";
+    if (s.error) return '<span class="cp-store-warn" role="alert">' + icon("alert") + "<span>" + esc(s.error) + "</span></span>";
+    var html = s.saving ? '<span class="cp-store-ok" title="' + esc(t("cp.storeSavedTip")) + '">' + icon("check") + esc(t("cp.storeSaved")) + "</span>" : "";
+    if (s.removed > 0) {
+      html += '<span class="cp-store-removed">' + esc(s.removed === 1 ? t("cp.storeRemovedOne") : t("cp.storeRemoved", { count: num(s.removed) })) +
+        ' <button type="button" class="text-link" data-cg-restore title="' + esc(t("cp.storeRestoreTip")) + '">' + esc(t("cp.storeRestore")) + "</button></span>";
+    }
+    return html;
+  }
+
+  function loadStore() {
+    ui.bridge.send("contacts-store.state", {}, 30000).then(function (data) {
+      CG.store = data || null;
+      var holder = document.getElementById("cg-store");
+      if (holder) holder.innerHTML = storeHtml();
+    }).catch(function () { /* the list still works; the status line stays empty */ });
   }
 
   function onContactsPage() {
@@ -755,6 +793,7 @@
   function fetchRows() {
     if (CG.loading) return;
     CG.loading = true;
+    loadStore();
     var sig = stateSig();
     Promise.all([
       ui.bridge.send("contacts-view.rows", {}, 120000),
@@ -831,10 +870,25 @@
   });
 
   document.addEventListener("click", function (event) {
-    var target = event.target && event.target.closest && event.target.closest("[data-cg-reset], [data-cg-list], [data-cg-retry]");
+    var target = event.target && event.target.closest && event.target.closest("[data-cg-reset], [data-cg-list], [data-cg-retry], [data-cg-smart], [data-cg-restore]");
     if (!target) return;
     event.preventDefault();
     if (target.hasAttribute("data-cg-retry")) { CG.failed = false; fetchRows(); return; }
+    if (target.hasAttribute("data-cg-smart")) {
+      var f = CG.filter;
+      YAJES.smartLists.open({ rule: { city: f.city || "", tag: f.tag || "", text: f.q || "" }, name: (findView("contacts", CG.viewId) || {}).name || "", onSaved: function () { CG.sig = ""; fetchRows(); } });
+      return;
+    }
+    if (target.hasAttribute("data-cg-restore")) {
+      target.disabled = true;
+      ui.bridge.send("contacts-store.restore", {}, 120000).then(function (data) {
+        var n = (data && data.restored) || 0;
+        ui.toast(n ? t("cp.storeRestored", { count: num(n) }) : t("cp.storeRestoredNone"), n ? "success" : "info");
+        CG.sig = "";
+        fetchRows();
+      }).catch(function (error) { target.disabled = false; errorToast(error); });
+      return;
+    }
     if (target.hasAttribute("data-cg-reset")) { SV.handlers.contacts.apply(null, ""); return; }
     var phones = CG.shown.map(function (row) { return row[1]; });
     ui.promptAction(t("cp.listFromView"), t("cp.listName"), (findView("contacts", CG.viewId) || {}).name || "", function (name) {

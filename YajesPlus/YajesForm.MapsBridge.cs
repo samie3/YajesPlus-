@@ -118,6 +118,7 @@ public partial class YajesForm
 			schedule = new { enabled = schedule.Enabled, time = schedule.Time },
 			stats = new { places = stats.Places, jobs = stats.Jobs, runs = stats.Runs, lastSeen = stats.LastSeen },
 			dailyRunning = dailyRunning,
+			autosync = MapsAutoSync.All(),
 			jobs = jobs.Select(job => MapsJobToWeb(job)).ToList()
 		};
 	}
@@ -137,8 +138,14 @@ public partial class YajesForm
 			job.ResultsFile = "";
 			job.Status = "idle";
 		}
+		// 1.0.26: a search that adds its new leads automatically is always in the daily refresh.
+		if (payload.Value<bool?>("autoAdd") == true)
+		{
+			job.Daily = true;
+		}
 		MapsDb.SaveJob(job);
-		return new WebCommandResult { Data = new { id = job.Id, state = BuildMapsState() } };
+		string note = ApplyMapsAutoSync(job, payload);
+		return new WebCommandResult { Data = new { id = job.Id, note, state = BuildMapsState() } };
 	}
 
 	private WebCommandResult DeleteMapsJob(JObject payload)
@@ -149,6 +156,7 @@ public partial class YajesForm
 			throw new InvalidOperationException(MapsJobRules.Text("Pause or cancel this search before deleting it.", "أوقف هذا البحث مؤقتًا أو ألغه قبل حذفه."));
 		}
 		MapsDb.DeleteJob(id);
+		MapsAutoSync.Remove(id);
 		return new WebCommandResult { Data = new { state = BuildMapsState() } };
 	}
 
@@ -231,7 +239,8 @@ public partial class YajesForm
 				mapsRuns.Remove(job.Id);
 			}
 		}
-		PostMapsFinished(job.Id, outcome);
+		int autoAdded = MapsAfterRunInApp(job, outcome);
+		PostMapsFinished(job.Id, outcome, autoAdded);
 	}
 
 	private object MapsResultsPage(JObject payload)
@@ -659,7 +668,7 @@ public partial class YajesForm
 		})));
 	}
 
-	private void PostMapsFinished(string jobId, MapsRunOutcome outcome)
+	private void PostMapsFinished(string jobId, MapsRunOutcome outcome, int autoAdded = -1)
 	{
 		if (IsDisposed || !IsHandleCreated)
 		{
@@ -675,6 +684,7 @@ public partial class YajesForm
 			inserted = outcome.Inserted,
 			updated = outcome.Updated,
 			unchanged = outcome.Unchanged,
+			autoAdded = autoAdded,
 			error = outcome.Error
 		})));
 	}

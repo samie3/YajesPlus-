@@ -625,6 +625,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       schedule: data.schedule || { enabled: false, time: "09:00" },
       stats: data.stats || { places: 0, jobs: 0, runs: 0, lastSeen: "" },
       dailyRunning: !!data.dailyRunning,
+      autosync: data.autosync && typeof data.autosync === "object" ? data.autosync : {},
       jobs: Array.isArray(data.jobs) ? data.jobs : []
     };
   }
@@ -1227,7 +1228,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return '<div class="lx-job" id="leads-job-' + esc(job.id) + '">' +
       '<div class="lx-job-main"><div class="lx-job-title"><strong><bdi>' + esc(job.name || String(job.queries || "").split("\n")[0]) + "</bdi></strong>" +
       '<span class="lx-status ' + esc(job.status || "idle") + '">' + esc(statusLabel(job.status)) + "</span>" +
-      (job.daily ? '<span class="lx-chip" data-tip="' + esc(t("leads.formDaily")) + '">' + icon("clock") + esc(t("leads.daily")) + "</span>" : "") + "</div>" +
+      (job.daily ? '<span class="lx-chip" data-tip="' + esc(t("leads.formDaily")) + '">' + icon("clock") + esc(t("leads.daily")) + "</span>" : "") + autoChip(job) + "</div>" +
       '<div class="lx-job-meta"><span class="lx-q">' + queriesSummary(job) + "</span>" +
       "<span>" + esc(job.lastRunAt ? t("leads.lastRun", { date: formatDateTime(job.lastRunAt) }) : t("leads.neverRun")) + "</span>" +
       '<span id="leads-progress-' + esc(job.id) + '">' + progress + "</span></div></div>" +
@@ -1235,6 +1236,21 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       (running ? '<div class="lx-job-bar"><span></span></div>' : "") +
       (job.lastError && !running ? '<div class="lx-job-error">' + esc(job.lastError) + "</div>" : "") +
       "</div>";
+  }
+
+  // 1.0.26: a saved search that adds its new leads to the contacts (and a list) by itself after every run.
+  function autoInfo(job) {
+    var all = snapshot().autosync || {};
+    var entry = job && all[job.id];
+    return entry && entry.on ? entry : null;
+  }
+
+  function autoChip(job) {
+    var entry = autoInfo(job);
+    if (!entry) return "";
+    var tipText = entry.lastError ? entry.lastError : entry.lastAt ? t("la.chipLast", { count: ui.num(Number(entry.lastAdded) || 0), date: formatDateTime(entry.lastAt) }) : t("la.chipTip");
+    return '<span class="lx-chip la-chip' + (entry.lastError ? " warn" : "") + '" data-tip="' + esc(tipText) + '">' + icon(entry.lastError ? "alert" : "contacts") +
+      "<bdi>" + esc(entry.list ? t("la.chipList", { list: entry.list }) : t("la.chip")) + "</bdi></span>";
   }
 
   function jobsSection(snap) {
@@ -1729,6 +1745,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     body.classList.add("lx-form");
     body.innerHTML =
       '<label class="field"><span>' + esc(t("leads.formQueries")) + '</span><textarea id="leads-job-queries" rows="3" dir="auto" placeholder="' + esc(t("leads.formQueriesPlaceholder")) + '">' + esc(job ? job.queries : "") + "</textarea></label>" +
+      autoFields(job) +
       '<details class="advanced-box"><summary>' + esc(t("leads.formAdvanced")) + "</summary>" +
       '<div class="field-grid">' +
       '<label class="field"><span>' + esc(t("leads.formName")) + '</span><input id="leads-job-name" type="text" maxlength="80" dir="auto" placeholder="' + esc(t("leads.formNamePlaceholder")) + '" value="' + esc(job ? job.name : "") + '"></label>' +
@@ -1739,6 +1756,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       '<label class="check-row"><input id="leads-job-daily" type="checkbox"' + (job && job.daily ? " checked" : "") + "><span>" + esc(t("leads.formDaily")) + "</span></label>" +
       '<label class="check-row"><input id="leads-job-email" type="checkbox"' + (job && job.email ? " checked" : "") + "><span>" + esc(t("leads.formEmail")) + "</span></label>" +
       "</details>";
+    bindAutoFields(body, job);
     var queries = body.querySelector("#leads-job-queries");
     if (queries) {
       queries.focus();
@@ -1750,6 +1768,36 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         }
       });
     }
+  }
+
+  function autoFields(job) {
+    var entry = autoInfo(job);
+    var on = !!entry;
+    return '<div class="la-box">' +
+      '<label class="check-row"><input id="leads-job-auto" type="checkbox"' + (on ? " checked" : "") + "><span><strong>" + esc(t("la.toggle")) + "</strong></span></label>" +
+      '<p class="lx-hint">' + esc(t("la.hint")) + "</p>" +
+      '<label class="field la-list"' + (on ? "" : " hidden") + '><span>' + esc(t("la.list")) + '</span><input id="leads-job-auto-list" type="text" maxlength="60" dir="auto" list="leads-auto-lists" placeholder="' + esc(t("la.listPlaceholder")) + '" value="' + esc(entry ? entry.list || "" : "") + '"><datalist id="leads-auto-lists"></datalist></label>' +
+      "</div>";
+  }
+
+  function bindAutoFields(body, job) {
+    var box = body.querySelector("#leads-job-auto");
+    var wrap = body.querySelector(".la-list");
+    var input = body.querySelector("#leads-job-auto-list");
+    if (!box || !wrap) return;
+    box.addEventListener("change", function () {
+      wrap.hidden = !box.checked;
+      if (box.checked && input && !input.value) {
+        var queries = body.querySelector("#leads-job-queries");
+        var first = queries ? String(queries.value || "").split("\n")[0].trim() : "";
+        input.value = (job && job.name) || first.slice(0, 60);
+      }
+    });
+    ui.bridge.send("audience.state", {}, 30000).then(function (data) {
+      var list = body.querySelector("#leads-auto-lists");
+      if (!list) return;
+      list.innerHTML = ((data && data.lists) || []).filter(function (item) { return !item.rule; }).map(function (item) { return '<option value="' + esc(item.name) + '"></option>'; }).join("");
+    }).catch(function () { /* a new list name still works */ });
   }
 
   function saveJob(element, job) {
@@ -1776,11 +1824,14 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       depth: depth >= 1 && depth <= 200 ? Math.round(depth) : 10,
       lang: value("leads-job-lang") || lang(),
       email: checked("leads-job-email"),
-      daily: checked("leads-job-daily")
+      daily: checked("leads-job-daily") || checked("leads-job-auto"),
+      autoAdd: checked("leads-job-auto"),
+      autoList: value("leads-job-auto-list").trim()
     };
     ui.bridge.send("maps-save-job", payload).then(function (data) {
       S.data = data.state || S.data;
       renderLive();
+      if (data.note) ui.toast(data.note, "warning");
       if (job) {
         ui.toast(t("leads.saved"), "success");
         return;
@@ -2537,6 +2588,8 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         var foundCount = Number(message.found) || 0;
         S.finished = foundCount > 0 ? { jobId: finishedJob, name: doneJob ? doneJob.name : "", inserted: inserted, found: foundCount } : null;
         ui.toast(inserted ? t("leads.finishedToast", { count: ui.num(inserted) }) : t("leads.finishedNone"), "success");
+        // 1.0.26: the search adds its leads to the contacts by itself.
+        if (Number(message.autoAdded) > 0) ui.toast(t("la.added", { count: ui.num(Number(message.autoAdded)) }), "success");
       } else if (message.status === "failed") {
         ui.toast(message.error || t("toast.error"), "error");
       }

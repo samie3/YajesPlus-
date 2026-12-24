@@ -1113,6 +1113,15 @@ public partial class YajesForm : MaterialForm
 		{
 			runSchedule();
 		}
+		try
+		{
+			// 1.0.26: the Contacts list is kept in the contacts store (YajesForm.ContactsSync.cs).
+			InitContactsPersistence();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("ContactsStore.Init", ex);
+		}
 		StartupTrace.Mark("Form1_Load end");
 	}
 

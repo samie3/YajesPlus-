@@ -247,6 +247,18 @@ internal static class MapsDailyRunner
 					{
 						failures++;
 					}
+					else
+					{
+						// 1.0.26: a search with "Add new leads automatically" puts its new leads into the contacts store.
+						try
+						{
+							MapsAutoSync.AfterRun(job);
+						}
+						catch (Exception ex)
+						{
+							MapsLog.Write("daily", job.Name + " auto-add failed: " + ex.Message);
+						}
+					}
 				}
 				catch (Exception ex)
 				{
