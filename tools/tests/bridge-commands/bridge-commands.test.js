@@ -130,7 +130,16 @@ const required = [
   ["Schedule time zones", "schedules.timezones", "p0-schedule.js", "YajesForm.Schedules.cs"],
   ["Background (tray, start with Windows)", "background.save", "p0-schedule.js", "YajesForm.Tray.cs"],
   ["Active members clear", "active-members.clear", "active-members.js", "YajesForm.ActiveMembers.cs"],
-  ["Active members export", "active-members.export", "active-members.js", "YajesForm.ActiveMembers.cs"]
+  ["Active members export", "active-members.export", "active-members.js", "YajesForm.ActiveMembers.cs"],
+  // 1.0.28 compliance: opt-out list, stop line, backup and restore.
+  ["Opt-out settings", "compliance.state", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Opt-out settings save", "compliance.save", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Opt-out list", "optout.list", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Opt out / allow again (Settings)", "optout.set", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Opt out / allow again (Contacts)", "optout.set", "contacts-plus.js", "YajesForm.Compliance.cs"],
+  ["Backup", "backup.create", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Restore: choose and check", "backup.pick", "compliance.js", "YajesForm.Compliance.cs"],
+  ["Restore", "backup.restore", "compliance.js", "YajesForm.Compliance.cs"]
 ];
 for (const [label, name, jsHint, csHint] of required) {
   check(label + ": the Web UI sends " + name, sentFrom(name, jsHint), jsHint);

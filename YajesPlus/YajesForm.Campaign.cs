@@ -268,6 +268,12 @@ public partial class YajesForm
 		{
 			if (message != null)
 			{
+				// 1.0.28: the stop line ("للإيقاف أرسل: إلغاء" / "To stop these messages, reply STOP"), Settings > Sending, on by
+				// default. Added to the copy that is sent (the editor keeps the text as written) and never twice.
+				if (!string.IsNullOrWhiteSpace(message.longMessage))
+				{
+					message.longMessage = ComplianceMessage(message.longMessage);
+				}
 				message.validationFailures = new MesageModelValidator().Validate(message).Errors;
 			}
 		}

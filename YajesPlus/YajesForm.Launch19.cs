@@ -111,7 +111,8 @@ public partial class YajesForm
 			WASenderSingleTransModel model = BuildSingleCampaignModel(null);
 			ApplyContactAudience(model, payload);
 			messages = model.messages ?? new List<MesageModel>();
-			HashSet<string> blocked = new HashSet<string>(Config.getAllBlockListes() ?? new List<string>(), StringComparer.Ordinal);
+			// 1.0.28: block list + opt-out list, matched the way the send loop matches them (RunSingle).
+			YajesPlus.Contacts.SendExclusions blocked = SendExclusionsCurrent();
 			RunOnce once = new RunOnce();
 			foreach (ContactModel contact in model.contactList ?? new List<ContactModel>())
 			{
@@ -124,7 +125,7 @@ public partial class YajesForm
 				{
 					invalid++;
 				}
-				else if (blocked.Contains(DigitsKey(contact.number)))
+				else if (blocked.Excludes(contact.number))
 				{
 					optedOut++;
 				}
