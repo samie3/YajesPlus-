@@ -63,6 +63,7 @@ public partial class YajesForm
 	/// <summary>Called at the end of Form1_Load: fills the list from the store and starts keeping it there.</summary>
 	private void InitContactsPersistence()
 	{
+		using UiWatchdog.Scope watch = UiWatchdog.Track("contacts-store:load");
 		StartupTrace.Mark("Contacts store load start");
 		ContactStore store;
 		try
@@ -107,7 +108,10 @@ public partial class YajesForm
 		contactsSyncTimer.Tick += (sender, e) =>
 		{
 			contactsSyncTimer.Stop();
-			SyncContactsNow();
+			using (UiWatchdog.Track("contacts-store:save"))
+			{
+				SyncContactsNow();
+			}
 		};
 		contactsPollTimer = new Timer { Interval = 30000 };
 		contactsPollTimer.Tick += (sender, e) => PollContactsStore();
@@ -398,6 +402,7 @@ public partial class YajesForm
 		{
 			BeginInvokeSafe(delegate
 			{
+				using UiWatchdog.Scope watch = UiWatchdog.Track("contacts-store:poll");
 				contactsPollRunning = false;
 				if (task.IsFaulted)
 				{

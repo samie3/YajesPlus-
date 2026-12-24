@@ -58,6 +58,8 @@ public partial class YajesForm
 		{
 			return;
 		}
+		// 1.0.27: heartbeat on the window thread; a freeze is written to logs\ui-stalls.log with what was running.
+		UiWatchdog.Start(this);
 		await webShell.InitializeAsync();
 		RefreshWebConnection();
 		// 1.0.17: connect WhatsApp in the background with the saved session, reconnect after sleep/network loss.
@@ -80,11 +82,17 @@ public partial class YajesForm
 	private void OnWebCommandReceived(object sender, string json)
 	{
 		string id = null;
+		string commandName = "bridge";
+		UiWatchdog.Scope watch = UiWatchdog.Track("bridge:(parsing)");
 		try
 		{
 			JObject message = JObject.Parse(json);
 			id = message.Value<string>("id");
 			string type = Convert.ToString(message["type"]);
+			// 1.0.27: every bridge command is timed on the window thread (logs\ui-stalls.log when it takes 500 ms or more).
+			watch.Dispose();
+			commandName = "bridge:" + type;
+			watch = UiWatchdog.Track(commandName);
 			JObject payload = message["payload"] as JObject ?? new JObject();
 			if (string.IsNullOrWhiteSpace(type))
 			{
@@ -116,6 +124,10 @@ public partial class YajesForm
 		{
 			Utils.LogError("WebBridge", ex);
 			ReplyError(id, WebFriendlyError(ex), ex);
+		}
+		finally
+		{
+			watch.Dispose();
 		}
 	}
 
