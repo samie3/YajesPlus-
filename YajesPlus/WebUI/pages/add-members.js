@@ -398,7 +398,7 @@
           </div>
           <div class="field">
             <label for="add-members-group">${esc(t("addMembers.groupLabel"))}</label>
-            <select class="select" id="add-members-group" data-field="groupId">${groupOptions(snapshot)}</select>
+            <select class="select" id="add-members-group" data-field="groupId" data-pk-combo>${groupOptions(snapshot)}</select>
           </div>
           <p class="muted text-xs mt-8">${esc(t("addMembers.groupsBody"))}</p>
           <label class="add-members-switch mt-12">

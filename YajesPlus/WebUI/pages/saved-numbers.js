@@ -272,14 +272,14 @@
       return '<div class="notice warning">' + icon("alert") + "<span>" + esc(state.error) + "</span></div>";
     }
     if (!state.loaded) {
-      return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("savedNumbers.loading")) + "</p></div></div>";
+      return ui.skeleton(5, { label: t("savedNumbers.loading") });
     }
     var data = state.data;
     if (!data || !data.counts || !data.counts.all) {
       return '<div class="card">' + ui.emptyState("contacts", t("savedNumbers.empty"), t("savedNumbers.emptyBody"), "") + "</div>";
     }
     if (!data.numbers || !data.numbers.length) {
-      return '<div class="card">' + ui.emptyState("search", t("savedNumbers.noMatch"), t("savedNumbers.noMatchBody"), "") + "</div>";
+      return '<div class="card">' + ui.emptyState("search", t("savedNumbers.noMatch"), t("savedNumbers.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("sn-search") : "")) + "</div>";
     }
     return tableHtml(data);
   }

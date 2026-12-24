@@ -1356,7 +1356,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
 
   function resultsTable() {
     if (S.resultsLoading && !S.total) {
-      return '<div class="card"><div class="lx-empty"><span class="spinner"></span><p>' + esc(t("leads.loading")) + "</p></div></div>";
+      return ui.skeleton(8, { label: t("leads.loading") });
     }
     if (!S.total) {
       if (S.query) {

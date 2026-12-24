@@ -441,7 +441,7 @@
       '<button class="button secondary" data-action="chat-export-chats" data-label="1" ' + ((!connected || busy || !state.selectedLabel) ? "disabled" : "") + '>' + ui.icon("target") + ui.esc(ui.t("chatExport.grabByLabel")) + '</button>' +
       '</div>' +
       '<div class="ce-label-row">' +
-      '<label class="field"><span>' + ui.esc(ui.t("chatExport.label")) + '</span><select id="ce-label" ' + (busy ? "disabled" : "") + '>' + options + '</select></label>' +
+      '<label class="field"><span>' + ui.esc(ui.t("chatExport.label")) + '</span><select id="ce-label" data-pk-combo ' + (busy ? "disabled" : "") + '>' + options + '</select></label>' +
       '<button class="button ghost" data-action="chat-export-labels" ' + ((!connected || busy) ? "disabled" : "") + '>' + ui.icon("refresh") + ui.esc(ui.t("chatExport.refreshLabels")) + '</button>' +
       '</div>' + note +
       '</div>';
@@ -485,7 +485,7 @@
     }
     var filtered = filteredRows();
     if (!filtered.length) {
-      return '<div class="card">' + ui.emptyState("search", ui.t("chatExport.noMatch"), ui.t("chatExport.noMatchBody"), "") + '</div>';
+      return '<div class="card">' + ui.emptyState("search", ui.t("chatExport.noMatch"), ui.t("chatExport.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("ce-search") : "")) + '</div>';
     }
     var pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     var pageIndex = Math.min(Math.max(0, state.page), pages - 1);

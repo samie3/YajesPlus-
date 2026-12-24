@@ -449,7 +449,7 @@
     }
     var filtered = filteredRows();
     if (!filtered.length) {
-      return '<div class="card">' + ui.emptyState("search", ui.t("saveContacts.noMatch"), ui.t("saveContacts.noMatchBody"), "") + '</div>';
+      return '<div class="card">' + ui.emptyState("search", ui.t("saveContacts.noMatch"), ui.t("saveContacts.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("sv-search") : "")) + '</div>';
     }
     var pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     var pageIndex = Math.min(Math.max(0, state.page), pages - 1);

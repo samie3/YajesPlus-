@@ -487,22 +487,30 @@
   }
 
   function accountsStep() {
+    // 1.0.28: the shared picker bar (search from 6 numbers, Select all / Clear apply to the rows shown).
+    const pk = window.YAJES.pickers;
+    if (pk) pk.register("wu-accounts", (values, on) => {
+      values.forEach((id) => { if (on) S.selected.add(id); else S.selected.delete(id); });
+      setError("accounts", "");
+      ui.render();
+    });
     const rows = S.accounts.length
-      ? S.accounts.map((account) => `<label class="wu-account ${S.selected.has(account.id) ? "selected" : ""}">
+      ? S.accounts.map((account) => `<label class="wu-account ${S.selected.has(account.id) ? "selected" : ""}"${pk ? pk.item("wu-accounts", account.name || account.id, account.id) : ""}>
           <input type="checkbox" data-action="${act("toggle-account")}" data-account-id="${esc(account.id)}" ${S.selected.has(account.id) ? "checked" : ""}>
           <span class="wu-account-main"><strong>${esc(account.name || account.id)}</strong></span>
           ${account.isDefault ? `<span class="badge default">${esc(t("warmUp.default"))}</span>` : ""}
           ${account.status && window.YAJES.accounts ? window.YAJES.accounts.statusHtml(window.YAJES.accounts.find(account.id) || account) : `<span class="wu-flag ${account.open ? "ok" : ""}">${esc(t(account.open ? "warmUp.open" : "warmUp.closed"))}</span>`}
         </label>`).join("")
-      : `<div class="empty-inline">${esc(t("warmUp.noAccounts"))}</div>`;
+      : !S.ready ? ui.skeleton(3, { card: false })
+      : `<div class="empty-inline">${esc(t("warmUp.noAccounts"))}</div><button type="button" class="button secondary small" data-route="accounts">${icon("plus")}${esc(t("launch.addAccount"))}</button>`;
     return `<div class="wu-step-head"><span class="wu-step-num">1</span><div><h2>${esc(t("warmUp.accountsTitle"))}</h2><p>${esc(t("warmUp.accountsBody"))}</p></div></div>
-      <div class="toolbar wu-inline-toolbar">
+      ${pk ? pk.toolbar("wu-accounts", { total: S.accounts.length, selected: S.selected.size }) : `<div class="toolbar wu-inline-toolbar">
         <div class="toolbar-left">
           <button class="button ghost small" data-action="${act("select-all")}">${esc(t("warmUp.selectAll"))}</button>
           <button class="button ghost small" data-action="${act("select-none")}">${esc(t("warmUp.selectNone"))}</button>
         </div>
         <div class="toolbar-right text-xs subtle">${esc(t("warmUp.selected", { count: ui.num(S.selected.size) }))}</div>
-      </div>
+      </div>`}
       <div class="wu-account-list">${rows}</div>
       ${errorHtml("accounts")}
       ${live() ? "" : (ui.whatsappNotice ? ui.whatsappNotice("warmUp.connectHint").replace('class="notice warning', 'class="notice warning mt-12') : `<div class="notice warning mt-12">${icon("wifi")}<span>${esc(t("warmUp.connectHint"))}</span></div>`)}

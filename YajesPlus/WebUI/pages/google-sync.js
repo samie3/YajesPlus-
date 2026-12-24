@@ -345,7 +345,8 @@
   }
 
   function stageTable() {
-    if (!state.loaded) return `<div class="empty-inline">${esc(t(state.loading || !loadAttempted ? "googleSync.loading" : "googleSync.loadRetry"))}</div>`;
+    if (!state.loaded && (state.loading || !loadAttempted)) return ui.skeleton(4, { card: false, label: t("googleSync.loading") });
+    if (!state.loaded) return `<div class="empty-inline">${esc(t("googleSync.loadRetry"))}</div>`;
     const rows = Array.isArray(state.preview) ? state.preview : [];
     if (!rows.length) {
       return ui.emptyState("contacts", t("googleSync.table.empty"), t("googleSync.table.emptyBody"), "");

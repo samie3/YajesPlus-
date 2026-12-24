@@ -625,7 +625,7 @@
       return '<div class="notice warning">' + icon("alert") + "<span>" + esc(state.error) + "</span></div>";
     }
     if (!state.loaded) {
-      return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("autoReply.loading")) + "</p></div></div>";
+      return ui.skeleton(5, { label: t("autoReply.loading") });
     }
     if (!state.rules.length) {
       return '<div class="card">' + ui.emptyState("message", t("autoReply.empty"), t("autoReply.emptyBody"),
@@ -633,7 +633,7 @@
     }
     var visible = filteredRules();
     if (!visible.length) {
-      return '<div class="card">' + ui.emptyState("search", t("autoReply.noMatch"), t("autoReply.noMatchBody"), "") + "</div>";
+      return '<div class="card">' + ui.emptyState("search", t("autoReply.noMatch"), t("autoReply.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("ar-search") : "")) + "</div>";
     }
     return tableHtml(visible);
   }

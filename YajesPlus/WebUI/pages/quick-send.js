@@ -484,7 +484,7 @@
     var text = messageText();
     return '<section class="card qs-card qs-message">' +
       '<div class="qs-card-head"><div class="s20-title"><span class="s20-step">2</span>' + icon("message") + "<span>" + esc(t("qs.message")) + "</span></div>" +
-        '<label class="qs-template"><span class="sr-only">' + esc(t("qs.template")) + '</span><select class="select" id="qs-template" aria-label="' + esc(t("qs.template")) + '">' + templateOptions() + "</select></label></div>" +
+        '<label class="qs-template"><span class="sr-only">' + esc(t("qs.template")) + '</span><select class="select" id="qs-template" data-pk-combo aria-label="' + esc(t("qs.template")) + '">' + templateOptions() + "</select></label></div>" +
       '<textarea id="qs-text" class="qs-text" dir="auto" rows="5" placeholder="' + esc(t("qs.placeholder")) + '">' + esc(text) + "</textarea>" +
       '<div class="qs-tokens"><span class="token-label">' + esc(t("qs.variables")) + "</span>" + variableChips() + "</div>" +
       '<div id="qs-files-slot">' + filesHtml() + "</div>" +
@@ -544,9 +544,19 @@
     }
     // 1.0.23: each sender with its live status, number and what it may still send today; refreshed live.
     var live = window.YAJES.accounts;
-    return '<div class="qs-field p0-senders-field"><span class="qs-label">' + esc(t("qs.from")) + '</span><div class="qs-accounts p0-senders">' + accounts.map(function (item) {
+    // 1.0.28: search (6+ numbers) and Select all / Clear (shared pickers in audience-picker.js).
+    var pk = window.YAJES.pickers;
+    if (pk) pk.register("qs-accounts", function (values, on) {
+      var list = (qs.selected || []).filter(function (id) { return values.indexOf(id) < 0; });
+      if (on) list = list.concat(values);
+      qs.selected = list;
+      paintAdvanced();
+      paintFooter();
+    });
+    var picked = accounts.filter(function (item) { return selected.indexOf(item.sessionId) >= 0; }).length;
+    return '<div class="qs-field p0-senders-field"><span class="qs-label">' + esc(t("qs.from")) + "</span>" + (pk ? pk.toolbar("qs-accounts", { total: accounts.length, selected: picked }) : "") + '<div class="qs-accounts p0-senders">' + accounts.map(function (item) {
       var state = (live && live.find(item.id || item.sessionId)) || item;
-      return '<label class="check-row"><input type="checkbox" data-qs-account="' + esc(item.sessionId) + '"' + (selected.indexOf(item.sessionId) >= 0 ? " checked" : "") + '><span dir="auto">' + esc(item.name || t("launch.unnamedAccount")) + "</span>" + (item.primary ? '<span class="badge default">' + esc(t("launch.primary")) + "</span>" : "") + (live ? live.statusHtml(state) : "") + "</label>";
+      return '<label class="check-row"' + (pk ? pk.item("qs-accounts", [item.name, item.phone, item.number].filter(Boolean).join(" "), item.sessionId) : "") + '><input type="checkbox" data-qs-account="' + esc(item.sessionId) + '"' + (selected.indexOf(item.sessionId) >= 0 ? " checked" : "") + '><span dir="auto">' + esc(item.name || t("launch.unnamedAccount")) + "</span>" + (item.primary ? '<span class="badge default">' + esc(t("launch.primary")) + "</span>" : "") + (live ? live.statusHtml(state) : "") + "</label>";
     }).join("") + '</div><div class="p0-note">' + esc(t("acc.skipNote")) + "</div>" +
       (selected.length >= 2 ? '<label class="qs-inline"><span>' + esc(t("qs.switchEvery")) + '</span><input class="select qs-number" id="qs-switch" type="number" min="1" max="1000" step="1" dir="ltr" value="' + qs.switchEvery + '"><span class="muted">' + esc(t("qs.messagesUnit")) + "</span></label>" : "") +
       "</div>";
