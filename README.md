@@ -1,5 +1,8 @@
 # Yajes Plus
 
+> **Developers / AI: start with [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md)** — what was really done (merged PRs, releases) and everything still left, plus the owner's rules.
+
+
 **Send WhatsApp messages to your customers from your Windows PC, and find new customers on Google Maps.**
 
 | Overview | نظرة عامة |
