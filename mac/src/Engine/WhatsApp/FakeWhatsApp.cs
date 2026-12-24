@@ -32,6 +32,8 @@ internal sealed class FakeWhatsApp : IWhatsApp
 
 	private int sentCount;
 
+	private static int allSent;
+
 	public FakeWhatsApp(TimeSpan? qrFor = null, int sendDelayMs = 150)
 	{
 		this.qrFor = qrFor ?? TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("YAJES_FAKE_QR_SECONDS"), out int seconds) ? seconds : 3);
@@ -115,7 +117,9 @@ internal sealed class FakeWhatsApp : IWhatsApp
 		{
 			return new WaJsResult.Send { State = WaJsResult.SendState.FailedWhileSending, Why = "no answer" };
 		}
-		string key = "FAKE" + Interlocked.Increment(ref sentCount).ToString("D6");
+		Interlocked.Increment(ref sentCount);
+		// Unique across every pretend page (several accounts), as WhatsApp's own message keys are.
+		string key = "FAKE" + Interlocked.Increment(ref allSent).ToString("D6");
 		lock (sync)
 		{
 			Sent.Add(digits + "|" + text);

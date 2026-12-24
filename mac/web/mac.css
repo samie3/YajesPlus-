@@ -3,14 +3,23 @@
 /* The Mac window has its own title bar with the traffic-light buttons; the Windows buttons are not needed. */
 .mac-app .window-controls { display: none !important; }
 
-/* Only the Send page (and its run / results page) is in the Mac version for now. */
-.mac-app .nav-item:not([data-route="quick-send"]),
+/* 1.0.25: the five sections of the Windows navigation are on the Mac. Advanced (auto-reply, more tools), favourite and
+   recent tools, the tool search, and the tabs of tools that are Windows only are not shown. */
+.mac-app #nav-advanced,
 .mac-app .nav-group#nav-favorites,
+.mac-app .nav-group#nav-recent,
 .mac-app .search-trigger,
-.mac-app .topbar .crumb-home + .crumb-sep,
-.mac-app .topbar .crumb-home { display: none !important; }
-.mac-app .nav-group .nav-label { display: none; }
-.mac-app .nav-group:first-child .nav-label { display: block; }
+.mac-app [data-route="broadcast"],
+.mac-app [data-route="templates"],
+.mac-app [data-route="warm-up"],
+.mac-app [data-route="group-warm-up"],
+.mac-app [data-route="safety"],
+.mac-app [data-route="tools"],
+.mac-app [data-route="auto-reply"],
+.mac-app [data-route="ai-reply"],
+.mac-app [data-route="contact-csv"],
+.mac-app [data-route="group-members"],
+.mac-app #p0-background-card { display: none !important; }
 
 /* WhatsApp panel with the QR code. */
 .mac-wa-layer {
@@ -38,16 +47,16 @@
 .mac-wa-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 body.dark .mac-wa-card { background: #1d2433; color: #e6e9ef; }
 
-/* Send page: parts that need what the Mac version does not have yet (saved contacts and lists, templates,
-   attachments, scheduling, safe mode, Safety Center, the full composer). */
-.mac-app #qs-contacts-slot,
+/* Send page: parts that need what the Mac version does not have yet (attachments, templates, safe mode, the Safety
+   Center link). Contacts and lists, scheduling and message versions are on the Mac since 1.0.25. */
 .mac-app .qs-page .qs-attach,
 .mac-app .qs-page .qs-template,
-.mac-app .qs-page .s20-more-body .qs-field:has([data-action="qs-when"]),
 .mac-app .qs-page .s20-more-body .qs-check:has(#qs-safe),
-.mac-app .qs-page .s20-more-body .qs-check:has(#qs-rotate),
 .mac-app .qs-page .s20-more-body .qs-actions { display: none !important; }
 
-/* Results page: buttons that lead to pages the Mac version does not have yet. */
-.mac-app [data-page="campaign-run"] [data-route="campaigns"],
-.mac-app .cr-page [data-route="campaigns"] { display: none !important; }
+.mac-wa-account { display: block; font-size: 13px; font-weight: 600; color: var(--muted, #475467); margin-top: 2px; }
+
+/* Welcome steps: "Make a template" opens Message templates, which are Windows only for now. */
+.mac-app .onboarding-steps .onboarding-step:nth-child(3) { display: none; }
+/* No proxy setting on the Mac: WhatsApp runs in the system Chrome. */
+.mac-app [data-action="account-proxy"] { display: none !important; }

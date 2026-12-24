@@ -9,6 +9,9 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using YajesPlus.Contacts;
+using YajesPlus.Mac.Accounts;
+using YajesPlus.Mac.Data;
+using YajesPlus.Mac.Scheduling;
 using YajesPlus.Mac.Sending;
 using YajesPlus.Mac.WhatsApp;
 
@@ -20,8 +23,12 @@ namespace YajesPlus.Mac.Bridge;
 /// and the same pushes as Windows are sent: "state", "campaign-run", "toast". It covers the bulk send journey of 1.0.20
 /// (Send page: numbers box, import, message, review, run in place, send again to the ones not sent), WhatsApp linking
 /// and the activation page. Everything else answers "not in the Mac version yet" instead of failing silently.
+/// 1.0.25 (parity with Windows 1.0.25): several WhatsApp accounts with reroute (Router.Accounts.cs), the central contacts
+/// database and saved lists (Router.Contacts.cs), scheduled campaigns that survive a restart (Router.Schedules.cs), the
+/// Campaigns and Send pages' audience and message versions (Router.Campaigns.cs), and a plain answer for every Windows-only
+/// command (Router.WindowsOnly.cs).
 /// </summary>
-public sealed class Router : IDisposable
+public sealed partial class Router : IDisposable
 {
 	public const int MaxNumbers = 100000;
 
@@ -45,12 +52,22 @@ public sealed class Router : IDisposable
 
 	private bool activationBusy;
 
-	internal WaSession Session { get; }
+	internal MacAccounts Accounts { get; }
+
+	internal MacContacts ContactBook { get; }
+
+	internal MacSchedules Schedules { get; }
+
+	/// <summary>The default account's WhatsApp page (the single connection dot, the test send).</summary>
+	internal WaSession Session => Accounts.Session(Accounts.Default);
+
+	/// <summary>When this app started (UTC): schedules due before it belong to the catch-up prompt.</summary>
+	internal DateTime StartedUtc { get; set; } = DateTime.UtcNow;
 
 	/// <summary>The saved licence's check (started by the app at launch). The main page opens only when it is valid.</summary>
 	public Task<bool> LicenseCheck { get; set; } = Task.FromResult(false);
 
-	public string Version { get; set; } = "0.1.0";
+	public string Version { get; set; } = "1.0.25";
 
 	public string WebEngine { get; set; } = "WebKit";
 
@@ -60,9 +77,11 @@ public sealed class Router : IDisposable
 	public Router(IAppHost host)
 	{
 		this.host = host;
-		Session = new WaSession();
-		Session.Changed += OnSessionChanged;
-		Session.AcksReceived += OnAcks;
+		Accounts = new MacAccounts();
+		Accounts.Changed += OnAccountsChanged;
+		Accounts.AcksReceived += (accountId, acks) => OnAcks(acks);
+		ContactBook = new MacContacts();
+		Schedules = new MacSchedules();
 		RecoverInterruptedRun();
 	}
 
@@ -223,12 +242,10 @@ public sealed class Router : IDisposable
 				Post(new { type = "mac-navigate", url = "activate.html" });
 				return new NoReply();
 			}
-			if (MacSettings.Current.WasLinked)
-			{
-				// 1.0.17 behaviour: connect WhatsApp in the background with the saved session.
-				Session.Start();
-			}
-			_ = Task.Delay(400).ContinueWith(_ => PushWhatsApp(force: true));
+			// 1.0.17 behaviour: connect WhatsApp in the background with the saved session (now every linked account).
+			Accounts.ConnectLinked();
+			StartScheduler();
+			_ = Task.Delay(400).ContinueWith(_ => { PushWhatsApp(force: true); PushAccounts(); });
 			return new { state = BuildState() };
 		case "get-state":
 			return new { state = BuildState() };
@@ -266,13 +283,7 @@ public sealed class Router : IDisposable
 			return new { pace = CurrentPace().View() };
 		}
 		case "campaign.launch-info":
-			return new
-			{
-				accounts = new[] { new { sessionId = "mac", name = AccountName(), primary = true } },
-				multiAccount = false,
-				pace = CurrentPace().View(),
-				defaultName = (Arabic ? "حملة " : "Campaign ") + DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
-			};
+			return LaunchInfo(payload);
 		case "templates.state":
 			return new { customs = new object[0], builtins = new object[0] };
 		case "numbers.parse":
@@ -289,15 +300,19 @@ public sealed class Router : IDisposable
 		case "campaign.start":
 			return StartRun(payload);
 		case "testsend.send":
-			return await TestSend();
+			return await TestSend(payload);
 		case "open-whatsapp":
 		case "campaign-run.connect":
 		case "campaign-run.show-whatsapp":
-			OpenWhatsApp(type == "campaign-run.show-whatsapp" || payload.Value<bool?>("show") == true);
+			OpenWhatsApp(payload.Value<string>("id") ?? payload.Value<string>("sessionId"), type == "campaign-run.show-whatsapp" || payload.Value<bool?>("show") == true);
 			return new { ok = true };
 		case "whatsapp.disconnect":
-			Session.Stop();
+			(Accounts.Session(payload.Value<string>("id") ?? panelAccount) ?? Session).Stop();
 			return new { ok = true };
+		case "pause-campaign":
+			return RunCommand(runner != null && runner.Run.State == "paused" ? "campaign-run.resume" : "campaign-run.pause", payload);
+		case "stop-campaign":
+			return RunCommand("campaign-run.stop", payload);
 		case "open-folder":
 			host.OpenFolder(MacPaths.DataFolder);
 			return new { ok = true };
@@ -317,19 +332,6 @@ public sealed class Router : IDisposable
 		case "campaign.attachment-remove":
 		case "campaign.attachment-caption":
 			throw new InvalidOperationException(T("Attachments are not in the Mac version yet. Send text for now.", "المرفقات غير متاحة في نسخة الماك بعد. أرسل نصًا حاليًا."));
-		// Read by pages around the Send page; harmless empty answers on the Mac.
-		case "google.status":
-			return new { connected = false, configured = false };
-		case "updates.check":
-			return new { available = false, configured = false, current = Version };
-		case "getstarted.state":
-			return new { };
-		case "audience.state":
-			return new { lists = new object[0], contacts = new object[0] };
-		case "list-accounts":
-			return new { accounts = new[] { new { sessionId = "mac", sessionName = AccountName(), name = AccountName(), isDefault = true, connected = Session.IsReady } } };
-		case "blocklist.get":
-			return new { numbers = new string[0], count = 0 };
 		case "campaign-run.ticks":
 			return new { ticks = new Dictionary<string, int>() };
 		default:
@@ -337,14 +339,18 @@ public sealed class Router : IDisposable
 			{
 				return RunCommand(type, payload);
 			}
+			object handled = AccountCommand(type, payload)
+				?? await ContactCommand(type, payload)
+				?? ScheduleCommand(type, payload)
+				?? WindowsOnlyCommand(type, payload);
+			if (handled != null)
+			{
+				return handled;
+			}
 			throw new InvalidOperationException(NotOnMac);
 		}
 	}
 
-	private static string AccountName()
-	{
-		return T("WhatsApp on this Mac", "واتساب على هذا الماك");
-	}
 
 	// ----- Settings and state --------------------------------------------------------------------------
 
@@ -418,8 +424,8 @@ public sealed class Router : IDisposable
 			license = "",
 			connection = Session.Connection,
 			connected = Session.IsReady,
-			counts = new { contacts = 0, groups = 0 },
-			contacts = new object[0],
+			counts = new { contacts = SafeCount(), groups = 0 },
+			contacts = StateContacts(),
 			groups = new object[0],
 			recentChats = new object[0],
 			messages = new { contacts = s.Messages, groups = new[] { "", "", "", "", "" } },
@@ -496,158 +502,6 @@ public sealed class Router : IDisposable
 			duplicates = result.Duplicates,
 			text = text.ToString()
 		};
-	}
-
-	internal sealed class Recipients
-	{
-		public List<ParsedContact> Contacts = new List<ParsedContact>();
-
-		public int Invalid;
-
-		public int Duplicates;
-	}
-
-	/// <summary>The numbers in the Send page's box (recipients.text). The Mac version has no saved contacts yet.</summary>
-	internal static Recipients ReadRecipients(JObject payload)
-	{
-		string text = (payload["recipients"] as JObject)?.Value<string>("text") ?? "";
-		if (text.Trim().Length == 0)
-		{
-			throw new InvalidOperationException(T("Paste or import the numbers first.", "الصق الأرقام أو استوردها أولًا."));
-		}
-		// WhatsApp ids pasted by mistake are not phone numbers here; they are counted as invalid.
-		int ids = WhatsAppIdPattern.Matches(text).Count;
-		text = WhatsAppIdPattern.Replace(text, " ");
-		ContactParseResult parsed = ContactTextParser.Parse(text, null, MaxNumbers, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
-		return new Recipients { Contacts = parsed.Contacts, Invalid = parsed.Invalid + ids + parsed.OverLimit, Duplicates = parsed.Duplicates };
-	}
-
-	// ----- Review and start ----------------------------------------------------------------------------
-
-	private object Review(JObject payload)
-	{
-		Recipients recipients = ReadRecipients(payload);
-		MacSettings s = MacSettings.Current;
-		SendingPace pace = PaceOverride ?? CurrentPace();
-		RunOnce once = new RunOnce();
-		int recent = 0;
-		int duplicate = recipients.Duplicates;
-		int sendable = 0;
-		ParsedContact sample = null;
-		DateTime now = DateTime.UtcNow;
-		foreach (ParsedContact contact in recipients.Contacts)
-		{
-			if (!once.Add(contact.Number))
-			{
-				duplicate++;
-			}
-			else if (s.SkipSent && SentHistory.Shared.SentWithin(contact.Number, s.SkipSentDays, now))
-			{
-				recent++;
-			}
-			else
-			{
-				sendable++;
-				sample ??= contact;
-			}
-		}
-		string message = s.Messages[0] ?? "";
-		object preview = null;
-		if (message.Trim().Length > 0)
-		{
-			preview = new
-			{
-				text = sample != null ? MessageVariables.Fill(message, string.IsNullOrWhiteSpace(sample.Name) ? null : sample.Name, sample.Number, null, 1) : MessageVariables.Fill(message, null, "", null, 1),
-				to = sample != null ? (string.IsNullOrWhiteSpace(sample.Name) ? sample.Number : sample.Name) : "",
-				files = new object[0],
-				polls = 0
-			};
-		}
-		return new
-		{
-			audience = "contacts",
-			total = recipients.Contacts.Count + recipients.Duplicates + recipients.Invalid,
-			sendable = message.Trim().Length > 0 ? sendable : 0,
-			skipped = new { optedOut = 0, duplicate, invalid = recipients.Invalid, recent },
-			paused = false,
-			messages = 1,
-			perRecipient = 1,
-			estimateSeconds = pace.EstimateSeconds(sendable),
-			pace = pace.View(),
-			accounts = new[] { AccountName() },
-			preview
-		};
-	}
-
-	private object StartRun(JObject payload)
-	{
-		if (string.Equals(payload.Value<string>("when"), "later", StringComparison.OrdinalIgnoreCase))
-		{
-			throw new InvalidOperationException(T("Scheduling is not in the Mac version yet. Choose Send now.", "الجدولة غير متاحة في نسخة الماك بعد. اختر «أرسل الآن»."));
-		}
-		MacSettings s = MacSettings.Current;
-		string message = s.Messages[0] ?? "";
-		if (message.Trim().Length == 0)
-		{
-			throw new InvalidOperationException(T("Write the message first.", "اكتب الرسالة أولًا."));
-		}
-		Recipients recipients = ReadRecipients(payload);
-		lock (runSync)
-		{
-			if (runner != null && !runner.Run.Finished)
-			{
-				throw new InvalidOperationException(T("A send is already running. Stop it or wait until it ends.", "هناك إرسال قيد التشغيل. أوقفه أو انتظر حتى ينتهي."));
-			}
-			DateTime now = DateTime.Now;
-			string name = (payload.Value<string>("name") ?? "").Trim();
-			CampaignRun run = new CampaignRun
-			{
-				Id = CampaignRun.NewId(now),
-				Name = name.Length > 0 ? name : (Arabic ? "حملة " : "Campaign ") + now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
-				Message = message,
-				Pace = (PaceOverride ?? CurrentPace()).Preset,
-				State = "waiting"
-			};
-			RunOnce once = new RunOnce();
-			int sendable = 0;
-			foreach (ParsedContact contact in recipients.Contacts)
-			{
-				if (!once.Add(contact.Number))
-				{
-					continue;
-				}
-				RunTarget target = new RunTarget { Index = run.Targets.Count, Target = contact.Number, Name = contact.Name ?? "" };
-				if (s.SkipSent && SentHistory.Shared.SentWithin(contact.Number, s.SkipSentDays, DateTime.UtcNow))
-				{
-					target.State = RunTarget.Done;
-					target.Outcome = "skipped";
-					target.Reason = "SafeMode_Ignored";
-					target.At = DateTime.UtcNow;
-				}
-				else
-				{
-					sendable++;
-				}
-				run.Targets.Add(target);
-			}
-			if (sendable == 0)
-			{
-				throw new InvalidOperationException(T("Nobody to send to: every number was skipped.", "لا يوجد من يُرسل إليه: تم تخطي كل الأرقام."));
-			}
-			rowsLog.Clear();
-			rowsPushed = 0;
-			foreach (RunTarget skipped in run.Targets.Where(t => t.State == RunTarget.Done))
-			{
-				rowsLog.Add(skipped);
-			}
-			finishedRun = null;
-			runner = new CampaignRunner(run, Session, PaceOverride ?? CurrentPace(), s.LinkPreview);
-			runner.Changed += SchedulePush;
-			runner.Start();
-		}
-		SchedulePush();
-		_ = Task.Delay(100).ContinueWith(_ => PushState());
-		return new { ok = true, scheduled = false };
 	}
 
 	// ----- The run on the Send page --------------------------------------------------------------------
@@ -777,8 +631,8 @@ public sealed class Router : IDisposable
 			id = run.Id,
 			name = run.Name,
 			kind = "contacts",
-			scheduled = false,
-			connection = Session.RunConnection,
+			scheduled = run.ScheduleId.Length > 0,
+			connection = current.ShownSession.RunConnection,
 			state,
 			total,
 			done = done.Count,
@@ -797,7 +651,8 @@ public sealed class Router : IDisposable
 			pace = new { waitFrom = pace.WaitFrom, waitTo = pace.WaitTo, pauseEvery = pace.PauseEvery, pauseFrom = pace.PauseFrom, pauseTo = pace.PauseTo },
 			reportId = run.Finished ? run.Id : "",
 			check = (object)null,
-			problem = current.Problem ?? ""
+			problem = current.Problem ?? "",
+			accounts = RunAccounts(run)
 		};
 	}
 
@@ -855,58 +710,6 @@ public sealed class Router : IDisposable
 		}
 	}
 
-	// ----- WhatsApp ------------------------------------------------------------------------------------
-
-	private void OpenWhatsApp(bool show)
-	{
-		Session.Start();
-		PushWhatsApp(force: true, open: true);
-		if (show)
-		{
-			Session.Show();
-		}
-	}
-
-	private void OnSessionChanged()
-	{
-		if (Session.IsReady && !MacSettings.Current.WasLinked)
-		{
-			MacSettings.Update(s => s.WasLinked = true);
-		}
-		PushWhatsApp(force: false);
-		if (runner != null)
-		{
-			SchedulePush();
-		}
-	}
-
-	/// <summary>Tells the page's WhatsApp panel (mac-shim.js) where WhatsApp is: stage, QR code, error.</summary>
-	private void PushWhatsApp(bool force, bool open = false)
-	{
-		string key = Session.Stage + "|" + (Session.QrImage?.Length ?? 0) + "|" + (Session.QrImage == null ? "" : Session.QrImage.Substring(Math.Max(0, Session.QrImage.Length - 32))) + "|" + Session.ErrorCode;
-		bool stateChanged = !lastSessionKey.StartsWith(Session.Stage + "|", StringComparison.Ordinal);
-		if (!force && key == lastSessionKey)
-		{
-			return;
-		}
-		lastSessionKey = key;
-		Post(new
-		{
-			type = "mac-whatsapp",
-			open,
-			stage = Session.Stage,
-			connection = Session.Connection,
-			qr = Session.QrImage,
-			error = Session.ErrorCode,
-			detail = Session.ErrorDetail,
-			running = runner != null && !runner.Run.Finished
-		});
-		if (stateChanged || force)
-		{
-			PushState();
-		}
-	}
-
 	private void OnAcks(List<KeyValuePair<string, int>> acks)
 	{
 		CampaignRunner current = runner;
@@ -933,37 +736,6 @@ public sealed class Router : IDisposable
 				run.Save();
 			}
 		}
-	}
-
-	private async Task<object> TestSend()
-	{
-		string message = MacSettings.Current.Messages[0] ?? "";
-		if (message.Trim().Length == 0)
-		{
-			throw new InvalidOperationException(T("Write the message first.", "اكتب الرسالة أولًا."));
-		}
-		Session.Start();
-		if (!Session.IsReady)
-		{
-			PushWhatsApp(force: true, open: true);
-			using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-			if (!await Session.WaitReadyAsync(cts.Token))
-			{
-				throw new InvalidOperationException(T("Link WhatsApp first: scan the QR code with your phone.", "اربط واتساب أولًا: امسح رمز QR بهاتفك."));
-			}
-		}
-		string me = await Session.Page.MyNumberAsync();
-		if (me.Length == 0)
-		{
-			throw new InvalidOperationException(T("Your own number could not be read from WhatsApp. Try again in a moment.", "تعذّرت قراءة رقمك من واتساب. أعد المحاولة بعد قليل."));
-		}
-		string text = MessageVariables.Fill(message, null, me, null, 1);
-		WaJsResult.Send result = await Session.Page.SendTextAsync(me, text, MacSettings.Current.LinkPreview);
-		if (result.State != WaJsResult.SendState.Sent)
-		{
-			throw new InvalidOperationException(T("The test message was not sent. Check that WhatsApp is connected and try again.", "لم تُرسل رسالة الاختبار. تأكد من اتصال واتساب ثم أعد المحاولة."));
-		}
-		return new { ok = true, to = "+" + me };
 	}
 
 	// ----- After a crash -------------------------------------------------------------------------------
@@ -998,7 +770,7 @@ public sealed class Router : IDisposable
 				if (runner == null)
 				{
 					// The newest one shows on the Send page as a stopped run, with "Send again to the ones not sent".
-					runner = new CampaignRunner(run, Session, SendingPace.FromPreset(run.Pace), MacSettings.Current.LinkPreview);
+					runner = new CampaignRunner(run, SendersFor(run.Accounts, required: false), SendingPace.FromPreset(run.Pace), MacSettings.Current.LinkPreview);
 					rowsLog.AddRange(run.Targets);
 				}
 			}
@@ -1019,6 +791,7 @@ public sealed class Router : IDisposable
 		catch (Exception)
 		{
 		}
-		Session.Dispose();
+		StopScheduler();
+		Accounts.Dispose();
 	}
 }

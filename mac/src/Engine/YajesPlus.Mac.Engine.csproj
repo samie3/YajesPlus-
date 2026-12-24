@@ -23,10 +23,22 @@
     <Compile Include="$(WinSrc)/AppLinks.cs" Link="Shared/AppLinks.cs" />
     <Compile Include="$(WinSrc)/LicenseGate.cs" Link="Shared/LicenseGate.cs" />
     <Compile Include="$(WinSrc)/LicenseConstants.cs" Link="Shared/LicenseConstants.cs" />
+    <!-- 1.0.25 parity: the central contacts database (E.164 dedup), the schedule table that survives a restart, the
+         launch request / repeat rules, multi-number rotation and the per-number send ledger, the account status rules. -->
+    <Compile Include="$(WinSrc)/Contacts/ContactStore.cs" Link="Shared/ContactStore.cs" />
+    <Compile Include="$(WinSrc)/Scheduling/ScheduleBook.cs" Link="Shared/ScheduleBook.cs" />
+    <Compile Include="$(WinSrc)/CampaignLogic.cs" Link="Shared/CampaignLogic.cs" />
+    <Compile Include="$(WinSrc)/StaticMethods.cs" Link="Shared/StaticMethods.cs" />
+    <Compile Include="$(WinSrc)/Sending/AccountRotation.cs" Link="Shared/AccountRotation.cs" />
+    <Compile Include="$(WinSrc)/Sending/SendLedger.cs" Link="Shared/SendLedger.cs" />
+    <Compile Include="$(WinSrc)/Accounts/AccountStatus.cs" Link="Shared/AccountStatus.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="Selenium.WebDriver" Version="4.27.0" />
+    <!-- SQLite for contacts.db: Microsoft.Data.Sqlite ships the native library for osx-arm64 and osx-x64 (System.Data.SQLite,
+         used by the Windows app, has no Apple Silicon build). Shared/SqliteCompat.cs gives the Windows names. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="YajesPlus.Mac.Engine.Tests" />

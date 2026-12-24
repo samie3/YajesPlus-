@@ -200,7 +200,7 @@ jobs:
       - name: Release notes
         run: |
           cat > notes.md <<'NOTES'
-          **Yajes Plus for Mac — first preview.** Not signed by Apple yet, so macOS asks once before opening it.
+          **Yajes Plus for Mac 1.0.25 — same pages as Windows 1.0.25.** Not signed by Apple yet, so macOS asks once before opening it.
 
           - **Apple Silicon (M1 and later):** `YajesPlus-mac-*-arm64.dmg`
           - **Intel Macs:** `YajesPlus-mac-*-x64.dmg`
@@ -208,9 +208,16 @@ jobs:
           First open: drag the app to Applications, then right-click it and choose **Open**. On macOS 15 or later open
           **System Settings > Privacy & Security** and press **Open Anyway**. Google Chrome must be installed.
 
-          This preview covers the core bulk send (QR link, progress, send again, Arabic/English, licence activation).
-          Contacts and lists, templates, attachments, scheduling and the other tools are still Windows only.
+          New on the Mac: the 1.0.25 navigation, several WhatsApp accounts, the contacts database and saved lists,
+          the Campaigns page, scheduled campaigns, and the blocklist. Still Windows only: Google Maps search, attachments,
+          templates, auto/AI reply, warm-up, group tools and the extractors (the Mac says so plainly when you open them).
           Full details: [docs/MAC.md](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/MAC.md).
+
+          **ياجس بلس للماك 1.0.25 — نفس صفحات نسخة ويندوز 1.0.25.** الجديد: التنقل الجديد، عدة حسابات واتساب،
+          قاعدة جهات الاتصال والقوائم المحفوظة، صفحة الحملات، الحملات المجدولة، وقائمة الحظر. ما زال في ويندوز فقط:
+          البحث في خرائط Google، المرفقات، القوالب، الرد التلقائي والذكي، التهيئة، أدوات المجموعات وأدوات الاستخراج.
+          عند أول فتح: اسحب التطبيق إلى «التطبيقات» ثم انقر بزر الفأرة الأيمن واختر «فتح». يلزم وجود Google Chrome.
+
           The Windows app is unchanged; its latest release stays the main download.
           NOTES
           sed -i 's/^          //' notes.md

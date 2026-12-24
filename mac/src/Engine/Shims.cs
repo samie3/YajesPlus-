@@ -26,6 +26,22 @@ namespace WASender.Models
 		public string Caption { get; set; }
 
 		public string type { get; set; }
+
+		public bool attachWithMainMessage { get; set; }
+	}
+
+	/// <summary>The pace values the Windows run views read (CampaignLogic.cs SendingPace.ToSettings, linked).</summary>
+	public class SingleSettingModel
+	{
+		public int delayAfterEveryMessageFrom { get; set; }
+
+		public int delayAfterEveryMessageTo { get; set; }
+
+		public int delayAfterMessages { get; set; }
+
+		public int delayAfterMessagesFrom { get; set; }
+
+		public int delayAfterMessagesTo { get; set; }
 	}
 }
 

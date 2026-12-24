@@ -37,8 +37,11 @@ internal sealed class ChromeWhatsApp : IWhatsApp
 
 	private volatile bool dead;
 
-	public ChromeWhatsApp(bool? headless = null)
+	private readonly string profile;
+
+	public ChromeWhatsApp(string profile = null, bool? headless = null)
 	{
+		this.profile = string.IsNullOrEmpty(profile) ? MacPaths.ChromeProfile : profile;
 		this.headless = headless ?? Environment.GetEnvironmentVariable("YAJES_WA_HEADLESS") == "1";
 	}
 
@@ -88,7 +91,7 @@ internal sealed class ChromeWhatsApp : IWhatsApp
 	private ChromeDriver Create()
 	{
 		ChromeOptions options = new ChromeOptions();
-		options.AddArgument("--user-data-dir=" + MacPaths.ChromeProfile);
+		options.AddArgument("--user-data-dir=" + profile);
 		options.AddArgument("--profile-directory=Default");
 		options.AddArgument("--no-first-run");
 		options.AddArgument("--no-default-browser-check");
@@ -134,11 +137,11 @@ internal sealed class ChromeWhatsApp : IWhatsApp
 			|| text.IndexOf("Chrome failed to start", StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 
-	private static void KillStaleChrome()
+	private void KillStaleChrome()
 	{
 		try
 		{
-			using Process kill = Process.Start(new ProcessStartInfo("pkill", "-f \"user-data-dir=" + MacPaths.ChromeProfile + "\"") { UseShellExecute = false, CreateNoWindow = true });
+			using Process kill = Process.Start(new ProcessStartInfo("pkill", "-f \"user-data-dir=" + profile + "\"") { UseShellExecute = false, CreateNoWindow = true });
 			kill?.WaitForExit(5000);
 		}
 		catch (Exception ex)

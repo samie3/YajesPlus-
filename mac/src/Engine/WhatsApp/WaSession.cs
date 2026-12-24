@@ -22,12 +22,28 @@ internal sealed class WaSession : IDisposable
 	public const string Ready = "ready";
 	public const string Failed = "failed";
 
-	public static Func<IWhatsApp> Factory = DefaultFactory;
+	/// <summary>Opens one WhatsApp Web page for a Chrome profile folder (one folder per WhatsApp account).</summary>
+	public static Func<string, IWhatsApp> Factory = DefaultFactory;
 
-	private static IWhatsApp DefaultFactory()
+	private static IWhatsApp DefaultFactory(string profile)
 	{
-		return Environment.GetEnvironmentVariable("YAJES_FAKE_WA") == "1" ? new FakeWhatsApp() : new ChromeWhatsApp();
+		return Environment.GetEnvironmentVariable("YAJES_FAKE_WA") == "1" ? new FakeWhatsApp() : new ChromeWhatsApp(profile);
 	}
+
+	/// <summary>The Chrome profile folder of this account (the phone link lives there).</summary>
+	public string Profile { get; }
+
+	/// <summary>The account this page belongs to, for the log.</summary>
+	public string Label { get; }
+
+	public WaSession(string profile = null, string label = "")
+	{
+		Profile = string.IsNullOrEmpty(profile) ? MacPaths.ChromeProfile : profile;
+		Label = label ?? "";
+	}
+
+	/// <summary>Opening was asked for (Connect, a campaign) and not stopped since.</summary>
+	public bool Wanted => wanted;
 
 	private readonly object sync = new object();
 
@@ -61,6 +77,9 @@ internal sealed class WaSession : IDisposable
 
 	/// <summary>The last look at the page, for the log and the CI check (dom, wa-js, bridge).</summary>
 	public string LastProbe { get; private set; } = "";
+
+	/// <summary>When the page was last looked at (UTC), for the accounts' "checked" time.</summary>
+	public DateTime LastLook { get; private set; } = DateTime.MinValue;
 
 	/// <summary>Raised (on a background thread) when the stage, the QR code or the error changed.</summary>
 	public event Action Changed;
@@ -184,7 +203,7 @@ internal sealed class WaSession : IDisposable
 		{
 			return;
 		}
-		MacLog.Write("page", Stage + " -> " + stage);
+		MacLog.Write("page", (Label.Length > 0 ? Label + ": " : "") + Stage + " -> " + stage);
 		Stage = stage;
 		if (stage != Qr)
 		{
@@ -236,7 +255,7 @@ internal sealed class WaSession : IDisposable
 					IWhatsApp fresh = null;
 					try
 					{
-						fresh = Factory();
+						fresh = Factory(Profile);
 						await fresh.StartAsync();
 					}
 					catch (Exception ex)
@@ -251,6 +270,7 @@ internal sealed class WaSession : IDisposable
 				}
 				WaProbe look = await page.ProbeAsync();
 				LastProbe = look.ToString();
+				LastLook = DateTime.UtcNow;
 				WaStage stage = WaReadiness.Classify(look);
 				if (look.WaVersion != null)
 				{

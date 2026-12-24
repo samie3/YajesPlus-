@@ -8,16 +8,36 @@ using YajesPlus.Mac.WhatsApp;
 
 namespace YajesPlus.Mac.Sending;
 
+/// <summary>One WhatsApp account a run sends from.</summary>
+internal sealed class RunSender
+{
+	public string Id = "";
+
+	public string Name = "";
+
+	public WaSession Session;
+}
+
 /// <summary>
 /// Sends one run, one recipient at a time, at the chosen pace: waits for WhatsApp (QR scan when needed), then for each
 /// recipient fills the message ([NAME], spintax: MessageVariables.Fill, the Windows function), sends it through the
 /// bridge (which checks the number first), records the outcome and waits the pace's random gap, with the longer break
 /// every N recipients. Pause / Resume / Stop take effect within a fraction of a second, also during a wait. Signed out
 /// in the middle: the run waits for WhatsApp again. Every step is saved, so a crash never sends a message twice.
+/// 1.0.25: a run can send from several accounts. Who sends to whom is the Windows rotation (AccountRotation.cs, linked):
+/// blocks of "switch every" recipients per account; when the planned account is signed out the recipient goes to the next
+/// ready one (reroute), so one number dropping out never stalls the campaign. The run waits only when no account can send.
 /// </summary>
 internal sealed class CampaignRunner
 {
-	private readonly WaSession session;
+	private readonly List<RunSender> senders;
+
+	private readonly Dictionary<string, RotationAccount> rotation = new Dictionary<string, RotationAccount>(StringComparer.Ordinal);
+
+	private List<string> plan = new List<string>();
+
+	/// <summary>Called after every confirmed send with the account id (the per-number "sent today" count).</summary>
+	public Action<string> SentFrom;
 
 	private readonly SendingPace pace;
 
@@ -45,9 +65,29 @@ internal sealed class CampaignRunner
 	public event Action Changed;
 
 	public CampaignRunner(CampaignRun run, WaSession session, SendingPace pace, bool linkPreview)
+		: this(run, new List<RunSender> { new RunSender { Id = "", Name = "", Session = session } }, pace, linkPreview)
+	{
+	}
+
+	public CampaignRunner(CampaignRun run, IList<RunSender> senders, SendingPace pace, bool linkPreview)
 	{
 		Run = run;
-		this.session = session;
+		this.senders = (senders ?? new List<RunSender>()).Where(s => s?.Session != null).ToList();
+		if (this.senders.Count == 0)
+		{
+			throw new InvalidOperationException("A run needs a WhatsApp account to send from.");
+		}
+		foreach (RunSender sender in this.senders)
+		{
+			rotation[sender.Id] = new RotationAccount { Id = sender.Id, Name = sender.Name };
+		}
+		foreach (RunTarget done in run.Targets.Where(t => t.State == RunTarget.Done && t.Outcome == "sent"))
+		{
+			if (done.Sender != null && rotation.TryGetValue(done.Sender, out RotationAccount used))
+			{
+				used.Used++;
+			}
+		}
 		this.pace = pace;
 		this.linkPreview = linkPreview;
 		activeBefore = run.ActiveSeconds;
@@ -56,6 +96,14 @@ internal sealed class CampaignRunner
 	public double ActiveSeconds => activeBefore + active.Elapsed.TotalSeconds;
 
 	public bool StopRequested => stopRequested;
+
+	public IReadOnlyList<RunSender> Senders => senders;
+
+	/// <summary>True when at least one of the run's accounts is signed in and ready.</summary>
+	private bool AnyReady => senders.Any(s => s.Session.IsReady);
+
+	/// <summary>The account whose state the run card shows: a ready one, else the first.</summary>
+	public WaSession ShownSession => senders.Select(s => s.Session).FirstOrDefault(s => s.IsReady) ?? senders[0].Session;
 
 	public void Start()
 	{
@@ -151,9 +199,13 @@ internal sealed class CampaignRunner
 		{
 			MacLog.Write("run", "run " + Run.Id + " for " + Run.Targets.Count + " recipient(s), pace " + pace.Preset);
 			Save();
-			session.Start();
 			Action onSession = Raise;
-			session.Changed += onSession;
+			foreach (RunSender sender in senders)
+			{
+				sender.Session.Start();
+				sender.Session.Changed += onSession;
+			}
+			plan = AccountRotation.Plan(senders.Select(s => s.Id).ToList(), Run.Targets.Count, Run.SwitchEvery);
 			try
 			{
 				if (!await WaitForWhatsAppAsync())
@@ -202,7 +254,10 @@ internal sealed class CampaignRunner
 			}
 			finally
 			{
-				session.Changed -= onSession;
+				foreach (RunSender sender in senders)
+				{
+					sender.Session.Changed -= onSession;
+				}
 			}
 		}
 		catch (Exception ex)
@@ -242,17 +297,18 @@ internal sealed class CampaignRunner
 	/// <summary>Waits until WhatsApp is ready (QR scan when needed). False when the run was stopped meanwhile.</summary>
 	private async Task<bool> WaitForWhatsAppAsync()
 	{
-		if (!session.IsReady)
+		if (!AnyReady)
 		{
 			SetState("waiting");
 		}
-		while (!session.IsReady)
+		while (!AnyReady)
 		{
 			if (stopRequested)
 			{
 				return false;
 			}
-			if (session.Stage == WaSession.Failed)
+			WaSession session = senders[0].Session;
+			if (senders.All(s => s.Session.Stage == WaSession.Failed))
 			{
 				Problem = session.ErrorCode == "chrome"
 					? Text("Google Chrome could not be opened for WhatsApp Web. Install Google Chrome, then press Show WhatsApp to try again.", "تعذّر فتح Google Chrome لواتساب ويب. ثبّت Google Chrome ثم اضغط «إظهار واتساب» للمحاولة مرة أخرى.")
@@ -281,9 +337,9 @@ internal sealed class CampaignRunner
 				await Task.Delay(200);
 				continue;
 			}
-			if (!session.IsReady)
+			if (!AnyReady)
 			{
-				MacLog.Write("run", "WhatsApp not ready in the middle of the run; waiting");
+				MacLog.Write("run", "no account ready in the middle of the run; waiting");
 				if (!await WaitForWhatsAppAsync())
 				{
 					return false;
@@ -316,11 +372,47 @@ internal sealed class CampaignRunner
 		}
 	}
 
+	/// <summary>The account that sends to this recipient now (planned one, or the next ready one). Null = none ready.</summary>
+	private RunSender PickSender(RunTarget target)
+	{
+		foreach (RunSender sender in senders)
+		{
+			rotation[sender.Id].Ready = sender.Session.IsReady;
+		}
+		string planned = target.Index >= 0 && target.Index < plan.Count ? plan[target.Index] : senders[0].Id;
+		RotationAccount pick = AccountRotation.Pick(senders.Select(s => rotation[s.Id]).ToList(), planned);
+		if (pick == null)
+		{
+			return null;
+		}
+		if (pick.Id != planned && senders.Count > 1)
+		{
+			MacLog.Write("run", "recipient " + target.Index + " rerouted from account " + planned + " to " + pick.Id + " (not ready)");
+		}
+		return senders.First(s => s.Id == pick.Id);
+	}
+
 	private async Task SendOneAsync(RunTarget target)
 	{
+		RunSender sender = PickSender(target);
+		while (sender == null && !stopRequested)
+		{
+			if (!await WaitForWhatsAppAsync())
+			{
+				return;
+			}
+			sender = PickSender(target);
+		}
+		if (sender == null)
+		{
+			return;
+		}
+		WaSession session = sender.Session;
 		Current = target;
 		target.State = RunTarget.Sending;
-		string text = MessageVariables.Fill(Run.Message, string.IsNullOrWhiteSpace(target.Name) ? null : target.Name, target.Target, null, MessageSpin.SeedFor(Run.Id, target.Target));
+		target.Sender = sender.Id;
+		target.SenderName = sender.Name;
+		string text = MessageVariables.Fill(Run.MessageFor(target), string.IsNullOrWhiteSpace(target.Name) ? null : target.Name, target.Target, null, MessageSpin.SeedFor(Run.Id, target.Target));
 		target.Text = text;
 		Save();
 		Raise();
@@ -330,7 +422,7 @@ internal sealed class CampaignRunner
 			// Nothing reached WhatsApp: once more when the page is ready again.
 			MacLog.Write("run", "send did not start (" + result.Why + "), trying once more");
 			await Task.Delay(2500);
-			if (!stopRequested && (session.IsReady || await WaitReadyShortAsync()))
+			if (!stopRequested && (session.IsReady || await WaitReadyShortAsync(session)))
 			{
 				result = await session.Page.SendTextAsync(target.Target, text, linkPreview);
 			}
@@ -344,6 +436,15 @@ internal sealed class CampaignRunner
 			target.MessageKey = string.IsNullOrEmpty(result.Key) ? WaJsResult.KeyOf(result.MessageId) : result.Key;
 			target.Ack = result.Ack;
 			SentHistory.Shared.Record(target.Target, now);
+			AccountRotation.Sent(rotation[sender.Id]);
+			try
+			{
+				SentFrom?.Invoke(sender.Id);
+			}
+			catch (Exception ex)
+			{
+				MacLog.Error("run.ledger", ex);
+			}
 			break;
 		case WaJsResult.SendState.NotOnWhatsApp:
 			target.Outcome = "failed";
@@ -365,7 +466,7 @@ internal sealed class CampaignRunner
 		Raise();
 	}
 
-	private async Task<bool> WaitReadyShortAsync()
+	private static async Task<bool> WaitReadyShortAsync(WaSession session)
 	{
 		using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 		return await session.WaitReadyAsync(cts.Token);
