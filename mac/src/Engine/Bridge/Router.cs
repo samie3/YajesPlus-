@@ -127,12 +127,60 @@ public sealed partial class Router : IDisposable
 		}
 		catch (Exception ex)
 		{
-			if (!(ex is InvalidOperationException || ex is ArgumentException))
+			if (!(ex is InvalidOperationException || ex is ArgumentException) || PlainError(ex) != ex.Message)
 			{
 				MacLog.Error("bridge", ex);
 			}
-			ReplyError(id, ex is InvalidOperationException || ex is ArgumentException ? ex.Message : T("Something went wrong. Please try again.", "حدث خطأ ما. أعد المحاولة."));
+			ReplyError(id, PlainError(ex));
 		}
+	}
+
+	// ----- Plain error messages (Windows 1.0.26 plainError / errorToast in WebUI/app.js) ------------------------------
+
+	/// <summary>The same test as app.js TECHNICAL_ERROR: text a non-technical user should never see.</summary>
+	private static readonly Regex TechnicalError = new Regex(@"exception|stack ?trace|object reference|null ?reference|nullreference|sqlite|hresult|system\.[a-z]|\bat [A-Z][\w.]+\(|0x[0-9a-f]{6,}|is not a function|cannot read propert|undefined|unexpected token|json|timed? ?out|socket|webview2?|\bnan\b|\(parameter '|sequence contains|collection was modified|index was outside", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+	/// <summary>err.generic of i18n-ux26.js.</summary>
+	internal static string GenericError => T("That didn't work. Try again; if it keeps happening, restart Yajes Plus.", "لم تنجح العملية. حاول مرة أخرى، وإذا تكرر ذلك أعد تشغيل يجيس بلس.");
+
+	/// <summary>
+	/// What the page shows when a command fails, in plain Arabic or English: the app's own message (an
+	/// InvalidOperationException / ArgumentException written for the user) when it reads as plain words; otherwise a short
+	/// message that says what to do (no internet, busy, could not save, try again / restart), never technical text.
+	/// </summary>
+	internal static string PlainError(Exception ex)
+	{
+		Exception inner = ex is AggregateException aggregate && aggregate.InnerExceptions.Count == 1 ? aggregate.InnerExceptions[0] : ex;
+		if (inner is System.Net.Http.HttpRequestException || inner is System.Net.Sockets.SocketException || inner is System.Net.WebException)
+		{
+			return T("No internet connection. Check your connection, then try again.", "لا يوجد اتصال بالإنترنت. تحقّق من الاتصال ثم حاول مرة أخرى.");
+		}
+		if (inner is TimeoutException || inner is TaskCanceledException)
+		{
+			return T("Yajes Plus isn't answering. Wait a moment; if it stays like this, restart the app.", "يجيس بلس لا يستجيب. انتظر قليلًا، وإذا استمر ذلك أعد تشغيل التطبيق.");
+		}
+		if (inner is Microsoft.Data.Sqlite.SqliteException sqlite && (sqlite.SqliteErrorCode == 5 || sqlite.SqliteErrorCode == 6))
+		{
+			// SQLITE_BUSY / SQLITE_LOCKED: another part of the app is writing the contacts right now.
+			return T("Your contacts are busy for a moment. Try again in a few seconds.", "جهات الاتصال مشغولة للحظة. حاول مرة أخرى بعد ثوانٍ.");
+		}
+		if (inner is UnauthorizedAccessException)
+		{
+			return T("Yajes Plus is not allowed to write to its data folder. Check the folder's permissions, then try again.", "لا يُسمح لـ Yajes Plus بالكتابة في مجلد بياناته. تحقّق من صلاحيات المجلد ثم حاول مرة أخرى.");
+		}
+		if (inner is IOException && !(inner is FileNotFoundException) && !(inner is DirectoryNotFoundException))
+		{
+			return T("Yajes Plus could not save or read a file. Check that the Mac has free space, then try again.", "تعذّر على Yajes Plus حفظ ملف أو قراءته. تأكّد من وجود مساحة فارغة على الماك ثم حاول مرة أخرى.");
+		}
+		if (inner is InvalidOperationException || inner is ArgumentException)
+		{
+			string text = (inner.Message ?? "").Trim();
+			if (text.Length > 0 && text.Length <= 280 && !TechnicalError.IsMatch(text))
+			{
+				return text;
+			}
+		}
+		return GenericError;
 	}
 
 	private sealed class NoReply
@@ -583,6 +631,8 @@ public sealed partial class Router : IDisposable
 			}
 			return new { report = run.Report(true) };
 		}
+		case "campaign-report.export":
+			return ExportReport(current, payload);
 		case "campaign-report.delete":
 		{
 			string id = payload.Value<string>("id") ?? "";
@@ -595,6 +645,116 @@ public sealed partial class Router : IDisposable
 		default:
 			throw new InvalidOperationException(NotOnMac);
 		}
+	}
+
+	/// <summary>campaign-report.export (Windows YajesForm.CampaignRun.cs ExportCampaignRunReport): every recipient with what
+	/// happened, as a CSV file in Downloads (opens in Numbers and Excel). Excel (.xlsx) files are made by the Windows app.</summary>
+	private object ExportReport(CampaignRunner current, JObject payload)
+	{
+		if (!string.Equals(payload.Value<string>("format"), "csv", StringComparison.OrdinalIgnoreCase))
+		{
+			throw new InvalidOperationException(T("The Mac version saves reports as CSV. Choose CSV: it opens in Numbers and Excel.", "نسخة الماك تحفظ التقارير بصيغة CSV. اختر CSV، فهو يفتح في Numbers وExcel."));
+		}
+		string id = payload.Value<string>("id") ?? "";
+		CampaignRun run = current != null && current.Run.Id == id ? current.Run : CampaignRun.List(300).FirstOrDefault(r => r.Id == id);
+		if (run == null)
+		{
+			throw new InvalidOperationException(T("This report is no longer available.", "هذا التقرير لم يعد متاحًا."));
+		}
+		string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+		string folder = Directory.Exists(downloads) ? downloads : MacPaths.Sub("exports");
+		string path = WriteReportCsv(run, folder);
+		try
+		{
+			host.OpenFolder(folder);
+		}
+		catch (Exception ex)
+		{
+			MacLog.Error("report.export.open", ex);
+		}
+		return new { cancelled = false, path };
+	}
+
+	internal static string WriteReportCsv(CampaignRun run, string folder)
+	{
+		Directory.CreateDirectory(folder);
+		string safe = new string((run.Name ?? "").Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' || c == ':' ? '-' : c).ToArray()).Trim();
+		if (safe.Length == 0)
+		{
+			safe = "campaign";
+		}
+		if (safe.Length > 60)
+		{
+			safe = safe.Substring(0, 60);
+		}
+		string path = Path.Combine(folder, "yajes-report-" + safe + "-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".csv");
+		StringBuilder csv = new StringBuilder(T("number,name,result,reason,time,account,delivered,read", "الرقم,الاسم,النتيجة,السبب,الوقت,الحساب,وصلت,قُرئت") + "\r\n");
+		foreach (RunTarget target in run.Targets)
+		{
+			bool done = target.State == RunTarget.Done;
+			string outcome = done ? target.Outcome : (target.State == RunTarget.Sending ? "skipped" : "notSent");
+			string reason = done ? target.Reason : (target.State == RunTarget.Sending ? "Interrupted" : "NotReached");
+			string at = target.At.HasValue ? target.At.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "";
+			string delivered = target.Ack.HasValue ? (target.Ack >= 2 ? "1" : "0") : "";
+			string read = target.Ack.HasValue ? (target.Ack >= 3 ? "1" : "0") : "";
+			csv.Append(CsvCell("+" + (target.Target ?? "").TrimStart('+'))).Append(',').Append(CsvCell(target.Name)).Append(',').Append(CsvCell(OutcomeText(outcome))).Append(',')
+				.Append(CsvCell(ReasonText(reason))).Append(',').Append(CsvCell(at)).Append(',').Append(CsvCell(target.SenderName)).Append(',').Append(delivered).Append(',').Append(read).Append("\r\n");
+		}
+		File.WriteAllText(path, csv.ToString(), new UTF8Encoding(true));
+		return path;
+	}
+
+	private static string OutcomeText(string outcome)
+	{
+		switch (outcome)
+		{
+		case "sent":
+			return T("Sent", "أُرسلت");
+		case "failed":
+			return T("Failed", "فشلت");
+		case "skipped":
+			return T("Skipped", "تم التخطي");
+		default:
+			return T("Not sent", "لم تُرسل");
+		}
+	}
+
+	/// <summary>Why, in plain words (the report page's own texts say the same).</summary>
+	private static string ReasonText(string reason)
+	{
+		switch (reason ?? "")
+		{
+		case "":
+		case "Success":
+			return "";
+		case "ContactNotFound":
+			return T("Not on WhatsApp", "ليس على واتساب");
+		case "BlockListed_Ignored":
+			return T("Blocked or opted out", "محظور أو ألغى الاشتراك");
+		case "SafeMode_Ignored":
+			return T("Already sent recently", "أُرسلت له مؤخرًا");
+		case "Interrupted":
+			return T("The app closed while sending; not sent again", "أُغلق التطبيق أثناء الإرسال؛ لم تُرسل مرة أخرى");
+		case "Stopped":
+		case "NotReached":
+		case "NotSent":
+			return T("Not reached (stopped)", "لم يُوصل إليه (تم الإيقاف)");
+		case "Failed":
+			return T("WhatsApp did not confirm the send", "لم يؤكد واتساب الإرسال");
+		default:
+			return reason;
+		}
+	}
+
+	/// <summary>One CSV cell; a cell that starts like a formula is written as text (CSV injection), a phone number keeps its +.</summary>
+	internal static string CsvCell(string value)
+	{
+		string text = value ?? "";
+		if (text.Length > 0 && "=+-@".IndexOf(text[0]) >= 0 && !Regex.IsMatch(text, @"^\+[0-9]+$"))
+		{
+			text = "'" + text;
+		}
+		return text.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
 	}
 
 	private CampaignRunner Require(CampaignRunner current)

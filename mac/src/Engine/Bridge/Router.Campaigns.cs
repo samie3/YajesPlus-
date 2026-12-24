@@ -55,6 +55,8 @@ public sealed partial class Router
 		{
 			throw new InvalidOperationException(T("Paste or import the numbers first, or choose who gets it.", "الصق الأرقام أو استوردها أولًا، أو اختر من يستلم الرسالة."));
 		}
+		// 1.0.28 (Windows 1.0.26): smart lists are worked out from the contacts as they are now, right before the send.
+		ContactBook.RefreshRuleLists(force: true);
 		List<ContactListMember> members = ContactLists.Resolve(selection, ContactBook.Members(), ContactBook.Lists());
 		if (members.Count == 0)
 		{
@@ -122,16 +124,26 @@ public sealed partial class Router
 		public int Sendable;
 	}
 
-	/// <summary>Who is sent to and who is skipped (and why). Same order and rules as the run.</summary>
+	/// <summary>The number a message actually goes to, as one key: 0501234567, 501234567, 966501234567, +966 50 123 4567
+	/// and 00966501234567 are one person (Windows 1.0.26 ContactLists.DistinctBySend, with this Mac's country code).</summary>
+	internal static string SendKey(string number)
+	{
+		string sent = PhoneNormalizer.Normalize(number ?? "", PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+		return sent.Length > 0 ? sent : RunOnce.Key(number);
+	}
+
+	/// <summary>Who is sent to and who is skipped (and why). Same order and rules as the run. 1.0.28: one message per
+	/// person, whichever way (lists, smart lists, picked, typed, a schedule) the number came in and however it is written.</summary>
 	private Planned Plan(Recipients recipients, DateTime utcNow)
 	{
 		MacSettings s = MacSettings.Current;
 		HashSet<string> blocked = ContactBook.DoNotSend();
-		RunOnce once = new RunOnce();
+		HashSet<string> once = new HashSet<string>(StringComparer.Ordinal);
 		Planned planned = new Planned { Duplicate = recipients.Duplicates };
 		foreach (ParsedContact contact in recipients.Contacts)
 		{
-			if (!once.Add(contact.Number))
+			string key = SendKey(contact.Number);
+			if (key.Length > 0 && !once.Add(key))
 			{
 				planned.Duplicate++;
 				continue;

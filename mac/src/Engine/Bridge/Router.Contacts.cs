@@ -13,7 +13,9 @@ namespace YajesPlus.Mac.Bridge;
 
 /// <summary>1.0.25: Contacts on the Mac (Windows YajesForm.WebBridge.cs contacts commands, YajesForm.Audience.cs,
 /// YajesForm.ContactImport.cs, YajesForm.SavedViews.cs contacts-view, YajesForm.BlockList.cs), on the central contacts
-/// database (one person per E.164 number).</summary>
+/// database (one person per E.164 number).
+/// 1.0.28 (parity with Windows 1.0.26/1.0.27): smart lists (audience.rule-facets / rule-preview / rule-save), removed
+/// contacts kept and restorable (contacts-store.state / contacts-store.restore).</summary>
 public sealed partial class Router
 {
 	private const int ContactImportMaxRows = 100000;
@@ -72,16 +74,26 @@ public sealed partial class Router
 		}
 		case "audience.list-from-text":
 			return await Task.Run(() => ListFromText(payload));
+		case "audience.rule-facets":
+			return await Task.Run(RuleFacets);
+		case "audience.rule-preview":
+			return await Task.Run(() => RulePreview(payload));
+		case "audience.rule-save":
+			return await Task.Run(() => RuleSave(payload));
+		case "contacts-store.state":
+			return await Task.Run(ContactsStoreState);
+		case "contacts-store.restore":
+			return await Task.Run(ContactsStoreRestore);
 		case "audience.list-add":
 		{
-			ContactList list = ContactBook.RequireList(payload.Value<string>("id"));
+			ContactList list = ContactBook.RequireManualList(payload.Value<string>("id"));
 			int added = ContactLists.AddMembers(list, ContactBook.MembersFromPhones(PayloadPhones(payload)), DateTime.Now);
 			ContactBook.SaveLists();
 			return new { added, count = list.Members.Count, state = ContactBook.AudienceState() };
 		}
 		case "audience.list-remove":
 		{
-			ContactList list = ContactBook.RequireList(payload.Value<string>("id"));
+			ContactList list = ContactBook.RequireManualList(payload.Value<string>("id"));
 			int removed = ContactLists.RemoveMembers(list, PayloadPhones(payload), DateTime.Now);
 			ContactBook.SaveLists();
 			return new { removed, count = list.Members.Count, state = ContactBook.AudienceState() };
@@ -275,13 +287,14 @@ public sealed partial class Router
 	{
 		List<MacContact> all = ContactBook.All();
 		DateTime now = DateTime.UtcNow;
-		List<object[]> rows = all.Select(c => new object[] { c.Row, c.Phone, c.Name, c.City, "", SentHistory.Shared.SentWithin(c.E164, 36500, now) ? 1 : 0 }).ToList();
+		List<object[]> rows = all.Select(c => new object[] { c.Row, c.Phone, c.Name, c.City, c.Tags, SentHistory.Shared.SentWithin(c.E164, 36500, now) ? 1 : 0 }).ToList();
+		ContactBook.RefreshRuleLists(force: false);
 		ContactListData data = ContactBook.Lists();
 		return new
 		{
 			total = rows.Count,
 			hasCity = all.Any(c => c.City.Length > 0),
-			hasTags = false,
+			hasTags = all.Any(c => c.Tags.Length > 0),
 			rows,
 			lists = data.Lists.Select(list => new { id = list.Id, name = list.Name, keys = list.Members.Select(member => ContactLists.Key(member.Phone)).ToList() }).ToList()
 		};
@@ -324,7 +337,8 @@ public sealed partial class Router
 		case "damaged":
 			return T("The file could not be read. It may be damaged or password protected.", "تعذرت قراءة الملف. قد يكون تالفًا أو محميًا بكلمة مرور.");
 		default:
-			return T("This file type is not supported. Use Excel, CSV, text, vCard (.vcf) or JSON.", "نوع الملف غير مدعوم. استخدم Excel أو CSV أو ملفًا نصيًا أو vCard (.vcf) أو JSON.");
+			// No "JSON" in the words: the shared plain error helper treats that word as technical text (app.js TECHNICAL_ERROR).
+			return T("This file type is not supported. Use an Excel, CSV, text or vCard (.vcf) file.", "نوع الملف غير مدعوم. استخدم ملف Excel أو CSV أو ملفًا نصيًا أو vCard (.vcf).");
 		}
 	}
 
@@ -431,5 +445,113 @@ public sealed partial class Router
 			overLimit = result.OverLimit,
 			list = result.All.Count
 		};
+	}
+
+	// ----- Smart lists (Windows YajesForm.ContactsSync.cs, audience.rule-*) ----------------------------------------
+
+	private static ContactListRule ParseRule(JObject value)
+	{
+		value ??= new JObject();
+		int days = 0;
+		try
+		{
+			days = value.Value<int?>("addedDays") ?? 0;
+		}
+		catch (Exception)
+		{
+			days = 0;
+		}
+		return new ContactListRule
+		{
+			City = value.Value<string>("city") ?? "",
+			Category = value.Value<string>("category") ?? "",
+			Source = value.Value<string>("source") ?? "",
+			Tag = value.Value<string>("tag") ?? "",
+			AddedDays = days,
+			Text = value.Value<string>("text") ?? ""
+		};
+	}
+
+	private static ContactListRule CleanRule(JObject payload)
+	{
+		return ContactRules.Clean(ParseRule(payload["rule"] as JObject), T);
+	}
+
+	/// <summary>Filter suggestions of the smart list dialog: the cities, categories, sources and tags the contacts have.</summary>
+	private object RuleFacets()
+	{
+		List<ContactRecord> records = ContactBook.Store.Records();
+		Func<List<ContactFacet>, object> web = list => list.Select(item => new { value = item.Value, count = item.Count }).ToList();
+		return new
+		{
+			total = records.Count(record => !record.OptOut),
+			cities = web(ContactRules.Facet(records, record => new[] { record.City })),
+			categories = web(ContactRules.Facet(records, record => new[] { record.Category })),
+			sources = web(ContactRules.Facet(records, record => new[] { record.Source })),
+			tags = web(ContactRules.Facet(records, record => ContactRules.SplitTags(record.Tags)))
+		};
+	}
+
+	/// <summary>How many people match the conditions now, and the first few of them.</summary>
+	private object RulePreview(JObject payload)
+	{
+		ContactListRule rule = CleanRule(payload);
+		List<ContactListMember> members = ContactRules.Members(ContactBook.Store.Records(), rule, DateTime.UtcNow);
+		return new { count = members.Count, sample = members.Take(6).Select(member => new { phone = member.Phone, name = member.Name }).ToList() };
+	}
+
+	/// <summary>Saves a smart list (new, or the conditions / name of an existing one) with the people who match now.</summary>
+	private object RuleSave(JObject payload)
+	{
+		ContactListRule rule = CleanRule(payload);
+		string id = payload.Value<string>("id") ?? "";
+		ContactList list = id.Length > 0 ? ContactBook.RequireList(id) : null;
+		string name = ContactBook.RequireListName(payload.Value<string>("name"), list?.Id);
+		List<ContactListMember> members = ContactRules.Members(ContactBook.Store.Records(), rule, DateTime.UtcNow);
+		if (list == null)
+		{
+			RequireRoomForList();
+			list = ContactLists.Create(ContactBook.Lists(), name, new List<ContactListMember>(), DateTime.Now);
+		}
+		list.Name = name;
+		list.Rule = rule;
+		list.Members = members;
+		list.Updated = DateTime.Now;
+		ContactBook.SaveLists();
+		ContactsChanged();
+		return new { id = list.Id, count = members.Count, state = ContactBook.AudienceState() };
+	}
+
+	// ----- Removed contacts (Windows YajesForm.ContactsSync.cs, contacts-store.*) ----------------------------------
+
+	/// <summary>The status line under the Contacts table: saved, and how many removed contacts can be restored. On the Mac
+	/// the list is the database itself, so it is always saved.</summary>
+	private object ContactsStoreState()
+	{
+		int inList = SafeCount();
+		int removed = 0;
+		string error = "";
+		try
+		{
+			removed = ContactBook.RemovedCount();
+		}
+		catch (Exception ex)
+		{
+			MacLog.Error("contacts.removed", ex);
+			error = T("Your contacts could not be read. Restart Yajes Plus; if it keeps happening, contact support.", "تعذرت قراءة جهات الاتصال. أعد تشغيل ياجس بلس، وإذا تكرر ذلك تواصل مع الدعم.");
+		}
+		return new { saving = error.Length == 0, contacts = inList + removed, inList, removed, savedAt = "", error };
+	}
+
+	/// <summary>Puts every removed contact back in the Contacts list.</summary>
+	private object ContactsStoreRestore()
+	{
+		int restored = ContactBook.RestoreRemoved();
+		if (restored > 0)
+		{
+			ContactBook.RefreshRuleLists(force: true);
+			ContactsChanged();
+		}
+		return new { restored, added = restored, count = SafeCount() };
 	}
 }
