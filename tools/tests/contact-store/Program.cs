@@ -55,6 +55,16 @@ internal static class Program
 			string e = PhoneNormalizer.Normalize(form, "966", true);
 			Check("E.164 of '" + form + "' is 966501234567", e == "966501234567", e);
 		}
+		// ---- 1.0.26: one message per person across manual + smart lists -----------------------------------------
+		{
+			ContactListData lists = new ContactListData();
+			lists.Lists.Add(new ContactList { Id = "manual", Name = "Manual", Members = new List<ContactListMember> { new ContactListMember { Phone = "0501234567", Name = "A" }, new ContactListMember { Phone = "0502222222", Name = "B" } } });
+			lists.Lists.Add(new ContactList { Id = "smart", Name = "Smart", Members = new List<ContactListMember> { new ContactListMember { Phone = "966501234567", Name = "A" }, new ContactListMember { Phone = "+966 50 222 2222", Name = "B" } } });
+			AudienceSelection both = new AudienceSelection { Lists = new List<string> { "manual", "smart" }, Add = new List<string> { "00966501234567" } };
+			List<ContactListMember> sent = ContactLists.Resolve(both, new List<ContactListMember>(), lists);
+			Check("dedupe: same Saudi number in manual + smart list + typed is sent once", sent.Count == 2, string.Join(",", sent.Select(m => m.Phone)));
+			Check("dedupe: DistinctBySend folds 05.., 9665.., +966 5..", ContactLists.DistinctBySend(new[] { "0501234567", "966501234567", "+966 50 123 4567", "0503333333" }, x => x).Count == 2);
+		}
 		Check("toll-free 800 is not a phone", PhoneNormalizer.Normalize("8001234567", "966", true) == "");
 		Check("unified 920012345 is not a phone", PhoneNormalizer.Normalize("920012345", "966", true) == "");
 		Check("Riyadh landline 011 is kept", PhoneNormalizer.Normalize("0114567890", "966", true) == "966114567890");

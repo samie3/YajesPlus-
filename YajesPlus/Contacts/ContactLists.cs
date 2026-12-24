@@ -101,6 +101,30 @@ public static class ContactLists
 		return ContactTextParser.NormalizeKey(phone ?? "");
 	}
 
+	/// <summary>1.0.26: the number as it is sent (Saudi forms 05.., 5.., 966.., +966 0.., 00966.. become one),
+	/// so one person picked through several lists, smart lists and by hand gets the message once.</summary>
+	public static string SendKey(string phone)
+	{
+		string sent = PhoneNormalizer.Normalize(phone ?? "");
+		return sent.Length > 0 ? sent : Key(phone);
+	}
+
+	/// <summary>Keeps the first of every number that is sent the same way.</summary>
+	public static List<T> DistinctBySend<T>(IEnumerable<T> items, Func<T, string> phone)
+	{
+		HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+		List<T> result = new List<T>();
+		foreach (T item in items ?? Enumerable.Empty<T>())
+		{
+			string key = SendKey(phone(item));
+			if (key.Length == 0 || seen.Add(key))
+			{
+				result.Add(item);
+			}
+		}
+		return result;
+	}
+
 	public static string CleanName(string name)
 	{
 		string clean = string.Join(" ", (name ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
@@ -191,7 +215,7 @@ public static class ContactLists
 			foreach (ContactListMember contact in contacts)
 			{
 				string key = Key(contact?.Phone);
-				if (key.Length > 0 && !removed.Contains(key) && seen.Add(key))
+				if (key.Length > 0 && !removed.Contains(key) && seen.Add(SendKey(contact.Phone)))
 				{
 					result.Add(contact);
 				}
@@ -227,7 +251,7 @@ public static class ContactLists
 		foreach (ContactListMember contact in contacts)
 		{
 			string key = Key(contact?.Phone);
-			if (key.Length > 0 && wanted.Contains(key) && !removed.Contains(key) && seen.Add(key))
+			if (key.Length > 0 && wanted.Contains(key) && !removed.Contains(key) && seen.Add(SendKey(contact.Phone)))
 			{
 				result.Add(contact);
 			}
@@ -235,7 +259,7 @@ public static class ContactLists
 		foreach (ContactListMember member in extra)
 		{
 			string key = Key(member.Phone);
-			if (!removed.Contains(key) && seen.Add(key))
+			if (key.Length > 0 && !removed.Contains(key) && seen.Add(SendKey(member.Phone)))
 			{
 				result.Add(member);
 			}

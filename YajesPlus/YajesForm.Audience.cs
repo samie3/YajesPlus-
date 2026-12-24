@@ -419,7 +419,9 @@ public partial class YajesForm
 			extra.validationFailures = new ContactModelValidator().Validate(extra).Errors;
 			result.Add(extra);
 		}
-		model.contactList = result;
+		// 1.0.26: one message per person. The same number written two ways (05.. in a list, 9665.. in a smart list
+		// or the box) is sent once, to the first match.
+		model.contactList = ContactLists.DistinctBySend(result, contact => contact?.number);
 		model.validationFailures = new WASenderSingleTransModelValidator().Validate(model).Errors;
 		if (!fromBox)
 		{
