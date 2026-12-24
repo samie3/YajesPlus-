@@ -178,7 +178,7 @@ jobs:
           python tools\webui-check\saved-numbers-check.py (Join-Path $env:RUNNER_TEMP 'saved-numbers-check'); if ($LASTEXITCODE -ne 0) { throw "Saved numbers table check failed ($LASTEXITCODE)" }
           # 1.0.28: lazy page scripts (leads, leads-import, campaign-run), listsSame state pushes, batched redraws, debounced searches.
           python tools\webui-check\lazy-check.py; if ($LASTEXITCODE -ne 0) { throw "Web UI lazy-load check failed ($LASTEXITCODE)" }
-          # 1.0.28: speed budget (start-up bytes / files / time, every route's first open); generous on purpose, see docs/AUDIT-1.0.28.md.
+          # 1.0.28: speed budget (start-up bytes / files / time, every route's first open); sizes ~15% above 1.0.28, times ~3x (runner noise), see perf-budget.json _note.
           $perf = Join-Path $env:RUNNER_TEMP 'webui-perf'
           python tools\webui-check\perf.py $perf --runs=3 --routes --budget=tools\webui-check\perf-budget.json | Out-Null
           $perfCode = $LASTEXITCODE

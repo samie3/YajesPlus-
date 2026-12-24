@@ -77,7 +77,8 @@ python tools/webui-check/design-audit.py shots --lang=ar,en --dark-only      # d
   still shows 139 KB).
 - Pages: first open of Leads 97-128 ms (loads its script + Leaflet, 158 KB), Quick send 103 ms (261 KB), every other
   page 4-44 ms.
-- CI budget `tools/webui-check/perf-budget.json`: sizes, files and DOM nodes about 15 % above these numbers.
+- Windows CI runner (PR #48): AR first paint 84-88 ms, drawn 84-102 ms, 1,451 KB (CRLF checkout), EN drawn 80-99 ms; Leads first open 79-80 ms; freeze test with 20,000 contacts: longest window stall 127 ms.
+- CI budget `tools/webui-check/perf-budget.json`: sizes, files and DOM nodes about 15 % above the CI numbers; time limits about 3x the CI medians (a 15 % time limit fails at random on a shared runner).
 
 ### Design pass: 142 views (32 pages + activation, AR + EN, 1366x768 + 1920x1080, + 10 dark-mode views)
 

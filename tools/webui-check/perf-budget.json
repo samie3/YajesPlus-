@@ -1,18 +1,18 @@
 {
-  "_note": "1.0.28 Web UI speed budget for tools/webui-check/perf.py (CI, step 'Web UI check'). Medians of the cold starts at 1366x768 with the mocked bridge. Sizes, file counts and DOM nodes are set about 15% above the 1.0.28 numbers after the perf work (AR start-up 1,466,959 bytes / 875,823 JS / 62 files / 402 nodes; largest route extra 267,329 bytes, quick-send). v1.0.27 baseline was AR 1,602 KB / 1,034 KB JS / 65 files / ready 320 ms (docs/AUDIT-1.0.28.md). Times stay loose until CI numbers are in.",
+  "_note": "1.0.28 Web UI speed budget for tools/webui-check/perf.py (CI, step 'Web UI check'). Medians of the cold starts at 1366x768 with the mocked bridge. Sizes, file count and DOM nodes are about 15% above the 1.0.28 numbers on the Windows CI runner (PR #48 runs 51646949805 / 51646999484: AR 1,451 KB start-up, 869 KB JS, 301 KB CSS, 268 KB fonts, 62 files, 402 nodes; largest route extra 265 KB, quick-send; the runner checks files out with CRLF, so its bytes are ~1% above a LF checkout). Times are about 3x the CI medians (AR ready 84-102 ms, route drawn max 80 ms, no long tasks), not 15%: runner timing is noisy and a 15% time limit would fail at random. v1.0.27 baseline: AR 1,602 KB / 1,034 KB JS / 65 files / ready 320 ms (docs/AUDIT-1.0.28.md).",
   "startup": {
-    "bytes": 1687000,
-    "js_bytes": 1007000,
-    "css_bytes": 350300,
+    "bytes": 1708700,
+    "js_bytes": 1023300,
+    "css_bytes": 354500,
     "font_bytes": 316100,
     "files": 71,
-    "fcp_ms": 4000,
-    "ready_ms": 5000,
-    "longtask_total_ms": 2500,
+    "fcp_ms": 350,
+    "ready_ms": 350,
+    "longtask_total_ms": 250,
     "dom_nodes": 462
   },
   "route": {
-    "drawn_ms": 4000,
-    "extra_bytes": 307400
+    "drawn_ms": 250,
+    "extra_bytes": 312100
   }
 }
