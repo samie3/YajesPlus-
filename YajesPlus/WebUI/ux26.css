@@ -190,3 +190,30 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline: 2
 body.dark .tpl-page .tpl-chip.active .tpl-chip-count { background: var(--on-brand); color: var(--brand); }
 .leaflet-container .leaflet-control-attribution a { color: #00557a; }
 body.dark .x21-wa-head { color: #00291f; }
+
+/* ---- 1.0.28 audit fixes (docs/AUDIT-1.0.28.md, design findings) --------------------------------------------- */
+/* F8: section tabs were display:block, so the icon touched its label; 16 px icons in the 26 px tabs. */
+.x21-tabs .panel-tab { display: inline-flex; align-items: center; gap: 6px; }
+.x21-tabs .panel-tab .icon { width: 16px; height: 16px; flex: none; }
+/* F7: the connection status in the side bar wraps to a second line instead of "WhatsApp con…". */
+.sidebar .connection-card { min-height: 34px; height: auto; }
+.connection-copy strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; overflow-wrap: anywhere; }
+/* F12: side-bar labels, profile name: Cairo needs ~1.5 line height; clipping kept horizontal only. */
+.sidebar .nav-item > span:not(.icon):not(.nav-badge), .profile-copy strong, .connection-copy small { line-height: 1.5; overflow-x: hidden; overflow-y: visible; }
+/* F10: targets at least 24 px. */
+.text-link { min-height: 24px; padding: 2px 4px; border-radius: 6px; display: inline-flex; align-items: center; }
+.cmp-link { min-height: 24px; }
+.ar-page .ar-switch { min-height: 22px; }
+.ar-page .ar-switch::before { content: ""; position: absolute; inset: -4px -2px; }
+/* F11: the Maps search hint keeps no empty line when there is nothing to say. */
+.m20-parse:empty { display: none; }
+/* F18: the category filter shows its full label. */
+.cp-select[data-leads-filter="category"] { min-width: 150px; max-width: 220px; }
+/* F13: nothing on screen below 11 px except the WhatsApp preview's own time stamp. */
+.sidebar .nav-badge.subtle, .badge, .log-kind, .tool-meta, .phone-note, .phone-title small, .wa-doc-copy small { font-size: var(--ds-fs-xs); }
+.badge.beta { font-size: 10.5px; }
+/* F17: icon-only page buttons show their words when the window has room (1500 px and wider). */
+@media (min-width: 1500px) {
+  .page-header .button[data-ux-icon]:not(.primary) { width: auto; min-width: 36px; padding: 4px 10px; gap: 6px; }
+  .page-header .button[data-ux-icon]:not(.primary) .ux-label { display: inline; }
+}

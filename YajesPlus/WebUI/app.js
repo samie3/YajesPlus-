@@ -3746,7 +3746,7 @@ ${parts.editor}${parts.side}
     else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
     const updateButton = info && info.store ? "" : info && info.available
       ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
-      : `<button type="button" class="button secondary small" data-action="x21-update-now" data-keep-label ${updateCheckInFlight ? "disabled" : ""}>${icon("download")}${esc(t("x21.updateNow"))}</button>`;
+      : `<button type="button" class="button secondary small" data-action="x21-update-now" data-keep-label ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
     return `<section class="card cc-card" aria-labelledby="cc-ws-title">
       <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
       <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
