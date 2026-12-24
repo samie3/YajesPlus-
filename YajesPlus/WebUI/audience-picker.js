@@ -168,7 +168,7 @@
       return '<div class="ap" data-ap><div class="notice warning">' + icon("alert") + "<span>" + esc(t("ap.loadFailed")) +
         '</span><button type="button" class="button secondary small" data-ap-action="retry">' + esc(t("ap.retry")) + "</button></div></div>";
     }
-    if (!ap.data || !ap.sel) return '<div class="ap" data-ap><div class="empty-inline">' + esc(t("ap.loading")) + "</div></div>";
+    if (!ap.data || !ap.sel) return '<div class="ap" data-ap>' + (ui.skeleton ? ui.skeleton(2, { card: false, label: t("ap.loading") }) : '<div class="empty-inline">' + esc(t("ap.loading")) + "</div>") + "</div>";
     var all = ap.sel.mode === "all";
     var chips = [chip(t("ap.all"), (ap.data.contacts || []).length, all, 'data-ap-action="all"')];
     (ap.data.lists || []).forEach(function (list) {
@@ -364,5 +364,237 @@
     },
     // ux20 (maps): choose an audience from another page (a list just saved from Google Maps leads), then read it again.
     select: function (selection) { ap.sel = normalize(selection); load(true); }
+  };
+})();
+
+// 1.0.28: search and Select all for every picker (accounts, groups, templates), shared by all pages.
+//  - Checkbox lists: pickers.toolbar(id, { total, selected }) above the list, pickers.item(id, text, value) on each
+//    row's <label>, and pickers.register(id, function (values, on) { ... }) so Select all / Clear change the page's
+//    own state once and redraw once. The typed search is kept across redraws.
+//  - Long dropdowns: any <select data-pk-combo> with 5 or more options, and any <select> with 12 or more, opens a
+//    searchable list instead of the native one (data-native opts out). Choosing sets the select's value and fires its
+//    own change event, so every page keeps its existing handler.
+(function () {
+  "use strict";
+  var YAJES = window.YAJES;
+  if (!YAJES || !YAJES.ui) return;
+  var ui = YAJES.ui;
+  var t = ui.t, esc = ui.esc, num = ui.num;
+  var queries = {}, setters = {};
+
+  function fold(text) {
+    return String(text || "").toLowerCase()
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").trim();
+  }
+  function matches(id, text) {
+    var q = fold(queries[id]);
+    if (!q) return true;
+    var hay = fold(text);
+    return hay.indexOf(q) >= 0 || (/\d/.test(q) && hay.replace(/\D/g, "").indexOf(q.replace(/\D/g, "")) >= 0 && q.replace(/\D/g, "").length > 0);
+  }
+  function toolbar(id, options) {
+    var o = options || {}, total = o.total || 0;
+    if (total < 2) return "";
+    // A search kept from before the redraw: show "no match" once the rows are on screen.
+    if (queries[id]) setTimeout(function () { filter(id); }, 0);
+    var search = total >= (o.searchFrom || 6)
+      ? '<label class="pk-search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+        '<input type="search" dir="auto" autocomplete="off" data-pk-search="' + esc(id) + '" value="' + esc(queries[id] || "") + '" placeholder="' + esc(o.placeholder || t("pk.search")) + '" aria-label="' + esc(o.placeholder || t("pk.search")) + '"></label>'
+      : "";
+    var count = o.selected === undefined ? "" : '<span class="pk-count" aria-live="polite">' + esc(t("pk.count", { selected: num(o.selected), total: num(total) })) + "</span>";
+    return '<div class="pk-bar" data-pk="' + esc(id) + '">' + search +
+      '<span class="pk-bar-actions"><button type="button" class="button ghost small" data-pk-all="' + esc(id) + '" data-pk-on="1">' + esc(t("pk.selectAll")) + "</button>" +
+      '<button type="button" class="button ghost small" data-pk-all="' + esc(id) + '" data-pk-on="0"' + (o.selected === 0 ? " disabled" : "") + ">" + esc(t("pk.clear")) + "</button></span>" + count +
+      '<p class="pk-empty" data-pk-empty="' + esc(id) + '" hidden>' + esc(t("pk.noMatch")) + "</p></div>";
+  }
+  function item(id, text, value) {
+    return ' data-pk-item="' + esc(id) + '" data-pk-text="' + esc(text || "") + '" data-pk-value="' + esc(value) + '"' + (matches(id, text) ? "" : " hidden");
+  }
+  function filter(id) {
+    var shown = 0;
+    document.querySelectorAll("[data-pk-item]").forEach(function (row) {
+      if (row.getAttribute("data-pk-item") !== id) return;
+      var ok = matches(id, row.getAttribute("data-pk-text"));
+      row.hidden = !ok;
+      if (ok) shown++;
+    });
+    document.querySelectorAll("[data-pk-empty]").forEach(function (el) {
+      if (el.getAttribute("data-pk-empty") === id) el.hidden = shown > 0;
+    });
+  }
+  document.addEventListener("input", function (event) {
+    var input = event.target;
+    if (!input || !input.hasAttribute || !input.hasAttribute("data-pk-search")) return;
+    event.stopPropagation();
+    var id = input.getAttribute("data-pk-search");
+    queries[id] = input.value;
+    filter(id);
+  }, true);
+  document.addEventListener("click", function (event) {
+    var button = event.target && event.target.closest && event.target.closest("[data-pk-all]");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var id = button.getAttribute("data-pk-all"), on = button.getAttribute("data-pk-on") === "1";
+    var values = [];
+    document.querySelectorAll("[data-pk-item]").forEach(function (row) {
+      if (row.getAttribute("data-pk-item") === id && !row.hidden) values.push(row.getAttribute("data-pk-value"));
+    });
+    if (typeof setters[id] === "function" && values.length) setters[id](values, on);
+    // Keep keyboard focus on the same button after the page redraws.
+    setTimeout(function () {
+      var again = document.querySelector('[data-pk-all="' + id + '"][data-pk-on="' + (on ? "1" : "0") + '"]');
+      if (again && !again.disabled) again.focus();
+    }, 0);
+  }, true);
+
+  // "No match" empty states: one Clear search button that empties the page's own search box (its input handler redraws).
+  // Shown only while that box has text (a "no match" caused by a filter, not the search, gets no dead button).
+  function clearSearchButton(inputId) {
+    var input = document.getElementById(inputId);
+    if (!input || !String(input.value || "").trim()) return "";
+    return '<button type="button" class="button secondary small" data-clear-search="' + esc(inputId) + '">' + esc(t("pk.clearSearch")) + "</button>";
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target && event.target.closest && event.target.closest("[data-clear-search]");
+    if (!button) return;
+    var input = document.getElementById(button.getAttribute("data-clear-search"));
+    if (!input) return;
+    event.preventDefault();
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    var again = document.getElementById(button.getAttribute("data-clear-search"));
+    if (again) again.focus();
+  });
+
+  // ---- Searchable dropdown ----------------------------------------------------------------------------------------
+  var combo = null;
+  function wants(select) {
+    if (!select || select.tagName !== "SELECT" || select.multiple || select.size > 1 || select.disabled || select.hasAttribute("data-native")) return false;
+    var n = select.options.length;
+    return select.hasAttribute("data-pk-combo") ? n >= 5 : n >= 12;
+  }
+  function closeCombo(focusSelect) {
+    if (!combo) return;
+    var c = combo; combo = null;
+    if (c.closeLayer) c.closeLayer("replace");
+    if (c.panel.parentNode) c.panel.parentNode.removeChild(c.panel);
+    c.select.setAttribute("aria-expanded", "false");
+    window.removeEventListener("resize", c.place);
+    document.removeEventListener("scroll", c.onScroll, true);
+    if (focusSelect) try { c.select.focus(); } catch (e) { }
+  }
+  function openCombo(select) {
+    closeCombo(false);
+    var panel = document.createElement("div");
+    panel.className = "pk-combo";
+    panel.setAttribute("dir", document.documentElement.dir || "rtl");
+    var label = select.getAttribute("aria-label") || (select.closest("label") && select.closest("label").textContent.trim()) || t("pk.search");
+    panel.innerHTML = '<input type="search" class="pk-combo-search" dir="auto" autocomplete="off" placeholder="' + esc(t("pk.search")) + '" aria-label="' + esc(t("pk.search") + " · " + label.slice(0, 60)) + '" role="combobox" aria-expanded="true" aria-autocomplete="list">' +
+      '<div class="pk-combo-list" role="listbox"></div><p class="pk-combo-empty" hidden>' + esc(t("pk.noMatch")) + "</p>";
+    document.body.appendChild(panel);
+    var search = panel.querySelector(".pk-combo-search"), list = panel.querySelector(".pk-combo-list"), empty = panel.querySelector(".pk-combo-empty");
+    var rows = [], active = -1;
+    function draw() {
+      var q = fold(search.value), html = "", lastGroup = null, index = 0;
+      rows = [];
+      Array.prototype.forEach.call(select.options, function (option, i) {
+        if (option.hidden) return;
+        var text = option.textContent;
+        if (q && fold(text).indexOf(q) < 0 && fold(option.value).indexOf(q) < 0) return;
+        var group = option.parentNode && option.parentNode.tagName === "OPTGROUP" ? option.parentNode.label : null;
+        if (group !== lastGroup && group) html += '<div class="pk-combo-group" role="presentation">' + esc(group) + "</div>";
+        lastGroup = group;
+        rows.push(i);
+        html += '<div class="pk-combo-option' + (option.disabled ? " is-disabled" : "") + (i === select.selectedIndex ? " is-selected" : "") + '" role="option" id="pk-opt-' + index + '" data-index="' + i + '" aria-selected="' + (i === select.selectedIndex) + '"' + (option.disabled ? ' aria-disabled="true"' : "") + ">" + esc(text) + "</div>";
+        index++;
+      });
+      list.innerHTML = html;
+      empty.hidden = rows.length > 0;
+      active = Math.max(0, rows.indexOf(select.selectedIndex));
+      mark();
+    }
+    function mark() {
+      var nodes = list.querySelectorAll(".pk-combo-option");
+      nodes.forEach(function (node, i) { node.classList.toggle("is-active", i === active); });
+      if (nodes[active]) { search.setAttribute("aria-activedescendant", nodes[active].id); nodes[active].scrollIntoView({ block: "nearest" }); }
+    }
+    function choose(index) {
+      var option = select.options[index];
+      if (!option || option.disabled) return;
+      var changed = select.selectedIndex !== index;
+      select.selectedIndex = index;
+      closeCombo(true);
+      if (changed) {
+        select.dispatchEvent(new Event("input", { bubbles: true }));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    function place() {
+      var r = select.getBoundingClientRect(), width = Math.max(r.width, 240), maxH = 320;
+      panel.style.width = width + "px";
+      var rtl = (document.documentElement.dir || "rtl") === "rtl";
+      var left = rtl ? r.right - width : r.left;
+      panel.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + "px";
+      var below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+      var up = below < 220 && above > below;
+      var h = Math.min(maxH, up ? above : below);
+      panel.style.maxHeight = h + "px";
+      panel.style.top = (up ? r.top - Math.min(panel.offsetHeight, h) - 4 : r.bottom + 4) + "px";
+    }
+    search.addEventListener("input", function () { draw(); place(); });
+    search.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!rows.length) return;
+        active = (active + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+        mark();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (rows[active] !== undefined) choose(rows[active]);
+      } else if (event.key === "Tab") {
+        closeCombo(false);
+      }
+    });
+    list.addEventListener("mousedown", function (event) { event.preventDefault(); });
+    list.addEventListener("click", function (event) {
+      var node = event.target.closest(".pk-combo-option");
+      if (node) choose(Number(node.getAttribute("data-index")));
+    });
+    var onScroll = function (event) { if (!panel.contains(event.target)) closeCombo(false); };
+    combo = { select: select, panel: panel, place: place, onScroll: onScroll };
+    combo.closeLayer = ui.layer ? ui.layer(panel, { trigger: select, focusBefore: select, onClose: function (reason) { if (combo && combo.panel === panel && reason !== "replace") { combo.closeLayer = null; closeCombo(false); } } }) : null;
+    select.setAttribute("aria-expanded", "true");
+    draw();
+    place();
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", onScroll, true);
+    search.focus();
+  }
+  document.addEventListener("mousedown", function (event) {
+    var select = event.target && event.target.closest && event.target.closest("select");
+    if (!wants(select) || event.button !== 0) return;
+    event.preventDefault();
+    if (combo && combo.select === select) { closeCombo(true); return; }
+    select.focus();
+    openCombo(select);
+  }, true);
+  document.addEventListener("keydown", function (event) {
+    var select = event.target;
+    if (!wants(select)) return;
+    if (event.key === "Enter" || event.key === " " || event.key === "F4" || (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp"))) {
+      event.preventDefault();
+      openCombo(select);
+    }
+  }, true);
+
+  YAJES.pickers = {
+    toolbar: toolbar,
+    item: item,
+    register: function (id, setMany) { setters[id] = setMany; },
+    query: function (id) { return queries[id] || ""; },
+    clearSearchButton: clearSearchButton,
+    open: openCombo
   };
 })();

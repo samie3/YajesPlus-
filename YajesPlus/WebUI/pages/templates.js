@@ -360,7 +360,7 @@
       return '<div class="notice warning">' + icon("alert") + "<span>" + esc(state.error) + "</span></div>";
     }
     if (!state.loaded) {
-      return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("templates.loading")) + "</p></div></div>";
+      return ui.skeleton(5, { label: t("templates.loading") });
     }
     var items = filteredItems();
     if (!items.length) {
@@ -368,7 +368,7 @@
         return '<div class="card">' + ui.emptyState("message", t("templates.empty"), t("templates.emptyBody"),
           '<button class="button primary" data-action="templates-new">' + icon("plus") + esc(t("templates.new")) + "</button>") + "</div>";
       }
-      return '<div class="card">' + ui.emptyState("search", t("templates.noMatch"), t("templates.noMatchBody"), "") + "</div>";
+      return '<div class="card">' + ui.emptyState("search", t("templates.noMatch"), t("templates.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("tpl-search") : "")) + "</div>";
     }
     return '<div class="tpl-grid">' + items.map(cardHtml).join("") + "</div>";
   }

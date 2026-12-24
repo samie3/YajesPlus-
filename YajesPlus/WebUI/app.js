@@ -1212,6 +1212,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   // 1.0.26: until the app has sent its first state, Home, Contacts and Campaigns show a loading placeholder
   // instead of zeros that look like an empty workspace.
+  // 1.0.28: the loading placeholder a page shows inside itself while its first data is on the way (pages/*.js):
+  // skeleton(rows, { card: false, label }) - grey bars shaped like the rows to come, announced as "Loading".
+  function skeleton(rows, options) {
+    const o = options || {};
+    const bars = Array.from({ length: Math.max(1, rows || 4) }, (x, i) => `<div class="skeleton${i === 0 ? " tall" : ""}"></div>`).join("");
+    return `<div class="${o.card === false ? "" : "card "}ds-loading" role="status" aria-busy="true"><span class="sr-only">${esc(o.label || t("ux26.loading"))}</span>${bars}</div>`;
+  }
+
   function loadingPage(titleKey) {
     const rows = Array.from({ length: 6 }, () => '<div class="skeleton"></div>').join("");
     return `<section class="page-loading" aria-busy="true" aria-live="polite"><h1 class="page-title">${esc(t(titleKey))}</h1><p class="sr-only">${esc(t("ux26.loading"))}</p><div class="card skeleton-rows">${rows}</div></section>`;
@@ -1299,7 +1307,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </button>`;
       }).join("")
       : !reportsCampaignsLoaded
-        ? `<div class="hm-empty">${esc(t("reports.loading"))}</div>`
+        ? skeleton(3, { card: false, label: t("reports.loading") })
         : `<div class="ov-empty"><span class="ov-empty-icon">${icon("campaigns")}</span>
           <div class="ov-empty-copy"><strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ov20.campaigns.emptyReady", { count: num(contacts || groups) }) : t("home.campaigns.empty"))}</p></div>
           ${contacts || groups ? `<button type="button" class="button secondary small" data-route="campaigns">${icon("play")}${esc(t("ov20.campaigns.start"))}</button>` : ""}</div>`;
@@ -1659,7 +1667,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               </div>
             </div>
             <div class="cmp-template">
-              <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
+              <select class="select" id="template-select" data-pk-combo aria-label="${esc(t("composer.templates"))}">
                 <option value="">${esc(t("compose3.templatePick"))}</option>${options}
               </select>
               <button type="button" class="icon-button" data-action="delete-template" title="${esc(t("compose3.deleteTemplate"))}" aria-label="${esc(t("compose3.deleteTemplate"))}">${icon("trash")}</button>
@@ -2309,7 +2317,7 @@ ${parts.editor}${parts.side}
     const isGroups = audience === "groups";
     const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}${tip(t("launch.subtitle"))}</h2></div></div>`;
     if (launch.loading || (!launch.info && !launch.failed)) {
-      return head + `<div class="card-body"><div class="empty-inline">${esc(t("launch.loading"))}</div></div>`;
+      return head + `<div class="card-body">${skeleton(3, { card: false, label: t("launch.loading") })}</div>`;
     }
     if (launch.failed) {
       return head + `<div class="card-body"><div class="notice warning">${icon("alert")}<span>${esc(t("launch.loadFailed"))}</span></div><button type="button" class="button secondary small mt-12" data-action="launch-reload">${icon("refresh")}${esc(t("common.retry"))}</button></div>`;
@@ -2324,7 +2332,10 @@ ${parts.editor}${parts.side}
     } else if (info.multiAccount) {
       // 1.0.23: every sender with its live status, number and what it may still send today.
       const live = window.YAJES.accounts;
-      from = `<div class="launch-accounts p0-senders" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}${live ? live.statusHtml(live.find(item.id || item.sessionId) || item) : ""}</label>`).join("")}</div>${accounts.length > 1 ? `<div class="p0-note">${esc(t("acc.skipNote"))}</div>` : ""}`;
+      // 1.0.28: search (6+ numbers) and Select all / Clear above the list (shared pickers in audience-picker.js).
+      const pk = window.YAJES.pickers;
+      registerLaunchPicker();
+      from = `${pk ? pk.toolbar("launch-accounts", { total: accounts.length, selected: selectedCount }) : ""}<div class="launch-accounts p0-senders" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"${pk ? pk.item("launch-accounts", [item.name, item.phone, item.number].filter(Boolean).join(" "), item.sessionId) : ""}><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}${live ? live.statusHtml(live.find(item.id || item.sessionId) || item) : ""}</label>`).join("")}</div>${accounts.length > 1 ? `<div class="p0-note">${esc(t("acc.skipNote"))}</div>` : ""}`;
     } else {
       const primary = accounts.find((item) => item.primary) || accounts[0];
       from = `<div class="audience-row"><span>${esc(t("launch.sendsFrom"))}</span><strong dir="auto">${esc(primary.name || t("launch.unnamedAccount"))}</strong></div>`;
@@ -2429,6 +2440,16 @@ ${parts.editor}${parts.side}
       launch.busy = false;
       renderLaunchPanel();
       errorToast(error);
+    });
+  }
+
+  // Select all / Clear on the senders list: one state change, one redraw.
+  function registerLaunchPicker() {
+    if (!window.YAJES.pickers) return;
+    window.YAJES.pickers.register("launch-accounts", (values, on) => {
+      if (!launch.selected) launch.selected = new Set();
+      values.forEach((id) => { if (on) launch.selected.add(id); else launch.selected.delete(id); });
+      renderLaunchPanel();
     });
   }
 
@@ -2680,7 +2701,7 @@ ${parts.editor}${parts.side}
       </div>`;
     }).join("");
     const body = loadingAccounts && !list.length
-      ? `<div class="card pad muted">${esc(t("common.loading"))}</div>`
+      ? skeleton(3)
       : list.length
         ? `<div class="account-list">${rows}</div>`
         : `<div class="card">${emptyState("accounts", t("accounts.empty"), t("accounts.emptyBody"), `<button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>`)}</div>`;
@@ -2747,7 +2768,7 @@ ${parts.editor}${parts.side}
   function contactCsvResults() {
     const filtered = contactCsvFiltered();
     if (!filtered.length) {
-      return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), "")}</div>`;
+      return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), window.YAJES.pickers ? window.YAJES.pickers.clearSearchButton("contact-csv-search") : "")}</div>`;
     }
     const pages = Math.max(1, Math.ceil(filtered.length / CONTACT_CSV_PAGE_SIZE));
     const page = Math.min(Math.max(0, contactCsvState.page), pages - 1);
@@ -3189,7 +3210,7 @@ ${parts.editor}${parts.side}
     loadBlockList();
     const count = blockList ? blockList.length : 0;
     const body = blockList === null
-      ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+      ? skeleton(3, { card: false, label: t("reports.loading") })
       : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
         <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
     return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
@@ -3578,9 +3599,9 @@ ${parts.editor}${parts.side}
   // ----- UX 2.0: Control center (Settings › Control center, and the health chips on Accounts) -----
   // One screen for accounts, safety and setup. Everything shown comes from the app: the connection the app already
   // tracks (WaReadiness, through state.connection), list-accounts, warm-up.accounts (which account windows are open),
-  // warm-up.state, safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
+  // safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
   // saved key) as on its own tab, so nothing is saved twice or in a new place.
-  const cc = { loading: false, loaded: false, at: 0, safety: null, warm: null, open: null, busy: false };
+  const cc = { loading: false, loaded: false, at: 0, safety: null, open: null, busy: false };
 
   function ccShown() {
     return route === "accounts" || (route === "settings" && settingsTab === "overview");
@@ -3602,14 +3623,12 @@ ${parts.editor}${parts.side}
     const wantSafety = route === "settings";
     Promise.all([
       wantSafety ? quiet(bridge.send("safety.state", {}, 15000)) : Promise.resolve(cc.safety),
-      wantSafety ? quiet(bridge.send("warm-up.state", { isGroup: false }, 15000)) : Promise.resolve(cc.warm),
       quiet(bridge.send("warm-up.accounts", {}, 15000))
     ]).then((results) => {
       if (results[0]) cc.safety = results[0];
-      if (results[1]) cc.warm = results[1];
-      if (results[2] && Array.isArray(results[2].accounts)) {
+      if (results[1] && Array.isArray(results[1].accounts)) {
         cc.open = {};
-        results[2].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
+        results[1].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
       }
       cc.loaded = true;
       cc.at = Date.now();
@@ -3645,46 +3664,11 @@ ${parts.editor}${parts.side}
     return chips.join("");
   }
 
-  function ccAccountLetter(name) {
-    // Skip the Arabic article so "المبيعات" shows م, not ا.
-    return (Array.from(String(name || "").trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?").toUpperCase();
-  }
-
-  function ccAccountsCard() {
-    const list = accountsCache || [];
-    const key = connectionKey();
-    const connected = key === "connected";
-    const shown = list.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)).slice(0, 4);
-    const rows = shown.map((account) => {
-      const name = account.name || account.sessionName || "—";
-      return `<div class="cc-account">
-        <span class="account-avatar">${esc(ccAccountLetter(name))}</span>
-        <span class="cc-account-copy"><strong><span class="truncate" dir="auto">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>
-          <span class="cc-chips">${ccAccountChips(account)}</span></span>
-        <button type="button" class="button ghost small" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}${esc(t("cc.accounts.openBtn"))}</button>
-      </div>`;
-    }).join("");
-    const more = list.length > shown.length ? `<div class="cc-more">${esc(t("cc.accounts.more", { count: num(list.length - shown.length) }))}</div>` : "";
-    const body = accountsCache === null
-      ? `<div class="empty-inline">${esc(t("common.loading"))}</div>`
-      : list.length
-        ? `<div class="cc-accounts">${rows}</div>${more}`
-        : `<div class="cc-empty">${icon("device")}<div><strong>${esc(t("cc.accounts.empty"))}</strong><small>${esc(t("cc.accounts.emptyBody"))}</small></div></div>`;
-    const count = list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) });
-    const headChip = !list.length ? "" : ccChip(connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "muted", "", count);
-    const connect = connected ? "" : `<button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
-    return `<section class="card cc-card" aria-labelledby="cc-accounts-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("device")}</span><h2 id="cc-accounts-title">${esc(t("cc.accounts.title"))}</h2>${headChip}</header>
-      ${body}
-      <footer class="cc-card-foot">${connect}<button type="button" class="button ghost small" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="accounts">${esc(t("cc.accounts.manage"))}</button></footer>
-    </section>`;
-  }
-
   function ccSafetyCard() {
     const adv = state.advanced || {};
     const s = cc.safety;
     const pace = state.campaign.pace;
-    let status = `<div class="empty-inline">${esc(t(cc.loaded ? "cc.safety.unavailable" : "common.loading"))}</div>`;
+    let status = cc.loaded ? `<div class="empty-inline">${esc(t("cc.safety.unavailable"))}</div>` : skeleton(2, { card: false });
     if (s) {
       const paused = s.paused === true;
       const cap = Math.max(1, Number(s.dailyCap) || 80);
@@ -3753,30 +3737,6 @@ ${parts.editor}${parts.side}
     </section>`;
   }
 
-  function ccWarmCard() {
-    const w = cc.warm;
-    const list = accountsCache || [];
-    const openCount = cc.open ? Object.keys(cc.open).filter((id) => cc.open[id]).length : 0;
-    let chip = "";
-    let line = t(cc.loaded ? "cc.warm.idle" : "common.loading");
-    if (w) {
-      const active = !!(w.running || w.starting);
-      const sent = num(Number(w.sent) || 0);
-      if (active && w.paused) { chip = ccChip("warning", "pause", t("cc.warm.pausedChip")); line = t("cc.warm.paused", { sent }); }
-      else if (active) { chip = ccChip("success", "flame", t("cc.warm.runningChip")); line = t("cc.warm.running", { sent }); }
-      else { chip = ccChip("muted", "", t("cc.warm.idleChip")); line = t("cc.warm.idle"); }
-    }
-    const opened = cc.open && list.length ? `<small class="cc-line">${esc(t("cc.warm.openCount", { open: num(openCount), total: num(list.length) }))}</small>` : "";
-    const needTwo = accountsCache !== null && list.length < 2 ? `<div class="notice mt-8">${icon("info")}<span>${esc(t("cc.warm.needTwo"))}</span></div>` : "";
-    return `<section class="card cc-card" aria-labelledby="cc-warm-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("flame")}</span><h2 id="cc-warm-title">${esc(t("cc.warm.title"))}</h2>${chip}</header>
-      <p class="cc-text">${esc(t("cc.warm.body"))}</p>
-      <div class="cc-line-row"><strong>${esc(line)}</strong>${opened}</div>
-      ${needTwo}
-      <footer class="cc-card-foot"><button type="button" class="button secondary small" data-route="warm-up">${icon("flame")}${esc(t("cc.warm.accounts"))}</button><button type="button" class="button ghost small" data-route="group-warm-up">${icon("group")}${esc(t("cc.warm.groups"))}</button></footer>
-    </section>`;
-  }
-
   function ccWorkspaceCard() {
     const dark = prefs.theme === "dark";
     const info = updateInfo;
@@ -3793,20 +3753,6 @@ ${parts.editor}${parts.side}
       <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
       <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
       <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
-    </section>`;
-  }
-
-  function ccAllSettingsCard() {
-    const items = [
-      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
-      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
-      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
-      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
-      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
-    ];
-    return `<section class="card cc-card" aria-labelledby="cc-all-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
-      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
     </section>`;
   }
 
@@ -3937,7 +3883,7 @@ ${parts.editor}${parts.side}
         ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
         : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
       const campaignsBody = !reportsCampaignsLoaded
-        ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+        ? skeleton(3, { card: false, label: t("reports.loading") })
         : reportsCampaigns.length
           ? `<div class="account-list">${reportsCampaigns.map(reportCampaignRow).join("")}</div>`
           : `<div class="empty-inline">${esc(t("reports.campaignsEmpty"))}</div>`;
@@ -6021,7 +5967,7 @@ ${parts.editor}${parts.side}
   window.YAJES.ui = {
     errorToast: errorToast,
     plainError: plainError,
-    t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    t, esc, icon, tip, header, emptyState, skeleton, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
     // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).
     attachmentCard: (item, options) => attachmentCardHtml(item, options), fileSize: (bytes) => fileSize(bytes),

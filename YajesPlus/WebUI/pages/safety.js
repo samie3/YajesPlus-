@@ -152,6 +152,11 @@
   // UX 2.0: one status hero with the one action that matters (pause / resume), limits and today's meter side by side,
   // then the history. Same ids, actions and bridge calls as before.
   function page() {
+    // 1.0.28: no made-up "running / 80 a day" before the app answers; a placeholder until the real state is in.
+    if (!state.snapshot) {
+      return '<div class="page">' + header("safety.title", "safety.subtitle", '<button class="button ghost" data-route="tools">' + icon("arrow") + esc(t("common.allTools")) + "</button>") +
+        window.YAJES.ui.skeleton(6) + "</div>";
+    }
     const snapshot = state.snapshot || {};
     const paused = snapshot.paused === true;
     const recent = snapshot.recent || [];

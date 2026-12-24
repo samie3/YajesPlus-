@@ -13,6 +13,12 @@
     if (content) content.focus();
   });
   YAJES.i18n.add("en", {
+    "pk.search": "Search…",
+    "pk.selectAll": "Select all",
+    "pk.clear": "Clear",
+    "pk.count": "{selected} of {total} selected",
+    "pk.noMatch": "Nothing matches the search.",
+    "pk.clearSearch": "Clear search",
     "la.toggle": "Keep it up to date: refresh every day and add new leads to my contacts",
     "la.hint": "Runs this search once a day (while this PC is on) and adds businesses with a phone number to your contacts. Numbers you already have are not added twice and saved names are kept.",
     "la.list": "Also add them to this list",
@@ -29,6 +35,12 @@
     "ux26.skip": "Skip to content"
   });
   YAJES.i18n.add("ar", {
+    "pk.search": "ابحث…",
+    "pk.selectAll": "تحديد الكل",
+    "pk.clear": "مسح التحديد",
+    "pk.count": "تم تحديد {selected} من {total}",
+    "pk.noMatch": "لا توجد نتيجة مطابقة للبحث.",
+    "pk.clearSearch": "مسح البحث",
     "la.toggle": "أبقِه محدّثًا: حدّث يوميًا وأضف النتائج الجديدة إلى جهات الاتصال",
     "la.hint": "يشغّل هذا البحث مرة يوميًا (ما دام الجهاز يعمل) ويضيف الأنشطة التي لها رقم هاتف إلى جهات الاتصال. الأرقام الموجودة لا تُضاف مرتين وتبقى الأسماء المحفوظة كما هي.",
     "la.list": "وأضفها أيضًا إلى هذه القائمة",

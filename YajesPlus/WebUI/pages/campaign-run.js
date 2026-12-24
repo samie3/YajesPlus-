@@ -481,7 +481,7 @@
   function renderRun() {
     if (!run.loaded) {
       loadRun();
-      return '<div class="page" data-page="campaign-run"><div class="empty-inline">' + esc(t("results.loading")) + "</div></div>";
+      return '<div class="page" data-page="campaign-run">' + ui.skeleton(6, { label: t("results.loading") }) + "</div>";
     }
     var info = run.info || {};
     if (!info.active) {
@@ -605,7 +605,7 @@
   function reportListHtml() {
     if (!results.loaded) {
       loadResults(false);
-      return '<div class="card"><div class="empty-inline">' + esc(t("results.loading")) + "</div></div>";
+      return ui.skeleton(5, { label: t("results.loading") });
     }
     if (results.failed) {
       return '<div class="card"><div class="card-body cr-pad"><div class="notice warning">' + icon("alert") + "<span>" + esc(t("results.loadFailed")) + '</span></div><button type="button" class="button secondary small mt-12" data-action="results-reload">' + icon("refresh") + esc(t("common.retry")) + "</button></div></div>";
@@ -665,7 +665,7 @@
   function reportDetailHtml() {
     var report = results.report;
     if (!report) {
-      return '<div class="page" data-page="campaign-results"><div class="card"><div class="empty-inline">' + esc(t("results.loading")) + "</div></div></div>";
+      return '<div class="page" data-page="campaign-results">' + ui.skeleton(6, { label: t("results.loading") }) + "</div>";
     }
     var counts = countRows(report.rows || []);
     var templates = (report.templates || []).map(function (tpl) {
