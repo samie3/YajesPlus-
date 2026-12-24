@@ -1,0 +1,18 @@
+{
+  "_note": "1.0.28 Web UI speed budget for tools/webui-check/perf.py (CI, step 'Web UI check'). Medians of the cold starts at 1366x768 with the mocked bridge. Deliberately generous: baseline v1.0.27 was AR 1,640,000 bytes / 65 files / ready 320 ms in the sandbox; CI runners are slower and noisy. Tighten after the 1.0.28 perf work lands.",
+  "startup": {
+    "bytes": 2200000,
+    "js_bytes": 1450000,
+    "css_bytes": 420000,
+    "font_bytes": 300000,
+    "files": 90,
+    "fcp_ms": 4000,
+    "ready_ms": 5000,
+    "longtask_total_ms": 2500,
+    "dom_nodes": 1500
+  },
+  "route": {
+    "drawn_ms": 4000,
+    "extra_bytes": 400000
+  }
+}

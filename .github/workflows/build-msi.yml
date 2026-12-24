@@ -163,7 +163,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($_.Name)" }
           }
 
-      - name: Web UI check (Arabic + English at 1280x720 and 1920x1080; errors, raw keys, mojibake, overflow, side bar, merged tools)
+      - name: Web UI check (Arabic + English at 1280x720 and 1920x1080; errors, raw keys, mojibake, overflow, side bar, merged tools, speed budget)
         run: |
           python -m pip install --disable-pip-version-check -q playwright==1.66.1
           if ($LASTEXITCODE -ne 0) { throw "pip install playwright failed ($LASTEXITCODE)" }
@@ -176,6 +176,12 @@ jobs:
           if ($code -ne 0) { throw "Web UI check failed ($code)" }
           python tools\webui-check\flows.py --lang=ar,en; if ($LASTEXITCODE -ne 0) { throw "Web UI flows failed ($LASTEXITCODE)" }
           python tools\webui-check\saved-numbers-check.py (Join-Path $env:RUNNER_TEMP 'saved-numbers-check'); if ($LASTEXITCODE -ne 0) { throw "Saved numbers table check failed ($LASTEXITCODE)" }
+          # 1.0.28: speed budget (start-up bytes / files / time, every route's first open); generous on purpose, see docs/AUDIT-1.0.28.md.
+          $perf = Join-Path $env:RUNNER_TEMP 'webui-perf'
+          python tools\webui-check\perf.py $perf --runs=3 --routes --budget=tools\webui-check\perf-budget.json | Out-Null
+          $perfCode = $LASTEXITCODE
+          if (Test-Path (Join-Path $perf 'perf.md')) { "### Web UI speed (mocked bridge, 1366x768)`n" + (Get-Content (Join-Path $perf 'perf.md') -Raw -Encoding UTF8) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($perfCode -ne 0) { Get-Content (Join-Path $perf 'perf.md') -Encoding UTF8 | Select-String 'PROBLEM'; throw "Web UI speed budget failed ($perfCode)" }
 
       - name: Verify build output
         run: |
