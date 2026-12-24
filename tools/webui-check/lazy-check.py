@@ -3,7 +3,8 @@
 nothing is lost because of it. Usage: python tools/webui-check/lazy-check.py [--chrome]
 Checks (Arabic + English): the three files are not loaded at start; Maps and campaign-run progress that arrives before
 they load is handed to them once in (in order); #leads, #campaign-run and #campaign-results open from a cold start;
-the Contacts chips still get the Maps leads count; search fields answer after typing; no page or console errors."""
+the Contacts chips still get the Maps leads count; the long Contacts list draws the rows on screen at any scroll
+position and redraws in blocks (not every frame); search fields answer after typing; no page or console errors."""
 import asyncio, json, os, sys
 sys.stdout.reconfigure(encoding="utf-8")
 from playwright.async_api import async_playwright
@@ -71,10 +72,28 @@ async def run(browser, lang):
     stat = await page.evaluate("() => window.YAJES.leadsStats && window.YAJES.leadsStats.places")
     check(p + "contacts: Maps leads count is published for the chips", stat == 215, stat)
     # 5) Searches answer after typing (debounced, not dropped).
+    # Long list (rows drawn in blocks): whatever the scroll position, the rows on screen are drawn.
+    cover = await page.evaluate("""async () => {
+      const sc = document.getElementById('cg-scroll'); const bad = []; let redraws = 0;
+      const body = document.getElementById('cg-body'); new MutationObserver(() => redraws++).observe(body, { childList: true });
+      for (const top of [0, 37, 400, 1234, 5000, 20000, 50000, 71000, 300]) {
+        sc.scrollTop = top; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const view = sc.getBoundingClientRect(); const head = sc.querySelector('thead').getBoundingClientRect().height;
+        const rows = Array.from(body.querySelectorAll('tr[data-cg-row]')).map((tr) => tr.getBoundingClientRect());
+        if (!rows.length || rows[0].top > view.top + head + 1 || rows[rows.length - 1].bottom < Math.min(view.bottom, view.top + sc.scrollHeight - sc.scrollTop) - 1) bad.push(top);
+      }
+      redraws = 0; sc.scrollTop = 0; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      redraws = 0;
+      for (let i = 1; i <= 10; i++) { sc.scrollTop = i * 20; await new Promise((r) => requestAnimationFrame(r)); }
+      return { bad, redraws };
+    }""")
+    check(p + "contacts: the rows on screen are drawn at every scroll position", not cover["bad"], cover)
+    check(p + "contacts: a short scroll (200 px) redraws the rows at most once", cover["redraws"] <= 1, cover)
+    tall = await page.evaluate("() => document.getElementById('cg-scroll').scrollHeight")
     await page.fill("#contacts-search", "أحمد")
     await page.wait_for_timeout(600)
-    rows = await page.evaluate("() => document.querySelectorAll('#cg-body tr[data-cg-row]').length")
-    check(p + "contacts: search narrows the rows after typing", 0 < rows < 40, rows)
+    rows = await page.evaluate("() => [document.querySelectorAll('#cg-body tr[data-cg-row]').length, document.getElementById('cg-scroll').scrollHeight]")
+    check(p + "contacts: search narrows the rows after typing (2000 -> 250 matches)", rows[0] > 0 and rows[1] < tall / 4, (tall, rows))
     check(p + "contacts: no page or console errors", not errors, errors)
     await ctx.close()
     ctx, page, errors, loaded = await context(browser, lang, "auto-reply", 2500)

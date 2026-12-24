@@ -785,11 +785,12 @@
     bind: function () {
       var search = document.getElementById("tpl-search");
       if (search) {
-        search.oninput = function () {
+        // 1.0.28: the grid redraws once typing pauses.
+        search.oninput = ui.debounce(function () {
           state.query = search.value;
           var grid = document.getElementById("tpl-grid");
           if (grid) grid.innerHTML = gridHtml();
-        };
+        }, 120);
       }
       reload(false);
     },

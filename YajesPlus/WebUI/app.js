@@ -501,7 +501,33 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
     if (next.links && typeof next.links === "object") state.links = next.links;
-    applyPreferences();
+    scheduleStateView();
+  }
+
+  // 1.0.28: the app can send several state updates in a row (contacts sync, campaign start/stop, imports). The data
+  // above is taken at once; the screen is redrawn once per frame for the newest state, and not at all when a full
+  // render() already ran after it (boot, navigation), instead of once per update.
+  let stateViewQueued = false;
+  let renderCount = 0;
+  function scheduleStateView() {
+    if (stateViewQueued) return;
+    stateViewQueued = true;
+    const queuedAt = renderCount;
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      stateViewQueued = false;
+      applyPreferences();
+      if (renderCount !== queuedAt) return;
+      applyStateView();
+    };
+    // A frame when the window is visible; the timer when it is not (minimised windows get no frames).
+    requestAnimationFrame(run);
+    setTimeout(run, 100);
+  }
+
+  function applyStateView() {
     applyStaticText();
     renderChrome();
     const statePage = window.YAJES.toolPages && window.YAJES.toolPages[route];
@@ -947,6 +973,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function render() {
+    renderCount++;
     const resolved = resolveRoute(route);
     if (resolved !== route) {
       route = resolved;
@@ -1575,6 +1602,18 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).join("");
   }
 
+  // 1.0.28: a search box filters once the user pauses typing (ms), not on every key. cancel() drops a pending run.
+  function debounce(fn, ms) {
+    let timer = null;
+    const run = function () {
+      const args = arguments;
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; fn.apply(null, args); }, ms);
+    };
+    run.cancel = () => { clearTimeout(timer); timer = null; };
+    return run;
+  }
+
   function bindContactsSearch() {
     // The Maps leads count on the Audience chips comes from pages/leads.js (loaded on first need, 1.0.28).
     loadPage("leads").then(() => { if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats(); });
@@ -1589,13 +1628,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
-    input.addEventListener("input", () => {
+    input.addEventListener("input", debounce(() => {
       contactsQuery = input.value;
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
       if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
-    });
+    }, 120));
     const sendFilter = document.getElementById("groups-send-filter");
     if (sendFilter) sendFilter.addEventListener("change", () => {
       groupsSendFilter = sendFilter.value;
@@ -5763,22 +5802,30 @@ ${parts.editor}${parts.side}
     if (event.target && event.target.id === "contact-csv-search") {
       contactCsvState.query = event.target.value;
       contactCsvState.page = 0;
-      refreshContactCsvResults();
+      contactCsvSearch();
       return;
     }
     if (event.target && event.target.id === "gm-search") {
       groupMembersState.query = event.target.value;
-      refreshGroupMembersList();
+      groupMembersSearch();
       return;
     }
     if (event.target && event.target.id === "tool-search") {
       toolQuery = event.target.value;
-      const focus = event.target.selectionStart;
-      render();
-      const next = document.getElementById("tool-search");
-      if (next) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+      toolSearch();
     }
   });
+  // 1.0.28: the lists redraw once typing pauses; the query itself is kept on every key.
+  const contactCsvSearch = debounce(() => refreshContactCsvResults(), 120);
+  const groupMembersSearch = debounce(() => refreshGroupMembersList(), 120);
+  const toolSearch = debounce(() => {
+    if (route !== "tools") return;
+    const field = document.getElementById("tool-search");
+    const focus = field && document.activeElement === field ? field.selectionStart : null;
+    render();
+    const next = document.getElementById("tool-search");
+    if (next && focus !== null) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+  }, 150);
 
   document.addEventListener("change", (event) => {
     const target = event.target;
@@ -5815,16 +5862,22 @@ ${parts.editor}${parts.side}
   function normalizePrimaries() {
     content.querySelectorAll("[data-dup-hidden]").forEach((button) => { button.hidden = false; button.removeAttribute("data-dup-hidden"); });
     content.querySelectorAll(".button[data-demoted]").forEach((button) => { button.classList.add("primary"); button.classList.remove("secondary"); button.removeAttribute("data-demoted"); });
-    const visible = (button) => button.offsetParent !== null && !button.closest(".modal");
+    // 1.0.28: every visibility read happens before any write below, so the page is laid out once, not once per button.
+    const all = Array.from(content.querySelectorAll(".button.primary"));
+    const shown = new Map();
+    all.forEach((button) => shown.set(button, button.offsetParent !== null && !button.closest(".modal")));
+    const visible = (button) => shown.has(button) ? shown.get(button) : button.offsetParent !== null && !button.closest(".modal");
     const empties = Array.from(content.querySelectorAll(".empty-state .button.primary")).filter(visible);
     const emptyKeys = empties.map(buttonKey);
+    const duplicates = [];
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
-      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
+      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { duplicates.push(button); shown.set(button, false); }
     });
     // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
     // action: it stays primary and every other primary on the screen becomes secondary.
-    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    const pinned = all.filter((button) => button.hasAttribute("data-keep-primary") && visible(button));
+    const primaries = all.filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    duplicates.forEach((button) => { button.hidden = true; button.setAttribute("data-dup-hidden", ""); });
     if (!pinned.length && primaries.length < 2) return;
     const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
@@ -5911,16 +5964,37 @@ ${parts.editor}${parts.side}
   }
   let primariesQueued = false;
   const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
-  const primariesObserver = new MutationObserver(() => {
+  // 1.0.28: rows a long list draws while it scrolls (table.cp-vt: Contacts, Maps leads) hold no page buttons or
+  // headings, so a change only there gets the number fix on those rows instead of a pass over the whole page.
+  let primariesFull = false;
+  const primariesRows = new Set();
+  const primariesObserver = new MutationObserver((records) => {
+    records.forEach((record) => {
+      if (primariesFull) return;
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      const body = record.type === "childList" && target && target.closest ? target.closest("table.cp-vt > tbody") : null;
+      if (body) primariesRows.add(body);
+      else primariesFull = true;
+    });
     if (primariesQueued) return;
     primariesQueued = true;
     requestAnimationFrame(() => {
       primariesQueued = false;
+      const full = primariesFull;
+      const rows = Array.from(primariesRows);
+      primariesFull = false;
+      primariesRows.clear();
       primariesObserver.disconnect();
-      try { normalizePrimaries(); } catch (_) { }
-      try { iconOnlyButtons(); } catch (_) { }
-      try { textTips(); } catch (_) { }
-      try { ltrNumbers(content); } finally { primariesObserver.observe(content, primariesWatch); }
+      try {
+        if (full) {
+          try { normalizePrimaries(); } catch (_) { }
+          try { iconOnlyButtons(); } catch (_) { }
+          try { textTips(); } catch (_) { }
+          ltrNumbers(content);
+        } else {
+          rows.forEach((body) => { if (body.isConnected) ltrNumbers(body); });
+        }
+      } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
@@ -6092,6 +6166,7 @@ ${parts.editor}${parts.side}
   };
   // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
   window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.debounce = debounce;
   window.YAJES.ui.audienceTabs = audienceTabs;
   window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {

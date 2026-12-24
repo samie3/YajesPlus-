@@ -216,11 +216,12 @@
       ensurePolling();
       const search = document.getElementById("safety-search");
       if (search) {
-        search.addEventListener("input", function () {
+        // 1.0.28: the list redraws once typing pauses.
+        search.addEventListener("input", ui.debounce(function () {
           state.query = search.value;
           const rows = document.getElementById("safety-rows");
           if (rows) rows.innerHTML = recentRows();
-        });
+        }, 120));
       }
     },
     actions: {
