@@ -173,7 +173,7 @@ async function bridgeTests() {
   // 1.0.17 (bridge version 2): every send waits for WhatsApp's acknowledgement.
   wpp = fakeWpp({ onWhatsApp: owner });
   page = newPage(wpp);
-  check("bridge version 3", page.__yajesWa.version === 3, page.__yajesWa.version);
+  check("bridge version 4", page.__yajesWa.version === 4, page.__yajesWa.version);
   await page.__yajesWa.sendText("966559577588", "hi");
   check("text send waits for the server acknowledgement", wpp.sent[0].opts.waitForAck === true, wpp.sent[0].opts);
   const png = "data:image/png;base64,iVBORw0KGgo=";
@@ -201,11 +201,11 @@ async function bridgeTests() {
   page = newPage(fakeWpp({ onWhatsApp: owner }));
   page.__yajesWa = { version: 1, run: () => "started", take: () => null };
   vm.runInContext(bridgeSource, page);
-  check("version 1 bridge is replaced by version 3", page.__yajesWa.version === 3 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
+  check("version 1 bridge is replaced by version 4", page.__yajesWa.version === 4 && typeof page.__yajesWa.sendFile === "function", page.__yajesWa.version);
   page = newPage(fakeWpp({ onWhatsApp: owner }));
   page.__yajesWa = { version: 2, run: () => "started", take: () => null, _results: {} };
   vm.runInContext(bridgeSource, page);
-  check("version 2 bridge is replaced by version 3 (takeAcks)", page.__yajesWa.version === 3 && typeof page.__yajesWa.takeAcks === "function", page.__yajesWa.version);
+  check("version 2 bridge is replaced by version 4 (takeAcks)", page.__yajesWa.version === 4 && typeof page.__yajesWa.takeAcks === "function", page.__yajesWa.version);
 
   // 1.0.19 (bridge version 3): delivered / read ticks, listening only.
   wpp = fakeWpp({ onWhatsApp: owner });
@@ -256,6 +256,54 @@ async function bridgeTests() {
   page = newPage(noTyping);
   r = await page.__yajesWa.sendText("966559577588", "hi", { typingMs: 1000 });
   check("wa-js without typing -> message still sent", r.state === "sent" && r.typed === false, r);
+}
+
+
+// 1.0.27 (bridge version 4): a linked id (@lid) is never a phone number; WhatsApp's own mapping gives the number.
+async function lidTests() {
+  function lidWpp(opts) {
+    const w = fakeWpp({ onWhatsApp: [] });
+    w.whatsapp = {
+      WidFactory: { createWid: (id) => ({ _serialized: id, toString: () => id }) },
+      lidPnCache: opts.cache ? { getPhoneNumber: (wid) => opts.cache[wid._serialized] ? { _serialized: opts.cache[wid._serialized] } : null } : undefined,
+      ContactStore: { get: (wid) => (opts.contacts || {})[typeof wid === "string" ? wid : wid._serialized] || null },
+    };
+    if (opts.entry) w.contact.getPnLidEntry = async (id) => opts.entry[id] || { lid: { _serialized: id } };
+    return w;
+  }
+  let page = newPage(lidWpp({ cache: { "136322379415602@lid": "966553265524@c.us" } }));
+  let r = await page.__yajesWa.lidToPhone("136322379415602@lid");
+  check("lid -> phone from WhatsApp's lid/phone cache", r.state === "phone" && r.phone === "966553265524@c.us" && r.via === "cache", r);
+  r = await page.__yajesWa.lidToPhone("lid:136322379415602");
+  check("app lid key -> same phone", r.state === "phone" && r.phone === "966553265524@c.us", r);
+  page = newPage(lidWpp({ contacts: { "152093432217803@lid": { phoneNumber: { _serialized: "12052495785@c.us" }, name: "", pushname: "Ann" } } }));
+  r = await page.__yajesWa.lidToPhone("152093432217803:12@lid");
+  check("lid with device suffix -> phone from the contact", r.state === "phone" && r.phone === "12052495785@c.us" && r.via === "contact", r);
+  page = newPage(lidWpp({ entry: { "62547659120775@lid": { phoneNumber: { id: "966571251400", server: "c.us", _serialized: "966571251400@c.us" } } } }));
+  r = await page.__yajesWa.lidToPhone("62547659120775@lid");
+  check("lid -> phone from getPnLidEntry", r.state === "phone" && r.phone === "966571251400@c.us" && r.via === "entry", r);
+  page = newPage(lidWpp({}));
+  r = await page.__yajesWa.lidToPhone("252793252249852@lid");
+  check("lid WhatsApp cannot map -> unknown (never its digits as a number)", r.state === "unknown" && !r.phone, r);
+  page = newPage(lidWpp({ cache: { "1@lid": "1@lid" }, contacts: { "22853638463708@lid": { phoneNumber: { _serialized: "22853638463708@lid" } } } }));
+  r = await page.__yajesWa.lidToPhone("22853638463708@lid");
+  check("a mapping that answers another lid is not a phone", r.state === "unknown", r);
+  r = await page.__yajesWa.lidToPhone("966559577588@c.us");
+  check("a phone id is not a lid", r.state === "not_lid", r);
+  r = await page.__yajesWa.lidToPhone("120363000000000000@g.us");
+  check("a group is not a lid", r.state === "not_lid", r);
+  page = newPage(lidWpp({ contacts: { "18524345000130@lid": { name: "Saved Name", verifiedName: "Shop LLC", pushname: "push" } } }));
+  const n = page.__yajesWa.names("18524345000130@lid");
+  check("names kept apart (saved, business, push)", n.saved === "Saved Name" && n.business === "Shop LLC" && n.push === "push", n);
+  page = newPage(null);
+  r = await page.__yajesWa.lidToPhone("168216722694345@lid");
+  check("wa-js not loaded -> unknown", r.state === "unknown", r);
+  const ready = fakeWpp({ onWhatsApp: ["168216722694345"] });
+  page = newPage(ready);
+  r = await page.__yajesWa.check("lid:168216722694345");
+  check("number check never treats a lid key as a phone", r.state === "unknown" && r.why === "not_a_phone", r);
+  r = await page.__yajesWa.sendText("168216722694345@lid", "hi");
+  check("nothing is sent to a lid as if it were a number", r.state === "error" && r.stage === "check" && ready.sent.length === 0, r);
 }
 
 // wa-probe.js: the one look at the page that WaReadiness classifies. Mock documents for each WhatsApp Web state.
@@ -372,6 +420,7 @@ async function fmarkTests() {
 
 (async () => {
   await bridgeTests();
+  await lidTests();
   probeTests();
   await fmarkTests();
   const failed = results.filter((r) => !r.ok);

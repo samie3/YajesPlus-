@@ -92,7 +92,7 @@ internal static class WaReadiness
 {
 	/// <summary>The bridge version this app ships (assets/wa/wa-bridge.js VERSION). 3 since 1.0.19 (delivered / read
 	/// ticks, optional typing).</summary>
-	public const int BridgeVersion = 3;
+	public const int BridgeVersion = 4;
 
 	public static WaStage Classify(WaProbe probe)
 	{

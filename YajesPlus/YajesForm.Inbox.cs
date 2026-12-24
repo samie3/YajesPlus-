@@ -315,6 +315,13 @@ public partial class YajesForm
 		{
 			return "";
 		}
+		// 1.0.27: a linked id ("...@lid", "lid:..."), a group, a channel or a broadcast list is not a phone number. Up to
+		// 1.0.26 everything after "@" was cut off here, so "136322379415602@lid" became "+136322379415602".
+		YajesPlus.Contacts.WaJidKind kind = YajesPlus.Contacts.WaJid.Kind(text);
+		if (kind != YajesPlus.Contacts.WaJidKind.Phone && kind != YajesPlus.Contacts.WaJidKind.Other)
+		{
+			return "";
+		}
 		string normalized = PhoneRules.NormalizeNumber(text);
 		int at = normalized.IndexOf('@');
 		if (at >= 0)
@@ -801,7 +808,7 @@ public partial class YajesForm
 					}
 					await InboxProcessMessageAsync(view, message);
 					processed++;
-					await Task.Yield();
+					await Task.Delay(1);
 				}
 			}
 			InboxPersistState(manual);
@@ -959,7 +966,7 @@ public partial class YajesForm
 			string name = InboxSavedName(number);
 			if (name.Length == 0)
 			{
-				name = await InboxLookupNameAsync(view, number);
+				name = await InboxLookupNameAsync(view, number, chatId);
 			}
 			InboxRecordNumber(number, name, "in");
 		}
@@ -982,7 +989,9 @@ public partial class YajesForm
 		{
 			return;
 		}
-		if (isGroup ? SendGuardIsPaused() : SendGuardIsBlocked(number))
+		// 1.0.27: a chat WhatsApp shows only by its linked id has no phone number for the block list / safety history.
+		bool phoneKnown = !isGroup && !YajesPlus.Contacts.WaJid.IsLid(number);
+		if (isGroup ? SendGuardIsPaused() : phoneKnown ? SendGuardIsBlocked(number) : SendGuardIsPaused())
 		{
 			return;
 		}
@@ -1058,7 +1067,7 @@ public partial class YajesForm
 				{
 					InboxNoteReply(key, true);
 					InboxRecordRecent(key, number, isGroup, body, reply, "voice", "", started);
-					if (!isGroup)
+					if (!isGroup && !YajesPlus.Contacts.WaJid.IsLid(number))
 					{
 						SendGuardRecord(number, InboxSavedName(number));
 					}
@@ -1089,7 +1098,10 @@ public partial class YajesForm
 			InboxNoteReply(isGroup ? chatId : number, ai);
 			if (!isGroup)
 			{
-				SendGuardRecord(number, InboxSavedName(number));
+				if (!YajesPlus.Contacts.WaJid.IsLid(number))
+				{
+					SendGuardRecord(number, InboxSavedName(number));
+				}
 				if (autoSave)
 				{
 					InboxRecordOutgoing(number, "");
@@ -1177,27 +1189,40 @@ public partial class YajesForm
 		return now >= start || now < end;
 	}
 
+	/// <summary>The phone number ("+9665...") of a one-to-one chat. 1.0.27: a chat WhatsApp keeps under a linked id
+	/// ("1363...@lid") is resolved through WhatsApp's own lid -> phone mapping (wa-bridge v4, then the vendor helper);
+	/// when WhatsApp does not say, the answer is the lid key "lid:1363..." (an id, shown as "unknown number"), never the
+	/// lid's digits as a phone number (1.0.26 and older saved "+136322379415602").</summary>
 	private async Task<string> InboxResolveNumberAsync(WebView2 view, string chatId)
 	{
-		string value = chatId ?? "";
-		bool resolved = true;
-		if (value.EndsWith("@lid", StringComparison.OrdinalIgnoreCase))
+		string value = (chatId ?? "").Trim();
+		YajesPlus.Contacts.WaJidKind kind = YajesPlus.Contacts.WaJid.Kind(value);
+		if (kind == YajesPlus.Contacts.WaJidKind.Phone)
 		{
-			lock (inboxLock)
+			return YajesPlus.Contacts.WaJid.Phone(value);
+		}
+		if (kind != YajesPlus.Contacts.WaJidKind.Lid)
+		{
+			return "";
+		}
+		string lidKey = YajesPlus.Contacts.WaJid.LidKey(value);
+		lock (inboxLock)
+		{
+			if (inboxLidCache.TryGetValue(lidKey, out string cached))
 			{
-				if (inboxLidCache.TryGetValue(value, out string cached))
-				{
-					return cached;
-				}
+				return cached;
 			}
-			resolved = false;
+		}
+		string phone = await WaJs.LidToPhoneAsync(view, lidKey);
+		if (phone.Length == 0)
+		{
 			try
 			{
-				string replacement = await WPPHelper.ResolveLidToNumber(view, value);
-				if (!string.IsNullOrWhiteSpace(replacement) && !replacement.EndsWith("@lid", StringComparison.OrdinalIgnoreCase))
+				string replacement = await WPPHelper.ResolveLidToNumber(view, YajesPlus.Contacts.WaJid.LidJid(lidKey));
+				// The vendor helper answers the lid itself (or its digits) when it cannot map it: only a real phone id counts.
+				if (YajesPlus.Contacts.WaJid.Kind(replacement) == YajesPlus.Contacts.WaJidKind.Phone && (replacement ?? "").IndexOf('@') > 0)
 				{
-					value = replacement;
-					resolved = true;
+					phone = YajesPlus.Contacts.WaJid.Phone(replacement);
 				}
 			}
 			catch (Exception ex)
@@ -1205,8 +1230,7 @@ public partial class YajesForm
 				InboxLogError(ex);
 			}
 		}
-		string number = InboxNormalizeNumber(value);
-		if (resolved && number.Length > 0)
+		if (phone.Length > 0)
 		{
 			lock (inboxLock)
 			{
@@ -1214,10 +1238,13 @@ public partial class YajesForm
 				{
 					inboxLidCache.Clear();
 				}
-				inboxLidCache[chatId ?? ""] = number;
+				inboxLidCache[lidKey] = phone;
 			}
+			// A row saved earlier under the lid becomes this number (counts and label kept).
+			InboxMergeLidIntoPhone(lidKey, phone);
+			return phone;
 		}
-		return number;
+		return lidKey;
 	}
 
 	private async Task InboxEnsureOwnNumberAsync(WebView2 view)
@@ -1247,11 +1274,15 @@ public partial class YajesForm
 		return !string.IsNullOrEmpty(inboxOwnNumber) && string.Equals(inboxOwnNumber, number, StringComparison.Ordinal);
 	}
 
-	private async Task<string> InboxLookupNameAsync(WebView2 view, string number)
+	/// <summary>1.0.27: the one name for a chat (saved name, then verified business name, then profile name), asked by
+	/// the chat's own id so a linked id works too. Never WhatsApp's formatted name, which is the phone number for an
+	/// unsaved contact (1.0.26 put "+966 55 326 5524" in the label of a lid row that way).</summary>
+	private async Task<string> InboxLookupNameAsync(WebView2 view, string number, string chatId = "")
 	{
+		string cacheKey = number ?? "";
 		lock (inboxLock)
 		{
-			if (inboxNameCache.TryGetValue(number, out string cached))
+			if (inboxNameCache.TryGetValue(cacheKey, out string cached))
 			{
 				return cached;
 			}
@@ -1264,17 +1295,29 @@ public partial class YajesForm
 		string name = "";
 		try
 		{
-			Task<string> task = WPPHelper.GetContactNameAsync(view, number.TrimStart('+'));
+			string jid = YajesPlus.Contacts.WaJid.Kind(chatId) != YajesPlus.Contacts.WaJidKind.Empty ? chatId
+				: YajesPlus.Contacts.WaJid.IsLid(number) ? YajesPlus.Contacts.WaJid.LidJid(number) : (number ?? "").TrimStart('+') + "@c.us";
+			Task<string> task = WaJs.BestNameAsync(view, jid);
 			Task finished = await Task.WhenAny(task, Task.Delay(2500));
 			if (finished == task && task.Status == TaskStatus.RanToCompletion)
 			{
-				name = (task.Result ?? "").Trim();
+				name = task.Result ?? "";
+			}
+			if (name.Length == 0 && !YajesPlus.Contacts.WaJid.IsLid(number))
+			{
+				Task<string> vendor = WPPHelper.GetContactNameAsync(view, (number ?? "").TrimStart('+'));
+				finished = await Task.WhenAny(vendor, Task.Delay(2500));
+				if (finished == vendor && vendor.Status == TaskStatus.RanToCompletion)
+				{
+					name = YajesPlus.Contacts.WaJid.CleanName(vendor.Result);
+				}
 			}
 		}
 		catch (Exception ex)
 		{
 			InboxLogError(ex);
 		}
+		name = YajesPlus.Contacts.WaJid.CleanName(name);
 		if (name.Length > 120)
 		{
 			name = name.Substring(0, 120);
@@ -1285,7 +1328,7 @@ public partial class YajesForm
 			{
 				inboxNameCache.Clear();
 			}
-			inboxNameCache[number] = name;
+			inboxNameCache[cacheKey] = name;
 		}
 		return name;
 	}

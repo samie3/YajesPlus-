@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.27: WhatsApp id (jid) classification, linked ids (@lid), Saudi numbers and name / label cleanup.
+       Run: dotnet run -c Release (from this folder). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+  </ItemGroup>
+</Project>

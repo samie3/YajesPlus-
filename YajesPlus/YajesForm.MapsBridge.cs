@@ -65,7 +65,11 @@ public partial class YajesForm
 		case "maps-engine-prepare":
 			return PrepareMapsEngine();
 		case "maps-state":
-			return new WebCommandResult { Data = new { state = BuildMapsState() } };
+		{
+			// 1.0.27: read off the window thread (database + files; 1.5 s was seen on the window thread in CI).
+			MapsStore warm = MapsDb;
+			return new WebCommandResult { Async = async () => (object)new { state = await Task.Run(() => BuildMapsState()) } };
+		}
 		case "maps-save-job":
 			return SaveMapsJob(payload);
 		case "maps-delete-job":

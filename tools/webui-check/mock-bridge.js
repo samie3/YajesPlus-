@@ -102,6 +102,21 @@
         if (routes[payload.id]) setTimeout(function () { push({ type: "navigate", route: routes[payload.id] }); }, 10);
         return {};
       }
+      case "inbox.saved": {
+        // 1.0.27: the owner's saved numbers as 1.0.27 serves them after cleaning the 1.0.26 file (linked ids without a
+        // number are "unknown", the rest got their number back from the label), plus a few ordinary rows.
+        var now = Date.now();
+        var rows = window.__MOCK_SAVED || [
+          { number: "+966553265524", unknown: false, lid: "", name: "", label: "", direction: "in", count: 2, inCount: 2, outCount: 0, lastSeen: new Date(now - 6 * 60000).toISOString() },
+          { number: "+12052495785", unknown: false, lid: "", name: "", label: "", direction: "in", count: 2, inCount: 2, outCount: 0, lastSeen: new Date(now - 26 * 3600000).toISOString() },
+          { number: "lid:62547659120775", unknown: true, lid: "62547659120775", name: "", label: "", direction: "in", count: 1, inCount: 1, outCount: 0, lastSeen: new Date(now - 3 * 86400000).toISOString() },
+          { number: "lid:252793252249852", unknown: true, lid: "252793252249852", name: "", label: "مجتمع رف الثقا", direction: "in", count: 3, inCount: 3, outCount: 0, lastSeen: new Date(now - 4 * 86400000).toISOString() },
+          { number: "lid:22853638463708", unknown: true, lid: "22853638463708", name: "أنس النجار TM (أنتيك)", label: "", direction: "in", count: 5, inCount: 5, outCount: 0, lastSeen: new Date(now - 5 * 86400000).toISOString() },
+          { number: "+966571251400", unknown: false, lid: "", name: "عميل", label: "عميل", direction: "both", count: 4, inCount: 3, outCount: 1, lastSeen: new Date(now - 40 * 86400000).toISOString() },
+          { number: "+966501112233", unknown: false, lid: "", name: "Sara", label: "[in-client1]", direction: "out", count: 1, inCount: 0, outCount: 1, lastSeen: new Date(now - 400 * 86400000).toISOString() }
+        ];
+        return { total: rows.length, filtered: rows.length, page: 1, pageSize: 100, pages: 1, counts: { all: rows.length, "in": 6, out: 2 }, numbers: rows };
+      }
       default: return {};
     }
   }

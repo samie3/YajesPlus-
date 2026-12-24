@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
     <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
     <Compile Include="../../../YajesPlus/Contacts/ContactTextParser.cs" Link="src/ContactTextParser.cs" />
     <Compile Include="../../../YajesPlus/RunOnce.cs" Link="src/RunOnce.cs" />

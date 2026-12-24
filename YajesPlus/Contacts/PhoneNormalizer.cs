@@ -219,6 +219,11 @@ public static class PhoneNormalizer
 		{
 			return false;
 		}
+		if (digits.Length >= 14 && WaJid.LooksLikeLidDigits(digits))
+		{
+			// 1.0.27: 14-15 digits that no numbering plan uses are a WhatsApp linked id (@lid), not a phone number.
+			return false;
+		}
 		LengthRule rule;
 		if (TryRule(digits, out rule))
 		{

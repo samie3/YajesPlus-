@@ -380,6 +380,12 @@ public partial class YajesForm
 		{
 			return "";
 		}
+		// 1.0.27: a voter WhatsApp shows only by linked id is "lid:..." (shown as unknown number), not "+<id digits>".
+		string lidKey = YajesPlus.Contacts.WaJid.LidKey(id);
+		if (lidKey.Length > 0)
+		{
+			return lidKey;
+		}
 		string value = id.Trim();
 		int at = value.IndexOf('@');
 		if (at >= 0)

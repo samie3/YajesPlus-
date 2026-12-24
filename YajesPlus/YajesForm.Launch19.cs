@@ -60,6 +60,11 @@ public partial class YajesForm
 		{
 			return true;
 		}
+		// 1.0.27: a linked id kept as "lid:..." or its digits saved as a "+number" (1.0.26 and older) is not a phone number.
+		if (YajesPlus.Contacts.WaJid.IsLid(text) || YajesPlus.Contacts.WaJid.LooksLikeLidDigits(text))
+		{
+			return false;
+		}
 		int digits = PhoneNormalizer.Digits(text).Length;
 		return digits >= PhoneNormalizer.MinDigits && digits <= PhoneNormalizer.MaxDigits;
 	}

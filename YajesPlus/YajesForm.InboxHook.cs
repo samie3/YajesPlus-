@@ -132,34 +132,37 @@ public partial class YajesForm
 			JObject data = JObject.Parse(message.Value<string>("_data") ?? "{}");
 			string chatRaw = data.Value<string>("chatId") ?? "";
 			int at = chatRaw.IndexOf('@');
-			string chatId = at > 0 ? chatRaw.Substring(0, at) : chatRaw;
-			chatId = new string(Array.FindAll(chatId.ToCharArray(), char.IsDigit));
 			string name = data.Value<string>("name") ?? "";
 			bool fromMe = data.Value<bool?>("fromMe") ?? false;
-			if (chatRaw.EndsWith("@c.us", StringComparison.OrdinalIgnoreCase) && chatId.Length >= 6 && chatId.Length <= 15)
+			// 1.0.27: only a phone id (@c.us) is recorded here as a number. msg.notifyName is the SENDER's profile name, so
+			// an outgoing message no longer saves your own name on the other person's row. A chat under a linked id
+			// (@lid) is recorded by the incoming-message path below, which asks WhatsApp for its number first.
+			// Incoming one-to-one messages are recorded once, by the incoming-message path (it honours "save numbers
+			// automatically"); 1.0.26 also recorded them here, so every message counted twice under "Incoming".
+			string chatPhone = YajesPlus.Contacts.WaJid.Phone(chatRaw);
+			if (fromMe && chatPhone.Length > 0 && chatRaw.IndexOf('@') > 0)
 			{
-				InboxRecordNumber(chatId, name, fromMe ? "out" : "in");
+				InboxRecordNumber(chatPhone, "", "out");
 			}
-			if (!fromMe && chatRaw.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase))
+			if (!fromMe && YajesPlus.Contacts.WaJid.Kind(chatRaw) == YajesPlus.Contacts.WaJidKind.Group)
 			{
+				// A group member who wrote: saved with their own profile name and the group as the label (1.0.26 saved
+				// "<group, cut to 14 letters>-in" as the name). A member WhatsApp shows only by linked id is saved once
+				// WhatsApp gives the number, never by the id's digits.
 				string participantRaw = data.Value<string>("participant") ?? "";
-				if (participantRaw.EndsWith("@c.us", StringComparison.OrdinalIgnoreCase))
+				string groupLabel = YajesPlus.Contacts.WaJid.CleanName(data.Value<string>("groupName") ?? "");
+				if (groupLabel.Length > 40)
 				{
-					string participantPart = participantRaw.Split('@')[0];
-					string participantDigits = new string(Array.FindAll(participantPart.ToCharArray(), char.IsDigit));
-					if (participantDigits.Length >= 6 && participantDigits.Length <= 15)
-					{
-						string groupName = (data.Value<string>("groupName") ?? "").Trim();
-						if (groupName.Length == 0)
-						{
-							groupName = "Group";
-						}
-						if (groupName.Length > 14)
-						{
-							groupName = groupName.Substring(0, 14).Trim();
-						}
-						InboxRecordNumber(participantDigits, groupName + "-in", "in");
-					}
+					groupLabel = groupLabel.Substring(0, 40).Trim();
+				}
+				string participantPhone = YajesPlus.Contacts.WaJid.Phone(participantRaw);
+				if (participantPhone.Length > 0 && participantRaw.IndexOf('@') > 0)
+				{
+					InboxRecordNumber(participantPhone, name, "in", groupLabel);
+				}
+				else if (YajesPlus.Contacts.WaJid.IsLid(participantRaw) && view != null && !view.IsDisposed)
+				{
+					_ = InboxRecordLidParticipantAsync(view, participantRaw, name, groupLabel);
 				}
 			}
 			if (fromMe)
@@ -189,6 +192,26 @@ public partial class YajesForm
 		}
 		catch (Exception)
 		{
+		}
+	}
+
+	private async Task InboxRecordLidParticipantAsync(WebView2 view, string participant, string name, string groupLabel)
+	{
+		try
+		{
+			if (!InboxSettingsSnapshot().AutoSave)
+			{
+				return;
+			}
+			string phone = await InboxResolveNumberAsync(view, participant);
+			if (phone.StartsWith("+", StringComparison.Ordinal))
+			{
+				InboxRecordNumber(phone, name, "in", groupLabel);
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("Inbox.Hook", ex);
 		}
 	}
 }

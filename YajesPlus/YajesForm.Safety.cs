@@ -84,6 +84,12 @@ public partial class YajesForm
 		{
 			return "";
 		}
+		// 1.0.27: a linked id keeps its own key, so its digits never count as a phone number in the sent history.
+		string lidKey = YajesPlus.Contacts.WaJid.LidKey(value);
+		if (lidKey.Length > 0)
+		{
+			return lidKey;
+		}
 		int at = value.IndexOf('@');
 		if (at >= 0)
 		{

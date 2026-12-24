@@ -43,6 +43,10 @@ public partial class YajesForm
 
 		[JsonProperty("lastSeen")]
 		public string LastSeen { get; set; } = "";
+
+		/// <summary>1.0.27: the linked id ("lid:1363...") this number was seen under, when WhatsApp gave it.</summary>
+		[JsonProperty("lid", NullValueHandling = NullValueHandling.Ignore)]
+		public string Lid { get; set; }
 	}
 
 	private sealed class InboxSavedNumbersFile
@@ -76,8 +80,103 @@ public partial class YajesForm
 			OutCount = Math.Max(0, source.OutCount),
 			Label = source.Label ?? "",
 			FirstSeen = source.FirstSeen ?? "",
-			LastSeen = source.LastSeen ?? ""
+			LastSeen = source.LastSeen ?? "",
+			Lid = source.Lid
 		};
+	}
+
+	/// <summary>1.0.27: the key of a saved row: "+9665..." for a phone number, "lid:1363..." for a chat WhatsApp shows
+	/// only by its linked id (an id, never a number), "" for anything else.</summary>
+	private static string InboxEntryKey(string raw)
+	{
+		string lid = YajesPlus.Contacts.WaJid.LidKey(raw);
+		return lid.Length > 0 ? lid : InboxNormalizeNumber(raw);
+	}
+
+	/// <summary>1.0.27: cleans one row saved by 1.0.26 or older. A "number" that is really a linked id ("+1363..." with
+	/// 14-15 digits no numbering plan uses) gets its real number back from its label or name when 1.0.26 put the
+	/// formatted number there ("+966 55 326 5524"), otherwise it is kept as the id "lid:1363..." (shown as "unknown
+	/// number"); labels lose "[in]" / "-in" and repeated words. Nothing is deleted. Returns true when it changed.</summary>
+	private static bool InboxMigrateEntry(InboxSavedNumber item)
+	{
+		bool changed = false;
+		string number = (item.Number ?? "").Trim();
+		if (!YajesPlus.Contacts.WaJid.IsLid(number) && YajesPlus.Contacts.WaJid.LooksLikeLidDigits(number))
+		{
+			string digits = new string(number.Where(char.IsDigit).ToArray());
+			string recovered = YajesPlus.Contacts.WaJid.PhoneInText(item.Label);
+			if (recovered.Length == 0)
+			{
+				recovered = YajesPlus.Contacts.WaJid.PhoneInText(item.Name);
+			}
+			item.Lid = YajesPlus.Contacts.WaJid.LidPrefix + digits;
+			item.Number = recovered.Length > 0 ? recovered : item.Lid;
+			changed = true;
+		}
+		string name = YajesPlus.Contacts.WaJid.CleanName(item.Name);
+		string label = YajesPlus.Contacts.WaJid.CleanName(item.Label);
+		if (name != (item.Name ?? "") || label != (item.Label ?? ""))
+		{
+			item.Name = name;
+			item.Label = label;
+			changed = true;
+		}
+		return changed;
+	}
+
+	/// <summary>1.0.27: WhatsApp gave the number of a linked id: the row saved under the id becomes that number (its
+	/// counts are added to the number's row when there is one).</summary>
+	private void InboxMergeLidIntoPhone(string lidKey, string phone)
+	{
+		if (string.IsNullOrEmpty(lidKey) || string.IsNullOrEmpty(phone))
+		{
+			return;
+		}
+		try
+		{
+			lock (inboxNumbersLock)
+			{
+				InboxEnsureNumbersLoadedLocked();
+				InboxSavedNumber lidRow = inboxSavedNumbers.FirstOrDefault(item => item.Number == lidKey);
+				if (lidRow == null)
+				{
+					return;
+				}
+				InboxSavedNumber phoneRow = inboxSavedNumbers.FirstOrDefault(item => item.Number == phone);
+				if (phoneRow == null)
+				{
+					lidRow.Number = phone;
+					lidRow.Lid = lidKey;
+				}
+				else
+				{
+					phoneRow.InCount += lidRow.InCount;
+					phoneRow.OutCount += lidRow.OutCount;
+					phoneRow.Count = phoneRow.InCount + phoneRow.OutCount;
+					phoneRow.Direction = phoneRow.InCount > 0 && phoneRow.OutCount > 0 ? "both" : (phoneRow.OutCount > 0 ? "out" : "in");
+					phoneRow.Lid = lidKey;
+					if (string.IsNullOrWhiteSpace(phoneRow.Name))
+					{
+						phoneRow.Name = lidRow.Name;
+					}
+					if (string.IsNullOrWhiteSpace(phoneRow.Label))
+					{
+						phoneRow.Label = lidRow.Label;
+					}
+					if (string.CompareOrdinal(lidRow.LastSeen ?? "", phoneRow.LastSeen ?? "") > 0)
+					{
+						phoneRow.LastSeen = lidRow.LastSeen;
+					}
+					inboxSavedNumbers.Remove(lidRow);
+				}
+				inboxNumbersDirty = true;
+				InboxPersistNumbersLocked(false);
+			}
+		}
+		catch (Exception ex)
+		{
+			InboxLogError(ex);
+		}
 	}
 
 	private static string InboxDirectionFilter(string value)
@@ -128,13 +227,15 @@ public partial class YajesForm
 			}
 		}
 		Dictionary<string, InboxSavedNumber> map = new Dictionary<string, InboxSavedNumber>(StringComparer.Ordinal);
+		bool migrated = false;
 		foreach (InboxSavedNumber item in loaded)
 		{
 			if (item == null)
 			{
 				continue;
 			}
-			string number = InboxNormalizeNumber(item.Number);
+			migrated |= InboxMigrateEntry(item);
+			string number = InboxEntryKey(item.Number);
 			if (number.Length == 0)
 			{
 				continue;
@@ -183,10 +284,30 @@ public partial class YajesForm
 			entry.Count = itemIn + itemOut;
 			entry.Direction = entry.InCount > 0 && entry.OutCount > 0 ? "both" : (entry.OutCount > 0 ? "out" : "in");
 			entry.Name = InboxShortenText(entry.Name, 120);
-			entry.Label = string.IsNullOrWhiteSpace(entry.Label) ? entry.Name : InboxShortenText(entry.Label, 40);
+			entry.Label = InboxShortenText(entry.Label, 40);
 			map[number] = entry;
 		}
 		inboxSavedNumbers = map.Values.OrderBy(entry => entry.FirstSeen ?? "").ThenBy(entry => entry.Number).ToList();
+		if (migrated && !inboxNumbersLoadFailed)
+		{
+			// One copy of the file as 1.0.26 left it, then the cleaned list (nothing removed).
+			try
+			{
+				string path = InboxNumbersPath();
+				string backup = path + ".before-1.0.27";
+				if (File.Exists(path) && !File.Exists(backup))
+				{
+					File.Copy(path, backup);
+				}
+				inboxNumbersDirty = true;
+				InboxPersistNumbersLocked(true);
+				InboxLogError(new InvalidOperationException("1.0.27: saved numbers cleaned (linked ids, labels); the old file is kept as " + Path.GetFileName(backup)));
+			}
+			catch (Exception ex)
+			{
+				InboxLogError(ex);
+			}
+		}
 	}
 
 	private static string InboxShortenText(string value, int max)
@@ -224,17 +345,19 @@ public partial class YajesForm
 		inboxNumbersSavedAt = DateTime.UtcNow;
 	}
 
-	private void InboxRecordNumber(string number, string name, string direction)
+	private void InboxRecordNumber(string number, string name, string direction, string label = "")
 	{
 		try
 		{
-			string normalized = InboxNormalizeNumber(number);
+			string normalized = InboxEntryKey(number);
 			if (normalized.Length == 0)
 			{
 				return;
 			}
 			string dir = string.Equals(direction, "out", StringComparison.OrdinalIgnoreCase) ? "out" : "in";
-			string cleanName = InboxShortenText(name, 120);
+			// 1.0.27: one clean name, never a phone number, "[in]" or a repeated WhatsApp name.
+			string cleanName = InboxShortenText(YajesPlus.Contacts.WaJid.CleanName(name), 120);
+			string cleanLabel = InboxShortenText(YajesPlus.Contacts.WaJid.CleanName(label), 40);
 			string now = InboxStamp(DateTime.UtcNow);
 			lock (inboxNumbersLock)
 			{
@@ -254,7 +377,7 @@ public partial class YajesForm
 						Count = 1,
 						InCount = dir == "in" ? 1 : 0,
 						OutCount = dir == "out" ? 1 : 0,
-						Label = cleanName.Length > 0 ? cleanName : (dir == "out" ? "[out]" : "[in]"),
+						Label = cleanLabel,
 						FirstSeen = now,
 						LastSeen = now
 					};
@@ -275,10 +398,10 @@ public partial class YajesForm
 					if (cleanName.Length > 0)
 					{
 						entry.Name = cleanName;
-						if (string.IsNullOrWhiteSpace(entry.Label))
-						{
-							entry.Label = cleanName;
-						}
+					}
+					if (cleanLabel.Length > 0 && string.IsNullOrWhiteSpace(entry.Label))
+					{
+						entry.Label = cleanLabel;
 					}
 					if (string.IsNullOrEmpty(entry.FirstSeen))
 					{
@@ -396,6 +519,8 @@ public partial class YajesForm
 			.Select(entry => (object)new
 			{
 				number = entry.Number,
+				unknown = YajesPlus.Contacts.WaJid.IsLid(entry.Number),
+				lid = YajesPlus.Contacts.WaJid.IsLid(entry.Number) ? entry.Number.Substring(YajesPlus.Contacts.WaJid.LidPrefix.Length) : "",
 				name = entry.Name,
 				label = entry.Label,
 				direction = entry.Direction,
@@ -449,7 +574,7 @@ public partial class YajesForm
 
 	private WebCommandResult InboxSavedLabel(JObject payload)
 	{
-		string number = InboxNormalizeNumber(payload.Value<string>("number") ?? "");
+		string number = InboxEntryKey(payload.Value<string>("number") ?? "");
 		string label = InboxShortenText(payload.Value<string>("label") ?? "", 40);
 		if (number.Length == 0)
 		{
@@ -540,7 +665,8 @@ public partial class YajesForm
 			["pageSize"] = 500
 		};
 		List<InboxSavedNumber> all = InboxSavedSnapshot(out int inCount, out int outCount);
-		return InboxSavedFilter(all, listPayload.Value<string>("search"), InboxDirectionFilter(listPayload.Value<string>("direction"))).ToList();
+		// 1.0.27: a row with only a linked id has no phone number to export.
+		return InboxSavedFilter(all, listPayload.Value<string>("search"), InboxDirectionFilter(listPayload.Value<string>("direction"))).Where(entry => !YajesPlus.Contacts.WaJid.IsLid(entry.Number)).ToList();
 	}
 
 	private static string InboxCsvEscape(string value)
@@ -553,7 +679,7 @@ public partial class YajesForm
 
 	private WebCommandResult InboxSavedDelete(JObject payload)
 	{
-		string number = InboxNormalizeNumber(payload.Value<string>("number") ?? "");
+		string number = InboxEntryKey(payload.Value<string>("number") ?? "");
 		string direction = InboxDirectionFilter(payload.Value<string>("direction"));
 		int removed = 0;
 		if (number.Length > 0)
@@ -637,6 +763,7 @@ public partial class YajesForm
 		string direction = InboxDirectionFilter(payload.Value<string>("direction"));
 		List<InboxSavedNumber> all = InboxSavedSnapshot(out _, out _);
 		List<InboxSavedNumber> rows = InboxSavedFilter(all, query, direction)
+			.Where(entry => !YajesPlus.Contacts.WaJid.IsLid(entry.Number))
 			.OrderByDescending(entry => entry.LastSeen ?? "")
 			.ThenBy(entry => entry.Number, StringComparer.Ordinal)
 			.ToList();

@@ -184,6 +184,9 @@ internal static class FreezeRun
 			try
 			{
 				uiThread.Suspend();
+				// Suspend only asks; a thread busy in native code reaches the suspended state a moment later.
+				var wait = Stopwatch.StartNew();
+				while ((uiThread.ThreadState & System.Threading.ThreadState.Suspended) == 0 && wait.ElapsedMilliseconds < 1500) Thread.Sleep(5);
 				try { text = new StackTrace(uiThread, false).ToString(); }
 				finally { uiThread.Resume(); }
 			}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Text;
 using System.Windows.Forms;
 using Newtonsoft.Json;
@@ -220,14 +221,17 @@ public partial class YajesForm
 		switch ((type ?? "").ToLowerInvariant())
 		{
 		case "contacts-view.rows":
-			return new WebCommandResult { Data = ContactsViewRows() };
+			return ContactsViewRows();
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
 	}
 
-	/// <summary>Every contact as a compact row [rowIndex, number, name, city, tags, messaged 0/1] (50k contacts ≈ 3 MB).</summary>
-	private object ContactsViewRows()
+	/// <summary>Every contact as a compact row [rowIndex, number, name, city, tags, messaged 0/1, source, category]
+	/// (50k contacts ≈ 3 MB). 1.0.27: only the cell values are read on the window thread; number normalisation, the
+	/// sent history and the contacts store (a read of every saved person) run on a worker thread. Up to 1.0.26 all of
+	/// it ran on the window thread each time Contacts opened.</summary>
+	private WebCommandResult ContactsViewRows()
 	{
 		int cityColumn = -1;
 		int tagsColumn = -1;
@@ -243,58 +247,82 @@ public partial class YajesForm
 				tagsColumn = column;
 			}
 		}
-		HashSet<string> messaged = MessagedNumbers();
-		string countryCode = PhoneRules.CountryCode;
-		bool autoPrefix = PhoneRules.AutoPrefix;
-		// 1.0.26: the contacts store adds what the list's own columns don't have (city and tags of Maps leads), plus the
-		// source and category (row items 6 and 7).
-		Dictionary<string, ContactRecord> store = StoreRecordsByKey();
-		bool storeCity = false;
-		bool storeTags = false;
-		List<object[]> rows = new List<object[]>();
-		foreach (DataGridViewRow row in gridTargets.Rows)
+		bool hasName = gridTargets.Columns.Count > 1;
+		List<string[]> cells = new List<string[]>(gridTargets.Rows.Count);
+		for (int index = 0; index < gridTargets.Rows.Count; index++)
 		{
+			// SharedRow + Cells[...].GetValue would be cheaper still, but Rows[i] keeps the exact 1.0.26 values.
+			DataGridViewRow row = gridTargets.Rows[index];
 			if (row.IsNewRow)
 			{
 				continue;
 			}
 			string phone = (Convert.ToString(row.Cells[0].Value) ?? "").Trim();
-			string name = gridTargets.Columns.Count > 1 ? (Convert.ToString(row.Cells[1].Value) ?? "").Trim() : "";
+			string name = hasName ? (Convert.ToString(row.Cells[1].Value) ?? "").Trim() : "";
 			if (phone.Length == 0 && name.Length == 0)
 			{
 				continue;
 			}
-			string city = cityColumn >= 0 ? (Convert.ToString(row.Cells[cityColumn].Value) ?? "").Trim() : "";
-			string tags = tagsColumn >= 0 ? (Convert.ToString(row.Cells[tagsColumn].Value) ?? "").Trim() : "";
-			string e164 = PhoneNormalizer.Normalize(phone, countryCode, autoPrefix);
-			string source = "";
-			string category = "";
-			if (e164.Length > 0 && store.TryGetValue(e164, out ContactRecord record))
+			cells.Add(new[]
 			{
-				if (city.Length == 0 && record.City.Length > 0)
-				{
-					city = record.City;
-					storeCity = true;
-				}
-				if (tags.Length == 0 && record.Tags.Length > 0)
-				{
-					tags = record.Tags;
-					storeTags = true;
-				}
-				source = record.Source;
-				category = record.Category;
-			}
-			bool sent = WasMessaged(messaged, phone, e164);
-			rows.Add(new object[] { row.Index, phone, name, city, tags, sent ? 1 : 0, source, category });
+				index.ToString(CultureInfo.InvariantCulture), phone, name,
+				cityColumn >= 0 ? (Convert.ToString(row.Cells[cityColumn].Value) ?? "").Trim() : "",
+				tagsColumn >= 0 ? (Convert.ToString(row.Cells[tagsColumn].Value) ?? "").Trim() : ""
+			});
 		}
+		string countryCode = PhoneRules.CountryCode;
+		bool autoPrefix = PhoneRules.AutoPrefix;
 		ContactListData data = AudienceData();
-		return new
+		var lists = data.Lists.Select(list => new { id = list.Id, name = list.Name, phones = list.Members.Select(member => member.Phone).ToList() }).ToList();
+		return new WebCommandResult
 		{
-			total = rows.Count,
-			hasCity = cityColumn >= 0 || storeCity,
-			hasTags = tagsColumn >= 0 || storeTags,
-			rows,
-			lists = data.Lists.Select(list => new { id = list.Id, name = list.Name, keys = list.Members.Select(member => ContactLists.Key(member.Phone)).ToList() }).ToList()
+			Async = async delegate
+			{
+				return await Task.Run(() =>
+				{
+					HashSet<string> messaged = MessagedNumbers();
+					// The contacts store adds what the list's own columns don't have (city and tags of Maps leads),
+					// plus the source and category (row items 6 and 7).
+					Dictionary<string, ContactRecord> store = StoreRecordsByKey();
+					bool storeCity = false;
+					bool storeTags = false;
+					List<object[]> rows = new List<object[]>(cells.Count);
+					foreach (string[] cell in cells)
+					{
+						string phone = cell[1];
+						string city = cell[3];
+						string tags = cell[4];
+						string e164 = PhoneNormalizer.Normalize(phone, countryCode, autoPrefix);
+						string source = "";
+						string category = "";
+						if (e164.Length > 0 && store.TryGetValue(e164, out ContactRecord record))
+						{
+							if (city.Length == 0 && record.City.Length > 0)
+							{
+								city = record.City;
+								storeCity = true;
+							}
+							if (tags.Length == 0 && record.Tags.Length > 0)
+							{
+								tags = record.Tags;
+								storeTags = true;
+							}
+							source = record.Source;
+							category = record.Category;
+						}
+						bool sent = WasMessaged(messaged, phone, e164);
+						rows.Add(new object[] { int.Parse(cell[0], CultureInfo.InvariantCulture), phone, cell[2], city, tags, sent ? 1 : 0, source, category });
+					}
+					return (object)new
+					{
+						total = rows.Count,
+						hasCity = cityColumn >= 0 || storeCity,
+						hasTags = tagsColumn >= 0 || storeTags,
+						rows,
+						lists = lists.Select(list => new { id = list.id, name = list.name, keys = list.phones.Select(ContactLists.Key).ToList() }).ToList()
+					};
+				});
+			}
 		};
 	}
 

@@ -111,7 +111,7 @@ public partial class YajesForm
 			WebCommandResult result = ExecuteWebCommand(type, payload);
 			if (result.Async != null)
 			{
-				_ = RunWebCommandAsync(id, result.Async, result.After);
+				_ = RunWebCommandAsync(id, result.Async, result.After, commandName);
 				return;
 			}
 			Reply(id, result.Data ?? new { ok = true });
@@ -131,12 +131,16 @@ public partial class YajesForm
 		}
 	}
 
-	private async Task RunWebCommandAsync(string id, Func<Task<object>> work, Action after)
+	private async Task RunWebCommandAsync(string id, Func<Task<object>> work, Action after, string commandName = "bridge:async")
 	{
 		try
 		{
 			object data = await work();
-			Reply(id, data ?? new { ok = true });
+			// 1.0.27: the reply (JSON of the result) is timed on the window thread too.
+			using (UiWatchdog.Track(commandName + ":reply"))
+			{
+				Reply(id, data ?? new { ok = true });
+			}
 			if (after != null)
 			{
 				BeginInvoke(after);

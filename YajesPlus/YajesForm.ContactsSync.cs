@@ -133,35 +133,62 @@ public partial class YajesForm
 		contactsSyncTimer.Start();
 	}
 
-	/// <summary>Reads the list on the UI thread: every row with its key, name, City / Tags and the other columns.</summary>
-	private List<ContactListRow> SnapshotContactRows(out List<string> extraHeaders)
+	/// <summary>1.0.27: the cell values of the list, read on the window thread (cheap: text only).</summary>
+	private sealed class RawContactCells
 	{
-		List<ContactListRow> rows = new List<ContactListRow>();
-		extraHeaders = new List<string>();
-		int cityColumn = -1;
-		int tagsColumn = -1;
+		public List<string[]> Rows = new List<string[]>();
+
+		public List<string> Headers = new List<string>();
+
+		public int CityColumn = -1;
+
+		public int TagsColumn = -1;
+
+		public int ColumnCount;
+	}
+
+	private RawContactCells SnapshotRawContactCells()
+	{
+		RawContactCells raw = new RawContactCells { ColumnCount = gridTargets.Columns.Count };
 		for (int column = 2; column < gridTargets.Columns.Count; column++)
 		{
 			string header = gridTargets.Columns[column].HeaderText ?? "";
-			extraHeaders.Add(header);
-			if (cityColumn < 0 && ContactFileImporter.IsCityHeader(header))
+			raw.Headers.Add(header);
+			if (raw.CityColumn < 0 && ContactFileImporter.IsCityHeader(header))
 			{
-				cityColumn = column;
+				raw.CityColumn = column;
 			}
-			else if (tagsColumn < 0 && ContactFileImporter.IsTagsHeader(header))
+			else if (raw.TagsColumn < 0 && ContactFileImporter.IsTagsHeader(header))
 			{
-				tagsColumn = column;
+				raw.TagsColumn = column;
 			}
 		}
-		string country = PhoneRules.CountryCode;
-		bool autoPrefix = PhoneRules.AutoPrefix;
-		foreach (DataGridViewRow row in gridTargets.Rows)
+		int count = gridTargets.Rows.Count;
+		for (int index = 0; index < count; index++)
 		{
+			DataGridViewRow row = gridTargets.Rows[index];
 			if (row.IsNewRow)
 			{
 				continue;
 			}
-			string phone = (Convert.ToString(row.Cells[0].Value) ?? "").Trim();
+			string[] values = new string[raw.ColumnCount];
+			for (int column = 0; column < raw.ColumnCount; column++)
+			{
+				values[column] = Convert.ToString(row.Cells[column].Value) ?? "";
+			}
+			raw.Rows.Add(values);
+		}
+		return raw;
+	}
+
+	/// <summary>1.0.27: the list rows with their store keys, from the cell values; runs on any thread (number
+	/// normalisation of every row used to run on the window thread two seconds after every change).</summary>
+	private static List<ContactListRow> BuildContactRows(RawContactCells raw, string country, bool autoPrefix)
+	{
+		List<ContactListRow> rows = new List<ContactListRow>(raw.Rows.Count);
+		foreach (string[] values in raw.Rows)
+		{
+			string phone = (values.Length > 0 ? values[0] : "").Trim();
 			string key = ContactStore.ListKey(phone, country, autoPrefix);
 			if (key.Length == 0)
 			{
@@ -171,21 +198,29 @@ public partial class YajesForm
 			{
 				Key = key,
 				Phone = phone,
-				Name = gridTargets.Columns.Count > 1 ? (Convert.ToString(row.Cells[1].Value) ?? "").Trim() : "",
-				City = cityColumn >= 0 ? (Convert.ToString(row.Cells[cityColumn].Value) ?? "").Trim() : "",
-				Tags = tagsColumn >= 0 ? (Convert.ToString(row.Cells[tagsColumn].Value) ?? "").Trim() : ""
+				Name = raw.ColumnCount > 1 ? values[1].Trim() : "",
+				City = raw.CityColumn >= 0 ? values[raw.CityColumn].Trim() : "",
+				Tags = raw.TagsColumn >= 0 ? values[raw.TagsColumn].Trim() : ""
 			};
-			for (int column = 2; column < gridTargets.Columns.Count; column++)
+			for (int column = 2; column < raw.ColumnCount; column++)
 			{
-				string value = Convert.ToString(row.Cells[column].Value) ?? "";
+				string value = values[column];
 				if (value.Length > 0)
 				{
-					item.Extra.Add(new KeyValuePair<string, string>(extraHeaders[column - 2], value));
+					item.Extra.Add(new KeyValuePair<string, string>(raw.Headers[column - 2], value));
 				}
 			}
 			rows.Add(item);
 		}
 		return rows;
+	}
+
+	/// <summary>Reads the list on the UI thread: every row with its key, name, City / Tags and the other columns.</summary>
+	private List<ContactListRow> SnapshotContactRows(out List<string> extraHeaders)
+	{
+		RawContactCells raw = SnapshotRawContactCells();
+		extraHeaders = raw.Headers;
+		return BuildContactRows(raw, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
 	}
 
 	private static string ContactRowsSignature(List<ContactListRow> rows, List<string> headers)
@@ -211,7 +246,8 @@ public partial class YajesForm
 		}
 	}
 
-	/// <summary>Writes the list to the store in the background (one at a time; a change during a write runs again after it).</summary>
+	/// <summary>Writes the list to the store in the background (one at a time; a change during a write runs again after it).
+	/// 1.0.27: only the cell values are read on the window thread; keys, the change check and the write run on a worker.</summary>
 	private void SyncContactsNow()
 	{
 		if (!contactsPersistReady)
@@ -223,16 +259,23 @@ public partial class YajesForm
 			contactsSyncDirty = true;
 			return;
 		}
-		List<ContactListRow> rows = SnapshotContactRows(out List<string> headers);
-		string signature = ContactRowsSignature(rows, headers);
-		if (signature == contactsSyncSignature)
-		{
-			return;
-		}
+		RawContactCells raw = SnapshotRawContactCells();
+		string previousSignature = contactsSyncSignature;
 		HashSet<string> previous = new HashSet<string>(contactsSyncedKeys, StringComparer.Ordinal);
+		string country = PhoneRules.CountryCode;
+		bool autoPrefix = PhoneRules.AutoPrefix;
 		contactsSyncRunning = true;
 		ContactStore store = ContactsDb();
-		Task.Run(() => store.SyncList(rows, previous, headers)).ContinueWith(task =>
+		Task.Run(() =>
+		{
+			List<ContactListRow> rows = BuildContactRows(raw, country, autoPrefix);
+			string signature = ContactRowsSignature(rows, raw.Headers);
+			if (signature == previousSignature)
+			{
+				return Tuple.Create((HashSet<string>)null, signature);
+			}
+			return Tuple.Create(store.SyncList(rows, previous, raw.Headers), signature);
+		}).ContinueWith(task =>
 		{
 			BeginInvokeSafe(delegate
 			{
@@ -243,10 +286,10 @@ public partial class YajesForm
 					contactsSyncError = ContactsText("The last change to your contacts couldn't be saved (the contacts file is busy or can't be written). It will be tried again with your next change; keep Yajes Plus open until then.",
 						"تعذر حفظ آخر تغيير على جهات الاتصال (ملف جهات الاتصال مشغول أو لا يمكن الكتابة فيه). ستُعاد المحاولة مع التغيير التالي؛ أبقِ يجيس بلس مفتوحًا حتى ذلك الحين.");
 				}
-				else
+				else if (task.Result.Item1 != null)
 				{
-					contactsSyncedKeys = task.Result;
-					contactsSyncSignature = signature;
+					contactsSyncedKeys = task.Result.Item1;
+					contactsSyncSignature = task.Result.Item2;
 					contactsSyncError = "";
 					contactsSavedAt = DateTime.Now;
 				}
@@ -391,13 +434,17 @@ public partial class YajesForm
 		contactsPollRunning = true;
 		ContactStore store = ContactsDb();
 		long seen = contactsListRevision;
+		// 1.0.27: everything that reads the store runs here, on a worker thread (queued list additions and the people
+		// rule lists are worked out from were read on the window thread before).
+		bool ruleListsDue = DateTime.Now - ruleListsRefreshedAt > TimeSpan.FromMinutes(5) && HasRuleLists();
 		Task.Run(() =>
 		{
 			long revision = store.ListRevision();
-			bool pending = store.PendingListAdds(1).Count > 0;
+			List<Tuple<long, string, string, string>> pending = store.PendingListAdds();
 			List<ContactListRow> rows = revision != seen ? store.ListRows() : null;
 			List<string> headers = rows != null ? store.ListColumns() : null;
-			return Tuple.Create(revision, pending, rows, headers);
+			List<ContactRecord> records = ruleListsDue || rows != null || pending.Count > 0 ? store.Records() : null;
+			return Tuple.Create(revision, pending, rows, headers, records);
 		}).ContinueWith(task =>
 		{
 			BeginInvokeSafe(delegate
@@ -417,13 +464,13 @@ public partial class YajesForm
 						changed |= LoadStoreRowsIntoGrid(store, task.Result.Item3, task.Result.Item4) > 0;
 						contactsListRevision = task.Result.Item1;
 					}
-					if (task.Result.Item2)
+					if (task.Result.Item2.Count > 0)
 					{
-						changed |= ApplyListQueue(store);
+						changed |= ApplyListQueue(store, task.Result.Item2);
 					}
 					if (changed || DateTime.Now - ruleListsRefreshedAt > TimeSpan.FromMinutes(5))
 					{
-						changed |= RefreshRuleLists(force: true);
+						changed |= RefreshRuleLists(force: true, task.Result.Item5);
 					}
 				}
 				catch (Exception ex)
@@ -452,9 +499,9 @@ public partial class YajesForm
 	}
 
 	/// <summary>Applies Audience list additions queued by the daily Maps refresh. Returns true when a list changed.</summary>
-	private bool ApplyListQueue(ContactStore store)
+	private bool ApplyListQueue(ContactStore store, List<Tuple<long, string, string, string>> pending = null)
 	{
-		List<Tuple<long, string, string, string>> pending = store.PendingListAdds();
+		pending = pending ?? store.PendingListAdds();
 		if (pending.Count == 0)
 		{
 			return false;
@@ -494,7 +541,12 @@ public partial class YajesForm
 	}
 
 	/// <summary>Works rule lists out again from the store. Cheap to call: unless forced it runs at most every 20 s.</summary>
-	private bool RefreshRuleLists(bool force)
+	private bool HasRuleLists()
+	{
+		return AudienceData().Lists.Any(list => list.Rule != null && !list.Rule.IsEmpty);
+	}
+
+	private bool RefreshRuleLists(bool force, List<ContactRecord> preloaded = null)
 	{
 		ContactListData data = AudienceData();
 		List<ContactList> rules = data.Lists.Where(list => list.Rule != null && !list.Rule.IsEmpty).ToList();
@@ -506,7 +558,7 @@ public partial class YajesForm
 		List<ContactRecord> records;
 		try
 		{
-			records = ContactsDb().Records();
+			records = preloaded ?? ContactsDb().Records();
 		}
 		catch (Exception ex)
 		{
@@ -537,7 +589,7 @@ public partial class YajesForm
 		switch ((type ?? "").ToLowerInvariant())
 		{
 		case "contacts-store.state":
-			return new WebCommandResult { Data = ContactsStoreState() };
+			return ContactsStoreState();
 		case "contacts-store.restore":
 			return ContactsStoreRestore();
 		default:
@@ -545,17 +597,22 @@ public partial class YajesForm
 		}
 	}
 
-	private object ContactsStoreState()
+	/// <summary>1.0.27: the two store counts are read on a worker thread (they waited on the window thread before, up
+	/// to the 5 s busy timeout while the list was being written).</summary>
+	private WebCommandResult ContactsStoreState()
 	{
-		ContactStore store = ContactsDb();
-		return new
+		bool saving = contactsPersistReady;
+		int inList = ContactRowCount();
+		string savedAt = contactsSavedAt == DateTime.MinValue ? "" : contactsSavedAt.ToString("o", CultureInfo.InvariantCulture);
+		string error = contactsSyncError;
+		return new WebCommandResult
 		{
-			saving = contactsPersistReady,
-			contacts = store.Count(),
-			inList = ContactRowCount(),
-			removed = store.RemovedCount(),
-			savedAt = contactsSavedAt == DateTime.MinValue ? "" : contactsSavedAt.ToString("o", CultureInfo.InvariantCulture),
-			error = contactsSyncError
+			Async = async delegate
+			{
+				ContactStore store = ContactsDb();
+				Tuple<int, int> counts = await Task.Run(() => Tuple.Create(store.Count(), store.RemovedCount()));
+				return (object)new { saving, contacts = counts.Item1, inList, removed = counts.Item2, savedAt, error };
+			}
 		};
 	}
 

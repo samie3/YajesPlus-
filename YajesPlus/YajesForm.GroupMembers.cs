@@ -237,8 +237,9 @@ public partial class YajesForm
 			number = number.Substring(0, at);
 		}
 		string digits = new string(number.Where(char.IsDigit).ToArray());
-		if (digits.Length >= 14)
+		if (digits.Length >= 14 && YajesPlus.Contacts.WaJid.LooksLikeLidDigits(digits))
 		{
+			// 1.0.27: same rule as everywhere else (WaJid): 14-15 digits no numbering plan uses are a linked id.
 			return digits + "@lid";
 		}
 		return string.IsNullOrEmpty(digits) ? number : digits;
