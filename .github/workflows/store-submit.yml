@@ -1,0 +1,120 @@
+name: Submit to Microsoft Store
+
+# Sends YajesPlus-<version>.msixupload from the GitHub release v<version> to Partner Center with Microsoft's Store
+# Developer CLI (msstore). Runs by hand (Actions > Submit to Microsoft Store > Run workflow) and after every tagged
+# release (the "store" job of build-msi.yml). See docs/MICROSOFT-STORE.md.
+#
+# Needs five repository secrets from Partner Center / Microsoft Entra: PARTNER_CENTER_TENANT_ID,
+# PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_APP_ID. While any is
+# missing the job only writes a notice and succeeds, so a release is never failed by it.
+# The very first Store submission must be made by hand in Partner Center (the API can only update an app that already
+# has one); after that this workflow sends each new version.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to submit, for example 1.0.26 (its GitHub release must have YajesPlus-<version>.msixupload)'
+        required: true
+        type: string
+      commit:
+        description: 'Send to certification now (off = upload it and leave the submission as a draft in Partner Center)'
+        required: false
+        type: boolean
+        default: false
+      allow_prerelease:
+        description: 'Also submit a version marked as a pre-release (docs/release-notes/<version>.prerelease)'
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      commit:
+        required: false
+        type: boolean
+        default: true
+      allow_prerelease:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASES_REPO: samie3/YajesPlus-
+
+jobs:
+  submit:
+    name: Submit to Microsoft Store
+    runs-on: windows-latest
+    env:
+      HAS_STORE: ${{ secrets.PARTNER_CENTER_TENANT_ID != '' && secrets.PARTNER_CENTER_CLIENT_ID != '' && secrets.PARTNER_CENTER_CLIENT_SECRET != '' && secrets.PARTNER_CENTER_SELLER_ID != '' && secrets.STORE_APP_ID != '' }}
+      VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - name: Skipped (no Partner Center secrets yet)
+        if: env.HAS_STORE != 'true'
+        run: |
+          $msg = 'Microsoft Store submission skipped: the PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, PARTNER_CENTER_SELLER_ID and STORE_APP_ID secrets are not all set. Nothing was sent. See docs/MICROSOFT-STORE.md.'
+          Write-Host "::notice title=Microsoft Store submission skipped::$msg"
+          "### Microsoft Store`n`n$msg" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
+      - uses: actions/checkout@v4
+        if: env.HAS_STORE == 'true'
+        with:
+          sparse-checkout: docs/release-notes
+
+      - name: Get the package from the GitHub release
+        id: pkg
+        if: env.HAS_STORE == 'true'
+        env:
+          ALLOW_PRERELEASE: ${{ inputs.allow_prerelease }}
+        run: |
+          $version = $env:VERSION_INPUT.Trim().TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.0.26 (got '$env:VERSION_INPUT')." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ((Test-Path "docs/release-notes/$version.prerelease") -and $env:ALLOW_PRERELEASE -ne 'true') {
+            $msg = "Microsoft Store submission skipped: $version is a pre-release (docs/release-notes/$version.prerelease). Run this workflow by hand with 'allow_prerelease' to send it anyway."
+            Write-Host "::notice title=Microsoft Store submission skipped::$msg"
+            "### Microsoft Store`n`n$msg" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+            "skip=true" >> $env:GITHUB_OUTPUT
+            return
+          }
+          New-Item -ItemType Directory -Force -Path store | Out-Null
+          $name = "YajesPlus-$version.msixupload"
+          $url = "https://github.com/$env:RELEASES_REPO/releases/download/v$version/$name"
+          Invoke-WebRequest -Uri $url -OutFile "store\$name" -UseBasicParsing
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "store\$name").Path)
+          try { $inner = @($zip.Entries | Where-Object { $_.Name -like '*.msix' }) } finally { $zip.Dispose() }
+          if ($inner.Count -ne 1) { throw "$name does not hold exactly one .msix." }
+          Write-Host ("{0}: {1:N1} MiB ({2})" -f $name, ((Get-Item "store\$name").Length / 1MB), $inner[0].Name)
+          "file=store\$name" >> $env:GITHUB_OUTPUT
+
+      - name: Set up the Microsoft Store Developer CLI
+        if: env.HAS_STORE == 'true' && steps.pkg.outputs.skip != 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Send to Partner Center
+        if: env.HAS_STORE == 'true' && steps.pkg.outputs.skip != 'true'
+        env:
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          PARTNER_CENTER_SELLER_ID: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          STORE_APP_ID: ${{ secrets.STORE_APP_ID }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          msstore reconfigure --tenantId $env:PARTNER_CENTER_TENANT_ID --sellerId $env:PARTNER_CENTER_SELLER_ID --clientId $env:PARTNER_CENTER_CLIENT_ID --clientSecret $env:PARTNER_CENTER_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed ($LASTEXITCODE): check the four PARTNER_CENTER_* secrets." }
+          $cli = @('publish', 'store', '--inputFile', '${{ steps.pkg.outputs.file }}', '--appId', $env:STORE_APP_ID)
+          if ($env:COMMIT -ne 'true') { $cli += '--noCommit' }
+          msstore @cli
+          if ($LASTEXITCODE -ne 0) { throw "msstore publish failed ($LASTEXITCODE). Nothing is live; see the log above and Partner Center." }
+          $what = if ($env:COMMIT -eq 'true') { 'sent to Microsoft certification (usually 1-3 working days; Partner Center shows the progress)' } else { 'uploaded as a draft submission; open Partner Center to review and press Submit' }
+          $msg = "Yajes Plus ${{ steps.pkg.outputs.version }} $what."
+          Write-Host "::notice title=Microsoft Store::$msg"
+          "### Microsoft Store`n`n$msg" | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8

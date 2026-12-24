@@ -3240,7 +3240,7 @@ ${parts.editor}${parts.side}
       updateInfo = data || null;
       if (data && data.available && thenInstall) installUpdate();
       else if (data && data.available) toast(t("settings.updateAvailable").replace("{version}", data.latest || ""), "info");
-      else if (!auto) toast(data && data.configured === false ? t("settings.updateNotConfigured") : t("settings.upToDate"), data && data.configured === false ? "info" : "success");
+      else if (!auto) toast(data && data.store ? t("settings.updateStore") : data && data.configured === false ? t("settings.updateNotConfigured") : t("settings.upToDate"), data && data.configured === false ? "info" : "success");
     }).catch((error) => {
       if (!auto) toast(error.message || t("settings.updateFailed"), "error");
     }).finally(() => {
@@ -3764,7 +3764,7 @@ ${parts.editor}${parts.side}
     if (updateCheckInFlight) update = ccChip("muted", "refresh", t("settings.updateChecking"));
     else if (info && info.available) update = ccChip("warning", "download", t("cc.chip.update", { version: info.latest || "" }));
     else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
-    const updateButton = info && info.available
+    const updateButton = info && info.store ? "" : info && info.available
       ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
       : `<button type="button" class="button secondary small" data-action="x21-update-now" data-keep-label ${updateCheckInFlight ? "disabled" : ""}>${icon("download")}${esc(t("x21.updateNow"))}</button>`;
     return `<section class="card cc-card" aria-labelledby="cc-ws-title">
@@ -3930,10 +3930,11 @@ ${parts.editor}${parts.side}
       const info = updateInfo;
       let updateStatus = t("settings.updateAuto");
       if (updateCheckInFlight) updateStatus = t("settings.updateChecking");
+      else if (info && info.store) updateStatus = t("settings.updateStore");
       else if (info && info.configured === false) updateStatus = t("settings.updateNotConfigured");
       else if (info && info.available) updateStatus = t("settings.updateAvailable").replace("{version}", info.latest || "");
       else if (info) updateStatus = t("settings.upToDate");
-      const updateButton = info && info.available
+      const updateButton = info && info.store ? "" : info && info.available
         ? `<button class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
         : `<button class="button secondary small" data-action="check-updates" ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
       const notes = info && info.available && info.notes ? `<p class="update-notes">${esc(info.notes)}</p>` : "";

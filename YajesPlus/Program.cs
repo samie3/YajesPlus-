@@ -61,6 +61,7 @@ internal static class Program
 			return;
 		}
 		StartupStatus.Begin(Application.ProductVersion);
+		StartupStatus.Mark(PackageIdentity.IsPackaged ? "package: " + PackageIdentity.FullName : "package: none (MSI)");
 		dataMigrationAllowed = true;
 		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppPaths.WebView2Folder());
 		Application.EnableVisualStyles();

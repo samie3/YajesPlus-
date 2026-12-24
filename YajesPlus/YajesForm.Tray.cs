@@ -291,7 +291,8 @@ public partial class YajesForm
 				{
 					return false;
 				}
-				string exe = Application.ExecutablePath;
+				// Store build: the execution alias, not the versioned WindowsApps folder (it changes with every update).
+				string exe = PackageIdentity.LaunchPath;
 				string current = key.GetValue(BackgroundOptions.RunValueName) as string;
 				if (enabled)
 				{
@@ -322,7 +323,7 @@ public partial class YajesForm
 		{
 			using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false))
 			{
-				return BackgroundOptions.RunCommandIsFor(key?.GetValue(BackgroundOptions.RunValueName) as string, Application.ExecutablePath);
+				return BackgroundOptions.RunCommandIsFor(key?.GetValue(BackgroundOptions.RunValueName) as string, PackageIdentity.LaunchPath);
 			}
 		}
 		catch (Exception)
