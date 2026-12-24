@@ -623,7 +623,7 @@
       if (state.running) startPolling(); else stopPolling();
       render();
     }).catch(function (error) {
-      if (!silent) toast(error.message || t("toast.error"), "error");
+      if (!silent) toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       state.loading = false;
     });
@@ -654,7 +654,7 @@
       toast(t("socialFinder.started"), "success");
       startPolling();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       state.busy = false;
       render();
@@ -668,7 +668,7 @@
       toast(state.running ? t("socialFinder.statusStopping") : t("socialFinder.stopped"), "info");
       render();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -690,7 +690,7 @@
             toast(t("socialFinder.cleared"), "success");
             render();
           }).catch(function (error) {
-            toast(error.message || t("toast.error"), "error");
+            toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
         }
       }
@@ -706,7 +706,7 @@
       if (!data || data.cancelled || !data.path) return;
       toast(t("socialFinder.exported", { count: num(data.exported) }), "success");
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 

@@ -171,7 +171,7 @@
   }
 
   function errorToast(error) {
-    ui.toast((error && error.message) || t("toast.error"), "error");
+    ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
   }
 
   function option(value, label, selected) {

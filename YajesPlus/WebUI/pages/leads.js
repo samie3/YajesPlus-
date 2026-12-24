@@ -724,7 +724,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       }
       updateEngine();
     }).catch(function (error) {
-      setEngine({ preparing: false, phase: "failed", error: (error && error.message) || t("toast.error") });
+      setEngine({ preparing: false, phase: "failed", error: window.YAJES.ui.plainError(error && error.message) });
       updateEngine();
     });
   }
@@ -783,7 +783,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       renderLive();
     }).catch(function (error) {
       S.loading = false;
-      if (!quiet) ui.toast((error && error.message) || t("toast.error"), "error");
+      if (!quiet) ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -838,7 +838,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (version !== S.version) return;
       S.blocks[block] = false;
       S.resultsLoading = false;
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1561,7 +1561,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (host) host.innerHTML = quickCard();
       renderLive();
       if (data.id) runJob(data.id);
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function stepsCard() {
@@ -1721,7 +1721,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         var schedule = snapshot().schedule;
         ui.toast(schedule.enabled ? t("leads.dailyOn", { time: schedule.time }) : t("leads.dailyOff"), "success");
       }).catch(function (error) {
-        ui.toast((error && error.message) || t("toast.error"), "error");
+        ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
         renderLive();
       });
     };
@@ -1838,7 +1838,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return;
       }
       if (data.id) runJob(data.id);
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
     return true;
   }
 
@@ -1855,7 +1855,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (data.state) S.data = data.state;
       renderLive();
       ui.toast(data.resumed ? t("leads.resumedToast") : t("leads.startedToast"), "success");
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   // ---- Lead actions ----
@@ -1874,7 +1874,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return;
       }
       openChatComposer(first.number, row.title || "", first.kind || row.phoneKind || "");
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
   // WhatsApp from a lead stays in the app: a message box that sends through the connected account, or the chat
   // opened in the app's own WhatsApp window. Without a connection it says so, with one button to connect.
@@ -1939,7 +1939,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     }
   }
   function chatError(error, number, name, text) {
-    var message = (error && error.message) || t("toast.error");
+    var message = window.YAJES.ui.plainError(error && error.message);
     // The connection dropped between opening the box and sending: show the connect step instead of a bare error.
     if (!whatsAppConnected()) {
       openChatComposer(number, name);
@@ -1983,7 +1983,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       if (Number(data.added) > 0) ui.toast(t("leads.addedOne"), "success");
       else if (Number(data.existing) > 0 || Number(data.duplicates) > 0) ui.toast(t("leads.alreadyContact"), "info");
       else ui.toast(t("leads.noWhatsApp"), "warning");
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   // ---- Layers (drawer, menu): Esc and a click outside close them ----
@@ -2142,7 +2142,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       request.then(function (data) {
         if (data && data.cancelled) return;
         ui.toast(t("leads.exported", { count: ui.num((data && data.count) || 0) }), "success");
-      }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+      }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
       return;
     }
     // Google Sheets / Contacts go through the shared Google flow (sign-in check, progress, summary).
@@ -2314,7 +2314,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       }).catch(function (error) {
         state.busy = false;
         refresh();
-        ui.toast((error && error.message) || t("toast.error"), "error");
+        ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       });
       return false;
     }
@@ -2423,7 +2423,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
               S.data = data.state || S.data;
               renderLive();
               ui.toast(t("leads.deleted"), "success");
-            }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+            }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
           } }
         ]);
         return;
@@ -2433,7 +2433,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
         return;
       case "pause":
       case "cancel":
-        ui.bridge.send(action === "pause" ? "maps-pause" : "maps-cancel", { id: jobId }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+        ui.bridge.send(action === "pause" ? "maps-pause" : "maps-cancel", { id: jobId }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
         return;
       case "engine-prepare":
         prepareEngine();

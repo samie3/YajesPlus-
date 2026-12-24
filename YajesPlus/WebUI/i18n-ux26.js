@@ -23,6 +23,9 @@
     "la.chipLast": "Last run added {count} new contacts ({date}).",
     "la.added": "{count} new contacts were added from this search.",
     "err.offline": "Yajes Plus isn't answering. Wait a moment; if it stays like this, restart the app.",
+    "err.generic": "That didn't work. Try again; if it keeps happening, restart Yajes Plus.",
+    "err.network": "No internet connection. Check your connection, then try again.",
+    "ux26.loading": "Loading…",
     "ux26.skip": "Skip to content"
   });
   YAJES.i18n.add("ar", {
@@ -36,6 +39,9 @@
     "la.chipLast": "أضاف آخر تشغيل {count} جهة اتصال جديدة ({date}).",
     "la.added": "أُضيفت {count} جهة اتصال جديدة من هذا البحث.",
     "err.offline": "يجيس بلس لا يستجيب. انتظر قليلًا، وإذا استمر ذلك أعد تشغيل التطبيق.",
+    "err.generic": "لم تنجح العملية. حاول مرة أخرى، وإذا تكرر ذلك أعد تشغيل يجيس بلس.",
+    "err.network": "لا يوجد اتصال بالإنترنت. تحقّق من الاتصال ثم حاول مرة أخرى.",
+    "ux26.loading": "جارٍ التحميل…",
     "ux26.skip": "تخطَّ إلى المحتوى"
   });
 })();

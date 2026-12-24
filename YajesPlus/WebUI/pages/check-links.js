@@ -467,7 +467,7 @@
       applyState(data && data.state ? data.state : data);
       if (showToast) ui.toast(t("checkLinks.refreshed"), "success");
     }).catch((error) => {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(() => { loading = false; });
   }
 
@@ -487,7 +487,7 @@
       const invalid = Number(data && data.invalid) || 0;
       ui.toast(added ? t("checkLinks.imported", { added: num(added), duplicates: num(duplicates), invalid: num(invalid) }) : t("checkLinks.importedNone"), added ? "success" : "info");
     }).catch((error) => {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(() => {
       busy = false;
       updateView();
@@ -520,7 +520,7 @@
         ui.toast(state.error, "error");
       }
     }).catch((error) => {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(() => {
       busy = false;
       updateView();
@@ -536,7 +536,7 @@
       if (data && data.state) applyState(data.state);
     }).catch((error) => {
       stopRequested = false;
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(() => {
       busy = false;
       updateView();
@@ -555,7 +555,7 @@
           if (data && data.state) applyState(data.state);
           ui.toast(t("checkLinks.cleared"), "success");
         }).catch((error) => {
-          ui.toast(error.message || t("toast.error"), "error");
+          ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
         }).finally(() => {
           busy = false;
           updateView();
@@ -573,7 +573,7 @@
       if (!data || data.cancelled || !data.path) return;
       ui.toast(t("checkLinks.exported", { count: num(data.exported), path: data.path }), "success");
     }).catch((error) => {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(() => {
       busy = false;
       updateView();
@@ -689,7 +689,7 @@
       "check-links-clear": function () { clearLinks(); },
       "check-links-export": function () { exportResults(); },
       "check-links-open": function () {
-        bridge.send("open-whatsapp", {}).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+        bridge.send("open-whatsapp", {}).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
       }
     }
   });

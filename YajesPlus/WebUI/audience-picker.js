@@ -321,7 +321,7 @@
           if (data && data.id) ap.sel = { mode: "pick", lists: [data.id], add: [], remove: [] };
           ui.toast(t("ap.saved"), "success");
           changed();
-        }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+        }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
       });
     } else if (action === "delete") {
       var list = findList(id);
@@ -331,7 +331,7 @@
           if (data && data.state) ap.data = data.state;
           ap.sel.lists = ap.sel.lists.filter(function (x) { return x !== id; });
           changed();
-        }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+        }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
       });
     }
   }

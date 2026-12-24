@@ -608,7 +608,7 @@
         refreshPreview();
         if (snapshot().running) startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function searchWeb() {
@@ -625,7 +625,7 @@
         else if (s.status === "blocked") ui.toast(s.error || t("groupLinks.statusBlocked"), "warning");
         else if (s.status === "stopped") ui.toast(t("groupLinks.stopped"), "info");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"))
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"))
       .then(() => {
         ui.bridge.send("group-links.state", {}, 30000)
           .then((data) => {
@@ -644,7 +644,7 @@
         applySnapshot(data);
         startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function selectCities(all) {
@@ -666,7 +666,7 @@
         if (!data || data.cancelled || !data.path) return;
         ui.toast(t("groupLinks.exported", { count: num(data.exported), path: data.path }), "success");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function clearResults() {
@@ -684,11 +684,11 @@
         refreshPreview();
         ui.toast(t("groupLinks.cleared"), "success");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function openBrowser() {
-    ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+    ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   window.YAJES.registerToolPage("group-links", {

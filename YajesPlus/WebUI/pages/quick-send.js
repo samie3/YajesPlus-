@@ -316,7 +316,7 @@
     }).catch(function (error) {
       qs.importing = false;
       paintNumbers();
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -351,7 +351,7 @@
       setSaveState("saved");
     }).catch(function (error) {
       setSaveState("");
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       throw error;
     });
     return qs.savePending;
@@ -739,7 +739,7 @@
       if (typeof after === "function") after();
     }).catch(function (error) {
       qs.run.closing = false;
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -774,7 +774,7 @@
     }).catch(function (error) {
       qs.run.retrying = false;
       paintRun();
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1100,7 +1100,7 @@
             paintDefaults();
           }).catch(function (error) {
             target.checked = !enabled;
-            ui.toast((error && error.message) || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           break;
         }
@@ -1129,7 +1129,7 @@
       setFiles(data.attachments);
       if (data.warning) ui.toast(data.warning, "warning");
       else ui.toast(t("qs.attached"), "success");
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function setFiles(items) {
@@ -1144,7 +1144,7 @@
   function removeFile(id) {
     ui.bridge.send("campaign.attachment-remove", { audience: AUDIENCE, variant: 0, id: id }).then(function (data) {
       setFiles(data && data.attachments);
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function savePaceIfChanged() {
@@ -1227,13 +1227,13 @@
     }).catch(function (error) {
       qs.busy = false;
       paintFooter();
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
   function runCommand(type) {
     return ui.bridge.send(type, {}).catch(function (error) {
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       throw error;
     });
   }
@@ -1271,7 +1271,7 @@
           var text = data && typeof data.text === "string" ? data.text : "";
           if (!text.trim()) { ui.toast(t("x21.clipEmpty"), "info"); return; }
           addClipboard(text);
-        }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+        }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
       },
       "qs-when": function (element) {
         qs.when = element.getAttribute("data-value") === "later" ? "later" : "now";
@@ -1309,7 +1309,7 @@
               paintFooter();
               ui.toast(t("run.cancelled"), "info");
             }
-          }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+          }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
         });
       },
       "qs-run-retry": function () { retryNotSent(); },

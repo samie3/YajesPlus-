@@ -31,7 +31,7 @@
       gsTouched();
       return data;
     }).catch(function (error) {
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       return null;
     }).then(function (data) {
       testBusy = false;

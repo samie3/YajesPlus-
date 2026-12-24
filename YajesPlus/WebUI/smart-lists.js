@@ -174,7 +174,7 @@
         }).catch(function (error) {
           if (mine !== seq || !document.body.contains(out)) return;
           out.className = "sl-count warn";
-          out.textContent = (error && error.message) || t("toast.error");
+          out.textContent = window.YAJES.ui.plainError(error && error.message);
         });
       };
       var later = function () { clearTimeout(timer); timer = setTimeout(count, 250); };
@@ -205,7 +205,7 @@
       if (typeof onSaved === "function") onSaved(data);
     }).catch(function (error) {
       if (primary) { primary.disabled = false; primary.classList.remove("is-busy"); }
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }

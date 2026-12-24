@@ -543,8 +543,8 @@
       reload(true);
     }).catch(function (error) {
       body.removeAttribute("data-saving");
-      showFormError(body, error.message || t("toast.error"));
-      ui.toast(error.message || t("toast.error"), "error");
+      showFormError(body, window.YAJES.ui.plainError(error && error.message));
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -561,7 +561,7 @@
             ui.toast(t("templates.deleted"), "success");
             reload(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }
@@ -574,7 +574,7 @@
       ui.toast(t("templates.duplicated"), "success");
       reload(true);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -680,7 +680,7 @@
       applyComposerSlot(template.text || "", targetAudience, targetVariant);
     }).catch(function (error) {
       body.removeAttribute("data-busy");
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -762,7 +762,7 @@
       reload(true);
     }).catch(function (error) {
       body.removeAttribute("data-busy");
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -773,7 +773,7 @@
         ui.toast(t("templates.exported", { count: ui.num(data.count) }), "success");
       }
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 

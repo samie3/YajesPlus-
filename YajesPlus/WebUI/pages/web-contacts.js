@@ -201,7 +201,7 @@
       loaded = true;
     }).catch(function (error) {
       loaded = true;
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       loading = false;
       syncPolling();
@@ -352,7 +352,7 @@
       if (data && data.invalid) parts.push(t("webContacts.invalid", { count: num(data.invalid) }));
       ui.toast(parts.join(" ") || t("webContacts.addEmpty"), data && data.added ? "success" : "info");
       ui.render();
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function openPaste() {
@@ -374,7 +374,7 @@
             ui.toast(t("webContacts.added", { count: num(added) }), added ? "success" : "info");
             ui.closeModal();
             ui.render();
-          }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+          }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
           return false;
         }
       }
@@ -396,7 +396,7 @@
             draft = "";
             ui.toast(t("webContacts.cleared"), "success");
             ui.render();
-          }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+          }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
         }
       }
     ]);
@@ -415,7 +415,7 @@
       draftDepth = "";
       ui.toast(t("webContacts.runningToast"), "info");
       ui.render();
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function stopScan() {
@@ -423,14 +423,14 @@
       applyState(data);
       ui.toast(t("webContacts.stoppedToast"), "info");
       ui.render();
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function exportTable(kind) {
     bridge.send("web-contacts.export", { kind: kind }, 120000).then(function (data) {
       if (!data || data.cancelled || !data.path) return;
       ui.toast(t("webContacts.exported", { count: num(data.exported), path: data.path }), "success");
-    }).catch(function (error) { ui.toast(error.message || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function bind() {

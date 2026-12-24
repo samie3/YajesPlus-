@@ -197,7 +197,7 @@
           setPrimary();
         }).catch(function (error) {
           if (seq !== stateRef.seq) return;
-          ui.toast((error && error.message) || t("toast.error"), "error");
+          ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
         });
       }, delay);
     }
@@ -214,7 +214,7 @@
       }).catch(function (error) {
         stateRef.busy = false;
         setPrimary();
-        ui.toast((error && error.message) || t("toast.error"), "error");
+        ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       });
     }
 

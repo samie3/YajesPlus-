@@ -503,7 +503,7 @@
     return bridge.send("create-groups.state", {}, 30000).then(function (data) {
       cgApply(data);
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       cg.fetching = false;
     });
@@ -604,7 +604,7 @@
     cgEnsureConnected().then(function () {
       toast(t("createGroups.connectedToast"), "success");
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       cg.connecting = false;
       cgPaint();
@@ -624,7 +624,7 @@
       toast(t("createGroups.startedToast", { count: num(payload.count) }), "success");
       cgEnsurePoll();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       cg.busy = false;
       cgPaint();
@@ -635,7 +635,7 @@
     bridge.send("create-groups.stop", {}, 30000).then(function (data) {
       cgApply(data);
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -644,7 +644,7 @@
       cgApply(data);
       toast(t("createGroups.clearedToast"), "success");
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -675,7 +675,7 @@
       },
       "create-groups-open": function () {
         bridge.send("open-whatsapp", {}).catch(function (error) {
-          toast(error.message || t("toast.error"), "error");
+          toast(window.YAJES.ui.plainError(error && error.message), "error");
         });
       },
       "create-groups-start": function () {

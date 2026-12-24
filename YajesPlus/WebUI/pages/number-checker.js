@@ -363,7 +363,7 @@
         applySnapshot(data, { syncDelay: true });
         if (state.snapshot && state.snapshot.running) startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function importNumbers() {
@@ -375,7 +375,7 @@
           ? t("numberChecker.imported", { count: ui.num(data.added) })
           : t("numberChecker.importEmpty"), data.added ? "success" : "warning");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function openPaste() {
@@ -401,7 +401,7 @@
         applySnapshot(data);
         startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function stopChecking() {
@@ -410,7 +410,7 @@
         applySnapshot(data);
         startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function clearNumbers() {
@@ -426,7 +426,7 @@
               if (state.snapshot && state.snapshot.running) startPoll(); else clearPoll();
               ui.toast(t("numberChecker.cleared"), "success");
             })
-            .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+            .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
         }
       }
     ]);
@@ -438,7 +438,7 @@
         if (!data || data.cancelled || !data.path) return;
         ui.toast(t("numberChecker.exported", { path: data.path }), "success");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   window.YAJES.registerToolPage("number-checker", {
@@ -447,7 +447,7 @@
     bind: bind,
     actions: {
       "number-checker-open": function () {
-        ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+        ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
       },
       "number-checker-import": importNumbers,
       "number-checker-paste": openPaste,

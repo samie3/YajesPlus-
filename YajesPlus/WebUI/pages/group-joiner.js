@@ -457,7 +457,7 @@
         applySnapshot(data);
         if (snapshot().running) startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function importLinks() {
@@ -469,7 +469,7 @@
           ? t("groupJoiner.imported", { count: num(data.added) })
           : t("groupJoiner.importEmpty"), data.added ? "success" : "warning");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function addLinks() {
@@ -491,7 +491,7 @@
         ui.toast(t("groupJoiner.added", { count: num(data.added) }), "success");
         if (data.duplicates) ui.toast(t("groupJoiner.duplicates", { count: num(data.duplicates) }), "info");
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function startJoining() {
@@ -526,7 +526,7 @@
         ui.toast(t(data && data.resumed ? "groupJoiner.resumed" : "groupJoiner.started"), "info");
         startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function pauseJoining() {
@@ -536,7 +536,7 @@
         ui.toast(t(data && data.paused ? "groupJoiner.pausedToast" : "groupJoiner.resumed"), "info");
         if (snapshot().running) startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function stopJoining() {
@@ -546,7 +546,7 @@
         ui.toast(t("groupJoiner.stoppedToast"), "info");
         startPoll();
       })
-      .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+      .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function clearList() {
@@ -566,14 +566,14 @@
               applySnapshot(data);
               ui.toast(t("groupJoiner.cleared"), "success");
             })
-            .catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+            .catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
         }
       }
     ]);
   }
 
   function openBrowser() {
-    ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+    ui.bridge.send("open-whatsapp", {}).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   window.YAJES.registerToolPage("group-joiner", {
