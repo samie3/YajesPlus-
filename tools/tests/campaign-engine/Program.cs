@@ -44,6 +44,7 @@ internal static class Program
 		{
 			Rotation();
 			RotationCampaign();
+			PendingPerAccount();
 			PauseResumeStop().GetAwaiter().GetResult();
 			BlockingWait();
 			Cooldown();
@@ -136,6 +137,25 @@ internal static class Program
 		Check("campaign: c never over its 6 left today", sentBy.Values.Count(v => v == "c") == 6);
 		Check("campaign: a never over its 12", sentBy.Values.Count(v => v == "a") == 12);
 		Check("campaign: the rest stays pending (daily limit)", pending.Count == 8 && AccountRotation.Blocked(accounts) == "daily-limit", pending.Count + " " + AccountRotation.Blocked(accounts));
+	}
+
+	/// <summary>1.0.28: pending per account = recipients not yet done, by their (possibly moved) planned sender. The
+	/// per-account pending always adds up to the campaign's not-done recipients that have a sender.</summary>
+	private static void PendingPerAccount()
+	{
+		List<string> plan = AccountRotation.Plan(new[] { "a", "b", "c" }, 10, 2);
+		List<KeyValuePair<string, bool>> recipients = plan.Select((id, i) => new KeyValuePair<string, bool>(id, i < 3)).ToList();
+		Dictionary<string, int> pending = AccountRotation.PendingByAccount(recipients);
+		Check("pending: done recipients are not counted", pending.Values.Sum() == 7, pending.Values.Sum().ToString());
+		Check("pending: split by planned sender (aabbccaabb, first 3 done)", pending.TryGetValue("a", out int a) && a == 2 && pending["b"] == 3 && pending["c"] == 2, string.Join(",", pending.Select(p => p.Key + "=" + p.Value)));
+		recipients[5] = new KeyValuePair<string, bool>("a", false);
+		pending = AccountRotation.PendingByAccount(recipients);
+		Check("pending: a recipient moved to another account counts there", pending["a"] == 3 && pending["c"] == 1);
+		recipients.Add(new KeyValuePair<string, bool>("", false));
+		recipients.Add(new KeyValuePair<string, bool>(null, false));
+		Check("pending: no planned sender is not counted", AccountRotation.PendingByAccount(recipients).Values.Sum() == 7);
+		Check("pending: everything done -> nothing pending", AccountRotation.PendingByAccount(plan.Select(id => new KeyValuePair<string, bool>(id, true))).Count == 0);
+		Check("pending: null list -> empty", AccountRotation.PendingByAccount(null).Count == 0);
 	}
 
 	// ----- pause / resume / stop -----------------------------------------------------------------------------------

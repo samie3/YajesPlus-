@@ -2224,6 +2224,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	{
 		List<CampaignRunAccount> list = new List<CampaignRunAccount>();
 		Dictionary<string, AccountProgress> progress = AccountProgressCached();
+		Dictionary<string, int> pending = rotation.Count == 0 ? new Dictionary<string, int>() : AccountRotation.PendingByAccount((wASenderSingleTransModel.contactList ?? new List<ContactModel>()).Where(c => c != null).Select(c => new KeyValuePair<string, bool>(c.senderId ?? "", c.sendStatusModel != null && c.sendStatusModel.isDone)).ToList());
 		foreach (RotationAccount account in rotation)
 		{
 			AccountState live = WhatsAppAccounts.StateOf(account.Id);
@@ -2238,7 +2239,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				RemainingToday = account.Remaining == int.MaxValue ? -1 : account.Remaining,
 				Failed = done?.Failed ?? 0,
 				Delivered = done != null && done.Tracked > 0 ? done.Delivered : -1,
-				Read = done != null && done.Tracked > 0 ? done.Read : -1
+				Read = done != null && done.Tracked > 0 ? done.Read : -1,
+				Pending = pending.TryGetValue(account.Id, out int waiting) ? waiting : 0
 			});
 		}
 		return list;
