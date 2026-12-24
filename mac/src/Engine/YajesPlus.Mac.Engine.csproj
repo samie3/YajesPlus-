@@ -27,6 +27,7 @@
     <!-- 1.0.25 parity: the central contacts database (E.164 dedup), the schedule table that survives a restart, the
          launch request / repeat rules, multi-number rotation and the per-number send ledger, the account status rules. -->
     <Compile Include="$(WinSrc)/Contacts/ContactStore.cs" Link="Shared/ContactStore.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactRules.cs" Link="Shared/ContactRules.cs" />
     <Compile Include="$(WinSrc)/Scheduling/ScheduleBook.cs" Link="Shared/ScheduleBook.cs" />
     <Compile Include="$(WinSrc)/CampaignLogic.cs" Link="Shared/CampaignLogic.cs" />
     <Compile Include="$(WinSrc)/StaticMethods.cs" Link="Shared/StaticMethods.cs" />
