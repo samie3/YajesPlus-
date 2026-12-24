@@ -6,10 +6,14 @@ Updated 24 Dec 2026. Any developer or AI picking this up: start here, then `docs
 
 | Release | What | Where |
 |---|---|---|
-| Windows **v1.0.26** (latest, offered by the in-app updater) | P0 multi-account campaigns, scheduling, pause/stop (1.0.23); audit, central `contacts.db`, Saudi-number dedup, one-box Maps search (1.0.24); simpler menu, 26 tools merged into 17 (1.0.25); smart lists, contacts restore, saved Maps searches auto-adding leads, no double sends, DPAPI licence file, atomic writes, escaped previews, Lucide icons, bento Home, plain errors (1.0.26); MSIX Store package | `release/1.0.0` @ `07355ba`, tag `v1.0.26` |
+| Windows **v1.0.20** (`releases/latest`, the only version the in-app updater offers) | Sending journey and UX of 1.0.20 | tag `v1.0.20` |
+| Windows **v1.0.25, v1.0.26** (pre-release since 24 Dec 2026) | P0 multi-account campaigns, scheduling, pause/stop (1.0.23); audit, central `contacts.db`, Saudi-number dedup, one-box Maps search (1.0.24); simpler menu, 26 tools merged into 17 (1.0.25); smart lists, contacts restore, saved Maps searches auto-adding leads, no double sends, DPAPI licence file, atomic writes, escaped previews, Lucide icons, bento Home, plain errors (1.0.26); MSIX Store package. Set back to pre-release after the owner's PC froze on Contacts with 1.0.26 | tags `v1.0.25`, `v1.0.26` |
+| Windows **v1.0.27** (pre-release) | Hotfix: Contacts freeze, WhatsApp LID numbers in inbox/saved numbers. See `docs/HANDOFF.md` "HANDOFF 1.0.27" | PR #40, tag `v1.0.27` |
 | Mac **mac-v1.0.25** (pre-release) | Parity with Windows 1.0.25 for campaigns, multiple numbers, contacts, scheduling, new menu. Windows-only features show a plain "Windows app only" message | tag `mac-v1.0.25`, see `docs/MAC.md` |
 
-Merged PRs: #32, #33, #35, #36, #37, #38, #39 (all closed into `release/1.0.0`).
+Merged PRs: #32, #33, #35, #36, #37, #38, #39, #40 (all into `release/1.0.0`).
+
+To make a version the public update: after its real-PC check passes, PATCH its release `prerelease: false`, `make_latest: "true"`.
 
 ## Rules from the owner (do not break)
 
@@ -30,7 +34,7 @@ Merged PRs: #32, #33, #35, #36, #37, #38, #39 (all closed into `release/1.0.0`).
 
 ## Left to do (owner only)
 
-1. Run the real-PC checklists in `docs/HANDOFF.md` for 1.0.23, 1.0.24, 1.0.25 and 1.0.26. CI cannot prove real WhatsApp behaviour.
+1. Run the real-PC check for 1.0.27 first (it fixes the 1.0.26 freeze), then the checklists in `docs/HANDOFF.md` for 1.0.23 to 1.0.26. CI cannot prove real WhatsApp behaviour.
 2. Rotate the licence client key on the LicenseBox server (see `docs/AUDIT-1.0.24.md`), then the key can move out of source.
 3. Microsoft Store (`docs/MICROSOFT-STORE.md`): open the free Partner Center account, reserve "Yajes Plus" and "ياجس بلس", add 3 repo variables and 5 secrets, do the first submission by hand with a working test activation key. After that `store-submit.yml` uploads each release.
 4. Send screenshots of any garbled Arabic.

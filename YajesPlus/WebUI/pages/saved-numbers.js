@@ -29,6 +29,9 @@
     "savedNumbers.lastSeen": "Last seen",
     "savedNumbers.actions": "Actions",
     "savedNumbers.unnamed": "No name",
+    "savedNumbers.unknown": "Unknown number",
+    "savedNumbers.unknownTip": "WhatsApp shows this chat only by a hidden id ({id}), not by its phone number. The number appears here as soon as WhatsApp gives it; until then it cannot be added to contacts or used in a campaign.",
+    "savedNumbers.unknownAdd": "This chat has no phone number yet, so it cannot be added to contacts.",
     "savedNumbers.empty": "No saved numbers yet",
     "savedNumbers.emptyBody": "Numbers appear here automatically when messages arrive or when replies are sent.",
     "savedNumbers.noMatch": "No matching numbers",
@@ -87,6 +90,9 @@
     "savedNumbers.lastSeen": "آخر ظهور",
     "savedNumbers.actions": "الإجراءات",
     "savedNumbers.unnamed": "بدون اسم",
+    "savedNumbers.unknown": "رقم غير معروف",
+    "savedNumbers.unknownTip": "يعرض واتساب هذه المحادثة بمعرّف مخفي ({id}) وليس برقم الهاتف. سيظهر الرقم هنا عندما يوفّره واتساب، وحتى ذلك الحين لا يمكن إضافتها إلى جهات الاتصال أو استخدامها في حملة.",
+    "savedNumbers.unknownAdd": "لا يوجد رقم هاتف لهذه المحادثة بعد، لذلك لا يمكن إضافتها إلى جهات الاتصال.",
     "savedNumbers.empty": "لا توجد أرقام محفوظة بعد",
     "savedNumbers.emptyBody": "تظهر الأرقام هنا تلقائيًا عند وصول الرسائل أو إرسال الردود.",
     "savedNumbers.noMatch": "لا توجد أرقام مطابقة",
@@ -161,14 +167,24 @@
       ".saved-numbers-page .sn-actions .button.icon-only{width:30px;min-height:30px}",
       ".saved-numbers-page .sn-actions .icon{width:14px;height:14px}",
       ".saved-numbers-page .sn-num{font-variant-numeric:tabular-nums;white-space:nowrap}",
-      ".saved-numbers-page .sn-name{max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+      ".saved-numbers-page .sn-name{max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".saved-numbers-page .sn-when{white-space:nowrap}",
+      ".saved-numbers-page .sn-unknown{display:inline-flex;align-items:center;gap:4px;color:var(--muted, #667085);font-size:12.5px;white-space:nowrap}",
+      ".saved-numbers-page .sn-unknown .icon{width:13px;height:13px}"
     ].join("\n");
     document.head.appendChild(style);
   }
 
+  // 1.0.27: one line ("24 ديسمبر · 5:04 م"; today: the time only; another year: the full date), full date as tooltip.
   function stampText(value) {
     if (!value) return "—";
-    return ui.formatDate(value, "dateTime") || String(value);
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    var now = new Date();
+    var time = ui.formatDate(value, "time", { plain: true });
+    if (date.toDateString() === now.toDateString()) return time;
+    if (date.getFullYear() !== now.getFullYear()) return ui.formatDate(value, "date", { plain: true });
+    return ui.formatDate(value, "day", { plain: true }) + " · " + time;
   }
 
   function counts() {
@@ -199,20 +215,27 @@
   }
 
   function rowHtml(entry) {
-    var title = entry.label || entry.name || "";
+    // 1.0.27: the label the user gave, else the WhatsApp name; the name shown under it when both exist.
+    var label = entry.label || "";
+    var whoName = entry.name && entry.name !== label ? entry.name : "";
+    var title = label || whoName;
     var name = title
-      ? '<div class="sn-name" title="' + esc(title) + '">' + esc(title) + "</div>"
+      ? '<div class="sn-name" title="' + esc(title + (label && whoName ? " · " + whoName : "")) + '">' + esc(title) + (label && whoName ? ' <span class="subtle">· ' + esc(whoName) + "</span>" : "") + "</div>"
       : '<span class="subtle">' + esc(t("savedNumbers.unnamed")) + "</span>";
-    return "<tr>" +
-      '<td class="mono sn-num" dir="ltr">' + esc(entry.number) + "</td>" +
+    // A chat WhatsApp shows only by a linked id has no phone number: never print the id as "+number".
+    var numberCell = entry.unknown
+      ? '<td class="sn-num"><span class="sn-unknown" title="' + esc(t("savedNumbers.unknownTip", { id: entry.lid || "" })) + '">' + icon("alert") + esc(t("savedNumbers.unknown")) + "</span></td>"
+      : '<td class="mono sn-num" dir="ltr">' + esc(entry.number) + "</td>";
+    return "<tr" + (entry.unknown ? ' class="sn-row-unknown"' : "") + ">" +
+      numberCell +
       "<td>" + name + "</td>" +
       '<td><span class="badge ' + (entry.direction === "in" ? "default" : "proxy") + '">' + esc(directionLabel(entry.direction)) + "</span></td>" +
       '<td class="num">' + ui.num(entry.inCount || 0) + "</td>" +
       '<td class="num">' + ui.num(entry.outCount || 0) + "</td>" +
-      '<td class="text-xs">' + esc(stampText(entry.lastSeen)) + "</td>" +
+      '<td class="text-xs sn-when" title="' + esc(entry.lastSeen ? ui.formatDate(entry.lastSeen, "dateTime", { plain: true }) : "") + '"><bdi>' + esc(stampText(entry.lastSeen)) + "</bdi></td>" +
       '<td><div class="sn-actions">' +
         '<button class="button ghost small icon-only" data-action="saved-numbers-label" data-number="' + esc(entry.number) + '" data-label="' + esc(entry.label || "") + '" title="' + esc(t("savedNumbers.editLabel")) + '" aria-label="' + esc(t("savedNumbers.editLabel")) + '">' + icon("compose") + "</button>" +
-        '<button class="button ghost small icon-only" data-action="saved-numbers-add" data-number="' + esc(entry.number) + '" data-direction="all" title="' + esc(t("savedNumbers.add")) + '" aria-label="' + esc(t("savedNumbers.add")) + '">' + icon("contacts") + "</button>" +
+        '<button class="button ghost small icon-only" data-action="saved-numbers-add" data-number="' + esc(entry.number) + '" data-direction="all" title="' + esc(entry.unknown ? t("savedNumbers.unknownAdd") : t("savedNumbers.add")) + '" aria-label="' + esc(t("savedNumbers.add")) + '"' + (entry.unknown ? " disabled" : "") + ">" + icon("contacts") + "</button>" +
         '<button class="button danger small icon-only" data-action="saved-numbers-delete" data-number="' + esc(entry.number) + '" data-direction="all" title="' + esc(t("common.delete")) + '" aria-label="' + esc(t("common.delete")) + '">' + icon("trash") + "</button>" +
       "</div></td>" +
     "</tr>";
@@ -462,7 +485,7 @@
   }
 
   function confirmDelete(number, direction) {
-    ui.showModal(t("savedNumbers.deleteTitle"), t("savedNumbers.deleteBody", { number: number }), [
+    ui.showModal(t("savedNumbers.deleteTitle"), t("savedNumbers.deleteBody", { number: String(number).indexOf("lid:") === 0 ? t("savedNumbers.unknown") : number }), [
       { label: t("common.cancel") },
       {
         label: t("common.delete"),

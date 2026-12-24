@@ -358,6 +358,17 @@ public sealed class ContactStore
 		}
 		connectionString = "Data Source=" + path + ";Version=3;Pooling=False;";
 		using SQLiteConnection connection = Open();
+		// 1.0.27: write-ahead log, like maps.db and send-queue.db: a reader (the Contacts page, the 30 s check) no longer
+		// waits up to busy_timeout while the app or the daily Maps refresh writes the list.
+		try
+		{
+			using SQLiteCommand wal = new SQLiteCommand("PRAGMA journal_mode=WAL", connection);
+			wal.ExecuteScalar();
+		}
+		catch (SQLiteException)
+		{
+			// A store on a drive without shared memory support keeps its rollback journal.
+		}
 		foreach (string sql in Schema)
 		{
 			using SQLiteCommand command = new SQLiteCommand(sql, connection);

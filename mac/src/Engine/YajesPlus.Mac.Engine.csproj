@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="$(WinSrc)/Contacts/PhoneNormalizer.cs" Link="Shared/PhoneNormalizer.cs" />
     <Compile Include="$(WinSrc)/Contacts/PhoneMetadata.cs" Link="Shared/PhoneMetadata.cs" />
+    <Compile Include="$(WinSrc)/Contacts/WaJid.cs" Link="Shared/WaJid.cs" />
     <Compile Include="$(WinSrc)/Contacts/ContactTextParser.cs" Link="Shared/ContactTextParser.cs" />
     <Compile Include="$(WinSrc)/Contacts/ContactFileReader.cs" Link="Shared/ContactFileReader.cs" />
     <Compile Include="$(WinSrc)/Contacts/ContactFileImporter.cs" Link="Shared/ContactFileImporter.cs" />
@@ -26,6 +27,7 @@
     <!-- 1.0.25 parity: the central contacts database (E.164 dedup), the schedule table that survives a restart, the
          launch request / repeat rules, multi-number rotation and the per-number send ledger, the account status rules. -->
     <Compile Include="$(WinSrc)/Contacts/ContactStore.cs" Link="Shared/ContactStore.cs" />
+    <Compile Include="$(WinSrc)/Contacts/ContactRules.cs" Link="Shared/ContactRules.cs" />
     <Compile Include="$(WinSrc)/Scheduling/ScheduleBook.cs" Link="Shared/ScheduleBook.cs" />
     <Compile Include="$(WinSrc)/CampaignLogic.cs" Link="Shared/CampaignLogic.cs" />
     <Compile Include="$(WinSrc)/StaticMethods.cs" Link="Shared/StaticMethods.cs" />

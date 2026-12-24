@@ -675,8 +675,9 @@ public partial class YajesForm
 
 	private static string ActiveMembersDisplayNumber(string raw)
 	{
-		if (string.IsNullOrWhiteSpace(raw))
+		if (string.IsNullOrWhiteSpace(raw) || YajesPlus.Contacts.WaJid.IsLid(raw))
 		{
+			// 1.0.27: a member WhatsApp shows only by linked id has no number to show; the row keeps the id.
 			return "";
 		}
 		string value = raw.Trim();
