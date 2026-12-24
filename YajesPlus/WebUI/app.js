@@ -375,7 +375,9 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   function formatPhone(value) {
     let text = String(value === null || value === undefined ? "" : value).trim();
     if (!text) return "";
-    text = text.replace(/@(?:c\.us|g\.us|lid|s\.whatsapp\.net|broadcast)$/i, "");
+    // 1.0.27: a linked id ("1363...@lid", "lid:1363...") is not a phone number; never show its digits as "+number".
+    if (/@lid$/i.test(text) || /^lid:/i.test(text)) return "";
+    text = text.replace(/@(?:c\.us|g\.us|s\.whatsapp\.net|broadcast)$/i, "");
     const plus = text.startsWith("+");
     let digits = text.replace(/[^0-9]/g, "");
     if (digits.startsWith("00")) digits = digits.slice(2);

@@ -1,6 +1,7 @@
 global using SQLiteCommand = Microsoft.Data.Sqlite.SqliteCommand;
 global using SQLiteDataReader = Microsoft.Data.Sqlite.SqliteDataReader;
 global using SQLiteTransaction = Microsoft.Data.Sqlite.SqliteTransaction;
+global using SQLiteException = Microsoft.Data.Sqlite.SqliteException;
 using System;
 using System.Collections.Generic;
 using System.Linq;

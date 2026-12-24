@@ -13,11 +13,18 @@
  * 3 = read, 4 = played) are kept in a small buffer that the app empties with takeAcks() every few seconds; listening
  * only, it never changes a send or its "sent" answer. Optional "typing…" before a send (options.typingMs, off unless
  * the user turns it on); it can never make a send fail.
+ *
+ * Version 4 (1.0.27): linked ids. WhatsApp hides many numbers behind a "linked id" ("1363...@lid", 14-15 random digits,
+ * not a phone number). lidToPhone(jid) asks WhatsApp Web's own lid -> phone mapping (wa-js lidPnCache, getPnLidEntry,
+ * the contact's phoneNumber) and answers { state: "phone", phone: "9665...@c.us" } or { state: "unknown" }; it never
+ * turns the lid's digits into a number. names(jid) answers the saved name, the verified business name and the
+ * profile name separately, so the app picks one with one rule instead of WhatsApp's formatted name (which is the
+ * phone number for an unsaved contact).
  */
 (function () {
   "use strict";
   var root = typeof window !== "undefined" ? window : globalThis;
-  var VERSION = 3;
+  var VERSION = 4;
   if (root.__yajesWa && root.__yajesWa.version >= VERSION) {
     return;
   }
@@ -71,6 +78,10 @@
     var text = String(number == null ? "" : number).trim();
     if (text.indexOf("@") >= 0) {
       return text;
+    }
+    if (text.indexOf("lid:") === 0) {
+      // 1.0.27: the app's key for a linked id; never a phone number.
+      return text.slice(4) + "@lid";
     }
     var digits = text.replace(/[^0-9]/g, "");
     return digits ? digits + "@c.us" : "";
@@ -302,6 +313,102 @@
     });
   }
 
+
+  function phoneOf(value) {
+    if (!value) {
+      return "";
+    }
+    var text = typeof value === "string" ? value : value._serialized || (value.user ? value.user + "@" + (value.server || "c.us") : "");
+    text = String(text || "");
+    return /@(c\.us|s\.whatsapp\.net)$/.test(text) && /^[0-9]{6,15}(:[0-9]+)?@/.test(text) ? text.replace(/:[0-9]+@/, "@") : "";
+  }
+
+  function widOf(w, jid) {
+    try {
+      if (w.whatsapp && w.whatsapp.WidFactory && typeof w.whatsapp.WidFactory.createWid === "function") {
+        return w.whatsapp.WidFactory.createWid(jid);
+      }
+    } catch (e) {
+      // fall through to the plain id
+    }
+    return jid;
+  }
+
+  /** "1363...@lid" -> { state: "phone", phone: "9665...@c.us", via } or { state: "unknown" | "not_lid", why }. */
+  async function lidToPhone(jid, ms) {
+    var id = String(jid == null ? "" : jid).trim();
+    if (id.indexOf("lid:") === 0) {
+      id = id.slice(4) + "@lid";
+    }
+    if (!/^[0-9]+(:[0-9]+)?@lid$/.test(id)) {
+      return { state: "not_lid" };
+    }
+    id = id.replace(/:[0-9]+@/, "@");
+    var w = wpp();
+    if (!w || !w.isReady) {
+      return { state: "unknown", why: state() };
+    }
+    var wid = widOf(w, id);
+    try {
+      var cache = w.whatsapp && w.whatsapp.lidPnCache;
+      if (cache && typeof cache.getPhoneNumber === "function") {
+        var cached = phoneOf(cache.getPhoneNumber(wid));
+        if (cached) {
+          return { state: "phone", phone: cached, via: "cache" };
+        }
+      }
+    } catch (e) {
+      // next way
+    }
+    try {
+      var store = w.whatsapp && w.whatsapp.ContactStore;
+      var contact = store && typeof store.get === "function" ? store.get(wid) || store.get(id) : null;
+      var fromContact = contact ? phoneOf(contact.phoneNumber) : "";
+      if (fromContact) {
+        return { state: "phone", phone: fromContact, via: "contact" };
+      }
+    } catch (e) {
+      // next way
+    }
+    try {
+      if (w.contact && typeof w.contact.getPnLidEntry === "function") {
+        var entry = await withTimeout(w.contact.getPnLidEntry(id), ms || 8000, "timeout");
+        var fromEntry = entry ? phoneOf(entry.phoneNumber) : "";
+        if (fromEntry) {
+          return { state: "phone", phone: fromEntry, via: "entry" };
+        }
+      }
+    } catch (e) {
+      return { state: "unknown", why: message(e) };
+    }
+    return { state: "unknown", why: "no_mapping" };
+  }
+
+  /** The names WhatsApp knows for a chat, kept apart: saved (address book), business (verified name), push (profile). */
+  function names(jid) {
+    var w = wpp();
+    var out = { saved: "", business: "", push: "" };
+    if (!w || !w.isReady) {
+      return out;
+    }
+    try {
+      var id = String(jid == null ? "" : jid).trim();
+      if (id.indexOf("lid:") === 0) {
+        id = id.slice(4) + "@lid";
+      }
+      var store = w.whatsapp && w.whatsapp.ContactStore;
+      var contact = store && typeof store.get === "function" ? store.get(widOf(w, id)) || store.get(id) : null;
+      if (contact) {
+        out.saved = String(contact.name || "");
+        out.business = String(contact.verifiedName || (contact.businessProfile && contact.businessProfile.name) || "");
+        out.push = String(contact.pushname || "");
+      }
+    } catch (e) {
+      // names stay empty
+    }
+    return out;
+  }
+
   function run(key, task) {
     results[key] = null;
     Promise.resolve()
@@ -326,6 +433,6 @@
     return value;
   }
 
-  root.__yajesWa = { version: VERSION, state: state, check: check, sendText: sendText, sendFile: sendFile, sendPoll: sendPoll, run: run, take: take, takeAcks: takeAcks, messageKey: messageKey, _results: results };
+  root.__yajesWa = { version: VERSION, state: state, check: check, lidToPhone: lidToPhone, names: names, sendText: sendText, sendFile: sendFile, sendPoll: sendPoll, run: run, take: take, takeAcks: takeAcks, messageKey: messageKey, _results: results };
   hookAcks();
 })();

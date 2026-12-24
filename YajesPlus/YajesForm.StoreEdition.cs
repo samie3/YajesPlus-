@@ -284,7 +284,7 @@ public partial class YajesForm
 		HashSet<string> set = new HashSet<string>(StringComparer.Ordinal);
 		foreach (string line in ReadBlockList())
 		{
-			string phone = PhoneNormalizer.Normalize(line, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+			string phone = StoreLogic.NormalizePhone(line, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
 			set.Add(phone.Length > 0 ? phone : line);
 		}
 		return set;
@@ -354,7 +354,7 @@ public partial class YajesForm
 		{
 			foreach (JToken token in array)
 			{
-				string phone = PhoneNormalizer.Normalize(token?.ToString() ?? "", PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+				string phone = StoreLogic.NormalizePhone(token?.ToString() ?? "", PhoneRules.CountryCode, PhoneRules.AutoPrefix);
 				if (phone.Length > 0 && !phones.Contains(phone))
 				{
 					phones.Add(phone);
@@ -367,7 +367,7 @@ public partial class YajesForm
 	private static List<string> StorePhonesFromText(string text)
 	{
 		ContactParseResult parsed = ContactTextParser.Parse(text ?? "", null, ContactLists.MaxMembers, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
-		return parsed.Contacts.Select(contact => PhoneNormalizer.Normalize(contact.Number, PhoneRules.CountryCode, PhoneRules.AutoPrefix))
+		return parsed.Contacts.Select(contact => StoreLogic.NormalizePhone(contact.Number, PhoneRules.CountryCode, PhoneRules.AutoPrefix))
 			.Where(phone => phone.Length > 0).Distinct(StringComparer.Ordinal).ToList();
 	}
 
@@ -438,7 +438,7 @@ public partial class YajesForm
 			try
 			{
 				string path = Config.getBlocklistFile();
-				List<string> kept = ReadBlockList().Where(line => !phones.Contains(PhoneNormalizer.Normalize(line, PhoneRules.CountryCode, PhoneRules.AutoPrefix))).ToList();
+				List<string> kept = ReadBlockList().Where(line => !phones.Contains(StoreLogic.NormalizePhone(line, PhoneRules.CountryCode, PhoneRules.AutoPrefix))).ToList();
 				System.IO.File.WriteAllLines(path, kept);
 			}
 			catch (Exception ex)
@@ -681,7 +681,7 @@ public partial class YajesForm
 		List<StoreRecipient> result = new List<StoreRecipient>();
 		foreach (KeyValuePair<string, string> person in people)
 		{
-			string phone = PhoneNormalizer.Normalize(person.Key ?? "", PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+			string phone = StoreLogic.NormalizePhone(person.Key ?? "", PhoneRules.CountryCode, PhoneRules.AutoPrefix);
 			records.TryGetValue(phone, out ContactRecord record);
 			ConsentEntry entry = phone.Length > 0 ? db.ConsentOf(phone) : null;
 			result.Add(new StoreRecipient

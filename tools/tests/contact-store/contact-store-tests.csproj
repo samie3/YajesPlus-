@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="../../../YajesPlus/Contacts/ContactStore.cs" Link="src/ContactStore.cs" />
     <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
     <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
     <Compile Include="../../../YajesPlus/Contacts/ContactRules.cs" Link="src/ContactRules.cs" />
     <Compile Include="../../../YajesPlus/Contacts/ContactLists.cs" Link="src/ContactLists.cs" />

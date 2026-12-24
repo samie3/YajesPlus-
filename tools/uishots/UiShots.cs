@@ -152,6 +152,7 @@ internal static class Program
 				case "forms": return FormsRun.Run(args[1], args[2]);
 				case "gate": return GateRun.Run(args[1]);
 				case "walive": return WaLiveRun.Run(args[1]);
+				case "freeze": return FreezeRun.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 20000);
 			}
 			Console.WriteLine("usage: watch <pid> <outDir> <prefix> <seconds> | setlang <English|Arabic> | forms <outDir> <en|ar>");
 			return 2;

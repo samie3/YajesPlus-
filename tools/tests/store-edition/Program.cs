@@ -80,6 +80,23 @@ internal static class Program
 			Check("confirmation never brings back an opted-out person", confirmed.OptedOut == 1 && confirmed.Send.All(p => p.Phone != "966503333333"));
 			Check("empty audience gives an empty plan", StoreLogic.Plan(new List<StoreRecipient>(), true).Send.Count == 0);
 		}
+
+		// ---- numbers read like the 1.0.27 contacts code (WaJid): a linked id is never a phone number --------------
+		{
+			Check("a @c.us id gives its number", StoreLogic.NormalizePhone("966501234567@c.us") == "966501234567", StoreLogic.NormalizePhone("966501234567@c.us"));
+			Check("a device suffix is dropped", StoreLogic.NormalizePhone("966501234567:12@s.whatsapp.net") == "966501234567", StoreLogic.NormalizePhone("966501234567:12@s.whatsapp.net"));
+			Check("a @lid id is not a number", StoreLogic.NormalizePhone("136395842617482@lid") == "");
+			Check("a lid: key is not a number", StoreLogic.NormalizePhone("lid:136395842617482") == "");
+			Check("15 digits no plan uses (an old saved linked id) are not a number", StoreLogic.NormalizePhone("+136395842617482") == "");
+			Check("a group is not a number", StoreLogic.NormalizePhone("120363012345678901@g.us") == "");
+			Check("a local Saudi number still works", StoreLogic.NormalizePhone("0501234567", "966", true) == "966501234567", StoreLogic.NormalizePhone("0501234567", "966", true));
+			StorePlan lidPlan = StoreLogic.Plan(new List<StoreRecipient>
+			{
+				new StoreRecipient { Phone = "lid:136395842617482", OptIn = true },
+				new StoreRecipient { Phone = "966501234567@c.us", OptIn = true },
+			}, confirmedAgreed: false);
+			Check("a linked id in an audience is counted invalid, never sent", lidPlan.Invalid == 1 && lidPlan.Send.Count == 1 && lidPlan.Send[0].Phone == "966501234567", lidPlan.Invalid + "/" + lidPlan.Send.Count);
+		}
 		Check("STOP is a stop word", StoreLogic.IsStopWord(" Stop. "));
 		Check("إيقاف is a stop word", StoreLogic.IsStopWord("إيقاف"));
 		Check("a normal reply is not a stop word", !StoreLogic.IsStopWord("stop by tomorrow"));
@@ -207,6 +224,9 @@ internal static class Program
 			string[] words = { "bulk", "spam", "unlimited" };
 			string visible = storeJs + Read("YajesPlus/WebUI/store.html") + Read("Installer/msix/Strings-store/en-US/Resources.resw");
 			Check("no 'bulk', 'spam' or 'unlimited' in the Store edition texts", words.All(word => !Regex.IsMatch(visible, "\\b" + word + "\\b", RegexOptions.IgnoreCase)));
+			string listing = string.Join("\n", (Read("docs/store/LISTING.md") + "\n" + Read("docs/store/REVIEWER-NOTES.md")).Split('\n').Where(line => !line.StartsWith("Paste into", StringComparison.Ordinal)));
+			Check("Store listing and reviewer notes avoid bulk / mass / spam / unlimited / blast", !Regex.IsMatch(listing, @"\b(bulk|mass|spam|unlimited|blast)\b|جماعي|سبام|غير محدود", RegexOptions.IgnoreCase));
+			Check("Store listing frames sending as messages to customers who agreed (EN + AR)", listing.Contains("customers who agreed") && listing.Contains("عملائك الذين وافقوا"));
 			string manifest = Read("Installer/msix/Package.store.appxmanifest");
 			Check("Store manifest has no unvirtualizedResources", manifest.IndexOf("unvirtualizedResources", StringComparison.Ordinal) < 0 && manifest.IndexOf("WriteVirtualization", StringComparison.Ordinal) < 0);
 			Check("Store manifest declares only internetClient and runFullTrust", Regex.Matches(manifest, "Capability Name=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).OrderBy(x => x).SequenceEqual(new[] { "internetClient", "runFullTrust" }));

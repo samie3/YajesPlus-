@@ -131,6 +131,25 @@ foreach ($lang in 'en', 'ar') {
     $tj = Join-Path $OutDir "forms-$lang-timings.json"
     if (Test-Path $tj) { Write-Host "forms $lang timings: $(Get-Content $tj -Raw)" } else { [void]$failures.Add("forms $lang wrote no timings") }
 }
+# 1.0.27 freeze test: the owner's data (empty Contacts list, 20,000 cached WhatsApp contacts, 600 recent chats, 300 Maps
+# leads with a daily auto-add search, 20,000 people in the contacts store, saved numbers with WhatsApp LIDs), then
+# Contacts and the other audience pages, while the main window is asked every 50 ms whether it still answers.
+# Windows shows "not responding" after 5 s; the build fails when the window did not answer for 3 s or more.
+Stop-App
+& $copyShots setlang Arabic | Out-Host
+$fz = Start-Process $copyShots -ArgumentList @('freeze', "`"$OutDir`"", '20000') -WorkingDirectory $copy -PassThru -RedirectStandardOutput (Join-Path $OutDir "freeze.out.txt") -RedirectStandardError (Join-Path $OutDir "freeze.err.txt")
+if (-not $fz.WaitForExit(260000)) { Write-Host "freeze test did not finish in 260 s"; Stop-Process -Id $fz.Id -Force }
+$fzJson = Join-Path $OutDir 'freeze.json'
+if (Test-Path $fzJson) {
+    $fzText = Get-Content $fzJson -Raw
+    Write-Host "Freeze test: $fzText"
+    $fzr = $fzText | ConvertFrom-Json
+    if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n### Freeze test (owner's data, Contacts and audience pages)`n`nlongest time the window did not answer: $($fzr.maxStallMs) ms on ``$($fzr.maxStallPage)``; longest tracked work: $($fzr.longestTrackedMs) ms ``$($fzr.longestTracked)``; contacts in the list after the cache load: $($fzr.contactsInList)`n" -Encoding UTF8 }
+    if ($fzr.how -ne 'done') { [void]$failures.Add("freeze test: did not finish ($($fzr.how))") }
+    if ([int]$fzr.maxStallMs -ge 3000) { [void]$failures.Add("freeze test: the window did not answer for $($fzr.maxStallMs) ms on $($fzr.maxStallPage) (limit 3000 ms); see ui-evidence/freeze.log") }
+} else { [void]$failures.Add('freeze test wrote no freeze.json') }
+Get-Content (Join-Path $OutDir 'freeze.log') -ErrorAction SilentlyContinue | Select-Object -Last 120 | ForEach-Object { Write-Host "  $_" }
+
 Stop-App
 Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($copy, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 

@@ -99,6 +99,39 @@ public static class StoreLogic
 		return unlocked ? int.MaxValue : Math.Max(0, FreeDailyMessages - Math.Max(0, usedToday));
 	}
 
+	// ----- numbers -------------------------------------------------------------------------------------------------
+
+	/// <summary>
+	/// International digits for a number the Store edition sends to, read the same way as the 1.0.27 contacts code
+	/// (WaJid): "9665...@c.us" / "9665...:3@s.whatsapp.net" give the number, while a WhatsApp linked id ("1363...@lid",
+	/// "lid:1363...", or 14-15 digits no numbering plan uses), a group, a broadcast list or a channel give "" because
+	/// they are not phone numbers and a click-to-chat link or a Cloud API send to them would reach nobody.
+	/// </summary>
+	public static string NormalizePhone(string raw, string countryCode = PhoneNormalizer.DefaultCountryCode, bool autoPrefix = true)
+	{
+		string text = (raw ?? "").Trim();
+		switch (WaJid.Kind(text))
+		{
+		case WaJidKind.Empty:
+		case WaJidKind.Lid:
+		case WaJidKind.Group:
+		case WaJidKind.Broadcast:
+		case WaJidKind.Status:
+		case WaJidKind.Newsletter:
+			return "";
+		}
+		if (WaJid.LooksLikeLidDigits(text))
+		{
+			return "";
+		}
+		if (text.IndexOf('@') >= 0)
+		{
+			string phone = WaJid.Phone(text);
+			return phone.Length == 0 ? "" : PhoneNormalizer.Normalize(phone, countryCode, false);
+		}
+		return PhoneNormalizer.Normalize(text, countryCode, autoPrefix);
+	}
+
 	// ----- consent ------------------------------------------------------------------------------------------------
 
 	/// <summary>
@@ -115,7 +148,7 @@ public static class StoreLogic
 			{
 				continue;
 			}
-			string phone = PhoneNormalizer.Normalize(person.Phone ?? "", countryCode, autoPrefix);
+			string phone = NormalizePhone(person.Phone ?? "", countryCode, autoPrefix);
 			if (phone.Length == 0)
 			{
 				plan.Invalid++;

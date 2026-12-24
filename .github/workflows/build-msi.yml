@@ -94,6 +94,11 @@ jobs:
           dotnet run --project tools\tests\phone-parser\phone-parser-tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw "Phone parser tests failed ($LASTEXITCODE)" }
 
+      - name: WhatsApp id and name tests (linked ids are never phone numbers, Saudi numbers, label cleanup)
+        run: |
+          dotnet run --project tools\tests\wa-jid\wa-jid-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "WhatsApp id tests failed ($LASTEXITCODE)" }
+
       - name: Contacts import wizard tests (column guess, mapping, counts, opt-out)
         run: |
           dotnet run --project tools\tests\contact-import\contact-import-tests.csproj -c Release
@@ -170,6 +175,7 @@ jobs:
           "### Web UI check`n" + (($log | Select-Object -Last 30) -join "`n") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
           if ($code -ne 0) { throw "Web UI check failed ($code)" }
           python tools\webui-check\flows.py --lang=ar,en; if ($LASTEXITCODE -ne 0) { throw "Web UI flows failed ($LASTEXITCODE)" }
+          python tools\webui-check\saved-numbers-check.py (Join-Path $env:RUNNER_TEMP 'saved-numbers-check'); if ($LASTEXITCODE -ne 0) { throw "Saved numbers table check failed ($LASTEXITCODE)" }
 
       - name: Verify build output
         run: |

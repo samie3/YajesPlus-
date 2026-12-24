@@ -459,4 +459,62 @@ internal static class WaJs
 		string expression = "window.__yajesWa.sendPoll(" + JsonConvert.SerializeObject(number ?? "") + ", " + JsonConvert.SerializeObject(poll) + ", { checkMs: 15000, sendMs: 60000" + (typingMs > 0 ? ", typingMs: " + typingMs : "") + " })";
 		return SendAsync(view, "poll", number, expression, 90000 + typingMs);
 	}
+
+	// ----- 1.0.27: linked ids (@lid) -------------------------------------------------------------------------
+
+	/// <summary>Asks WhatsApp Web for the phone number behind a linked id ("1363...@lid" or "lid:1363..."). Returns
+	/// "+9665..." or "" when WhatsApp does not say (the caller keeps the lid as an id, never as a number). Never throws.</summary>
+	internal static async Task<string> LidToPhoneAsync(WebView2 view, string lid, int timeoutMs = 10000)
+	{
+		try
+		{
+			string jid = YajesPlus.Contacts.WaJid.LidJid(lid);
+			if (jid.Length == 0 || !Usable(view))
+			{
+				return "";
+			}
+			string answer = await Call(view, "window.__yajesWa.lidToPhone ? window.__yajesWa.lidToPhone(" + JsonConvert.SerializeObject(jid) + ", " + timeoutMs + ") : { state: 'unknown', why: 'old bridge' }", timeoutMs + 3000);
+			if (string.IsNullOrEmpty(answer) || answer == WaJsResult.NotStarted)
+			{
+				return "";
+			}
+			Newtonsoft.Json.Linq.JObject root = Newtonsoft.Json.Linq.JObject.Parse(answer);
+			Newtonsoft.Json.Linq.JObject value = root["value"] as Newtonsoft.Json.Linq.JObject;
+			if (root.Value<bool?>("ok") != true || value == null || value.Value<string>("state") != "phone")
+			{
+				return "";
+			}
+			return YajesPlus.Contacts.WaJid.Phone(value.Value<string>("phone") ?? "");
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WaJs.LidToPhone", ex);
+			return "";
+		}
+	}
+
+	/// <summary>The one name to show for a chat (saved name, then verified business name, then profile name), never a
+	/// phone number. "" when WhatsApp has none. Never throws.</summary>
+	internal static async Task<string> BestNameAsync(WebView2 view, string jid)
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(jid) || !Usable(view))
+			{
+				return "";
+			}
+			string answer = await ExecString(view, "(function(){try{return window.__yajesWa&&window.__yajesWa.names?JSON.stringify(window.__yajesWa.names(" + JsonConvert.SerializeObject(jid) + ")):null}catch(e){return null}})()");
+			if (string.IsNullOrEmpty(answer))
+			{
+				return "";
+			}
+			Newtonsoft.Json.Linq.JObject names = Newtonsoft.Json.Linq.JObject.Parse(answer);
+			return YajesPlus.Contacts.WaJid.BestName(names.Value<string>("saved"), names.Value<string>("business"), names.Value<string>("push"));
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("WaJs.Names", ex);
+			return "";
+		}
+	}
 }

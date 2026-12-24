@@ -136,6 +136,12 @@ public partial class YajesForm
 							}
 							string number = WhatsAppSyncNormalize(contact.number);
 							string key = WhatsAppSyncDigits(number);
+							// 1.0.27: WhatsApp's helper falls back to the linked id's digits when it has no number for a
+							// contact; those are not phone numbers and never go into Contacts.
+							if (YajesPlus.Contacts.WaJid.LooksLikeLidDigits(contact.number ?? "") || YajesPlus.Contacts.WaJid.IsLid(contact.number ?? ""))
+							{
+								continue;
+							}
 							if (key.Length < 6)
 							{
 								continue;
@@ -155,7 +161,9 @@ public partial class YajesForm
 							{
 								WhatsAppSyncAppendBatch(gridTargets, pending);
 								pending.Clear();
-								await Task.Yield();
+								// 1.0.27: a real pause, so Windows sees the window answer between batches. Task.Yield ran
+								// the next batch straight away inside the same message (the 1.0.26 "not responding").
+								await Task.Delay(1);
 							}
 						}
 						WhatsAppSyncAppendBatch(gridTargets, pending);
@@ -256,7 +264,7 @@ public partial class YajesForm
 			+ " let number = ''; if (server === 'c.us' || server === 's.whatsapp.net' || server === 'g.us') { number = raw.split('@')[0]; }"
 			+ " else if (server === 'lid') { const phone = c.contact && c.contact.phoneNumber ? String(c.contact.phoneNumber._serialized || c.contact.phoneNumber) : ''; number = phone ? phone.split('@')[0] : ''; }"
 			+ " if (!number && server !== 'g.us' && c.contact && c.contact.id) { const cid = c.contact.id; const craw = cid._serialized ? String(cid._serialized) : String(cid); if (craw.split('@')[1] !== 'lid') number = craw.split('@')[0]; }"
-			+ " if (!number) continue; const contact = c.contact || {}; const name = contact.name || contact.pushname || contact.formattedName || c.name || c.formattedTitle || '';"
+			+ " if (!number) continue; const contact = c.contact || {}; const name = isGroup ? (c.name || c.formattedTitle || contact.name || '') : (contact.name || contact.verifiedName || contact.pushname || '');"
 			+ " rows.push({ name: name, number: String(number), isGroup: !!isGroup }); if (rows.length >= 1200) break; } catch(e) {} }"
 			+ " return JSON.stringify(rows); } catch(e) { return '[]'; } })()";
 		string raw = await view.ExecuteScriptAsync(script);
@@ -590,13 +598,6 @@ public partial class YajesForm
 					{
 						return (object)new { count = 0, cached = false };
 					}
-					JObject root = await Task.Run(() => JObject.Parse(System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8)));
-					JArray rows = root["rows"] as JArray;
-					if (rows == null)
-					{
-						return (object)new { count = 0, cached = false };
-					}
-					int added = 0;
 					HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 					lock (whatsAppSyncLock)
 					{
@@ -609,6 +610,21 @@ public partial class YajesForm
 							existing.Add(WhatsAppSyncDigits(Convert.ToString(row.Cells[0].Value)));
 						}
 					}
+					int room = Math.Max(0, 100000 - gridTargets.Rows.Count);
+					// 1.0.27: reading, parsing and filtering the cache (tens of thousands of people) happens off the
+					// window thread. 1.0.26 added them to the list in one go on the window thread when Contacts opened
+					// with an empty list, and Windows showed "Yajes Plus is not responding" (13 s with 20,000 people).
+					List<string[]> pending = await Task.Run(() => WhatsAppSyncReadCacheRows(path, existing, room));
+					if (pending.Count == 0)
+					{
+						return (object)new { count = ContactRowCount(), added = 0, cached = true };
+					}
+					if (ContactRowCount() > 0)
+					{
+						// Something else filled the list while the cache was being read.
+						return (object)new { count = ContactRowCount(), cached = true };
+					}
+					int added = 0;
 					SuspendMainRefresh();
 					bool gridWasVisible = gridTargets.Visible;
 					bool gridAllowsAdd = gridTargets.AllowUserToAddRows;
@@ -616,41 +632,15 @@ public partial class YajesForm
 					gridTargets.AllowUserToAddRows = false;
 					try
 					{
-						gridTargets.SuspendLayout();
-						try
+						for (int start = 0; start < pending.Count; start += 500)
 						{
-							List<string[]> pending = new List<string[]>();
-							foreach (JToken token in rows)
+							using (UiWatchdog.Track("whatsapp-sync.load-cache:batch"))
 							{
-								JObject item = token as JObject;
-								if (item == null)
-								{
-									continue;
-								}
-								string number = WhatsAppSyncNormalize(item.Value<string>("number") ?? "");
-								string key = WhatsAppSyncDigits(number);
-								if (key.Length < 6 || !existing.Add(key))
-								{
-									continue;
-								}
-								pending.Add(new[] { number, item.Value<string>("name") ?? "" });
-								added++;
-								if (gridTargets.Rows.Count + pending.Count >= 100000)
-								{
-									break;
-								}
-								if (pending.Count >= 500)
-								{
-									WhatsAppSyncAppendBatch(gridTargets, pending);
-									pending.Clear();
-									await Task.Yield();
-								}
+								WhatsAppSyncAppendBatch(gridTargets, pending.GetRange(start, Math.Min(500, pending.Count - start)));
 							}
-							WhatsAppSyncAppendBatch(gridTargets, pending);
-						}
-						finally
-						{
-							gridTargets.ResumeLayout(true);
+							added = Math.Min(pending.Count, start + 500);
+							// A real pause between batches so the window keeps answering.
+							await Task.Delay(1);
 						}
 					}
 					finally
@@ -670,6 +660,42 @@ public partial class YajesForm
 				}
 			}
 		};
+	}
+
+	/// <summary>1.0.27: the cached WhatsApp contacts that can go into Contacts (background thread; no UI access).</summary>
+	private static List<string[]> WhatsAppSyncReadCacheRows(string path, HashSet<string> existing, int room)
+	{
+		List<string[]> pending = new List<string[]>();
+		JObject root = JObject.Parse(System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8));
+		if (!(root["rows"] is JArray rows))
+		{
+			return pending;
+		}
+		foreach (JToken token in rows)
+		{
+			if (pending.Count >= room)
+			{
+				break;
+			}
+			if (!(token is JObject item))
+			{
+				continue;
+			}
+			string rawNumber = item.Value<string>("number") ?? "";
+			// A linked id (LID) saved by an older version is not a phone number.
+			if (YajesPlus.Contacts.WaJid.IsLid(rawNumber) || YajesPlus.Contacts.WaJid.LooksLikeLidDigits(rawNumber))
+			{
+				continue;
+			}
+			string number = WhatsAppSyncNormalize(rawNumber);
+			string key = WhatsAppSyncDigits(number);
+			if (key.Length < 6 || !existing.Add(key))
+			{
+				continue;
+			}
+			pending.Add(new[] { number, YajesPlus.Contacts.WaJid.CleanName(item.Value<string>("name") ?? "") });
+		}
+		return pending;
 	}
 
 	private async Task<WebView2> WhatsAppSyncViewAsync()
@@ -752,17 +778,22 @@ public partial class YajesForm
 		{
 			return;
 		}
-		int start = grid.Rows.Count;
-		grid.Rows.Add(batch.Count);
+		// 1.0.27: whole rows in one AddRange (one RowsAdded, no per-cell CellValueChanged).
+		int columns = grid.Columns.Count;
+		DataGridViewRow[] created = new DataGridViewRow[batch.Count];
 		for (int i = 0; i < batch.Count; i++)
 		{
-			DataGridViewRow row = grid.Rows[start + i];
-			row.Cells[0].Value = batch[i][0];
-			if (grid.Columns.Count > 1)
+			object[] values = new object[Math.Max(1, columns)];
+			values[0] = batch[i][0];
+			if (columns > 1)
 			{
-				row.Cells[1].Value = batch[i][1];
+				values[1] = batch[i][1];
 			}
+			DataGridViewRow row = new DataGridViewRow();
+			row.CreateCells(grid, values);
+			created[i] = row;
 		}
+		grid.Rows.AddRange(created);
 	}
 
 	internal static List<object> WhatsAppRecentChatsForWeb()
@@ -773,8 +804,9 @@ public partial class YajesForm
 			return whatsAppRecentChats
 				.Select(chat => (object)new
 				{
-					name = chat.Name,
-					phone = chat.Phone,
+					// 1.0.27: one clean name; a linked id saved by an older version is not shown as a phone number.
+					name = chat.IsGroup ? chat.Name : YajesPlus.Contacts.WaJid.CleanName(chat.Name),
+					phone = !chat.IsGroup && (YajesPlus.Contacts.WaJid.IsLid(chat.Phone) || YajesPlus.Contacts.WaJid.LooksLikeLidDigits(chat.Phone)) ? "" : chat.Phone,
 					isGroup = chat.IsGroup
 				})
 				.ToList();

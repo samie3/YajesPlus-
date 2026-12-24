@@ -88,3 +88,26 @@ namespace YajesPlus
 		}
 	}
 }
+
+namespace YajesPlus
+{
+	/// <summary>The one Windows Utils helper the linked CampaignLogic.cs uses (1.0.26 atomic writes).</summary>
+	public static class Utils
+	{
+		public static void WriteAllTextAtomic(string path, string content, System.Text.Encoding encoding = null)
+		{
+			if (string.IsNullOrWhiteSpace(path))
+			{
+				return;
+			}
+			string folder = System.IO.Path.GetDirectoryName(path);
+			if (!string.IsNullOrWhiteSpace(folder))
+			{
+				System.IO.Directory.CreateDirectory(folder);
+			}
+			string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			System.IO.File.WriteAllText(temp, content ?? "", encoding ?? new System.Text.UTF8Encoding(false));
+			System.IO.File.Move(temp, path, true);
+		}
+	}
+}
