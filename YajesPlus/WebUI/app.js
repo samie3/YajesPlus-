@@ -260,11 +260,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return;
       }
       if (message.type === "maps") {
-        if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        bufferPageEvent("maps", message);
         return;
       }
       if (message.type === "campaign-run") {
-        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
+        bufferPageEvent("campaignRun", message);
         // 1.0.20: the Send page shows the progress of a run in place.
         try { window.dispatchEvent(new CustomEvent("yajes:campaign-run", { detail: message })); } catch (error) { }
         return;
@@ -841,9 +841,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
   // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
-  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
-  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog). Each file registers its route itself.
+  // 1.0.28: leads (with leads-import.js) and campaign-run load on first use too; Maps and run progress that arrives
+  // before they are in is kept (bufferPageEvent) and handed to them once they load, so no progress is lost.
   const LAZY_PAGES = {
+    leads: "leads", "campaign-run": "campaign-run", "campaign-results": "campaign-run",
     "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
     broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
     "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
@@ -860,25 +862,62 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
   }
 
-  /** Loads a tool page's script once; resolves true when its route is registered. */
-  function loadPage(name) {
-    const file = LAZY_PAGES[name];
-    if (!file || !lazyPending(name)) return Promise.resolve(true);
-    if (!lazyLoads[file]) {
-      lazyLoads[file] = new Promise((resolve) => {
+  // Shared scripts a page needs loaded before its own file (path from WebUI\).
+  const LAZY_DEPS = { leads: ["leads-import.js"] };
+  const lazyScripts = {};
+  function loadScriptOnce(path) {
+    if (!lazyScripts[path]) {
+      lazyScripts[path] = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.src = path + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
         script.async = false;
-        script.onload = () => resolve(!lazyPending(name));
+        script.onload = () => resolve(true);
         script.onerror = () => {
-          delete lazyLoads[file];
+          delete lazyScripts[path];
           script.remove();
           resolve(false);
         };
         document.body.appendChild(script);
       });
     }
+    return lazyScripts[path];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      const deps = LAZY_DEPS[file] || [];
+      lazyLoads[file] = Promise.all(deps.map(loadScriptOnce))
+        .then((ok) => ok.every(Boolean) ? loadScriptOnce("pages/" + file + ".js") : false)
+        .then((ok) => {
+          if (!ok) delete lazyLoads[file];
+          flushPageEvents();
+          return !lazyPending(name);
+        });
+    }
     return lazyLoads[file];
+  }
+
+  // 1.0.28: background progress for a page whose script is not in yet (Maps searches, a campaign run). The page is
+  // loaded at once and the messages are handed over in order; only the newest ones are kept if many arrive.
+  const PAGE_EVENTS = { maps: "leads", campaignRun: "campaign-run" };
+  const pageEventQueue = [];
+  function bufferPageEvent(kind, message) {
+    const handler = window.YAJES.events && window.YAJES.events[kind];
+    if (handler && !pageEventQueue.some((item) => item[0] === kind)) { handler(message); return; }
+    pageEventQueue.push([kind, message]);
+    if (pageEventQueue.length > 500) pageEventQueue.splice(0, pageEventQueue.length - 500);
+    loadPage(PAGE_EVENTS[kind]);
+  }
+  function flushPageEvents() {
+    const items = pageEventQueue.splice(0);
+    items.forEach((item) => {
+      const handler = window.YAJES.events && window.YAJES.events[item[0]];
+      if (!handler) { pageEventQueue.push(item); return; }
+      try { handler(item[1]); } catch (error) { console.error(error); }
+    });
   }
 
   // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
@@ -1537,7 +1576,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function bindContactsSearch() {
-    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
+    // The Maps leads count on the Audience chips comes from pages/leads.js (loaded on first need, 1.0.28).
+    loadPage("leads").then(() => { if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats(); });
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
