@@ -19,7 +19,7 @@ namespace YajesPlus.Mac.App;
 /// </summary>
 internal static class Program
 {
-	private static string Version => typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.25";
+	private static string Version => typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.28";
 
 	[STAThread]
 	private static int Main(string[] args)

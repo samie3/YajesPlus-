@@ -67,7 +67,7 @@ public sealed partial class Router : IDisposable
 	/// <summary>The saved licence's check (started by the app at launch). The main page opens only when it is valid.</summary>
 	public Task<bool> LicenseCheck { get; set; } = Task.FromResult(false);
 
-	public string Version { get; set; } = "1.0.25";
+	public string Version { get; set; } = "1.0.28";
 
 	public string WebEngine { get; set; } = "WebKit";
 
