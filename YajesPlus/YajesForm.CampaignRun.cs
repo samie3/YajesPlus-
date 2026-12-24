@@ -399,7 +399,7 @@ public partial class YajesForm
 			problem = engine.Problem ?? "",
 			// 1.0.23: why it holds ("paused", "safety", "daily-limit") and the per-account progress.
 			hold = engine.Hold ?? "",
-			accounts = engine.Accounts().Select(a => new { id = a.Id, name = a.Name, number = a.Number, status = a.Status, sent = a.Sent, remainingToday = a.RemainingToday, failed = a.Failed, delivered = a.Delivered, read = a.Read }).ToList()
+			accounts = engine.Accounts().Select(a => new { id = a.Id, name = a.Name, number = a.Number, status = a.Status, sent = a.Sent, remainingToday = a.RemainingToday, failed = a.Failed, delivered = a.Delivered, read = a.Read, pending = a.Pending }).ToList()
 		};
 	}
 

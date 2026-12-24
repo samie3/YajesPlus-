@@ -106,6 +106,28 @@ internal static class AccountRotation
 		}
 	}
 
+	/// <summary>1.0.28: recipients still to send per account, counted by their planned sender (the plan above, updated
+	/// when a recipient is moved to another account at send time). Done recipients and recipients with no planned
+	/// sender are not counted. The send loop may still move a waiting recipient to another account (signed out, daily
+	/// limit), so this is the plan as it stands now, not a promise.</summary>
+	public static Dictionary<string, int> PendingByAccount(IEnumerable<KeyValuePair<string, bool>> plannedAndDone)
+	{
+		Dictionary<string, int> map = new Dictionary<string, int>(StringComparer.Ordinal);
+		if (plannedAndDone == null)
+		{
+			return map;
+		}
+		foreach (KeyValuePair<string, bool> recipient in plannedAndDone)
+		{
+			if (recipient.Value || string.IsNullOrEmpty(recipient.Key))
+			{
+				continue;
+			}
+			map[recipient.Key] = map.TryGetValue(recipient.Key, out int count) ? count + 1 : 1;
+		}
+		return map;
+	}
+
 	/// <summary>Why nobody can send: "daily-limit" when every ready account used its day, "not-ready" otherwise.</summary>
 	public static string Blocked(IList<RotationAccount> accounts)
 	{

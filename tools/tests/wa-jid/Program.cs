@@ -119,6 +119,16 @@ namespace WaJidTests
 			Same("formatted phone is never a name", WaJid.BestName("+966 55 326 5524", "", "Anas"), "Anas");
 			Same("nothing", WaJid.BestName("", null, " "), "");
 
+			// 1.0.28: messages from a WhatsApp view are accepted only from WhatsApp Web itself.
+			Check("origin: WhatsApp Web", WaJid.IsWhatsAppWebOrigin("https://web.whatsapp.com/"));
+			Check("origin: WhatsApp Web send link", WaJid.IsWhatsAppWebOrigin("https://WEB.whatsapp.com/send?phone=966500000000"));
+			Check("origin: plain http refused", !WaJid.IsWhatsAppWebOrigin("http://web.whatsapp.com/"));
+			Check("origin: look-alike host refused", !WaJid.IsWhatsAppWebOrigin("https://web.whatsapp.com.evil.example/"));
+			Check("origin: other site refused", !WaJid.IsWhatsAppWebOrigin("https://example.com/web.whatsapp.com"));
+			Check("origin: user info refused", !WaJid.IsWhatsAppWebOrigin("https://x@web.whatsapp.com/"));
+			Check("origin: other port refused", !WaJid.IsWhatsAppWebOrigin("https://web.whatsapp.com:8443/"));
+			Check("origin: empty refused", !WaJid.IsWhatsAppWebOrigin(null) && !WaJid.IsWhatsAppWebOrigin("") && !WaJid.IsWhatsAppWebOrigin("about:blank"));
+
 			string report = "## WhatsApp id and name tests (1.0.27)\n\n" + passed + " of " + (passed + failures.Count) + " passed\n" + string.Join("", failures.Select(f => "\n- FAIL: " + f)) + "\n";
 			Console.Write(report);
 			string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");

@@ -170,6 +170,42 @@ internal static class WhatsAppAccounts
 		}
 	}
 
+	private static bool proxyPasswordsChecked;
+
+	/// <summary>1.0.28: proxy passwords saved in plain text by an older version are protected (DPAPI, current Windows user)
+	/// once per start, the same way a proxy saved today is stored. A password that is already protected is left alone.</summary>
+	private static void ProtectOldProxyPasswords(DataTable table)
+	{
+		if (proxyPasswordsChecked || table == null || !table.Columns.Contains("Proxy_Password"))
+		{
+			return;
+		}
+		proxyPasswordsChecked = true;
+		foreach (DataRow row in table.Rows)
+		{
+			string password = Convert.ToString(row["Proxy_Password"]) ?? "";
+			string session = Convert.ToString(row["sesionID"]) ?? "";
+			if (password.Length == 0 || session.Length == 0 || password.StartsWith("dpapi:", StringComparison.Ordinal))
+			{
+				continue;
+			}
+			string protectedPassword = Utils.ProtectSecret(password);
+			if (protectedPassword == password)
+			{
+				continue;
+			}
+			try
+			{
+				int enabled = Convert.ToString(row["Proxy_Enabled"]) == "1" ? 1 : 0;
+				new SqLiteBaseRepository().setProxyDetails(session, Convert.ToString(row["Proxy_Server"]) ?? "", Convert.ToString(row["Proxy_Port"]) ?? "", Convert.ToString(row["Proxy_UserName"]) ?? "", protectedPassword, enabled);
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("WhatsAppAccounts.ProtectProxy", ex);
+			}
+		}
+	}
+
 	/// <summary>Reads the saved accounts again (added, deleted, renamed, new primary) and updates the tabs and states.</summary>
 	internal static void Sync()
 	{
@@ -196,6 +232,7 @@ internal static class WhatsAppAccounts
 			Utils.LogError("WhatsAppAccounts.Read", ex);
 			return;
 		}
+		ProtectOldProxyPasswords(table);
 		List<string> ids = new List<string>();
 		DateTime now = DateTime.UtcNow;
 		foreach (DataRow row in table.Rows)

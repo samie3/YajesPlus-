@@ -398,12 +398,15 @@
     var list = Array.isArray(info.accounts) ? info.accounts : [];
     if (list.length < 2) return "";
     var live = window.YAJES.accounts;
+    var finished = info.state === "finished" || info.state === "stopped" || info.state === "cancelled";
     return '<div class="cr20-card p0-run-accounts" style="grid-column:1/-1">' + list.map(function (a) {
       var state = (live && live.find(a.id)) || { status: a.status, number: a.number, remainingToday: a.remainingToday };
       // 1.0.23: sent, delivered (WhatsApp's ticks, when followed) and failed per sending account.
       var bits = '<span class="p0-acc-cap">' + esc(t("acc.sentRun", { count: num(a.sent || 0) })) + "</span>";
       if (typeof a.delivered === "number" && a.delivered >= 0) bits += ' <span class="p0-acc-cap p0-acc-delivered">' + esc(t("acc.deliveredRun", { count: num(a.delivered) })) + "</span>";
       if (a.failed) bits += ' <span class="p0-acc-cap p0-acc-failed">' + esc(t("acc.failedRun", { count: num(a.failed) })) + "</span>";
+      // 1.0.28: still to send from this account (its planned share; may move to another account at send time).
+      if (a.pending > 0 && !finished) bits += ' <span class="p0-acc-cap p0-acc-pending" title="' + esc(t("acc.pendingRunHint")) + '">' + esc(t("acc.pendingRun", { count: num(a.pending) })) + "</span>";
       return '<div class="p0-run-account"><strong dir="auto">' + esc(a.name || a.id) + "</strong> " + (live ? live.statusHtml(state) : "") + " " + bits + "</div>";
     }).join("") + "</div>";
   }
