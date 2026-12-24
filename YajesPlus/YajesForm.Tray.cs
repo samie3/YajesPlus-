@@ -60,7 +60,8 @@ public partial class YajesForm
 	private void InitBackgroundHost()
 	{
 		BackgroundOptions options = LoadBackgroundOptions();
-		ApplyStartWithWindows(options.StartWithWindows);
+		// Store edition: no Windows sign-in entry (it has no background sending to start).
+		ApplyStartWithWindows(!Edition.Store && options.StartWithWindows);
 		if (options.Tray || options.Notify)
 		{
 			EnsureTrayIcon();

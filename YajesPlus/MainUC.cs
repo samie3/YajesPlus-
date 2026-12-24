@@ -126,6 +126,11 @@ public class MainUC : UserControl
 
 	public async void InitBrowser()
 	{
+		if (Edition.Store)
+		{
+			// Store edition: WhatsApp Web is never opened inside the app and no script is injected into it.
+			return;
+		}
 		await initizated();
 		if (webView21.IsDisposed || webView21.CoreWebView2 == null)
 		{

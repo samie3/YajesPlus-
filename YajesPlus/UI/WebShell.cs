@@ -229,7 +229,7 @@ public sealed class WebShell : UserControl
 			}
 			initialized = true;
 			SetStage("loading the workspace page");
-			core.Navigate(WebUiAssets.PageUrl("index.html"));
+			core.Navigate(WebUiAssets.PageUrl(Edition.Store ? "store.html" : "index.html"));
 		}
 		catch (Exception ex)
 		{

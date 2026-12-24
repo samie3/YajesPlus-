@@ -40,6 +40,22 @@ internal static class Program
 	{
 		StartupTrace.Mark("Program.Main start");
 		Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
+		if (Edition.Store && MapsCommandLine.Handles(args))
+		{
+			// Store edition: no Google Maps engine, no daily Maps task. Leave a result file the caller can read.
+			try
+			{
+				if (args.Length > 1 && string.Equals(args[0], "--maps-engine-install", StringComparison.OrdinalIgnoreCase) && args[1].Length > 0)
+				{
+					File.WriteAllText(args[1], "{\"ok\":false,\"edition\":\"store\",\"error\":\"Google Maps search is not part of the Microsoft Store edition.\"}");
+				}
+			}
+			catch (Exception)
+			{
+			}
+			Environment.ExitCode = 3;
+			return;
+		}
 		if (MapsCommandLine.Handles(args))
 		{
 			// Background Google Maps commands (the daily refresh, the engine download) run while the app is open too,
@@ -62,6 +78,10 @@ internal static class Program
 		}
 		StartupStatus.Begin(Application.ProductVersion);
 		StartupStatus.Mark(PackageIdentity.IsPackaged ? "package: " + PackageIdentity.FullName : "package: none (MSI)");
+		if (Edition.Store)
+		{
+			StartupStatus.Mark("edition: store");
+		}
 		dataMigrationAllowed = true;
 		Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppPaths.WebView2Folder());
 		Application.EnableVisualStyles();
@@ -70,20 +90,27 @@ internal static class Program
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		Task<Dictionary<object, object>> licenseTask = null;
 		PrepareSysFiles();
-		StartupRunKey.Ensure();
+		if (!Edition.Store)
+		{
+			StartupRunKey.Ensure();
+		}
 		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
 		// The activation and workspace windows reuse this environment instead of creating their own later.
 		WebUiAssets.Prewarm();
-		System.Threading.Tasks.Task.Run(delegate
+		if (!Edition.Store)
 		{
-			try
+			// Store edition: no ChromeDriver (it would be downloaded to match the installed Chrome).
+			System.Threading.Tasks.Task.Run(delegate
 			{
-				ChromeDriverProvisioner.EnsureDriverFolder();
-			}
-			catch (Exception)
-			{
-			}
-		});
+				try
+				{
+					ChromeDriverProvisioner.EnsureDriverFolder();
+				}
+				catch (Exception)
+				{
+				}
+			});
+		}
 
 		try
 		{

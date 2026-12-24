@@ -61,6 +61,11 @@ public partial class YajesForm
 		// 1.0.27: heartbeat on the window thread; a freeze is written to logs\ui-stalls.log with what was running.
 		UiWatchdog.Start(this);
 		await webShell.InitializeAsync();
+		if (Edition.Store)
+		{
+			// Store edition: no WhatsApp Web connection to watch or restore.
+			return;
+		}
 		RefreshWebConnection();
 		// 1.0.17: connect WhatsApp in the background with the saved session, reconnect after sleep/network loss.
 		StartAutoConnect();
@@ -96,6 +101,11 @@ public partial class YajesForm
 			JObject payload = message["payload"] as JObject ?? new JObject();
 			if (string.IsNullOrWhiteSpace(type))
 			{
+				return;
+			}
+			if (Edition.Store && type == "ready")
+			{
+				StoreReady(id, payload);
 				return;
 			}
 			if (type == "ready")
@@ -164,6 +174,18 @@ public partial class YajesForm
 
 	private WebCommandResult ExecuteWebCommand(string type, JObject payload)
 	{
+		if (Edition.Store)
+		{
+			// Microsoft Store edition: only its own commands and a short list of safe shared ones (YajesForm.StoreEdition.cs).
+			if (type.StartsWith("store.", StringComparison.Ordinal))
+			{
+				return ExecuteStoreCommand(type, payload);
+			}
+			if (!StoreAllows(type))
+			{
+				throw new InvalidOperationException(StoreNotInEdition());
+			}
+		}
 		switch (type)
 		{
 		case "get-state":

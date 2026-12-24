@@ -435,8 +435,117 @@ jobs:
             SHA256SUMS.txt
             update.json
 
+  # Microsoft Store EDITION (docs/MICROSOFT-STORE.md "Store edition"): the same source built with -p:StoreEdition=true
+  # (STORE_EDITION), packaged only as YajesPlus-Store-<version>.msixupload. No Google Maps engine, no ChromeDriver,
+  # no WhatsApp Web automation; assisted send + WhatsApp Business Cloud API; free mode without a key. Runs beside the
+  # MSI job and never touches its output. Identity: repo variables STORE_EDITION_IDENTITY_NAME, STORE_EDITION_PUBLISHER,
+  # STORE_EDITION_PUBLISHER_DISPLAY_NAME (Partner Center > the Store edition product > Product identity).
+  store-edition:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Read version
+        id: version
+        run: |
+          $version = ([xml](Get-Content YajesPlus.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { throw 'No <Version> in YajesPlus.csproj.' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Store edition $version"
+
+      - name: Add .NET Framework reference assemblies
+        run: nuget install Microsoft.NETFramework.ReferenceAssemblies.net48 -Version 1.0.3 -OutputDirectory packages
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Store edition tests (consent, opt-out, click-to-chat links, free allowance, Cloud API, edition gates in the source)
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'store-edition-tests.txt'
+          $env:STORE_EDITION_TEST_REPORT = $report
+          dotnet run --project tools\tests\store-edition\store-edition-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "Store edition tests failed ($code)" }
+
+      - name: Store page check (Arabic + English, every screen, allowed commands only)
+        run: |
+          node --check YajesPlus\WebUI\store.js
+          if ($LASTEXITCODE -ne 0) { throw 'Syntax error in store.js' }
+          python -m pip install --disable-pip-version-check -q playwright==1.66.1
+          if ($LASTEXITCODE -ne 0) { throw "pip install playwright failed ($LASTEXITCODE)" }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw "playwright install chromium failed ($LASTEXITCODE)" }
+          python tools\webui-check\store-check.py "$env:RUNNER_TEMP\store-check" --shots
+          if ($LASTEXITCODE -ne 0) { throw "Store page check failed ($LASTEXITCODE)" }
+
+      - name: Build the Store edition (STORE_EDITION, no Maps engine)
+        run: |
+          if (Test-Path tools\gosom\out\MapsEngineInfo.g.cs) { throw 'The Store edition must be built without the Google Maps engine info.' }
+          dotnet build YajesPlus.csproj -c Release -v minimal -p:UseSharedCompilation=false -p:StoreEdition=true
+          if ($LASTEXITCODE -ne 0) { throw "Store edition build failed ($LASTEXITCODE)" }
+
+      - name: Verify the Store edition output
+        run: |
+          $out = 'bin\Release\net48'
+          $required = @('YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'db.db', 'x86\SQLite.Interop.dll', 'WebUI\store.html', 'WebUI\store.js', 'WebUI\store.css', 'WebUI\logo.png')
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path $out $_)) }
+          if ($missing) { throw "Missing from the Store edition output: $($missing -join ', ')" }
+          $forbidden = Get-ChildItem $out -Recurse -File | Where-Object { @('wppconnect-wa.js', 'wa-bridge.js', 'wa-probe.js', 'wapi.js', 'chatTemplate.csv', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config', 'WaSender.exe', 'google-maps-scraper.exe', 'node.exe', 'chromedriver.exe', 'chrome-headless-shell.exe') -contains $_.Name }
+          if ($forbidden) { throw "Must not be in the Store edition: $(($forbidden | ForEach-Object { $_.Name }) -join ', ')" }
+          $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
+          if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
+          Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Where-Object { $_.Name -notlike '*.exe.config' } | Remove-Item -Force
+          Write-Host ("Store edition output OK: {0:N1} MiB" -f (((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB))
+
+      - name: Store edition package (MSIX)
+        env:
+          STORE_EDITION_IDENTITY_NAME: ${{ vars.STORE_EDITION_IDENTITY_NAME }}
+          STORE_EDITION_PUBLISHER: ${{ vars.STORE_EDITION_PUBLISHER }}
+          STORE_EDITION_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_EDITION_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $identity = if ($env:STORE_EDITION_IDENTITY_NAME) { $env:STORE_EDITION_IDENTITY_NAME.Trim() } else { 'YajesPlus.StoreEdition.LocalTest' }
+          $publisher = if ($env:STORE_EDITION_PUBLISHER) { $env:STORE_EDITION_PUBLISHER.Trim() } else { 'CN=YajesPlusLocalTest' }
+          $publisherName = if ($env:STORE_EDITION_PUBLISHER_DISPLAY_NAME) { $env:STORE_EDITION_PUBLISHER_DISPLAY_NAME.Trim() } else { 'Yajes (local test build)' }
+          if (-not $env:STORE_EDITION_IDENTITY_NAME -or -not $env:STORE_EDITION_PUBLISHER -or -not $env:STORE_EDITION_PUBLISHER_DISPLAY_NAME) {
+            Write-Host '::notice title=Store edition uses the local test identity::Set the repo variables STORE_EDITION_IDENTITY_NAME, STORE_EDITION_PUBLISHER and STORE_EDITION_PUBLISHER_DISPLAY_NAME (Partner Center > Product identity) so the .msixupload can go to the Store. See docs/MICROSOFT-STORE.md.'
+          }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\make-msix.ps1 -Src bin\Release\net48 -Version $env:VERSION -OutDir store-msix -IdentityName $identity -Publisher $publisher -PublisherDisplayName $publisherName -TestSign -Manifest Package.store.appxmanifest -Strings Strings-store -FileName YajesPlus-Store
+          if ($LASTEXITCODE -ne 0) { throw "make-msix.ps1 failed ($LASTEXITCODE)" }
+          "STORE_IDENTITY=$identity" >> $env:GITHUB_ENV
+
+      - name: Test the Store edition install (no key, Arabic, no downloads, no WhatsApp Web automation, private data, uninstall)
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File Installer\msix\test-store-msix.ps1 -Msix "store-msix\YajesPlus-Store-$env:VERSION-testsigned.msix" -Cer store-msix\YajesPlus-msix-test.cer -Version $env:VERSION -IdentityName $env:STORE_IDENTITY -WorkDir "$env:RUNNER_TEMP\store-msix-test"
+          if ($LASTEXITCODE -ne 0) { throw "Store edition package tests failed ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-edition-test-logs
+          path: |
+            ${{ runner.temp }}/store-msix-test/*.*
+            ${{ runner.temp }}/store-check/*.*
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yajes-plus-store-${{ env.VERSION }}
+          path: |
+            store-msix/YajesPlus-Store-${{ env.VERSION }}.msixupload
+            store-msix/YajesPlus-Store-${{ env.VERSION }}.msix
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, store-edition]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -451,14 +560,16 @@ jobs:
           name: yajes-plus-${{ needs.build.outputs.version }}
           path: dist
 
+      # The Store gets the Store EDITION package (docs/MICROSOFT-STORE.md). The full app's MSIX stays a CI artifact
+      # (yajes-plus-msix-<version>) for sideload tests only.
       - uses: actions/download-artifact@v4
         with:
-          name: yajes-plus-msix-${{ needs.build.outputs.version }}
+          name: yajes-plus-store-${{ needs.build.outputs.version }}
           path: dist-msix
 
       - name: Check release files
         run: |
-          test -f "dist-msix/YajesPlus-${{ needs.build.outputs.version }}.msixupload"
+          test -f "dist-msix/YajesPlus-Store-${{ needs.build.outputs.version }}.msixupload"
           ls -l dist
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.msi"
           test -f "dist/YajesPlus-${{ needs.build.outputs.version }}.zip"
@@ -492,7 +603,7 @@ jobs:
             dist/YajesPlus-MapsEngine-*.zip
             dist/SHA256SUMS.txt
             dist/update.json
-            dist-msix/YajesPlus-${{ needs.build.outputs.version }}.msixupload
+            dist-msix/YajesPlus-Store-${{ needs.build.outputs.version }}.msixupload
 
   # Sends the .msixupload of this release to Partner Center (docs/MICROSOFT-STORE.md). Skips with a notice while the
   # PARTNER_CENTER_* / STORE_APP_ID secrets are missing and for pre-releases; runs after the release is published, so it

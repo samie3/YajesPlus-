@@ -1,0 +1,140 @@
+param(
+    [Parameter(Mandatory = $true)][string]$Msix,          # YajesPlus-Store-<version>-testsigned.msix (make-msix.ps1 -TestSign)
+    [Parameter(Mandatory = $true)][string]$Cer,           # YajesPlus-msix-test.cer (its throwaway certificate)
+    [Parameter(Mandatory = $true)][string]$Version,
+    [Parameter(Mandatory = $true)][string]$IdentityName,
+    [string]$WorkDir = (Join-Path $env:RUNNER_TEMP 'store-msix-test')
+)
+# The Microsoft Store EDITION package on a clean Windows runner (docs/MICROSOFT-STORE.md "Store edition"):
+#   install it like a Store install, start it through its alias, and check what certification looks at:
+#   - it opens without an activation key (free mode), in Arabic, right to left, on the Store page (store.html);
+#   - nothing executable is downloaded: no Google Maps engine, no ChromeDriver, and the Maps command line is refused;
+#   - no WhatsApp Web automation is shipped or reachable: no injected page scripts in the package, no WhatsApp Web
+#     profile created, no browser driver process;
+#   - its data is package-private (LocalState), nothing is written to the install folder or the real %LocalAppData%;
+#   - Remove-AppxPackage removes it with its data.
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+$Msix = (Resolve-Path $Msix).Path; $Cer = (Resolve-Path $Cer).Path
+$results = New-Object System.Collections.ArrayList
+$failures = New-Object System.Collections.ArrayList
+function Check([string]$test, [bool]$ok, [string]$detail = '') {
+    [void]$results.Add([pscustomobject]@{ Test = $test; Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Detail = $detail })
+    if ($ok) { Write-Host "PASS  $test  $detail" } else { [void]$failures.Add($test); Write-Host "::error::$test $detail" }
+}
+function Stop-App {
+    Get-Process YajesPlus, chromedriver, google-maps-scraper -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*YajesPlus*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
+function Save-Screen([string]$name) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+        $bmp.Save((Join-Path $WorkDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $bmp.Dispose()
+    } catch { Write-Host "Screenshot not available: $($_.Exception.Message)" }
+}
+
+$alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\YajesPlus.exe'
+$realRoot = Join-Path $env:LOCALAPPDATA 'YajesPlus'
+Stop-App
+Get-AppxPackage -Name $IdentityName -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue
+$realBefore = Test-Path $realRoot
+
+# 1. Install like a sideloaded Store package.
+$appModel = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+if (-not (Test-Path $appModel)) { New-Item -Path $appModel -Force | Out-Null }
+Set-ItemProperty -Path $appModel -Name AllowAllTrustedApps -Value 1 -Type DWord
+Import-Certificate -FilePath $Cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+try { Add-AppxPackage -Path $Msix -ForceApplicationShutdown; $installError = '' } catch { $installError = $_.Exception.Message }
+$pkg = Get-AppxPackage -Name $IdentityName
+Check 'Store edition: Add-AppxPackage installs the package' ($null -ne $pkg) $installError
+if (-not $pkg) {
+    Get-AppPackageLog -ActivityID (Get-AppxLastError -ErrorAction SilentlyContinue) -ErrorAction SilentlyContinue | Select-Object -First 30 | Format-List | Out-Host
+    throw "Store edition install failed: $installError"
+}
+Check 'Store edition: installed version' ($pkg.Version -eq "$Version.0") $pkg.Version
+$installDir = $pkg.InstallLocation
+$localState = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalState\YajesPlus"
+$statusFile = Join-Path $localState 'startup-status.txt'
+$crashLog = Join-Path $localState 'yajesplus_crash.log'
+Write-Host "Installed at $installDir ($($pkg.PackageFullName)); data $localState"
+Check 'Store edition: YajesPlus.exe, the Store page and resources.pri are in the package' ((Test-Path "$installDir\YajesPlus.exe") -and (Test-Path "$installDir\WebUI\store.html") -and (Test-Path "$installDir\WebUI\store.js") -and (Test-Path "$installDir\resources.pri")) $installDir
+$manifestText = Get-Content (Join-Path $installDir 'AppxManifest.xml') -Raw
+Check 'Store edition: manifest without unvirtualizedResources / write virtualization switches' (($manifestText -notmatch 'unvirtualizedResources') -and ($manifestText -notmatch 'WriteVirtualization'))
+$caps = @([regex]::Matches($manifestText, 'Capability Name="([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+Check 'Store edition: capabilities are internetClient and runFullTrust only' (($caps -join ',') -eq 'internetClient,runFullTrust') ($caps -join ',')
+$automation = @(Get-ChildItem $installDir -Recurse -File -Include wppconnect-wa.js, wa-bridge.js, wa-probe.js, wapi.js, chatTemplate.csv, ScheduleChecker.exe, WaSender.exe, chromedriver.exe, google-maps-scraper.exe, node.exe -ErrorAction SilentlyContinue)
+Check 'Store edition: no WhatsApp Web page scripts, schedule helper, browser driver or Maps engine in the package' ($automation.Count -eq 0) (($automation | ForEach-Object { $_.Name }) -join ', ')
+$before = @{}
+Get-ChildItem $installDir -Recurse -File | ForEach-Object { $before[$_.FullName] = $_.LastWriteTimeUtc.Ticks }
+
+# 2. First start through the alias: no activation screen, the Store page answers in Arabic.
+Remove-Item $crashLog -Force -ErrorAction SilentlyContinue
+$since = Get-Date
+Start-Process $alias -WorkingDirectory "$env:SystemRoot\System32" | Out-Null
+$text = ''
+$limit = (Get-Date).AddSeconds(150)
+do {
+    Start-Sleep -Milliseconds 500
+    if (Test-Path $statusFile) { $text = Get-Content $statusFile -Raw -Encoding UTF8 -ErrorAction SilentlyContinue }
+} while (-not ($text -and $text.Contains('store-ui:')) -and -not ($text -and ($text.Contains('startup-timeout') -or $text.Contains('activation-ready'))) -and (Get-Date) -lt $limit)
+$seconds = [math]::Round(((Get-Date) - $since).TotalSeconds, 1)
+Start-Sleep -Seconds 20   # let anything that would start in the background start (it must not)
+Save-Screen 'store-edition-started.png'
+Write-Host "startup-status.txt:`n$text"
+Check 'Store edition: opens without an activation key (no activation screen)' ($text -and $text.Contains('workspace-ready') -and -not $text.Contains('activation-ready') -and -not $text.Contains('not activated')) "$seconds s"
+Check 'Store edition: built as the Store edition' ($text -and $text.Contains('edition: store'))
+Check 'Store edition: runs with package identity' ($text -and $text.Contains("package: $IdentityName"))
+Check 'Store edition: the Store page answered in Arabic, right to left' ($text -and $text.Contains('store-ui: lang=ar dir=rtl')) (($text -split "`r?`n" | Where-Object { $_ -like '*store-ui*' }) -join ' ')
+$proc = Get-Process YajesPlus -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
+Check 'Store edition: YajesPlus.exe runs from the package folder' ($proc -and $proc.Path.StartsWith($installDir, [StringComparison]::OrdinalIgnoreCase)) $(if ($proc) { $proc.Path } else { 'not running' })
+$drivers = @(Get-Process chromedriver, google-maps-scraper, node -ErrorAction SilentlyContinue)
+Check 'Store edition: no browser driver or Maps engine process' ($drivers.Count -eq 0) (($drivers | ForEach-Object { $_.ProcessName }) -join ', ')
+$webviews = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*YajesPlus*' -and $_.CommandLine -like '*Profiles*' })
+Check 'Store edition: no WhatsApp Web account browser was started' ($webviews.Count -eq 0) "$($webviews.Count)"
+Check 'Store edition: data is package-private (LocalState)' (Test-Path (Join-Path $localState 'Data\SysFiles\db.db')) $localState
+Check 'Store edition: nothing written to the real %LocalAppData%\YajesPlus' ($realBefore -or -not (Test-Path $realRoot)) $realRoot
+$profiles = @(Get-ChildItem (Join-Path $localState 'Data\Profiles') -Recurse -Directory -Filter EBWebView -ErrorAction SilentlyContinue)
+Check 'Store edition: no WhatsApp Web session profile created' ($profiles.Count -eq 0) "$($profiles.Count)"
+$downloaded = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)") -Recurse -File -Include chromedriver.exe, google-maps-scraper.exe, *.MapsEngine*.zip -ErrorAction SilentlyContinue)
+Check 'Store edition: no driver or engine downloaded' ($downloaded.Count -eq 0 -and -not (Test-Path (Join-Path $localState 'maps-engine'))) (($downloaded | ForEach-Object { $_.FullName }) -join ', ')
+$crashed = Test-Path $crashLog
+if ($crashed) { Write-Host (Get-Content $crashLog -Raw) }
+Check 'Store edition: no crash log' (-not $crashed)
+Stop-App
+$changed = @(Get-ChildItem $installDir -Recurse -File | Where-Object { -not $before.ContainsKey($_.FullName) -or $before[$_.FullName] -ne $_.LastWriteTimeUtc.Ticks })
+Check 'Store edition: nothing written to the install folder' ($changed.Count -eq 0) (($changed | Select-Object -First 5 | ForEach-Object { $_.FullName }) -join ', ')
+
+# 3. The Maps engine command line is refused (no download, no engine).
+$json = Join-Path $WorkDir 'store-engine-install.json'
+Remove-Item $json -Force -ErrorAction SilentlyContinue
+$p = Start-Process $alias -ArgumentList @('--maps-engine-install', "`"$json`"") -WorkingDirectory "$env:SystemRoot\System32" -PassThru
+[void]$p.WaitForExit(60000)
+$wait = (Get-Date).AddSeconds(60)
+while (-not (Test-Path $json) -and (Get-Date) -lt $wait) { Start-Sleep -Seconds 1 }
+$answer = if (Test-Path $json) { Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+Check 'Store edition: the Maps engine install command is refused' ($answer -and $answer.ok -eq $false -and $answer.edition -eq 'store') $(if ($answer) { $answer.error } else { 'no result file' })
+Check 'Store edition: still no Maps engine after the refused command' (-not (Test-Path (Join-Path $localState 'maps-engine')))
+Stop-App
+
+# 4. Remove-AppxPackage removes the app and its package-private data.
+try { Remove-AppxPackage -Package $pkg.PackageFullName; $removeError = '' } catch { $removeError = $_.Exception.Message }
+Check 'Store edition: Remove-AppxPackage removes the app' ($null -eq (Get-AppxPackage -Name $IdentityName)) $removeError
+Start-Sleep -Seconds 3
+Check 'Store edition: uninstall removes its data (package-private)' (-not (Test-Path $localState)) $localState
+Get-ChildItem 'Cert:\LocalMachine\TrustedPeople' | Where-Object { $_.FriendlyName -eq 'Yajes Plus MSIX test (throwaway)' } | Remove-Item -Force -ErrorAction SilentlyContinue
+
+$md = New-Object Text.StringBuilder
+[void]$md.AppendLine("### Microsoft Store edition package install test`n")
+[void]$md.AppendLine('| Test | Result | Detail |'); [void]$md.AppendLine('|---|---|---|')
+foreach ($r in $results) { [void]$md.AppendLine("| $($r.Test) | $($r.Result) | $(($r.Detail -replace '\|', '/')) |") }
+[IO.File]::WriteAllText((Join-Path $WorkDir 'store-msix-results.md'), $md.ToString(), (New-Object Text.UTF8Encoding($false)))
+if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $md.ToString() -Encoding UTF8 }
+if ($failures.Count) { Write-Host "Store edition test failures: $($failures -join '; ')"; exit 1 }
+Write-Host 'Store edition package tests passed'
+exit 0

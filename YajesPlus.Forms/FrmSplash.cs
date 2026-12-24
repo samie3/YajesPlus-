@@ -41,7 +41,7 @@ public class FrmSplash : Form
 	private readonly Action prepareData;
 
 	/// <summary>True once this run holds a valid activation (LicenseSession); the main window checks it again itself.</summary>
-	public bool CompletadoSucc => LicenseSession.IsActive;
+	public bool CompletadoSucc => LicenseSession.CanOpenWorkspace;
 
 	public FrmSplash(Task<Dictionary<object, object>> _licenseTask, Action _prepareData)
 	{
@@ -178,8 +178,9 @@ public class FrmSplash : Form
 		{
 			StartupTrace.Mark("Data folder preparation error: " + ex.Message);
 		}
-		if (valid)
+		if (valid || Edition.Store)
 		{
+			// Store edition: without a key the app opens in free mode (daily allowance); a key is entered in Settings.
 			Close();
 			return;
 		}

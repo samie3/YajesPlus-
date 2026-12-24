@@ -699,9 +699,13 @@ public partial class YajesForm : MaterialForm
 			// Schedules are checked by the app itself (StartInAppScheduler). The old helper ScheduleChecker.exe is never
 			// started: it showed an old-style window at sign-in. A copy still running from an earlier version is
 			// stopped and its Windows startup entry removed.
-			StartupRunKey.Ensure();
-			StopLegacyScheduleChecker();
-			StartInAppScheduler();
+			if (!Edition.Store)
+			{
+				// Store edition: its reminders run in YajesForm.StoreEdition.cs; the WhatsApp Web schedules never start.
+				StartupRunKey.Ensure();
+				StopLegacyScheduleChecker();
+				StartInAppScheduler();
+			}
 		}
 		catch (Exception ex)
 		{
@@ -1105,7 +1109,11 @@ public partial class YajesForm : MaterialForm
 		setTooltips();
 		CHeckForActivation();
 		lblSection.Hide();
-		if (ScheduleId == "")
+		if (Edition.Store)
+		{
+			// Store edition: no WhatsApp Web campaign schedules.
+		}
+		else if (ScheduleId == "")
 		{
 			checkForPendingSchedules();
 		}
@@ -1209,6 +1217,11 @@ public partial class YajesForm : MaterialForm
 
 	private void OpenToolById(string toolId)
 	{
+		if (Edition.Store)
+		{
+			// Store edition: none of the full app's tools (WhatsApp Web, Google Maps, group tools) open.
+			return;
+		}
 		try
 		{
 			OpenToolSwitch(toolId);

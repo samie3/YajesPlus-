@@ -20,6 +20,12 @@
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
+  <!-- Microsoft Store edition (docs/MICROSOFT-STORE.md "Store edition"): dotnet build -p:StoreEdition=true. Defines
+       STORE_EDITION (YajesPlus/Store/Edition.cs) and leaves out every file that only serves WhatsApp Web automation
+       (the injected page scripts, the vendor schedule helper and its launcher). The MSI build never sets it. -->
+  <PropertyGroup Condition="'$(StoreEdition)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE_EDITION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Security" />
     <Reference Include="System.Management" />
@@ -121,7 +127,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>bootstrap.min.css</Link>
     </Content>
-    <Content Include="assets\wapi.js">
+    <Content Include="assets\wapi.js" Condition="'$(StoreEdition)' != 'true'">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>wapi.js</Link>
     </Content>
@@ -143,14 +149,16 @@
     <Copy SourceFiles="lib\System.Text.Encodings.Web.dll" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('lib\System.Text.Encodings.Web.dll')" />
   </Target>
   <!-- WaSender.exe: launcher the vendor ScheduleChecker.exe starts for due schedules; it opens YajesPlus.exe (tools\WaSenderShim). -->
-  <Target Name="BuildWaSenderShim" AfterTargets="Build" Inputs="tools\WaSenderShim\Program.cs" Outputs="$(OutputPath)WaSender.exe">
+  <Target Name="BuildWaSenderShim" AfterTargets="Build" Condition="'$(StoreEdition)' != 'true'" Inputs="tools\WaSenderShim\Program.cs" Outputs="$(OutputPath)WaSender.exe">
     <Csc Sources="tools\WaSenderShim\Program.cs" OutputAssembly="$(OutputPath)WaSender.exe" TargetType="winexe" Platform="anycpu"
          References="@(ReferencePathWithRefAssemblies)" NoStandardLib="true" NoConfig="true" Optimize="true" DebugType="none"
          Win32Icon="app.ico" UseSharedCompilation="false" ToolExe="$(CscToolExe)" ToolPath="$(CscToolPath)" />
   </Target>
   <Target Name="CopyWebUiAssets" AfterTargets="Build">
     <ItemGroup>
-      <WebUiFile Include="YajesPlus\WebUI\**\*" />
+      <!-- The Store edition page (store.html/js/css) ships only in the Store edition; the MSI keeps exactly its files. -->
+      <WebUiFile Include="YajesPlus\WebUI\**\*" Exclude="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css" Condition="'$(StoreEdition)' != 'true'" />
+      <WebUiFile Include="YajesPlus\WebUI\**\*" Condition="'$(StoreEdition)' == 'true'" />
     </ItemGroup>
     <Copy SourceFiles="@(WebUiFile)" DestinationFiles="@(WebUiFile->'$(OutputPath)WebUI\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
@@ -212,16 +220,16 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets\chatTemplate.csv" Link="chatTemplate.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\chatTemplate.csv" Link="chatTemplate.csv" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
     <!-- WPPConnect wa-js (Apache-2.0) and the page script that uses it: number check and text sending (WaJs.cs). -->
-    <None Include="assets\wa\wppconnect-wa.js" Link="wa\wppconnect-wa.js" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets\wa\wa-bridge.js" Link="wa\wa-bridge.js" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets\wa\wa-probe.js" Link="wa\wa-probe.js" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets\wa\LICENSE-wa-js.txt" Link="wa\LICENSE-wa-js.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\wa\wppconnect-wa.js" Link="wa\wppconnect-wa.js" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
+    <None Include="assets\wa\wa-bridge.js" Link="wa\wa-bridge.js" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
+    <None Include="assets\wa\wa-probe.js" Link="wa\wa-probe.js" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
+    <None Include="assets\wa\LICENSE-wa-js.txt" Link="wa\LICENSE-wa-js.txt" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
     <!-- x86\sqlite3.dll is not shipped: System.Data.SQLite only loads x86\SQLite.Interop.dll. -->
     <None Include="assets\db.db" Link="db.db" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="lib\ScheduleChecker.exe" Link="ScheduleChecker.exe" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="lib\ScheduleChecker.exe.config" Link="ScheduleChecker.exe.config" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="lib\ScheduleChecker.exe" Link="ScheduleChecker.exe" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
+    <None Include="lib\ScheduleChecker.exe.config" Link="ScheduleChecker.exe.config" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
     <None Include="lib\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

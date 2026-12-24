@@ -9,9 +9,10 @@ Updated 24 Dec 2026. Any developer or AI picking this up: start here, then `docs
 | Windows **v1.0.20** (`releases/latest`, the only version the in-app updater offers) | Sending journey and UX of 1.0.20 | tag `v1.0.20` |
 | Windows **v1.0.25, v1.0.26** (pre-release since 24 Dec 2026) | P0 multi-account campaigns, scheduling, pause/stop (1.0.23); audit, central `contacts.db`, Saudi-number dedup, one-box Maps search (1.0.24); simpler menu, 26 tools merged into 17 (1.0.25); smart lists, contacts restore, saved Maps searches auto-adding leads, no double sends, DPAPI licence file, atomic writes, escaped previews, Lucide icons, bento Home, plain errors (1.0.26); MSIX Store package. Set back to pre-release after the owner's PC froze on Contacts with 1.0.26 | tags `v1.0.25`, `v1.0.26` |
 | Windows **v1.0.27** (pre-release) | Hotfix: Contacts freeze, WhatsApp LID numbers in inbox/saved numbers. See `docs/HANDOFF.md` "HANDOFF 1.0.27" | PR #40, tag `v1.0.27` |
+| Microsoft Store **edition** (not yet submitted) | Second build flavor for the Store: assisted send through WhatsApp's own click-to-chat link and the official WhatsApp Business Cloud API, consent book, opt-out, free 25 messages a day; no WhatsApp Web automation, no Maps engine, no ChromeDriver. MSI/ZIP unchanged | PR #41, CI job `store-edition`, artifact `yajes-plus-store-<version>`, `docs/MICROSOFT-STORE.md` |
 | Mac **mac-v1.0.25** (pre-release) | Parity with Windows 1.0.25 for campaigns, multiple numbers, contacts, scheduling, new menu. Windows-only features show a plain "Windows app only" message | tag `mac-v1.0.25`, see `docs/MAC.md` |
 
-Merged PRs: #32, #33, #35, #36, #37, #38, #39, #40 (all into `release/1.0.0`).
+Merged PRs: #32, #33, #35, #36, #37, #38, #39, #40, #41 (all into `release/1.0.0`).
 
 To make a version the public update: after its real-PC check passes, PATCH its release `prerelease: false`, `make_latest: "true"`.
 
@@ -32,10 +33,12 @@ To make a version the public update: after its real-PC check passes, PATCH its r
 5. **Pending counts per account** (delivered per account is done; pending is per campaign only).
 6. **Brief section 13** (transactions, auth, credential storage): partly done (DPAPI licence, atomic writes); review the rest against `yajes-plus-brief` gap list.
 
+7. **Store edition follow-ups:** split the code so the Store build stops shipping the vendor WhatsApp Web DLLs (WPPHelper and others); export/backup of the consent book; reminders that fire when the app is closed.
+
 ## Left to do (owner only)
 
 1. Run the real-PC check for 1.0.27 first (it fixes the 1.0.26 freeze), then the checklists in `docs/HANDOFF.md` for 1.0.23 to 1.0.26. CI cannot prove real WhatsApp behaviour.
 2. Rotate the licence client key on the LicenseBox server (see `docs/AUDIT-1.0.24.md`), then the key can move out of source.
-3. Microsoft Store (`docs/MICROSOFT-STORE.md`): open the free Partner Center account, reserve "Yajes Plus" and "ياجس بلس", add 3 repo variables and 5 secrets, do the first submission by hand with a working test activation key. After that `store-submit.yml` uploads each release.
+3. Microsoft Store edition (`docs/HANDOFF.md` "HANDOFF Store edition", EN + AR steps in `docs/MICROSOFT-STORE.md`): open the free Partner Center account, reserve "Yajes Plus" and "ياجس بلس", add repo variables `STORE_EDITION_IDENTITY_NAME`, `STORE_EDITION_PUBLISHER`, `STORE_EDITION_PUBLISHER_DISPLAY_NAME` and secret `STORE_EDITION_APP_ID`, re-run the build, then do the first submission by hand with `YajesPlus-Store-<version>.msixupload`, the listing from `docs/store/LISTING.md` and the notes from `docs/store/REVIEWER-NOTES.md` (no activation key needed for review). Optional later: secrets `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`, `PARTNER_CENTER_SELLER_ID` so `store-submit.yml` uploads each non-pre-release tag. Run the Store edition real-PC check first.
 4. Send screenshots of any garbled Arabic.
 5. Test the Mac build on a real Mac (two numbers at once, reroute, schedules, SQLite on Apple Silicon and Intel).

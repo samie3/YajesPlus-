@@ -9,6 +9,7 @@ Kept up to date on every push of the working branch. Read `docs/NEXT-STEPS.md` f
 - **releases/latest = v1.0.20, on purpose.** The in-app updater reads `releases/latest/download/update.json`, so installed copies are offered only 1.0.20 until a later version passes its real-PC check.
 - **1.0.22 to 1.0.26 shipped inside v1.0.25 and v1.0.26** (PRs #32, #33, #35, #36, #37, #38 merged into `release/1.0.0`; there are no separate v1.0.22 to v1.0.24 releases). v1.0.25 and v1.0.26 were first published as normal releases; on 24 Dec 2026, after the owner saw "Yajes Plus is not responding" on Contacts with 1.0.26, both were set to **pre-release** and v1.0.20 was made latest again.
 - **1.0.27 hotfix** (Contacts freeze + WhatsApp LID numbers): PR #40 `hark/1.0.27-hotfix` -> `release/1.0.0`, tag `v1.0.27`, published as a **pre-release** (`docs/release-notes/1.0.27.prerelease`). Section "HANDOFF 1.0.27" below.
+- **Microsoft Store edition** (PR #41 `hark/store-edition` -> `release/1.0.0`): a second build flavor (`-p:StoreEdition=true`, `STORE_EDITION`) packaged only as `YajesPlus-Store-<version>.msixupload`, CI job `store-edition`. The MSI/ZIP build is unchanged. Section "HANDOFF Store edition" below; full details `docs/MICROSOFT-STORE.md`.
 - Older entries below (1.0.21 to 1.0.23) describe the state at the time they were written.
 
 - **1.0.21 released as a PRE-RELEASE** (23 Dec 2026): PR #28 `hark/ui-rtl-6` -> `release/1.0.0` merged as merge commit `b99f88f` (parents `40b0c75` = #29 Mac preview, `1d6fbe1` = PR head), tag `v1.0.21` on it, release https://github.com/samie3/YajesPlus-/releases/tag/v1.0.21 (YajesPlus-1.0.21.msi, YajesPlus-1.0.21.zip, YajesPlus-MapsEngine-1.30.1-1248-63ac9915.zip, SHA256SUMS.txt, update.json), `prerelease: true`, not latest: **v1.0.20 is still `releases/latest`**, so installed copies are not offered 1.0.21 (the `docs/release-notes/1.0.21.prerelease` switch worked; nothing had to be patched). CI: PR head `6ebcc93` run 51168385672 green, PR head `1d6fbe1` (polish) run 51177183530 green; `release/1.0.0` push run 51179381262 green; tag run 51179401049 green (build + release). To make 1.0.21 the public update later: PATCH the release `prerelease: false`, `make_latest: "true"` (or ship 1.0.22 without the marker). Section "1.0.21" below; its real-PC checks are open.
@@ -423,6 +424,33 @@ Per screen:
 Nothing removed: every button, setting and page is still there; only words moved into tooltips/aria-labels. Not changed: `activate.html/js` (activation screen), dialogs/modals, the WinForms windows.
 
 Local check before CI: `work/harness` (outside the repo) renders all 36 routes + 6 settings tabs in Arabic and English with a mocked bridge: no page errors, no horizontal overflow, every icon-only button has an aria-label, no two icon buttons in one group share an icon with different meanings.
+
+## HANDOFF Store edition (branch hark/store-edition, PR #41)
+
+**What it is.** The Microsoft Store version of Yajes Plus, built from the same source with `dotnet build YajesPlus.csproj -c Release -p:StoreEdition=true` (compile constant `STORE_EDITION`, `YajesPlus/Store/Edition.cs`). It sends only in ways a Store reviewer and WhatsApp's terms accept: **assisted send** (the app opens WhatsApp's own click-to-chat link, `whatsapp://send` or `wa.me`, with the message typed in; the user presses Send) and the official **WhatsApp Business Cloud API** with the user's own Meta Phone number ID + token (DPAPI). Consent book (who agreed, and the source), opt-out list always honoured, opt-out line on each text, free mode of 25 messages a day without a key (a yaajes.com key removes the limit). Page: `WebUI/store.html/js/css`, Arabic first.
+
+**What is left out of it** (gated in code and files left out of the build): WhatsApp Web automation (no injected scripts, no auto-send, no multi-account rotation/warm-up), inbox / auto-reply / AI reply / broadcast engine, Google Maps engine and leads, ChromeDriver and every Selenium tool, Google account, in-app updater, Windows start-up entry, the vendor `ScheduleChecker.exe`/`WaSender.exe`. The bridge only runs `store.*` and a short allow list (`StoreAllowedCommands`).
+
+**Numbers.** Every Store number goes through `StoreLogic.NormalizePhone`, which reads ids the same way as the 1.0.27 hotfix (`Contacts/WaJid.cs`): `...@c.us` / `...:N@s.whatsapp.net` give the number; a linked id (`@lid`, `lid:`, or 14-15 digits no numbering plan uses), a group, a broadcast list or a channel is never treated as a phone number (counted "invalid", never opened or sent).
+
+**MSI unchanged.** The MSI job builds without `StoreEdition`: `Edition.Store` is the constant `false`, so every `if (Edition.Store)` branch is dead code there; `AppPaths.LocalRoot` keeps `%LocalAppData%\YajesPlus` (the package-private path exists only under `#if STORE_EDITION`); `store.html/js/css` are excluded from the MSI's WebUI copy; every WhatsApp Web file keeps `Condition="'$(StoreEdition)' != 'true'"`. The Store C# files (`Store/*.cs`, `YajesForm.StoreEdition.cs`) are compiled into the MSI's `YajesPlus.exe` but unreachable. PR #41 compares the MSI installer tests and file list with `release/1.0.0`.
+
+**Data.** Packaged Store edition: `%LocalAppData%\Packages\<family name>\LocalState\YajesPlus` (package-private, removed on uninstall; no `unvirtualizedResources`).
+
+**Tests.** `tools/tests/store-edition` (consent plan, opt-out line, click-to-chat links, free allowance, Cloud API payloads, WaJid numbers, source gates, listing wording), `tools/webui-check/store-check.py` (every Store screen AR + EN), `Installer/msix/test-store-msix.ps1` (installs the package on a clean runner and checks the gates).
+
+**Owner steps in Partner Center** (details EN + AR in `docs/MICROSOFT-STORE.md`; listing text in `docs/store/LISTING.md`; reviewer notes and `runFullTrust` justification in `docs/store/REVIEWER-NOTES.md`):
+1. Register at <https://partner.microsoft.com/dashboard> (free). Apps and games › New product › **MSIX or PWA app** › reserve **Yajes Plus**, then Manage app names › reserve **ياجس بلس**.
+2. Product management › **Product identity** → GitHub repo › Settings › Secrets and variables › Actions:
+   - Variables: `STORE_EDITION_IDENTITY_NAME` (Package/Identity/Name), `STORE_EDITION_PUBLISHER` (Package/Identity/Publisher, starts `CN=`), `STORE_EDITION_PUBLISHER_DISPLAY_NAME` (Package/Properties/PublisherDisplayName).
+   - Secret: `STORE_EDITION_APP_ID` (Store ID, 12 characters starting with 9).
+3. Re-run "Build Yajes Plus" on `release/1.0.0` (or the next tag) so `YajesPlus-Store-<version>.msixupload` carries the real identity (until then it has a local test identity the Store rejects).
+4. First submission by hand: Pricing Free · Category Business · privacy URL <https://plus.yaajes.com/en/privacy/> · personal info: Yes · age questionnaire · upload the `.msixupload` · listings EN + AR from `docs/store/LISTING.md` with screenshots of the Store page only (no WhatsApp logo, no green WhatsApp colours, no screenshots of WhatsApp) · Notes for certification + Restricted capabilities from `docs/store/REVIEWER-NOTES.md` · Submit. No activation key is needed for review.
+5. Optional, for automatic submissions on later non-pre-release tags (`store-submit.yml`): Microsoft Entra app with role Manager, then secrets `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`, `PARTNER_CENTER_SELLER_ID` (plus `STORE_EDITION_APP_ID`). Without them the job only writes a notice.
+
+**Real-PC check before the first submission:** assisted send to two of your own numbers with WhatsApp for Windows and with wa.me; the opt-out line; "Asked to stop"; Cloud API test number (text inside 24 h and the `hello_world` template); the 26th message of the day refused in free mode; a key lifting the limit; uninstall removes the data.
+
+**Certification risks:** see "Remaining certification risks" in `docs/MICROSOFT-STORE.md` (WhatsApp brand/IP, assisted send read as mass messaging, Cloud API not testable by reviewers, vendor DLLs still shipped with WhatsApp Web strings inside, data deleted on uninstall, reminders only while open).
 
 ## HANDOFF 1.0.27 (hotfix, branch hark/1.0.27-hotfix, PR #40) — root causes and real-PC check
 

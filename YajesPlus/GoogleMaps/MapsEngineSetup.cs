@@ -103,7 +103,7 @@ internal static class MapsEngineSetup
 	/// <summary>This build knows which engine to download.</summary>
 	public static bool CanDownload
 	{
-		get { return MapsEngineInfo.Available && MapsEngineInfo.Sha256.Length == 64 && MapsEngineInfo.Files.Length > 0; }
+		get { return !Edition.Store && MapsEngineInfo.Available && MapsEngineInfo.Sha256.Length == 64 && MapsEngineInfo.Files.Length > 0; }
 	}
 
 	/// <summary>Google Maps search works in this installation: ready now, or ready after the one-time download.</summary>
@@ -229,6 +229,11 @@ internal static class MapsEngineSetup
 	{
 		progress = progress ?? (_ => { });
 		cancelled = cancelled ?? (() => false);
+		if (Edition.Store)
+		{
+			// Store edition: Google Maps search is not part of it and its engine is never downloaded or run.
+			return new MapsEngineResult { Error = Strings.IsRTL() ? "هذه الميزة ليست ضمن نسخة متجر Microsoft." : "This feature is not part of the Microsoft Store edition." };
+		}
 		if (IsReady)
 		{
 			return new MapsEngineResult { Ok = true, Source = "ready" };

@@ -18,6 +18,12 @@ public partial class YajesForm
 			return;
 		}
 		backgroundServicesStarted = true;
+		if (Edition.Store)
+		{
+			// Store edition: only its own reminders; no WhatsApp Web inbox, auto-reply or broadcast engine.
+			StoreStartBackground();
+			return;
+		}
 		// Campaigns left unfinished by a crash, power loss or restart: offered for resume on Home and the campaign page.
 		RefreshInterruptedCampaigns();
 		try
