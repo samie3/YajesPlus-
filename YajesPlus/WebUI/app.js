@@ -962,6 +962,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // 1.0.28: once the first screen is up and the window is idle, the most used page scripts that are no longer loaded
+  // at start (Maps leads, the campaign run) are read in the background, one per idle moment, so opening them later
+  // is instant. Nothing on screen waits for them.
+  function warmPages() {
+    const idle = (fn) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 200));
+    setTimeout(() => idle(() => loadPage("leads").then(() => idle(() => loadPage("campaign-run")))), 2500);
+  }
+
   // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
   function renderLazy(name) {
     paintScreenChrome();
@@ -6235,6 +6243,7 @@ ${parts.editor}${parts.side}
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
           maybeShowOnboarding();
+          warmPages();
         } catch (error) {
           bootFailed(error);
         }

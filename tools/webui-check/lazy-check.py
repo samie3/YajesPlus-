@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """1.0.28 lazy page scripts: the workspace starts without pages/leads.js, leads-import.js and pages/campaign-run.js, and
 nothing is lost because of it. Usage: python tools/webui-check/lazy-check.py [--chrome]
-Checks (Arabic + English): the three files are not loaded at start; Maps and campaign-run progress that arrives before
+Checks (Arabic + English): the three files are not loaded at start, and are read in the background once idle; Maps and campaign-run progress that arrives before
 they load is handed to them once in (in order); #leads, #campaign-run and #campaign-results open from a cold start;
 the Contacts chips still get the Maps leads count; the long Contacts list draws the rows on screen at any scroll
 position and redraws in blocks (not every frame); search fields answer after typing; no page or console errors."""
@@ -59,6 +59,11 @@ async def run(browser, lang):
     check(p + "events: Maps progress sent before leads.js loaded reaches it", "maps:downloading" in seen, seen)
     check(p + "events: the scripts were loaded for it", "pages/campaign-run.js" in loaded and "pages/leads.js" in loaded, loaded)
     check(p + "events: no page or console errors", not errors, errors)
+    await ctx.close()
+    # 2b) Left idle after start, Leads and the campaign run are read in the background (instant to open later).
+    ctx, page, errors, loaded = await context(browser, lang, "home", 7000)
+    check(p + "idle: leads.js and campaign-run.js are read in the background after start", "pages/leads.js" in loaded and "pages/campaign-run.js" in loaded, loaded[-6:])
+    check(p + "idle: no page or console errors", not errors, errors)
     await ctx.close()
     # 3) Each lazy route opens from a cold start (deep link) and draws its page.
     for route, sel in (("leads", "#content .page"), ("campaign-run", "#content .page"), ("campaign-results", "#content .page")):
