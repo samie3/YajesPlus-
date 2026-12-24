@@ -16,8 +16,12 @@
   var queue = [];
   var send = null;
 
-  // Pages of the Mac version. Everything else opens the Send page (and says why, once).
-  var ROUTES = ["quick-send", "campaign-run"];
+  // Pages of the Mac version (1.0.25: the five sections of the Windows 1.0.25 navigation and their Mac tabs). A page that
+  // is Windows only says so plainly and goes back to the page the user was on.
+  var ROUTES = ["home", "campaigns", "quick-send", "campaign-run", "campaign-results", "schedules", "contacts", "leads", "accounts", "settings", "activity",
+    // Older names of the same pages (app.js ROUTE_ALIASES).
+    "overview", "send", "studio", "audience", "control", "accounts-settings", "composer", "compose"];
+  var HOME = "home";
 
   function page() {
     return location.pathname.split("/").pop() || "index.html";
@@ -94,28 +98,48 @@
 
   function routeOf(hash) { return String(hash || "").replace(/^#/, ""); }
 
-  if (ROUTES.indexOf(routeOf(location.hash)) < 0) {
-    try { history.replaceState(null, "", "#quick-send"); } catch (error) { location.hash = "#quick-send"; }
+  var lastRoute = HOME;
+  if (location.hash && ROUTES.indexOf(routeOf(location.hash)) < 0) {
+    try { history.replaceState(null, "", "#" + HOME); } catch (error) { location.hash = "#" + HOME; }
+  } else if (location.hash) {
+    lastRoute = routeOf(location.hash);
   }
 
   function lang() { return root.lang === "ar" ? "ar" : "en"; }
   function tr(en, ar) { return lang() === "ar" ? ar : en; }
 
-  var notedOnce = false;
   function notOnMac() {
-    if (notedOnce) return;
-    notedOnce = true;
     var ui = window.YAJES && window.YAJES.ui;
-    var text = tr("This page is not in the Mac version yet. The Mac version sends bulk messages from the Send page.", "هذه الصفحة غير متاحة في نسخة الماك بعد. نسخة الماك ترسل الرسائل الجماعية من صفحة «إرسال».");
+    var text = tr("This page is in the Windows app only for now. It is not in the Mac version yet.", "هذه الصفحة متاحة في نسخة ويندوز فقط حاليًا، وغير موجودة في نسخة الماك بعد.");
     if (ui && ui.toast) ui.toast(text, "info");
   }
 
   window.addEventListener("hashchange", function () {
-    if (ROUTES.indexOf(routeOf(location.hash)) < 0) {
+    var now = routeOf(location.hash);
+    if (!now) return;
+    if (ROUTES.indexOf(now) < 0) {
       notOnMac();
-      location.replace("#quick-send");
+      location.replace("#" + (ROUTES.indexOf(lastRoute) >= 0 ? lastRoute : HOME));
+      return;
     }
+    lastRoute = now;
   });
+
+  // Texts of the shared interface that say something Windows-specific; the Mac says what is true on the Mac.
+  function macTexts() {
+    var i18n = window.YAJES && window.YAJES.i18n;
+    if (!i18n || typeof i18n.add !== "function") return;
+    i18n.add("en", {
+      "leads.engineUnavailableTitle": "Google Maps search is in the Windows app only",
+      "leads.engineUnavailableBody": "Its search engine is a Windows program, so it does not run on the Mac yet. Search in the Windows app, export the leads to Excel or CSV, then import the file here in Contacts (numbers are merged, no duplicates)."
+    });
+    i18n.add("ar", {
+      "leads.engineUnavailableTitle": "البحث في خرائط Google متاح في نسخة ويندوز فقط",
+      "leads.engineUnavailableBody": "محرك البحث برنامج خاص بويندوز، فلا يعمل على الماك بعد. ابحث في نسخة ويندوز، وصدّر العملاء إلى Excel أو CSV، ثم استورد الملف هنا من «جهات الاتصال» (تُدمج الأرقام بلا تكرار)."
+    });
+  }
+  macTexts();
+  document.addEventListener("DOMContentLoaded", macTexts);
 
   // The connection card, "Connect" buttons and the QR icons open the WhatsApp panel.
   document.addEventListener("click", function (event) {
@@ -123,30 +147,31 @@
     if (!target) return;
     var action = target.getAttribute("data-action");
     var route = target.getAttribute("data-route");
-    if (action === "open-accounts" || action === "connect" || action === "open-browser" || action === "add-account") {
+    // Connect / show the QR code: the Mac's WhatsApp panel (WhatsApp Web runs in Chrome). Accounts, adding an account
+    // and the rest go to the shared pages, which talk to the Mac bridge like on Windows.
+    if (action === "connect" || action === "open-browser") {
       event.preventDefault();
       event.stopPropagation();
-      openWhatsApp();
+      openWhatsApp(target.getAttribute("data-account-id") || target.getAttribute("data-account-session") || "");
       return;
     }
     if (route && ROUTES.indexOf(route) < 0) {
       event.preventDefault();
       event.stopPropagation();
       notOnMac();
-      if (routeOf(location.hash) !== "quick-send") location.hash = "#quick-send";
     }
   }, true);
 
   // ----- WhatsApp panel (QR code) --------------------------------------------------------------------------
 
-  var wa = { stage: "off", qr: null, error: "", open: false, dismissed: false, running: false };
+  var wa = { stage: "off", qr: null, error: "", open: false, dismissed: false, running: false, accountName: "", accounts: 1 };
   var panel = null;
 
-  function openWhatsApp() {
+  function openWhatsApp(account) {
     wa.open = true;
     wa.dismissed = false;
     paint();
-    if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ id: "mac-wa-" + Date.now(), type: "open-whatsapp", payload: {} });
+    if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ id: "mac-wa-" + Date.now(), type: "open-whatsapp", payload: account ? { id: account } : {} });
   }
 
   function whatsapp(message) {
@@ -156,6 +181,9 @@
     wa.error = message.error || "";
     wa.detail = message.detail || "";
     wa.running = !!message.running;
+    wa.accountId = message.accountId || "";
+    wa.accountName = message.accountName || "";
+    wa.accounts = message.accounts || 1;
     if (message.open) { wa.open = true; wa.dismissed = false; }
     // A send waiting for the QR scan opens the panel by itself, once.
     if (wa.stage === "qr" && wa.running && !wa.dismissed) wa.open = true;
@@ -210,7 +238,7 @@
         if (!button) return;
         var what = button.getAttribute("data-mac");
         var type = what === "show" ? "campaign-run.show-whatsapp" : "open-whatsapp";
-        if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ id: "mac-wa-" + Date.now(), type: type, payload: {} });
+        if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ id: "mac-wa-" + Date.now(), type: type, payload: wa.accountId ? { id: wa.accountId } : {} });
       });
       document.body.appendChild(panel);
     }
@@ -233,7 +261,7 @@
     buttons += '<button type="button" class="button ghost" data-mac="close">' + esc(tr("Close", "إغلاق")) + "</button>";
     panel.setAttribute("dir", lang() === "ar" ? "rtl" : "ltr");
     panel.innerHTML = '<div class="mac-wa-card">' +
-      '<h2 class="mac-wa-title">' + esc(tr("Link WhatsApp", "ربط واتساب")) + "</h2>" +
+      '<h2 class="mac-wa-title">' + esc(tr("Link WhatsApp", "ربط واتساب")) + (wa.accounts > 1 && wa.accountName ? ' <span class="mac-wa-account" dir="auto">' + esc(wa.accountName) + "</span>" : "") + "</h2>" +
       '<p class="mac-wa-status" data-stage="' + esc(wa.stage) + '">' + esc(stageText()) + "</p>" +
       body +
       '<p class="mac-wa-note">' + esc(tr("Messages are sent by WhatsApp Web in Google Chrome on this Mac. Keep Chrome open while sending.", "تُرسل الرسائل عبر واتساب ويب في Google Chrome على هذا الماك. اترك Chrome مفتوحًا أثناء الإرسال.")) + "</p>" +

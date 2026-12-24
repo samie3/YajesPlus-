@@ -1,6 +1,6 @@
 # Yajes Plus for Mac (preview)
 
-The first macOS version of Yajes Plus. It lives in [`mac/`](../mac) and has its own release line (tags `mac-v*`,
+The macOS version of Yajes Plus. It lives in [`mac/`](../mac) and has its own release line (tags `mac-v*`,
 GitHub **prereleases**), separate from the Windows app (tags `v*`, `build-msi.yml`), which it does not change.
 
 ## Download
@@ -53,29 +53,35 @@ The same steps (English and Arabic) are in the disk image as "Read me first".
 - **Data:** `~/Library/Application Support/YajesPlus` (settings, licence, send history, logs). Deleting that folder
   resets the app.
 
-## What the preview does
+## What works on the Mac (1.0.25)
 
-- The core send flow: numbers pasted, from the clipboard or imported from a file, the message (with variables and
-  spintax), review, send.
-- Linking WhatsApp by QR code, with the same readiness checks as Windows.
-- Live progress, pause, resume, stop; the run survives a restart and shows what was interrupted.
-- **Send again** to the ones not sent (never the one interrupted, never one already sent).
+The Mac app shows the Windows 1.0.25 interface (the new five-section navigation) and does, the same way as Windows:
+
+- **Sending:** the Send page and the Campaigns page: numbers pasted, from the clipboard, imported from a file or taken
+  from a saved list; the message with variables and spintax; review; live progress, pause, resume, stop; the run
+  survives a restart; **send again** to the ones not sent; campaign reports.
+- **Several WhatsApp accounts:** add, rename, link by QR, connect all, choose the default and which account sends;
+  a campaign reroutes to another linked account when one drops. Each account has its own Chrome profile.
+- **Contacts:** the central contacts database (import with the usual dedup, edit, delete, export), saved lists and
+  the blocklist.
+- **Scheduled campaigns:** create, edit, clone, start now, reports; missed runs are caught up after a restart.
 - Arabic and English, right-to-left included.
 - The **licence gate**: the same licence server and product as Windows, the same activation page. The machine id is
   the Mac's own, so **a Mac needs its own activation** (one licence seat).
 
-## Not ported yet (Windows only for now)
+## Windows only (for now)
 
-- Contacts and saved lists, groups, the blocklist editor
-- Templates
-- Attachments (images, files, voice)
-- Scheduling
-- Multiple WhatsApp accounts
-- The safety center
-- The full composer (buttons, polls, rich formatting tools)
-- The other tools: Google Maps extraction, group/contact extractors, auto reply, number checker, reports export
+- **Google Maps search** (its search engine is a Windows program). Search on Windows, export the leads to Excel or
+  CSV, then import the file in Contacts on the Mac.
+- Attachments (images, files, voice), message templates and message buttons
+- Google sign-in (Contacts sync, Sheets, Calendar), reading contacts and chats from WhatsApp
+- Auto reply, AI reply, the inbox, Broadcast Studio, the send queue, the Safety Center
+- Account warm-up and group warm-up, proxies per account
+- WhatsApp group tools (finder, joiner, create groups, add members, active members, poll results, link checker)
+- The extractors and checkers (number checker, social media finder, website contacts, chat export, Google CSV maker)
+- In-app updates (on the Mac, download the new `.dmg` and drag it to Applications again; your data stays)
 
-On the Mac, opening one of these pages goes back to the Send page with a short note that it is not in the Mac version yet.
+Opening one of these on the Mac gives a short note that it is in the Windows app only, instead of failing silently.
 
 ## Building
 

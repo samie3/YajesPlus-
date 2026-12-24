@@ -40,7 +40,7 @@ internal sealed class TestHost : IAppHost
 	public void OpenFolder(string path) { }
 }
 
-internal static class Program
+internal static partial class Program
 {
 	private static int failures;
 
@@ -117,6 +117,15 @@ internal static class Program
 			await CancelWhileWaiting();
 			await CrashRecovery();
 			await ActivationPage();
+			// 1.0.25 parity
+			SqliteCompat();
+			await ContactsDatabase();
+			await AccountsCommands();
+			await MultiAccountReroute();
+			await MessageVersions();
+			await Scheduling();
+			await ScheduleSurvivesRestart();
+			await WindowsOnlyAnswers();
 		}
 		catch (Exception ex)
 		{
@@ -209,7 +218,7 @@ internal static class Program
 	private static async Task WhatsAppSessionStages()
 	{
 		FreshData("session");
-		WaSession.Factory = () => new FakeWhatsApp(TimeSpan.FromSeconds(1.5), 10);
+		WaSession.Factory = _ => new FakeWhatsApp(TimeSpan.FromSeconds(1.5), 10);
 		using WaSession session = new WaSession();
 		List<string> stages = new List<string>();
 		session.Changed += () => { lock (stages) { if (stages.LastOrDefault() != session.Stage) stages.Add(session.Stage); } };
@@ -230,7 +239,7 @@ internal static class Program
 		{
 			Check(stages.Contains(WaSession.Starting) && stages.Contains(WaSession.Qr) && stages.IndexOf(WaSession.Qr) < stages.IndexOf(WaSession.Ready), "stages in order: " + string.Join(" > ", stages));
 		}
-		WaSession.Factory = () => throw new InvalidOperationException("no Chrome");
+		WaSession.Factory = _ => throw new InvalidOperationException("no Chrome");
 		using WaSession broken = new WaSession();
 		broken.Start();
 		until = DateTime.UtcNow.AddSeconds(5);
@@ -243,7 +252,7 @@ internal static class Program
 
 	private static Router NewRouter(TestHost host, double qrSeconds = 0.3)
 	{
-		WaSession.Factory = () => new FakeWhatsApp(TimeSpan.FromSeconds(qrSeconds), 20);
+		WaSession.Factory = _ => new FakeWhatsApp(TimeSpan.FromSeconds(qrSeconds), 20);
 		return new Router(host) { LicenseCheck = Task.FromResult(true), PaceOverride = SendingPace.Custom(0, 0, 3, 1, 1) };
 	}
 
@@ -279,8 +288,8 @@ internal static class Program
 		JObject rd = review?["data"] as JObject;
 		Check(rd != null && rd.Value<int>("sendable") == 5 && rd["skipped"].Value<int>("duplicate") == 1, "review: 5 will get it, 1 repeat skipped");
 		Check(rd?["preview"]?.Value<string>("text")?.StartsWith("Hello Ahmed, ") == true, "review preview fills [NAME] and spintax: " + rd?["preview"]?.Value<string>("text"));
-		JObject later = await Call(router, host, "campaign.start", new { recipients = new { text = box }, when = "later", at = "2030-01-01T10:00" });
-		Check(later?.Value<bool>("ok") == false, "scheduling refused with a clear message (not in the Mac version)");
+		JObject past = await Call(router, host, "campaign.start", new { recipients = new { text = box }, when = "later", at = "2020-01-01T10:00" });
+		Check(past?.Value<bool>("ok") == false && (past.Value<string>("error") ?? "").Contains("later than now"), "a schedule in the past is refused with a plain message");
 		JObject start = await Call(router, host, "campaign.start", new { recipients = new { text = box }, when = "now" });
 		Check(start?.Value<bool>("ok") == true, "campaign.start accepted");
 		JObject again = await Call(router, host, "campaign.start", new { recipients = new { text = box } });

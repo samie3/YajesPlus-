@@ -47,6 +47,13 @@ public sealed class RunTarget
 	[JsonProperty("at")]
 	public DateTime? At { get; set; }
 
+	/// <summary>1.0.25: the account (id) that sent it, and its name at the time.</summary>
+	[JsonProperty("sender")]
+	public string Sender { get; set; } = "";
+
+	[JsonProperty("senderName")]
+	public string SenderName { get; set; } = "";
+
 	/// <summary>Not sent and safe to send again: failed before anything reached WhatsApp, or never reached.</summary>
 	[JsonIgnore]
 	public bool CanSendAgain => State != Sending && (Outcome == "notSent" || (Outcome == "failed" && (Reason == "NotSent" || Reason == "NotReached" || Reason == "LoggedOut" || Reason == "Stopped")));
@@ -63,6 +70,22 @@ public sealed class CampaignRun
 
 	[JsonProperty("message")]
 	public string Message { get; set; } = "";
+
+	/// <summary>1.0.25: the message versions sent in turn (recipient 1 gets the first, 2 the second...); empty = Message.</summary>
+	[JsonProperty("messages")]
+	public List<string> Messages { get; set; } = new List<string>();
+
+	/// <summary>1.0.25: the accounts (ids) it sends from, in order; empty = the default account.</summary>
+	[JsonProperty("accounts")]
+	public List<string> Accounts { get; set; } = new List<string>();
+
+	/// <summary>Recipients per account before the next account takes over (Windows "switch every").</summary>
+	[JsonProperty("switchEvery")]
+	public int SwitchEvery { get; set; } = 10;
+
+	/// <summary>The schedule that started it ("" = started by hand).</summary>
+	[JsonProperty("scheduleId")]
+	public string ScheduleId { get; set; } = "";
 
 	[JsonProperty("pace")]
 	public string Pace { get; set; } = SendingPace.Safe;
@@ -136,6 +159,17 @@ public sealed class CampaignRun
 		return runs;
 	}
 
+	/// <summary>The text for one recipient: the message versions in turn.</summary>
+	public string MessageFor(RunTarget target)
+	{
+		List<string> versions = (Messages ?? new List<string>()).Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
+		if (versions.Count == 0)
+		{
+			return Message ?? "";
+		}
+		return versions[Math.Abs(target.Index) % versions.Count];
+	}
+
 	public int Count(string outcome)
 	{
 		return Targets.Count(t => t.State == RunTarget.Done && t.Outcome == outcome);
@@ -151,7 +185,7 @@ public sealed class CampaignRun
 			id = Id,
 			name = Name,
 			kind = "contacts",
-			scheduled = false,
+			scheduled = ScheduleId.Length > 0,
 			stopped = State == "stopped",
 			startedAt = StartedAt,
 			finishedAt = FinishedAt,
@@ -164,9 +198,28 @@ public sealed class CampaignRun
 			tracked = tracked > 0 ? tracked : (int?)null,
 			delivered = tracked > 0 ? Targets.Count(t => t.Ack >= 2) : (int?)null,
 			read = tracked > 0 ? Targets.Count(t => t.Ack >= 3) : (int?)null,
-			templates = new[] { new { index = 0, text = Message, files = new string[0] } },
+			templates = ((Messages ?? new List<string>()).Count > 0 ? Messages : new List<string> { Message }).Select((text, index) => new { index, text, files = new string[0] }).ToList(),
+			accounts = PerAccount(),
 			rows = withRows ? Targets.Select(Row).ToList() : null
 		};
+	}
+
+	/// <summary>Sent, failed, delivered and read per sending account (1.0.23 Windows report fields).</summary>
+	public List<AccountTally> PerAccount()
+	{
+		return Targets.Where(t => t.State == RunTarget.Done && !string.IsNullOrEmpty(t.Sender)).GroupBy(t => t.Sender).Select(g =>
+		{
+			bool tracked = g.Any(t => t.Ack.HasValue);
+			return new AccountTally
+			{
+				Id = g.Key,
+				Name = g.Select(t => t.SenderName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? g.Key,
+				Sent = g.Count(t => t.Outcome == "sent"),
+				Failed = g.Count(t => t.Outcome == "failed"),
+				Delivered = tracked ? g.Count(t => t.Ack >= 2) : -1,
+				Read = tracked ? g.Count(t => t.Ack >= 3) : -1
+			};
+		}).ToList();
 	}
 
 	public static object Row(RunTarget target)
@@ -176,7 +229,7 @@ public sealed class CampaignRun
 		{
 			target = target.Target,
 			name = target.Name,
-			sender = "",
+			sender = target.SenderName ?? "",
 			outcome = done ? target.Outcome : (target.State == RunTarget.Sending ? "skipped" : "notSent"),
 			reason = done ? target.Reason : (target.State == RunTarget.Sending ? "Interrupted" : "NotReached"),
 			at = target.At.HasValue ? target.At.Value.ToLocalTime().ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) : "",
@@ -185,4 +238,26 @@ public sealed class CampaignRun
 			ack = target.Ack
 		};
 	}
+}
+
+public sealed class AccountTally
+{
+	[JsonProperty("id")]
+	public string Id { get; set; } = "";
+
+	[JsonProperty("name")]
+	public string Name { get; set; } = "";
+
+	[JsonProperty("sent")]
+	public int Sent { get; set; }
+
+	[JsonProperty("failed")]
+	public int Failed { get; set; }
+
+	/// <summary>-1 when WhatsApp's ticks were not followed for this account.</summary>
+	[JsonProperty("delivered")]
+	public int Delivered { get; set; } = -1;
+
+	[JsonProperty("read")]
+	public int Read { get; set; } = -1;
 }
