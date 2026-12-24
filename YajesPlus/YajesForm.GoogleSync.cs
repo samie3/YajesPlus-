@@ -689,7 +689,7 @@ public partial class YajesForm
 				["updatedAt"] = googleSyncUpdatedAt,
 				["rows"] = rows
 			};
-			File.WriteAllText(path, root.ToString(Formatting.Indented), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			Utils.WriteAllTextAtomic(path, root.ToString(Formatting.Indented), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 			return "";
 		}
 		catch (Exception ex)

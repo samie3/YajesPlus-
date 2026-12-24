@@ -34,7 +34,7 @@ a compliance risk; **Low** = hygiene, no user-visible effect today.
 | A7 | Low | No global `unhandledrejection` handler in the Web UI: a rejected bridge call nobody caught would leave a button looking dead. None found at run time (A-checks above). | **Fixed** (audit commit): app.js logs it and shows its error message. |
 | A8 | Low | 51 C# warnings, all in decompiled vendor WinForms code: unused / never-assigned fields (CS0649, CS0414, CS0169), unused locals (CS0219 in `EmailExtractor.cs`), `async` without `await` (CS1998 in `Warmer.cs`, `WaAutoReplyForm.cs`). No behaviour today. | Open (low; touching vendor forms has no user benefit and risks the designer files). |
 | A9 | Low | `LicenseConstants.myServerApiKey` (vendor license server key) is in source. It is a client key that every copy of a desktop app carries (any key shipped in an exe is readable), not a secret; the server must not trust it alone. | Open (informational). |
-| A10 | Low | Legacy WinForms button previews build HTML from the user's own button text without escaping (`ButtonHolder.cs`, `YajesForm.cs` 2355/2368/3512, `AddMessage.cs`). Only the user's own text, shown to the same user. | Open (low). |
+| A10 | Low | Legacy WinForms button previews build HTML from the user's own button text without escaping (`ButtonHolder.cs`, `YajesForm.cs` 2355/2368/3512, `AddMessage.cs`). Only the user's own text, shown to the same user. | **Fixed in 1.0.26**: previews go through `HtmlPreview` (HTML-encoded). |
 
 **Counts:** High 2 (2 fixed), Medium 4 (3 fixed, 1 open: owner decision on the Maps engine), Low 4 (1 fixed, 3 open).
 
@@ -47,3 +47,8 @@ node tools/tests/bridge-commands/bridge-commands.test.js
 ```
 
 The Web UI audit uses a mocked bridge: it proves rendering, escaping and wiring, not the app's answers on a real PC.
+
+
+## 1.0.26: why the LicenseBox key is still in the source
+
+The LicenseBox API key used for activation is compiled into the app. Moving it out of the source alone does not make it secret: every copy of the app already shipped (and the public git history) contains the current key, so anyone can still read it. The only real fix is to **rotate the key on the LicenseBox server** (create a new key, ship it only through a CI secret, then revoke the old one), and that needs the owner's LicenseBox admin access. Until the owner rotates it, the key stays where it is so activation keeps working; nothing in 1.0.26 shows it in the UI, logs or reports. The licence file on the PC is now protected with DPAPI (CurrentUser) and written atomically (1.0.26, section 13).

@@ -433,6 +433,19 @@ Done (checked headless, AR + EN, 1280x720 and 1920x1080, mocked bridge, `tools/w
 Needs a real PC: drag-reorder of favourites in WebView2; `open-tool` -> `navigate` for merged tools (mock mirrors OpenToolSwitch); Sync item on a slow PC; RTL look of the health bar and composer.
 Not done: vendored Lucide icon subset (kept the inline set); modals/forms pass; bento grid; version not bumped (stays 1.0.23; 1.0.24 is on another branch). Unused functions ccAccountsCard / ccWarmCard / ccAllSettingsCard kept one release.
 
+## HANDOFF 1.0.26 (branch hark/1.0.26, draft PR #38) — real-PC checklist
+
+Pre-release until every line below passes on a real Windows PC with real WhatsApp accounts:
+1. Install YajesPlus-1.0.26.msi over 1.0.25; the licence still activates; contacts, lists and history are all there.
+2. Make a list, restart the app: the list is still there. Remove a contact, then Restore it from the Contacts footer.
+3. Smart list (e.g. city = Riyadh): the count matches; add a matching contact and it joins the list.
+4. Save a Maps search with "Keep it up to date" + a list; after the daily run the new leads are in contacts and the list, none twice. Maps results themselves look exactly like 1.0.25.
+5. Put one number as 05… in a manual list and 9665… in a smart list, send a campaign to both: it gets one message.
+6. Pick contacts from a 2000+ contact list: scrolling is smooth, search and Select all work.
+7. Unplug the internet / close WhatsApp mid-action: the message says what to do (no technical text).
+8. Arabic and English, 1280x720: every dialog fits, footer buttons visible; Tab shows a focus ring.
+9. Old Windows Forms button preview with `<b>` in the text shows the text, not bold.
+
 ## Branches
 
 | Branch | What it is |

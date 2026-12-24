@@ -367,7 +367,7 @@
       else toast(t("pollResults.connectedToast"), "success");
       return loadState();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       pollState.busy = false;
       render();
@@ -392,7 +392,7 @@
       else toast(pollState.message || t("pollResults.done"), "success");
     }).catch(function (error) {
       pollState.phase = "error";
-      pollState.message = error.message || t("toast.error");
+      pollState.message = window.YAJES.ui.plainError(error && error.message);
       toast(pollState.message, "error");
     }).finally(function () {
       pollState.busy = false;
@@ -408,7 +408,7 @@
       applySnapshot(data || {});
       render();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -419,7 +419,7 @@
       pollState.selectedId = id;
       render();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -438,7 +438,7 @@
       }
       toast(t("pollResults.saved", { path: (data && data.path) || "" }), "success");
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       pollState.busy = false;
       render();

@@ -107,7 +107,7 @@
       state.snapshot = data || {};
       render();
     }).catch(function (error) {
-      toast(error.message || t("toast.error"), "error");
+      toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -231,7 +231,7 @@
           state.snapshot = data || {};
           toast(t("safety.paused"), "info");
           render();
-        }).catch(function (error) { toast(error.message || t("toast.error"), "error"); }).finally(function () { state.busy = false; });
+        }).catch(function (error) { toast(window.YAJES.ui.plainError(error && error.message), "error"); }).finally(function () { state.busy = false; });
       },
       "safety-resume": function () {
         state.busy = true;
@@ -239,7 +239,7 @@
           state.snapshot = data || {};
           toast(t("safety.running"), "success");
           render();
-        }).catch(function (error) { toast(error.message || t("toast.error"), "error"); }).finally(function () { state.busy = false; });
+        }).catch(function (error) { toast(window.YAJES.ui.plainError(error && error.message), "error"); }).finally(function () { state.busy = false; });
       },
       "safety-save": function () {
         const enabled = document.getElementById("safety-cooldown-enabled");
@@ -254,13 +254,13 @@
           state.snapshot = data || {};
           toast(t("safety.saved"), "success");
           render();
-        }).catch(function (error) { toast(error.message || t("toast.error"), "error"); }).finally(function () { state.busy = false; });
+        }).catch(function (error) { toast(window.YAJES.ui.plainError(error && error.message), "error"); }).finally(function () { state.busy = false; });
       },
       "safety-export": function () {
         bridge.send("safety.export", {}).then(function (data) {
           if (data && data.cancelled) return;
           toast((data && data.exported ? data.exported : 0) + " → " + (data && data.path ? data.path : ""), "success");
-        }).catch(function (error) { toast(error.message || t("toast.error"), "error"); });
+        }).catch(function (error) { toast(window.YAJES.ui.plainError(error && error.message), "error"); });
       },
       "safety-clear": function () {
         ui.showModal(t("safety.clearTitle"), t("safety.clearBody"), [
@@ -270,7 +270,7 @@
               state.snapshot = data || {};
               toast(t("safety.cleared"), "success");
               render();
-            }).catch(function (error) { toast(error.message || t("toast.error"), "error"); });
+            }).catch(function (error) { toast(window.YAJES.ui.plainError(error && error.message), "error"); });
           } }
         ]);
       }

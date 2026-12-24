@@ -302,7 +302,7 @@
         setTimeout(function () { if (isCurrentRoute() && !state.busy) pull(); }, 350);
       }
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       state.loading = false;
       if (isCurrentRoute()) ui.render();
@@ -316,7 +316,7 @@
     bridge.send(type, payload || {}, timeout || 120000).then(function (data) {
       if (onData) onData(data || {});
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       state.busy = false;
       if (isCurrentRoute()) ui.render();

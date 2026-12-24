@@ -1113,6 +1113,15 @@ public partial class YajesForm : MaterialForm
 		{
 			runSchedule();
 		}
+		try
+		{
+			// 1.0.26: the Contacts list is kept in the contacts store (YajesForm.ContactsSync.cs).
+			InitContactsPersistence();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("ContactsStore.Init", ex);
+		}
 		StartupTrace.Mark("Form1_Load end");
 	}
 
@@ -2352,7 +2361,7 @@ public partial class YajesForm : MaterialForm
 		{
 			string text2 = "\ud83d\uddf3\ufe0f";
 			text2 = "\ud83d\uddf3\ufe0f " + buttonsModel.PollName;
-			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + buttonsModel.id + "' >" + text2 + "</button>";
+			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + HtmlPreview.Attr(buttonsModel.id) + "' >" + HtmlPreview.Text(text2) + "</button>";
 		}
 		webBrowser.DocumentText = text + "</body></html>";
 	}
@@ -2365,7 +2374,7 @@ public partial class YajesForm : MaterialForm
 		{
 			string text2 = "";
 			text2 = ((buttonsModel.buttonTypeEnum != ButtonTypeEnum.PHONE_NUMBER) ? ((buttonsModel.buttonTypeEnum != ButtonTypeEnum.URL) ? buttonsModel.text : ("\ud83d\udd17 " + buttonsModel.text)) : ("\ud83d\udcde" + buttonsModel.text));
-			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + buttonsModel.id + "' >" + text2 + "</button>";
+			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + HtmlPreview.Attr(buttonsModel.id) + "' >" + HtmlPreview.Text(text2) + "</button>";
 		}
 		webBrowser.DocumentText = text + "</body></html>";
 	}
@@ -3509,7 +3518,7 @@ public partial class YajesForm : MaterialForm
 		{
 			string text2 = "";
 			text2 = buttonsModel.title;
-			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + buttonsModel.Id + "' >" + text2 + "</button>";
+			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + HtmlPreview.Attr(buttonsModel.Id) + "' >" + HtmlPreview.Text(text2) + "</button>";
 		}
 		webBrowser.DocumentText = text + "</body></html>";
 	}

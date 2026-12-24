@@ -124,16 +124,22 @@ public partial class YajesForm
 		}
 		case "audience.list-from-text":
 			return AudienceListFromText(data, payload, now);
+		case "audience.rule-facets":
+			return new WebCommandResult { Data = RuleFacets() };
+		case "audience.rule-preview":
+			return new WebCommandResult { Data = RulePreview(payload) };
+		case "audience.rule-save":
+			return RuleSave(data, payload, now);
 		case "audience.list-add":
 		{
-			ContactList list = RequireList(data, payload.Value<string>("id"));
+			ContactList list = RequireManualList(data, payload.Value<string>("id"));
 			int added = ContactLists.AddMembers(list, MembersFromPhones(PayloadPhones(payload)), now);
 			SaveAudienceData();
 			return new WebCommandResult { Data = new { added, count = list.Members.Count, state = AudienceState() } };
 		}
 		case "audience.list-remove":
 		{
-			ContactList list = RequireList(data, payload.Value<string>("id"));
+			ContactList list = RequireManualList(data, payload.Value<string>("id"));
 			int removed = ContactLists.RemoveMembers(list, PayloadPhones(payload), now);
 			SaveAudienceData();
 			return new WebCommandResult { Data = new { removed, count = list.Members.Count, state = AudienceState() } };
@@ -168,6 +174,17 @@ public partial class YajesForm
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);
 		}
+	}
+
+	/// <summary>1.0.26: people are added to or taken out of a rule list by its conditions, never by hand.</summary>
+	private static ContactList RequireManualList(ContactListData data, string id)
+	{
+		ContactList list = RequireList(data, id);
+		if (list.Rule != null)
+		{
+			throw new InvalidOperationException(AudienceText("This is a smart list: it fills itself from its conditions. Edit the conditions, or save the people as a normal list.", "هذه قائمة ذكية تمتلئ تلقائيًا حسب شروطها. عدّل الشروط، أو احفظ الأشخاص كقائمة عادية."));
+		}
+		return list;
 	}
 
 	private static string AudienceKind(string kind)
@@ -278,6 +295,7 @@ public partial class YajesForm
 
 	private object AudienceState()
 	{
+		RefreshRuleLists(force: false);
 		ContactListData data = AudienceData();
 		List<object> groups = new List<object>();
 		foreach (DataGridViewRow row in gridTargetsGroup.Rows)
@@ -301,6 +319,7 @@ public partial class YajesForm
 				id = list.Id,
 				name = list.Name,
 				count = list.Members.Count,
+				rule = RuleToWeb(list.Rule),
 				phones = list.Members.Select(member => member.Phone).ToList(),
 				names = list.Members.Select(member => member.Name ?? "").ToList()
 			}).ToList(),
@@ -345,6 +364,8 @@ public partial class YajesForm
 		// with the paste parser (any layout, names, Arabic digits, country code), not saved to the contacts or lists.
 		string boxText = recipients.Value<string>("text");
 		bool fromBox = !string.IsNullOrWhiteSpace(boxText);
+		// 1.0.26: rule lists are worked out from the contacts as they are now, right before the send.
+		RefreshRuleLists(force: true);
 		ContactListData data = AudienceData();
 		AudienceSelection selection = null;
 		List<ContactListMember> chosen;
@@ -398,7 +419,9 @@ public partial class YajesForm
 			extra.validationFailures = new ContactModelValidator().Validate(extra).Errors;
 			result.Add(extra);
 		}
-		model.contactList = result;
+		// 1.0.26: one message per person. The same number written two ways (05.. in a list, 9665.. in a smart list
+		// or the box) is sent once, to the first match.
+		model.contactList = ContactLists.DistinctBySend(result, contact => contact?.number);
 		model.validationFailures = new WASenderSingleTransModelValidator().Validate(model).Errors;
 		if (!fromBox)
 		{

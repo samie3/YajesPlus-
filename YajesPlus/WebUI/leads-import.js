@@ -94,7 +94,7 @@
       st.busy = false;
       document.querySelectorAll("#modal-layer .modal-actions .button").forEach(function (b) { b.disabled = false; });
       if (progress) progress.hidden = true;
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -127,7 +127,7 @@
       ]);
       var root = body();
       if (root) { root.innerHTML = previewHtml(p); bind(); }
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   function history() {
@@ -140,7 +140,7 @@
         rows.map(function (r) {
           return '<div class="li-hist-row" role="row"><span>' + esc(ui.formatDate ? ui.formatDate(r.at, "dateTime") : r.at) + "</span><span><bdi>" + esc(r.label || t("li.srcMaps")) + "</bdi></span><span>" + esc(num(r.added)) + "</span><span>" + esc(num(r.updated)) + "</span><span>" + esc(num((r.unchanged || 0) + (r.conflictsKept || 0))) + "</span><span><bdi>" + esc(r.list || "—") + "</bdi></span></div>";
         }).join("") + "</div>" : ui.emptyState ? ui.emptyState("contacts", t("li.historyEmpty"), "") : "<p>" + esc(t("li.historyEmpty")) + "</p>";
-    }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+    }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
   }
 
   YAJES.leadsImport = { open: open, history: history };

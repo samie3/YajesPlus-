@@ -400,7 +400,7 @@
       ui.toast(t("schedules.saved"), "success");
       reload(true);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -439,7 +439,7 @@
       ui.toast(t("schedules.cloned"), "success");
       reload(true);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -472,7 +472,7 @@
       ]);
       body.innerHTML = '<div class="sch-report"><iframe sandbox referrerpolicy="no-referrer" srcdoc="' + esc(result) + '" title="' + esc(t("schedules.reportTitle")) + '"></iframe></div>';
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -480,7 +480,7 @@
     ui.bridge.send("schedules.savereport", { id: item.id }, 600000).then(function (data) {
       if (data && data.saved) ui.toast(t("schedules.reportSaved"), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -496,7 +496,7 @@
             ui.toast(t("schedules.reportDeleted"), "success");
             reload(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }
@@ -513,7 +513,7 @@
       reload(true);
     }).catch(function (error) {
       syncKeepReports();
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -560,7 +560,7 @@
             else ui.toast(t("schedules.startedNoChecker"), "warning");
             reload(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }
@@ -580,7 +580,7 @@
             ui.toast(t("schedules.deleted"), "success");
             reload(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }

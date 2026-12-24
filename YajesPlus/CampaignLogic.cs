@@ -279,7 +279,7 @@ public static class CampaignRepeat
 		{
 			Directory.CreateDirectory(folder);
 		}
-		File.WriteAllText(path, json.ToString(Formatting.Indented), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+		Utils.WriteAllTextAtomic(path, json.ToString(Formatting.Indented), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 	}
 }
 

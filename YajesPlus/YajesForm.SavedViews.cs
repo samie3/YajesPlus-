@@ -246,6 +246,11 @@ public partial class YajesForm
 		HashSet<string> messaged = MessagedNumbers();
 		string countryCode = PhoneRules.CountryCode;
 		bool autoPrefix = PhoneRules.AutoPrefix;
+		// 1.0.26: the contacts store adds what the list's own columns don't have (city and tags of Maps leads), plus the
+		// source and category (row items 6 and 7).
+		Dictionary<string, ContactRecord> store = StoreRecordsByKey();
+		bool storeCity = false;
+		bool storeTags = false;
 		List<object[]> rows = new List<object[]>();
 		foreach (DataGridViewRow row in gridTargets.Rows)
 		{
@@ -261,15 +266,33 @@ public partial class YajesForm
 			}
 			string city = cityColumn >= 0 ? (Convert.ToString(row.Cells[cityColumn].Value) ?? "").Trim() : "";
 			string tags = tagsColumn >= 0 ? (Convert.ToString(row.Cells[tagsColumn].Value) ?? "").Trim() : "";
-			bool sent = WasMessaged(messaged, phone, PhoneNormalizer.Normalize(phone, countryCode, autoPrefix));
-			rows.Add(new object[] { row.Index, phone, name, city, tags, sent ? 1 : 0 });
+			string e164 = PhoneNormalizer.Normalize(phone, countryCode, autoPrefix);
+			string source = "";
+			string category = "";
+			if (e164.Length > 0 && store.TryGetValue(e164, out ContactRecord record))
+			{
+				if (city.Length == 0 && record.City.Length > 0)
+				{
+					city = record.City;
+					storeCity = true;
+				}
+				if (tags.Length == 0 && record.Tags.Length > 0)
+				{
+					tags = record.Tags;
+					storeTags = true;
+				}
+				source = record.Source;
+				category = record.Category;
+			}
+			bool sent = WasMessaged(messaged, phone, e164);
+			rows.Add(new object[] { row.Index, phone, name, city, tags, sent ? 1 : 0, source, category });
 		}
 		ContactListData data = AudienceData();
 		return new
 		{
 			total = rows.Count,
-			hasCity = cityColumn >= 0,
-			hasTags = tagsColumn >= 0,
+			hasCity = cityColumn >= 0 || storeCity,
+			hasTags = tagsColumn >= 0 || storeTags,
 			rows,
 			lists = data.Lists.Select(list => new { id = list.Id, name = list.Name, keys = list.Members.Select(member => ContactLists.Key(member.Phone)).ToList() }).ToList()
 		};

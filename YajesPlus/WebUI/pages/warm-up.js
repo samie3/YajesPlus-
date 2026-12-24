@@ -696,7 +696,7 @@
       S.ready = true;
       if (!S.connected) watchForConnection(15000);
       if (mounted()) ui.render();
-    }).catch((error) => ui.toast(error.message || t("toast.error"), "error")).finally(() => {
+    }).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error")).finally(() => {
       S.loading = false;
     });
   }
@@ -714,14 +714,14 @@
       pruneSelection();
       if (!S.connected) watchForConnection(15000);
       if (mounted()) ui.render();
-    }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function connect() {
     watchForConnection(10 * 60 * 1000);
     bridge.send("open-whatsapp", {}).catch((error) => {
       S.watchConnection = false;
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     startPolling();
   }
@@ -764,7 +764,7 @@
       S.launching = false;
       S.wasActive = false;
       stopPolling();
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       if (mounted()) ui.render();
     });
   }
@@ -776,7 +776,7 @@
       updateHeaderChip();
       updateRunCard();
       if (wasPaused && snap.paused) ui.toast(t("warmUp.resumeBlocked"), "warning");
-    }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function stop() {
@@ -785,7 +785,7 @@
       stopPolling();
       S.wasActive = false;
       if (mounted()) ui.render();
-    }).catch((error) => ui.toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => ui.toast(window.YAJES.ui.plainError(error && error.message), "error"));
   }
 
   function bind() {

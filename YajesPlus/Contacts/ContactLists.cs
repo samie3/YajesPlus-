@@ -24,6 +24,32 @@ public sealed class ContactList
 	public DateTime Created { get; set; }
 
 	public DateTime Updated { get; set; }
+
+	/// <summary>1.0.26: set for a rule list ("smart list"): its members are the contacts that match, worked out again
+	/// from the contacts store after every import and before every send. Null for a list the user fills by hand.</summary>
+	public ContactListRule Rule { get; set; }
+}
+
+/// <summary>1.0.26: the conditions of a rule list. Every condition that is set must match (AND); an empty one is ignored.</summary>
+public sealed class ContactListRule
+{
+	public string City { get; set; } = "";
+
+	public string Category { get; set; } = "";
+
+	/// <summary>Where the contact came from: maps, contacts-list, list, whatsapp, google, file.</summary>
+	public string Source { get; set; } = "";
+
+	public string Tag { get; set; } = "";
+
+	/// <summary>Added to the contacts in the last N days (0 = any time).</summary>
+	public int AddedDays { get; set; }
+
+	/// <summary>Words that must be in the name, category or city.</summary>
+	public string Text { get; set; } = "";
+
+	public bool IsEmpty => string.IsNullOrWhiteSpace(City) && string.IsNullOrWhiteSpace(Category) && string.IsNullOrWhiteSpace(Source)
+		&& string.IsNullOrWhiteSpace(Tag) && AddedDays <= 0 && string.IsNullOrWhiteSpace(Text);
 }
 
 /// <summary>
@@ -73,6 +99,30 @@ public static class ContactLists
 	public static string Key(string phone)
 	{
 		return ContactTextParser.NormalizeKey(phone ?? "");
+	}
+
+	/// <summary>1.0.26: the number as it is sent (Saudi forms 05.., 5.., 966.., +966 0.., 00966.. become one),
+	/// so one person picked through several lists, smart lists and by hand gets the message once.</summary>
+	public static string SendKey(string phone)
+	{
+		string sent = PhoneNormalizer.Normalize(phone ?? "");
+		return sent.Length > 0 ? sent : Key(phone);
+	}
+
+	/// <summary>Keeps the first of every number that is sent the same way.</summary>
+	public static List<T> DistinctBySend<T>(IEnumerable<T> items, Func<T, string> phone)
+	{
+		HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+		List<T> result = new List<T>();
+		foreach (T item in items ?? Enumerable.Empty<T>())
+		{
+			string key = SendKey(phone(item));
+			if (key.Length == 0 || seen.Add(key))
+			{
+				result.Add(item);
+			}
+		}
+		return result;
 	}
 
 	public static string CleanName(string name)
@@ -165,7 +215,7 @@ public static class ContactLists
 			foreach (ContactListMember contact in contacts)
 			{
 				string key = Key(contact?.Phone);
-				if (key.Length > 0 && !removed.Contains(key) && seen.Add(key))
+				if (key.Length > 0 && !removed.Contains(key) && seen.Add(SendKey(contact.Phone)))
 				{
 					result.Add(contact);
 				}
@@ -201,7 +251,7 @@ public static class ContactLists
 		foreach (ContactListMember contact in contacts)
 		{
 			string key = Key(contact?.Phone);
-			if (key.Length > 0 && wanted.Contains(key) && !removed.Contains(key) && seen.Add(key))
+			if (key.Length > 0 && wanted.Contains(key) && !removed.Contains(key) && seen.Add(SendKey(contact.Phone)))
 			{
 				result.Add(contact);
 			}
@@ -209,7 +259,7 @@ public static class ContactLists
 		foreach (ContactListMember member in extra)
 		{
 			string key = Key(member.Phone);
-			if (!removed.Contains(key) && seen.Add(key))
+			if (key.Length > 0 && !removed.Contains(key) && seen.Add(SendKey(member.Phone)))
 			{
 				result.Add(member);
 			}

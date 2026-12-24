@@ -613,7 +613,7 @@
         if (!gf.running && !gf.stopping) stopPolling();
       }).catch(function (error) {
         stopPolling();
-        ui.toast(error.message || t("toast.error"), "error");
+        ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       }).finally(function () {
         pollBusy = false;
       });
@@ -657,7 +657,7 @@
       applySnapshot(data);
       paint();
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -682,7 +682,7 @@
             paint();
             ui.toast(t("groupFinder.cleared"), "success");
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
         }
       }
@@ -701,7 +701,7 @@
       if (!data || data.cancelled || !data.path) return;
       ui.toast(t("groupFinder.exported", { count: ui.num(data.exported), path: data.path }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       gf.exporting = false;
       updateButtons();
@@ -774,7 +774,7 @@
           if (!gf.dorks.length) rebuildDorks();
           if (gf.running || gf.stopping) startPolling();
         }).catch(function (error) {
-          ui.toast(error.message || t("toast.error"), "error");
+          ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
         });
       } else {
         paint();

@@ -557,7 +557,7 @@
 
   function send(type, payload) {
     return ui.bridge.send(type, payload || {}).catch(function (error) {
-      ui.toast((error && error.message) || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
       throw error;
     });
   }
@@ -749,7 +749,7 @@
     var go = function (format) {
       ui.bridge.send("campaign-report.export", { id: id, format: format }, 600000).then(function (data) {
         if (data && data.path) ui.toast(t("results.exported", { path: data.path }), "success");
-      }).catch(function (error) { ui.toast((error && error.message) || t("toast.error"), "error"); });
+      }).catch(function (error) { ui.toast(window.YAJES.ui.plainError(error && error.message), "error"); });
     };
     ui.showModal(t("results.exportTitle"), t("results.exportBody"), [
       { label: t("common.cancel"), kind: "ghost" },

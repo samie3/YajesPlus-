@@ -226,7 +226,7 @@ public partial class YajesForm
 				{
 					ContactStore store = ContactsDb();
 					ContactImportResult result = await Task.Run(() => store.Commit(preview.Plan, choices, "maps", preview.Label, preview.SourceRef, listName,
-						(done, total) => LeadsImportProgress(done, total)));
+						(done, total) => LeadsImportProgress(done, total), preview.Label));
 					return LeadsImportApply(result, preview.Plan, listName);
 				}
 				finally
@@ -312,6 +312,8 @@ public partial class YajesForm
 			SaveAudienceData();
 		}
 		RefreshMainScreens();
+		// 1.0.26: rule lists see the new contacts at once; the list is written to the store a moment later.
+		RefreshRuleLists(force: true);
 		ContactImportRecord record = result.Record;
 		return new
 		{
@@ -338,7 +340,7 @@ public partial class YajesForm
 	{
 		LeadsImportPreviewData(payload);
 		LeadsImportPreview planned = leadsImportPreview;
-		ContactImportResult result = ContactsDb().Commit(planned.Plan, null, "maps", planned.Label, planned.SourceRef);
+		ContactImportResult result = ContactsDb().Commit(planned.Plan, null, "maps", planned.Label, planned.SourceRef, "", null, planned.Label);
 		leadsImportPreview = null;
 		JObject data = JObject.FromObject(LeadsImportApply(result, planned.Plan, ""));
 		// The Leads page reads "added" as the people added to the contacts list.

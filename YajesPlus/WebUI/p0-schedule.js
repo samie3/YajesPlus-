@@ -125,7 +125,7 @@
       // Read back what was really saved: the switch shows the truth, not the click.
       bg.data = null;
       loadBackground();
-      if (ui().toast) ui().toast((error && error.message) || t("toast.error"), "error");
+      if (ui().toast) ui().toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -193,7 +193,7 @@
       if (gone) u.toast(t("sched.missed.gone", { count: u.num ? u.num(gone) : gone }), "warning");
       try { window.dispatchEvent(new CustomEvent("yajes:schedules-changed")); } catch (error) { }
     }).catch(function (error) {
-      u.toast((error && error.message) || t("toast.error"), "error");
+      u.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 

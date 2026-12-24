@@ -553,7 +553,7 @@
       ui.toast(running ? t("autoReply.engineStoppedToast") : t("autoReply.engineStarted"), "success");
       startEnginePoll();
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -874,7 +874,7 @@
       reload(true);
     }).catch(function (error) {
       body.removeAttribute("data-saving");
-      showFormError(body, error.message || t("toast.error"));
+      showFormError(body, window.YAJES.ui.plainError(error && error.message));
     });
     return false;
   }
@@ -887,7 +887,7 @@
       ui.toast(rule.active ? t("autoReply.toggledOn") : t("autoReply.toggledOff"), "success");
       paint();
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -900,7 +900,7 @@
       ui.toast(next ? t("autoReply.allEnabled") : t("autoReply.allDisabled"), "success");
       paint();
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     }).finally(function () {
       state.togglingAll = false;
     });
@@ -921,7 +921,7 @@
             ui.toast(t("autoReply.deleted"), "success");
             reload(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }

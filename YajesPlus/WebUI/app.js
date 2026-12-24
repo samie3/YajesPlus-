@@ -180,6 +180,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     buttons: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="11" height="6" rx="2"/><path d="M19 14v6M16 17h6"/>'
   };
 
+  // 1.0.26: one icon set. The vendored Lucide subset (vendor/lucide, ISC) replaces the hand-drawn paths above by name;
+  // a name Lucide doesn't cover keeps its own path.
+  if (window.YAJES_LUCIDE) Object.keys(window.YAJES_LUCIDE).forEach((name) => { ICONS[name] = window.YAJES_LUCIDE[name]; });
+
   const ACTIVITY_TEXT = {
     importContacts: { en: "Contacts imported", ar: "تم استيراد جهات الاتصال" },
     importGroups: { en: "Groups imported", ar: "تم استيراد المجموعات" },
@@ -216,18 +220,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       window.addEventListener("unhandledrejection", (event) => {
         const reason = event && event.reason;
         console.error("[yajes] unhandled", reason);
-        if (reason && reason.message) toast(reason.message, "error");
+        if (reason && reason.message) errorToast(reason);
       });
       window.chrome.webview.addEventListener("message", (event) => this.receive(event.data));
       return true;
     },
     send(type, payload, timeoutMs) {
       if (!this.available) return Promise.reject(new Error(t("toast.bridge")));
+      // 1.0.26: every failure below reaches the pages already in plain words (see plainError).
       const id = "req-" + (++this.sequence);
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           this.pending.delete(id);
-          reject(new Error(t("toast.error")));
+          const late = new Error(t("err.offline"));
+          late.code = "timeout";
+          reject(late);
         }, timeoutMs || 45000);
         this.pending.set(id, { resolve, reject, timer });
         window.chrome.webview.postMessage({ id, type, payload: payload || {} });
@@ -286,7 +293,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         this.pending.delete(message.id);
         if (message.ok) item.resolve(message.data || {});
         else {
-          const error = new Error(message.error || t("toast.error"));
+          const error = new Error(plainError(message.error));
           // 1.0.24 (P1): a Google failure carries what fixes it; the page shows that instead of a dead-end message.
           if (message.code) { error.code = message.code; error.scope = message.scope || ""; }
           if (error.code && error.code.indexOf("google.") === 0) showGoogleFix(error);
@@ -1201,7 +1208,15 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     </section>`;
   }
 
+  // 1.0.26: until the app has sent its first state, Home, Contacts and Campaigns show a loading placeholder
+  // instead of zeros that look like an empty workspace.
+  function loadingPage(titleKey) {
+    const rows = Array.from({ length: 6 }, () => '<div class="skeleton"></div>').join("");
+    return `<section class="page-loading" aria-busy="true" aria-live="polite"><h1 class="page-title">${esc(t(titleKey))}</h1><p class="sr-only">${esc(t("ux26.loading"))}</p><div class="card skeleton-rows">${rows}</div></section>`;
+  }
+
   function home() {
+    if (!stateReceived && bridge.available) return loadingPage("nav.home");
     const contacts = state.counts.contacts;
     const groups = state.counts.groups;
     const key = connectionKey();
@@ -1311,6 +1326,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="hm-wa-foot ov-metrics">
               <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
               <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+              ${audienceLeadsCount() !== null ? `<button type="button" class="hm-metric" data-route="leads"><span class="ov-metric-icon">${icon("map")}</span><strong>${esc(num(audienceLeadsCount()))}</strong><small>${esc(t("aud.tab.leads"))}</small></button>` : ""}
             </div>
           </section>
           <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">
@@ -1418,6 +1434,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function contacts() {
+    if (!stateReceived && bridge.available) return loadingPage("nav.contacts");
     const isGroups = contactsAudience === "groups";
     const isRecent = contactsAudience === "recent";
     const total = isRecent ? state.recentChats.length : (isGroups ? state.counts.groups : state.counts.contacts);
@@ -1566,7 +1583,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         }
         bridge.send("contact-update", { rowIndex: Number(rowIndex), name, phone }).then(() => {
           toast(t("contacts.saved"), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     body.innerHTML = `<div class="field-grid">
@@ -1587,7 +1604,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     confirmAction(t("contacts.deleteTitle"), t("contacts.deleteBody", { name: label }), t("modal.remove"), () => {
       bridge.send("contact-delete", { rowIndex: Number(rowIndex) }).then(() => {
         toast(t("contacts.deleted"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -1883,7 +1900,7 @@ ${parts.editor}${parts.side}
       if (isComposeRoute() && audience === target.audience && variant === target.variant) refreshAttachmentViews();
       if (data.warning) toast(data.warning, "warning");
       else toast(t("composer.attached"), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function removeAttachment(id) {
@@ -1891,7 +1908,7 @@ ${parts.editor}${parts.side}
     bridge.send("campaign.attachment-remove", { audience: target.audience, variant: target.variant, id }).then((data) => {
       setAttachments(target.audience, target.variant, data && data.attachments);
       if (isComposeRoute()) refreshAttachmentViews();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function saveCaption(id, caption) {
@@ -1902,7 +1919,7 @@ ${parts.editor}${parts.side}
     clearTimeout(captionTimers[id]);
     captionTimers[id] = setTimeout(() => {
       bridge.send("campaign.attachment-caption", { audience: target.audience, variant: target.variant, id, caption })
-        .catch((error) => toast(error.message || t("toast.error"), "error"));
+        .catch((error) => errorToast(error));
     }, 400);
   }
 
@@ -1973,7 +1990,7 @@ ${parts.editor}${parts.side}
           composerButtonMeta[key] = data && data.count ? { title: title.slice(0, 60), footer: footer.slice(0, 60) } : { title: "", footer: "" };
           updatePreviewBubble();
           toast(data && data.count ? t("composer.buttonsSaved", { count: num(data.count) }) : t("composer.buttonsCleared"), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     const rows = [0, 1, 2].map((i) => {
@@ -2129,12 +2146,13 @@ ${parts.editor}${parts.side}
         const saveState = document.getElementById("composer-save-state");
         if (saveState) saveState.textContent = t("composer.saved");
       })
-      .catch((error) => toast(error.message || t("toast.error"), "error"));
+      .catch((error) => errorToast(error));
   }
 
   // 1.0.21: the scheduled campaign is one studio: the message editor (with its variations, files, buttons and
   // variables) beside the launch panel (who, from which account, now or later) and the live preview.
   function campaigns() {
+    if (!stateReceived && bridge.available) return loadingPage("nav.campaigns");
     const isGroups = audience === "groups";
     const recipients = isGroups ? state.counts.groups : state.counts.contacts;
     const texts = state.messages[audience] || blank();
@@ -2408,7 +2426,7 @@ ${parts.editor}${parts.side}
     }).catch((error) => {
       launch.busy = false;
       renderLaunchPanel();
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
     });
   }
 
@@ -2477,7 +2495,7 @@ ${parts.editor}${parts.side}
       getStarted = Object.assign({}, getStarted, { hidden: true });
       toast(t("ux19.gs.hidden"), "success");
       if (route === "home") render();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function stepRow(number, done, title, description, action, iconName) {
@@ -2788,7 +2806,7 @@ ${parts.editor}${parts.side}
     }).catch((error) => {
       contactCsvState.loading = false;
       contactCsvState.loaded = true;
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
       if (route === "contact-csv") render();
     });
   }
@@ -2800,7 +2818,7 @@ ${parts.editor}${parts.side}
       toast(t("contactCsv.loadedToast", { count: num(contactCsvState.rows.length) }), "success");
       if (contactCsvState.skipped) toast(t("contactCsv.skipped", { count: num(contactCsvState.skipped) }), "info");
       if (contactCsvState.truncated) toast(t("contactCsv.truncated", { count: num(contactCsvState.rows.length) }), "warning");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function openContactCsvGenerate() {
@@ -2825,7 +2843,7 @@ ${parts.editor}${parts.side}
         }).then((data) => {
           applyContactCsvSnapshot(data.snapshot || data);
           toast(t("contactCsv.generatedToast", { count: num(data.generated || 0) }), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     body.innerHTML = `<div class="field-grid">
@@ -2854,7 +2872,7 @@ ${parts.editor}${parts.side}
       bridge.send("contacts-file-rename", { index: index, name: value }).then((data) => {
         applyContactCsvSnapshot(data);
         toast(t("contactCsv.renamed"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -2872,7 +2890,7 @@ ${parts.editor}${parts.side}
       logActivity("exportContacts", { value: data.path });
       toast(t("contactCsv.exportedToast", { count: num(data.exported), path: data.path }), "success");
       if (data.skipped) toast(t("contactCsv.exportSkipped", { count: num(data.skipped) }), "warning");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function clearContactCsv() {
@@ -2881,7 +2899,7 @@ ${parts.editor}${parts.side}
       bridge.send("contacts-file-clear", {}).then((data) => {
         applyContactCsvSnapshot(data);
         toast(t("contactCsv.cleared"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -3003,7 +3021,7 @@ ${parts.editor}${parts.side}
       groupMembersState.groups = Array.isArray(data.groups) ? data.groups : [];
       groupMembersState.selected.clear();
       toast(t(mode === "community" ? "groupMembers.loadedCommunities" : "groupMembers.loadedGroups", { count: num(groupMembersState.groups.length) }), groupMembersState.groups.length ? "success" : "info");
-    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+    }).catch((error) => errorToast(error)).finally(() => {
       groupMembersState.loading = false;
       render();
     });
@@ -3026,7 +3044,7 @@ ${parts.editor}${parts.side}
         errors: Array.isArray(data.errors) ? data.errors : []
       };
       toast(t("groupMembers.extracted", { count: num(groupMembersState.result.count) }), groupMembersState.result.count ? "success" : "info");
-    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+    }).catch((error) => errorToast(error)).finally(() => {
       groupMembersState.extracting = false;
       render();
     });
@@ -3041,7 +3059,7 @@ ${parts.editor}${parts.side}
       if (!data || data.cancelled || !data.path) return;
       toast(t("groupMembers.saved", { count: num(data.exported), path: data.path }), "success");
       logActivity("groupMembersSaved", { value: data.path });
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function resetGroupMembers() {
@@ -3162,7 +3180,7 @@ ${parts.editor}${parts.side}
       blockList = Array.isArray(data && data.numbers) ? data.numbers : unique;
       render();
       toast(t("rel14.blockSaved", { count: blockList.length }), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function blockListCard() {
@@ -3197,7 +3215,7 @@ ${parts.editor}${parts.side}
     bridge.send("send-queue.resume", { id }).then(() => {
       toast(t("rel14.resumed"), "success");
       navigate("campaign-run");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function discardQueued(id) {
@@ -3206,7 +3224,7 @@ ${parts.editor}${parts.side}
       bridge.send("send-queue.discard", { id }).then(() => {
         state.interrupted = (state.interrupted || []).filter((c) => c.id !== id);
         render();
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -3242,7 +3260,7 @@ ${parts.editor}${parts.side}
       else if (data && data.available) toast(t("settings.updateAvailable").replace("{version}", data.latest || ""), "info");
       else if (!auto) toast(data && data.store ? t("settings.updateStore") : data && data.configured === false ? t("settings.updateNotConfigured") : t("settings.upToDate"), data && data.configured === false ? "info" : "success");
     }).catch((error) => {
-      if (!auto) toast(error.message || t("settings.updateFailed"), "error");
+      if (!auto) errorToast(error, "settings.updateFailed");
     }).finally(() => {
       updateCheckInFlight = false;
       if (route === "settings" && (settingsTab === "about" || settingsTab === "overview")) render();
@@ -3262,14 +3280,14 @@ ${parts.editor}${parts.side}
     toast(t("settings.updateDownloading"), "info");
     bridge.send("updates.install", { url: updateInfo.url, sha256: updateInfo.sha256, version: updateInfo.latest }, 600000).then(() => {
       toast(t("settings.updateStarted"), "success");
-    }).catch((error) => toast(error.message || t("settings.updateFailed"), "error"));
+    }).catch((error) => errorToast(error, "settings.updateFailed"));
   }
 
   function saveBroadcastReport(id) {
     if (!id) return;
     bridge.send("broadcast.export-report", { id: id }, 600000).then((data) => {
       if (data && data.saved && data.path) toast(t("reports.reportSaved", { path: data.path }), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   // ----- Google (Settings › Integrations, Contacts, Leads, Calendar, Sheets) -----
@@ -3379,7 +3397,7 @@ ${parts.editor}${parts.side}
     }).catch((error) => {
       google.connecting = false;
       if (route === "settings") render();
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
     });
   }
 
@@ -3388,7 +3406,7 @@ ${parts.editor}${parts.side}
       bridge.send("google.disconnect", {}, 30000).then((data) => {
         if (data && data.status) setGoogleStatus(data.status);
         toast(t("google.disconnected"), "success");
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -3478,7 +3496,7 @@ ${parts.editor}${parts.side}
       </div>`;
     }).catch((error) => {
       googleBusyDone();
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
     });
   }
 
@@ -3492,7 +3510,7 @@ ${parts.editor}${parts.side}
       else toast(t(Number(data.found) > 0 ? "google.importedNone" : "google.importedEmpty"), "info");
     }).catch((error) => {
       googleBusyDone();
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
     });
   }
 
@@ -3505,7 +3523,7 @@ ${parts.editor}${parts.side}
       toast(t("google.sheetDone", { count: num(data.rows || 0) }), "success");
     }).catch((error) => {
       googleBusyDone();
-      toast(error.message || t("toast.error"), "error");
+      errorToast(error);
     });
   }
 
@@ -3531,7 +3549,7 @@ ${parts.editor}${parts.side}
         bridge.send("google.followup", { name: name || "", phone: phone || "", date, time, note: value("follow-note") }, 330000).then(() => {
           logActivity("googleFollowUp");
           toast(t("google.followDone"), "success");
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     body.innerHTML = `<div class="field-grid">
@@ -3826,7 +3844,7 @@ ${parts.editor}${parts.side}
     bridge.send(pause ? "safety.pause-all" : "safety.resume-all", {}).then((data) => {
       if (data) cc.safety = data;
       toast(t(pause ? "cc.safety.pausedTitle" : "cc.safety.active"), pause ? "info" : "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error")).finally(() => {
+    }).catch((error) => errorToast(error)).finally(() => {
       cc.busy = false;
       ccRender();
     });
@@ -4003,7 +4021,7 @@ ${parts.editor}${parts.side}
       if (route === "settings" && settingsTab === "overview") ccLoad(true);
       toast(t(enabled ? "settings.skipSentOn" : "settings.skipSentOff"), "success");
       if (route === "campaigns") renderLaunchPanel();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   // 1.0.19: "typing…" before each message (off by default). Saved with the other sending settings; only this key changes.
@@ -4021,7 +4039,7 @@ ${parts.editor}${parts.side}
     bridge.send("save-advanced", payload).then(() => {
       state.advanced = Object.assign({}, state.advanced, { typingIndicator: !!enabled });
       toast(t(enabled ? "settings.typingOn" : "settings.typingOff"), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function useAvatarFile(file) {
@@ -4149,8 +4167,27 @@ ${parts.editor}${parts.side}
     content.prepend(card);
   }
 
+  // ---- 1.0.26: plain error messages ----------------------------------------------------------------------------
+  // One place turns a failed bridge call into words a user can act on (Arabic + English). Messages the app wrote for
+  // people pass through; technical text (exceptions, stack traces, codes) becomes the plain "try again / restart" line.
+  const TECHNICAL_ERROR = /exception|stack ?trace|object reference|null ?reference|nullreference|sqlite|hresult|system\.[a-z]|\bat [A-Z][\w.]+\(|0x[0-9a-f]{6,}|is not a function|cannot read propert|undefined|unexpected token|json|timed? ?out|socket|webview2?|\bnan\b/i;
+  function plainError(raw, fallbackKey) {
+    const text = String(raw == null ? "" : raw).trim();
+    if (!text) return t(fallbackKey || "err.generic");
+    if (/timed? ?out|did not respond|no response/i.test(text)) return t("err.offline");
+    if (/network|internet|connection (was )?(refused|reset|closed)|name resolution|\bdns\b|unreachable/i.test(text)) return t("err.network");
+    if (TECHNICAL_ERROR.test(text) || text.length > 280) return t(fallbackKey || "err.generic");
+    return text;
+  }
+  function errorToast(error, fallbackKey) {
+    const message = error && typeof error === "object" ? error.message : error;
+    toast(plainError(message, fallbackKey), "error");
+  }
+
   function toast(message, kind) {
     if (kind === "error" && googleFix && message === googleFix.message && Date.now() - googleFix.at < 3000) return;
+    // 1.0.26: every error toast, from any page or from the app, is shown in plain words.
+    if (kind === "error") message = plainError(message);
     if (!message) return;
     const card = document.createElement("div");
     card.className = "toast " + (kind || "info");
@@ -4727,7 +4764,7 @@ ${parts.editor}${parts.side}
     const opts = options || {};
     if (opts.toast !== false) {
       const pending = bridge.send(type, payload);
-      pending.catch((error) => toast(error.message || t("toast.error"), "error"));
+      pending.catch((error) => errorToast(error));
       return pending;
     }
     return bridge.send(type, payload);
@@ -4754,7 +4791,7 @@ ${parts.editor}${parts.side}
     bridge.send("save-advanced", payload).then(() => {
       state.advanced = Object.assign({}, state.advanced, payload);
       toast(t("settings.advancedSaved"), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function savePace(preset, custom) {
@@ -4764,7 +4801,7 @@ ${parts.editor}${parts.side}
       logActivity("pacingSaved");
       toast(t("pace.saved", { pace: paceName(state.campaign.pace.preset) }), "success");
       if (route === "settings") render();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function saveCustomPace() {
@@ -4837,7 +4874,7 @@ ${parts.editor}${parts.side}
     recentsAdd(id);
     const tool = toolById(id);
     if (tool) logActivity("toolOpened", { value: toolTitle(tool) });
-    bridge.send("open-tool", { id: id, title: tool ? toolTitle(tool) : id }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    bridge.send("open-tool", { id: id, title: tool ? toolTitle(tool) : id }).catch((error) => errorToast(error));
   }
 
   function recentsAdd(id) {
@@ -4927,11 +4964,11 @@ ${parts.editor}${parts.side}
       logActivity("accountsOpened", { value: t("accounts.defaultSet") });
       toast(t("accounts.defaultSet"), "success");
       render();
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function openAccountSession(sessionId) {
-    bridge.send("open-account", { sessionId: sessionId || "" }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    bridge.send("open-account", { sessionId: sessionId || "" }).catch((error) => errorToast(error));
   }
 
   function openAddAccount() {
@@ -4947,7 +4984,7 @@ ${parts.editor}${parts.side}
         bridge.send("add-account", { name: name }).then(() => {
           toast(t("accounts.addSuccess"), "success");
           refreshAccounts();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     body.innerHTML = `<label class="field"><span>${esc(t("accounts.addName"))}</span><input id="account-name" type="text" maxlength="20" placeholder="${esc(t("accounts.addNameHint"))}" autocomplete="off"></label>`;
@@ -4983,7 +5020,7 @@ ${parts.editor}${parts.side}
         }).then(() => {
           toast(t("accounts.proxySaved"), "success");
           refreshAccounts();
-        }).catch((error) => toast(error.message || t("toast.error"), "error"));
+        }).catch((error) => errorToast(error));
       } }
     ]);
     body.innerHTML = `<div class="field-grid">
@@ -5001,7 +5038,7 @@ ${parts.editor}${parts.side}
       bridge.send("delete-account", { sessionId: sessionId }).then(() => {
         toast(t("accounts.deleted"), "success");
         refreshAccounts();
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -5028,7 +5065,7 @@ ${parts.editor}${parts.side}
     logActivity("languageChanged", { value: languageLabel(next) });
     applyStaticText();
     render();
-    bridge.send("set-language", { language: next }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    bridge.send("set-language", { language: next }).catch((error) => errorToast(error));
     toast(t("settings.langChanged", { language: languageLabel(next) }), "success");
   }
 
@@ -5058,12 +5095,12 @@ ${parts.editor}${parts.side}
 
   function openAdvanced() {
     logActivity("settingsOpened");
-    bridge.send("open-settings", {}).catch((error) => toast(error.message || t("toast.error"), "error"));
+    bridge.send("open-settings", {}).catch((error) => errorToast(error));
   }
 
   function openBrowser() {
     logActivity("browserOpened");
-    bridge.send("open-whatsapp", {}).catch((error) => toast(error.message || t("toast.error"), "error"));
+    bridge.send("open-whatsapp", {}).catch((error) => errorToast(error));
   }
 
   function openAccounts() {
@@ -5167,23 +5204,23 @@ ${parts.editor}${parts.side}
       case "launch-rotate": launch.rotate = element.getAttribute("data-value") !== "all"; launch.advancedOpen = true; renderLaunchPanel(); break;
       case "launch-start": startLaunch(); break;
       case "launch-reload": launch.audience = ""; loadLaunchInfo(); renderLaunchPanel(); break;
-      case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "pause-campaign": bridge.send("pause-campaign", {}).catch((error) => errorToast(error)); break;
+      case "stop-campaign": bridge.send("stop-campaign", {}).catch((error) => errorToast(error)); break;
       case "import-contacts":
         // Import wizard (contacts-plus.js): column choice and counts before anything is added. Direct import until it loads.
         if (window.YAJES.importWizard) window.YAJES.importWizard.open(); else importRows("import-contacts", false);
         break;
       case "whatsapp-sync": syncWhatsApp(); break;
       case "recent-add": addRecentContact(element.getAttribute("data-phone"), element.getAttribute("data-name")); break;
-      case "window-minimize": bridge.send("window-minimize", {}).catch((error) => toast(error.message, "error")); break;
-      case "window-toggle-maximize": bridge.send("window-toggle-maximize", {}).catch((error) => toast(error.message, "error")); break;
-      case "window-close": bridge.send("window-close", {}).catch((error) => toast(error.message, "error")); break;
+      case "window-minimize": bridge.send("window-minimize", {}).catch((error) => errorToast(error)); break;
+      case "window-toggle-maximize": bridge.send("window-toggle-maximize", {}).catch((error) => errorToast(error)); break;
+      case "window-close": bridge.send("window-close", {}).catch((error) => errorToast(error)); break;
       case "contact-edit": editContact(Number(element.getAttribute("data-row"))); break;
       case "contact-delete": deleteContact(Number(element.getAttribute("data-row"))); break;
       case "import-groups": importRows("import-groups", true); break;
       case "paste-contacts": openPasteContacts(); break;
-      case "download-template": bridge.send("download-template", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
-      case "download-group-template": bridge.send("download-group-template", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "download-template": bridge.send("download-template", {}).catch((error) => errorToast(error)); break;
+      case "download-group-template": bridge.send("download-group-template", {}).catch((error) => errorToast(error)); break;
       case "export-contacts": exportContacts(); break;
       case "clear-contacts": clearRows("contacts"); break;
       case "clear-groups": clearRows("groups"); break;
@@ -5203,7 +5240,7 @@ ${parts.editor}${parts.side}
       case "contact-csv-clear": clearContactCsv(); break;
       case "contact-csv-rename": renameContactCsv(element); break;
       case "contact-csv-page": contactCsvState.page = Math.max(0, Number(element.getAttribute("data-page")) || 0); refreshContactCsvResults(); break;
-      case "group-members-open": logActivity("browserOpened"); bridge.send("open-whatsapp", {}).catch((error) => toast(error.message || t("toast.error"), "error")); break;
+      case "group-members-open": logActivity("browserOpened"); bridge.send("open-whatsapp", {}).catch((error) => errorToast(error)); break;
       case "group-members-load": loadGroupMembers(element.getAttribute("data-mode") || "group"); break;
       case "group-members-select-all": {
         const filtered = groupMembersFiltered();
@@ -5240,7 +5277,7 @@ ${parts.editor}${parts.side}
     bridge.send(command, {}, 240000).then((data) => {
       const count = data && typeof data.count === "number" ? data.count : (data && Array.isArray(data.rows) ? data.rows.length : 0);
       toast(t("contacts.synced", { count: num(count) }), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   const autoSyncInFlight = { contacts: false, groups: false, recent: false };
@@ -5264,7 +5301,7 @@ ${parts.editor}${parts.side}
     if (!phone) return;
     bridge.send("whatsapp-sync.add-recent", { phone: phone, name: name || "" }).then((data) => {
       toast(t(data && data.exists ? "contacts.alreadyAdded" : "contacts.added"), data && data.exists ? "info" : "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function importRows(command, groups) {
@@ -5286,7 +5323,7 @@ ${parts.editor}${parts.side}
       } else {
         toast(t(groups ? "import.noGroups" : "import.noNumbers"), "warning");
       }
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function openPasteContacts() {
@@ -5308,7 +5345,7 @@ ${parts.editor}${parts.side}
       if (!data || data.cancelled || !data.path) return;
       logActivity("exportContacts", { value: data.path });
       toast(t("contacts.exported", { path: data.path }), "success");
-    }).catch((error) => toast(error.message || t("toast.error"), "error"));
+    }).catch((error) => errorToast(error));
   }
 
   function clearRows(kind) {
@@ -5322,7 +5359,7 @@ ${parts.editor}${parts.side}
         if (isGroups) { state.groups = []; state.counts.groups = 0; }
         else { state.contacts = []; state.counts.contacts = 0; }
         render();
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     });
   }
 
@@ -5376,7 +5413,7 @@ ${parts.editor}${parts.side}
       Promise.all(jobs).then(() => {
         delete state.campaign.attachments[key];
         finish();
-      }).catch((error) => toast(error.message || t("toast.error"), "error"));
+      }).catch((error) => errorToast(error));
     };
     if (!hasContent) { finish(); return; }
     confirmAction(t("compose3.removeVariationTitle"), t("compose3.removeVariationBody", { n: num(index + 1) }), t("modal.remove"), run);
@@ -5980,6 +6017,8 @@ ${parts.editor}${parts.side}
   window.YAJES.toolPages = window.YAJES.toolPages || {};
   window.YAJES.toolActions = window.YAJES.toolActions || {};
   window.YAJES.ui = {
+    errorToast: errorToast,
+    plainError: plainError,
     t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
     // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).

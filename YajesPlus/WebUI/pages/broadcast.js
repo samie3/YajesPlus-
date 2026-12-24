@@ -1177,7 +1177,7 @@
       editor.removeAttach = false;
       refreshAttachBox(body, editor);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1221,7 +1221,7 @@
       if (!numbers.length) ui.toast(t("broadcast.noNumbers"), "warning");
       else ui.toast(t("broadcast.imported", { count: num(numbers.length) }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1234,7 +1234,7 @@
       updateTargetCount(body);
       importTargets(body, editor);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1328,7 +1328,7 @@
     }, 15000).then(function (data) {
       setPreviewOut(body, data && data.text ? data.text : t("broadcast.previewEmpty"), !(data && data.text));
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1480,7 +1480,7 @@
     }).catch(function (error) {
       editor.saving = false;
       if (buttons.length) buttons[buttons.length - 1].disabled = false;
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
     return false;
   }
@@ -1509,7 +1509,7 @@
             ui.toast(t("broadcast.settingsSaved"), "success");
             refreshState(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }
@@ -1538,7 +1538,7 @@
             ui.toast(t("broadcast.deleted"), "success");
             refreshState(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
           return false;
         }
@@ -1575,7 +1575,7 @@
       else ui.toast(data && data.stopping ? t("broadcast.stopRequested") : t("broadcast.stopped"), data && data.stopping ? "warning" : "success");
       refreshState(true);
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -1583,7 +1583,7 @@
     ui.bridge.send("broadcast.export-report", { id: campaign.id }, 600000).then(function (data) {
       if (data && data.saved && data.path) ui.toast(t("broadcast.exportSaved", { path: data.path }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 

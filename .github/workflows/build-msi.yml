@@ -169,6 +169,7 @@ jobs:
           $code = $LASTEXITCODE
           "### Web UI check`n" + (($log | Select-Object -Last 30) -join "`n") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
           if ($code -ne 0) { throw "Web UI check failed ($code)" }
+          python tools\webui-check\flows.py --lang=ar,en; if ($LASTEXITCODE -ne 0) { throw "Web UI flows failed ($LASTEXITCODE)" }
 
       - name: Verify build output
         run: |

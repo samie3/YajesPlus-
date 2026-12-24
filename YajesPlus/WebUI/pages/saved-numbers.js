@@ -383,7 +383,7 @@
       if (!data || data.cancelled) return;
       ui.toast(t("savedNumbers.exported", { count: ui.num(data.exported || 0), path: data.path || "" }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -396,7 +396,7 @@
       if (!data || data.cancelled) return;
       ui.toast(t("savedNumbers.exported", { count: ui.num(data.exported || 0), path: data.path || "" }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -409,7 +409,7 @@
       if (!data || data.cancelled) return;
       ui.toast(t("savedNumbers.exported", { count: ui.num(data.exported || 0), path: data.path || "" }), "success");
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -423,7 +423,7 @@
           ui.toast(t("savedNumbers.labelSaved"), "success");
           load(true);
         }).catch(function (error) {
-          ui.toast(error.message || t("toast.error"), "error");
+          ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
         });
       } }
     ]);
@@ -444,7 +444,7 @@
         ui.toast(t("savedNumbers.addedNone"), "warning");
       }
     }).catch(function (error) {
-      ui.toast(error.message || t("toast.error"), "error");
+      ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
     });
   }
 
@@ -472,7 +472,7 @@
             ui.toast(t("savedNumbers.deleted"), "success");
             load(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
         }
       }
@@ -490,7 +490,7 @@
             ui.toast(t("savedNumbers.cleared", { count: ui.num(data && data.removed ? data.removed : 0) }), "success");
             load(true);
           }).catch(function (error) {
-            ui.toast(error.message || t("toast.error"), "error");
+            ui.toast(window.YAJES.ui.plainError(error && error.message), "error");
           });
         }
       }
