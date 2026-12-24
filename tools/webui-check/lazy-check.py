@@ -3,7 +3,8 @@
 nothing is lost because of it. Usage: python tools/webui-check/lazy-check.py [--chrome]
 Checks (Arabic + English): the three files are not loaded at start, and are read in the background once idle; Maps and campaign-run progress that arrives before
 they load is handed to them once in (in order); #leads, #campaign-run and #campaign-results open from a cold start;
-the Contacts chips still get the Maps leads count; the long Contacts list draws the rows on screen at any scroll
+a burst of state pushes redraws the page once and listsSame keeps the lists; the Contacts chips still get the Maps
+leads count; the long Contacts list draws the rows on screen at any scroll
 position and redraws in blocks (not every frame); search fields answer after typing; no page or console errors."""
 import asyncio, json, os, sys
 sys.stdout.reconfigure(encoding="utf-8")
@@ -59,6 +60,30 @@ async def run(browser, lang):
     check(p + "events: Maps progress sent before leads.js loaded reaches it", "maps:downloading" in seen, seen)
     check(p + "events: the scripts were loaded for it", "pages/campaign-run.js" in loaded and "pages/leads.js" in loaded, loaded)
     check(p + "events: no page or console errors", not errors, errors)
+    # 2a) State pushes: a burst redraws the page once; listsSame keeps the contacts the page already has.
+    res = await page.evaluate("""async () => {
+      const s = JSON.parse(JSON.stringify(window.YAJES.ui.state()));
+      const page = () => document.querySelector('#content .page');
+      let redraws = 0; const mo = new MutationObserver((rs) => rs.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1 && n.classList.contains('page')) redraws++; })));
+      mo.observe(document.getElementById('content'), { childList: true });
+      for (let i = 0; i < 10; i++) window.__host({ type: 'state', state: s });
+      await new Promise((r) => setTimeout(r, 300));
+      mo.disconnect();
+      const before = window.YAJES.ui.state().contacts.length;
+      const lite = Object.assign({}, s, { contacts: null, groups: null, recentChats: null, listsSame: true });
+      window.__host({ type: 'state', state: lite });
+      await new Promise((r) => setTimeout(r, 200));
+      const kept = window.YAJES.ui.state().contacts.length;
+      window.__host({ type: 'state', state: Object.assign({}, s, { contacts: s.contacts.slice(0, 5), counts: { contacts: 5, groups: s.counts.groups } }) });
+      await new Promise((r) => setTimeout(r, 200));
+      const changed = window.YAJES.ui.state().contacts.length;
+      window.__host({ type: 'state', state: s });
+      await new Promise((r) => setTimeout(r, 200));
+      return { redraws, before, kept, changed, page: !!page() };
+    }""")
+    check(p + "state: 10 pushes in a row redraw the page once", res["redraws"] == 1 and res["page"], res)
+    check(p + "state: a push with listsSame keeps the contacts the page has", res["before"] == 2000 and res["kept"] == 2000, res)
+    check(p + "state: a push with new lists replaces them", res["changed"] == 5, res)
     await ctx.close()
     # 2b) Left idle after start, Leads and the campaign run are read in the background (instant to open later).
     ctx, page, errors, loaded = await context(browser, lang, "home", 7000)

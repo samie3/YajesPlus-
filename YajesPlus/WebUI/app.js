@@ -482,9 +482,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
     };
-    state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
-    state.groups = Array.isArray(next.groups) ? next.groups : [];
-    state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    // 1.0.28: a push whose contacts, groups and recent chats did not change since the last one says listsSame
+    // instead of sending them again (YajesForm.WebBridge.cs WebStateListsUnchanged); the page keeps what it has.
+    if (!next.listsSame) {
+      state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
+      state.groups = Array.isArray(next.groups) ? next.groups : [];
+      state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    }
     state.messages = {
       contacts: normalizeMessages(next.messages && next.messages.contacts),
       groups: normalizeMessages(next.messages && next.messages.groups)

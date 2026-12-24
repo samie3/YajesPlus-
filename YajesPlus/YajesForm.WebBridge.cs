@@ -80,8 +80,30 @@ public partial class YajesForm
 		webShell.PostObject(new
 		{
 			type = "state",
-			state = BuildWebState()
+			state = BuildWebState(push: true)
 		});
+	}
+
+	// 1.0.28 (perf): the contacts, groups and recent chats the page was last sent. A state push whose lists are the
+	// same sends listsSame = true instead of the lists again (they are up to 2,000 rows each and most pushes are about
+	// a connection, a campaign or a setting); "ready" and "get-state" always send them in full.
+	private string webStateListsSent;
+
+	private bool WebStateListsUnchanged(object contacts, object groups, object recentChats, bool push)
+	{
+		string lists;
+		try
+		{
+			lists = JsonConvert.SerializeObject(new object[] { contacts, groups, recentChats });
+		}
+		catch (Exception)
+		{
+			webStateListsSent = null;
+			return false;
+		}
+		bool same = push && webStateListsSent != null && string.Equals(lists, webStateListsSent, StringComparison.Ordinal);
+		webStateListsSent = lists;
+		return same;
 	}
 
 	private void OnWebCommandReceived(object sender, string json)
@@ -408,8 +430,12 @@ public partial class YajesForm
 		});
 	}
 
-	private object BuildWebState()
+	private object BuildWebState(bool push = false)
 	{
+		List<object> contactsForWeb = ReadContactsForWeb();
+		List<object> groupsForWeb = ReadGroupsForWeb();
+		List<object> recentForWeb = WhatsAppRecentChatsForWeb();
+		bool listsSame = WebStateListsUnchanged(contactsForWeb, groupsForWeb, recentForWeb, push);
 		string version = "1.0.0";
 		try
 		{
@@ -440,9 +466,10 @@ public partial class YajesForm
 				contacts = ContactRowCount(),
 				groups = GroupRowCount()
 			},
-			contacts = ReadContactsForWeb(),
-			groups = ReadGroupsForWeb(),
-			recentChats = WhatsAppRecentChatsForWeb(),
+			contacts = listsSame ? null : contactsForWeb,
+			groups = listsSame ? null : groupsForWeb,
+			recentChats = listsSame ? null : recentForWeb,
+			listsSame = listsSame,
 			messages = new
 			{
 				contacts = new[] { txtMsgOne.Text ?? "", txtMsgTwo.Text ?? "", txtMsgThree.Text ?? "", txtMsgFour.Text ?? "", txtMsgFive.Text ?? "" },
