@@ -21,6 +21,8 @@
 - 🗺️ **Leads** – search Google Maps by business type and city, and add the numbers to your contacts.
 - 💬 **Auto reply** – answer common messages by your own rules, or with an AI service using your own key.
 - 🛡️ **Safety** – one switch pauses all sending; daily limit; nobody gets the same campaign twice.
+- 🙋 **Customers who asked to stop** – a reply like STOP or إلغاء stops campaign messages to that customer; each message can end with a short stop line; ready Saudi occasion templates (Ramadan, Eids, National Day, Founding Day).
+- 💾 **Backup** – your contacts, lists, templates and settings in one file, restored on a new PC in one step.
 - 🌐 Arabic and English. Your data stays on your PC.
 
 ## ✅ What you need
@@ -82,6 +84,8 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 - 🗺️ **العملاء المحتملون**: ابحث في خرائط Google حسب النشاط والمدينة، وأضف الأرقام إلى جهات الاتصال.
 - 💬 **الرد التلقائي**: رد على الرسائل المتكررة بقواعدك، أو بخدمة ذكاء اصطناعي بمفتاحك الخاص.
 - 🛡️ **الأمان**: زر واحد يوقف كل الإرسال، وحد يومي، ولا يستلم أحد الحملة نفسها مرتين.
+- 🙋 **العملاء الذين طلبوا الإيقاف**: رد مثل «إلغاء» أو STOP يوقف رسائل الحملات لهذا العميل، ويمكن أن تنتهي كل رسالة بسطر إيقاف قصير، مع قوالب جاهزة للمناسبات السعودية (رمضان والعيدين واليوم الوطني ويوم التأسيس).
+- 💾 **النسخ الاحتياطي**: جهات الاتصال والقوائم والقوالب والإعدادات في ملف واحد، تُستعاد على جهاز جديد بخطوة واحدة.
 - 🌐 عربي وإنجليزي، وبياناتك تبقى على جهازك.
 
 ### ✅ ماذا تحتاج
@@ -130,7 +134,7 @@ Use **Yaajes Data** or **Yaajes Automation** to collect business numbers, then s
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-1.0.27-0b7265)
+![Version](https://img.shields.io/badge/version-1.0.28-0b7265)
 
 Start with [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -172,8 +176,8 @@ The app is written to `bin\Release\net48\`. To package it:
 
 ```powershell
 dotnet tool install --global wix --version 6.0.2
-pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.27 -EngineId 1.30.1-1248
-wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.27.msi -arch x86
+pwsh Installer\make-wxs.ps1 -Src bin\Release\net48 -Out Installer\YajesPlus.wxs -Icon app.ico -Version 1.0.28 -EngineId 1.30.1-1248
+wix build Installer\YajesPlus.wxs -ext WixToolset.Util.wixext -o YajesPlus-1.0.28.msi -arch x86
 ```
 
 The [Build Yajes Plus](.github/workflows/build-msi.yml) workflow does all of this on every push to a `release/**` branch and on pull requests, and uploads the MSI, ZIP, Google Maps engine zip, checksums and update manifest as artifacts.

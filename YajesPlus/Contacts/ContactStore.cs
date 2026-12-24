@@ -313,6 +313,37 @@ public sealed class ContactListRow
 	public List<KeyValuePair<string, string>> Extra { get; set; } = new List<KeyValuePair<string, string>>();
 }
 
+/// <summary>1.0.28: one person on the opt-out list.</summary>
+public sealed class OptOutEntry
+{
+	public string Key { get; set; } = "";
+
+	/// <summary>UTC, yyyy-MM-ddTHH:mm:ssZ.</summary>
+	public string At { get; set; } = "";
+
+	public string Source { get; set; } = "";
+
+	public string Detail { get; set; } = "";
+
+	public string Name { get; set; } = "";
+}
+
+/// <summary>1.0.28: one opt-out / opt-in event (action "out", "in", "out-again", "in-again").</summary>
+public sealed class OptOutLogEntry
+{
+	public long Id { get; set; }
+
+	public string Key { get; set; } = "";
+
+	public string Action { get; set; } = "";
+
+	public string At { get; set; } = "";
+
+	public string Source { get; set; } = "";
+
+	public string Detail { get; set; } = "";
+}
+
 /// <summary>SQLite store at %LOCALAPPDATA%\YajesPlus\Data\SysFiles\contacts.db.</summary>
 public sealed class ContactStore
 {
@@ -324,7 +355,12 @@ public sealed class ContactStore
 		// 1.0.26: small key/value settings (list revision, contacts list columns) and the Audience list additions that a
 		// background run (the daily Maps refresh) leaves for the app to apply to contact-lists.json.
 		"CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')",
-		"CREATE TABLE IF NOT EXISTS list_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, list_name TEXT NOT NULL, e164 TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, applied INTEGER NOT NULL DEFAULT 0)"
+		"CREATE TABLE IF NOT EXISTS list_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, list_name TEXT NOT NULL, e164 TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, applied INTEGER NOT NULL DEFAULT 0)",
+		// 1.0.28 (compliance): everyone who asked to stop, keyed by OptOutKeys.Key (E.164 digits, or "lid:<digits>" for a
+		// WhatsApp linked id), whether or not they are a saved contact, and a log of every opt-out / opt-in with its time
+		// and source (a keyword reply, the contacts list, Settings, the Store edition, an import).
+		"CREATE TABLE IF NOT EXISTS opt_outs (key TEXT PRIMARY KEY, at TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')",
+		"CREATE TABLE IF NOT EXISTS opt_out_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, action TEXT NOT NULL, at TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')"
 	};
 
 	// 1.0.26 (B1 finish): columns added to a 1.0.24 / 1.0.25 contacts.db in place (ALTER TABLE ADD COLUMN keeps every row).
@@ -395,6 +431,12 @@ public sealed class ContactStore
 		{
 			index.ExecuteNonQuery();
 		}
+		// 1.0.28: a contact marked opted out before 1.0.28 (the contacts.opt_out column) is on the opt-out list too.
+		using (SQLiteCommand carry = new SQLiteCommand("INSERT OR IGNORE INTO opt_outs (key, at, source, detail) SELECT e164, CASE WHEN updated_at = '' THEN @now ELSE updated_at END, 'contacts', '' FROM contacts WHERE opt_out <> 0 AND e164 NOT LIKE 'raw:%'", connection))
+		{
+			carry.Parameters.AddWithValue("@now", Now());
+			carry.ExecuteNonQuery();
+		}
 	}
 
 	private SQLiteConnection Open()
@@ -456,21 +498,130 @@ public sealed class ContactStore
 
 	public bool OptedOut(string e164)
 	{
+		string key = OptOutKey(e164);
 		using SQLiteConnection connection = Open();
-		using SQLiteCommand command = new SQLiteCommand("SELECT opt_out FROM contacts WHERE e164 = @e", connection);
+		using SQLiteCommand command = new SQLiteCommand("SELECT (SELECT COUNT(*) FROM opt_outs WHERE key = @k) + (SELECT COUNT(*) FROM contacts WHERE e164 = @e AND opt_out <> 0)", connection);
+		command.Parameters.AddWithValue("@k", key);
 		command.Parameters.AddWithValue("@e", e164 ?? "");
-		object value = command.ExecuteScalar();
-		return value != null && value != DBNull.Value && Convert.ToInt32(value, CultureInfo.InvariantCulture) != 0;
+		return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
 	}
 
+	/// <summary>Marks a number opted out (or back in). Kept for the callers before 1.0.28; logged with source "manual".</summary>
 	public void SetOptOut(string e164, bool optOut)
 	{
+		SetOptOut(e164, optOut, "manual", "");
+	}
+
+	/// <summary>Marks a number (or a "lid:" id) opted out or back in, logs it with the time and the source, and keeps the
+	/// contact row's opt_out flag in step. Returns true when the state changed.</summary>
+	public bool SetOptOut(string number, bool optOut, string source, string detail)
+	{
+		string key = OptOutKey(number);
+		if (key.Length == 0)
+		{
+			return false;
+		}
+		string now = Now();
 		using SQLiteConnection connection = Open();
-		using SQLiteCommand command = new SQLiteCommand("UPDATE contacts SET opt_out = @o, updated_at = @now WHERE e164 = @e", connection);
-		command.Parameters.AddWithValue("@o", optOut ? 1 : 0);
-		command.Parameters.AddWithValue("@now", Now());
-		command.Parameters.AddWithValue("@e", e164 ?? "");
-		command.ExecuteNonQuery();
+		using SQLiteTransaction transaction = connection.BeginTransaction();
+		int changed;
+		if (optOut)
+		{
+			using SQLiteCommand insert = new SQLiteCommand("INSERT OR IGNORE INTO opt_outs (key, at, source, detail) VALUES (@k, @now, @s, @d)", connection, transaction);
+			insert.Parameters.AddWithValue("@k", key);
+			insert.Parameters.AddWithValue("@now", now);
+			insert.Parameters.AddWithValue("@s", Clip(source, 60));
+			insert.Parameters.AddWithValue("@d", Clip(detail, 200));
+			changed = insert.ExecuteNonQuery();
+		}
+		else
+		{
+			using SQLiteCommand delete = new SQLiteCommand("DELETE FROM opt_outs WHERE key = @k", connection, transaction);
+			delete.Parameters.AddWithValue("@k", key);
+			changed = delete.ExecuteNonQuery();
+		}
+		using (SQLiteCommand flag = new SQLiteCommand("UPDATE contacts SET opt_out = @o, updated_at = @now WHERE e164 = @k AND opt_out <> @o", connection, transaction))
+		{
+			flag.Parameters.AddWithValue("@o", optOut ? 1 : 0);
+			flag.Parameters.AddWithValue("@now", now);
+			flag.Parameters.AddWithValue("@k", key);
+			changed += flag.ExecuteNonQuery();
+		}
+		using (SQLiteCommand log = new SQLiteCommand("INSERT INTO opt_out_log (key, action, at, source, detail) VALUES (@k, @a, @now, @s, @d)", connection, transaction))
+		{
+			log.Parameters.AddWithValue("@k", key);
+			log.Parameters.AddWithValue("@a", optOut ? (changed > 0 ? "out" : "out-again") : (changed > 0 ? "in" : "in-again"));
+			log.Parameters.AddWithValue("@now", now);
+			log.Parameters.AddWithValue("@s", Clip(source, 60));
+			log.Parameters.AddWithValue("@d", Clip(detail, 200));
+			log.ExecuteNonQuery();
+		}
+		using (SQLiteCommand trim = new SQLiteCommand("DELETE FROM opt_out_log WHERE id <= (SELECT MAX(id) FROM opt_out_log) - 5000", connection, transaction))
+		{
+			trim.ExecuteNonQuery();
+		}
+		transaction.Commit();
+		return changed > 0;
+	}
+
+	/// <summary>Every opted-out key (the send paths build their SendExclusions from it).</summary>
+	public HashSet<string> OptOutKeySet()
+	{
+		HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT key FROM opt_outs UNION SELECT e164 FROM contacts WHERE opt_out <> 0 AND e164 NOT LIKE 'raw:%'", connection);
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			keys.Add(reader.GetString(0));
+		}
+		return keys;
+	}
+
+	/// <summary>The opt-out list, newest first, with the saved name when the person is a contact.</summary>
+	public List<OptOutEntry> OptOutEntries()
+	{
+		List<OptOutEntry> list = new List<OptOutEntry>();
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT o.key, o.at, o.source, o.detail, COALESCE(c.name, '') FROM opt_outs o LEFT JOIN contacts c ON c.e164 = o.key ORDER BY o.at DESC, o.key", connection);
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			list.Add(new OptOutEntry { Key = reader.GetString(0), At = reader.GetString(1), Source = reader.GetString(2), Detail = reader.GetString(3), Name = reader.GetString(4) });
+		}
+		return list;
+	}
+
+	/// <summary>The newest opt-out / opt-in events (at most <paramref name="limit"/>).</summary>
+	public List<OptOutLogEntry> OptOutLog(int limit = 200)
+	{
+		List<OptOutLogEntry> list = new List<OptOutLogEntry>();
+		using SQLiteConnection connection = Open();
+		using SQLiteCommand command = new SQLiteCommand("SELECT id, key, action, at, source, detail FROM opt_out_log ORDER BY id DESC LIMIT @n", connection);
+		command.Parameters.AddWithValue("@n", Math.Max(1, Math.Min(5000, limit)));
+		using SQLiteDataReader reader = command.ExecuteReader();
+		while (reader.Read())
+		{
+			list.Add(new OptOutLogEntry
+			{
+				Id = Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture), Key = reader.GetString(1), Action = reader.GetString(2),
+				At = reader.GetString(3), Source = reader.GetString(4), Detail = reader.GetString(5)
+			});
+		}
+		return list;
+	}
+
+	private static string OptOutKey(string number)
+	{
+		string text = (number ?? "").Trim();
+		string key = OptOutKeys.Key(text);
+		return key.Length > 0 ? key : (PhoneNormalizer.Digits(text).Length >= 6 && text.IndexOf('@') < 0 ? PhoneNormalizer.Digits(text) : "");
+	}
+
+	private static string Clip(string value, int max)
+	{
+		string text = (value ?? "").Trim();
+		return text.Length > max ? text.Substring(0, max) : text;
 	}
 
 	/// <summary>Copies contacts that exist elsewhere (the legacy grid) into the store once, without changing any
@@ -832,7 +983,7 @@ public sealed class ContactStore
 	{
 		List<ContactRecord> list = new List<ContactRecord>();
 		using SQLiteConnection connection = Open();
-		using SQLiteCommand command = new SQLiteCommand("SELECT e164, name, city, category, source, tags, created_at, opt_out, in_list FROM contacts WHERE e164 NOT LIKE 'raw:%' ORDER BY in_list DESC, list_order, rowid", connection);
+		using SQLiteCommand command = new SQLiteCommand("SELECT e164, name, city, category, source, tags, created_at, CASE WHEN opt_out <> 0 OR e164 IN (SELECT key FROM opt_outs) THEN 1 ELSE 0 END, in_list FROM contacts WHERE e164 NOT LIKE 'raw:%' ORDER BY in_list DESC, list_order, rowid", connection);
 		using SQLiteDataReader reader = command.ExecuteReader();
 		while (reader.Read())
 		{

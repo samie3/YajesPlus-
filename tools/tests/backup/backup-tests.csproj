@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.28 compliance: the opt-out list in contacts.db (time, source, log, opt back in, linked ids, carried over from
+       the old opt_out column) and what the send paths read from it; backup / restore of the user's data in one file
+       (round trip, the backup made before a restore, and every way a bad file is refused before anything changes).
+       Run: dotnet run -c Release (from this folder). Runs in CI ("Opt-out, stop line and backup tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Backup/BackupArchive.cs" Link="src/BackupArchive.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/ContactStore.cs" Link="src/ContactStore.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/OptOut.cs" Link="src/OptOut.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/ContactRules.cs" Link="src/ContactRules.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/ContactLists.cs" Link="src/ContactLists.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/ContactTextParser.cs" Link="src/ContactTextParser.cs" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

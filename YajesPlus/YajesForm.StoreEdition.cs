@@ -425,13 +425,14 @@ public partial class YajesForm
 			ContactStore store = ContactsDb();
 			foreach (string phone in phones)
 			{
-				store.SetOptOut(phone, optOut);
+				store.SetOptOut(phone, optOut, "store", "");
 			}
 		}
 		catch (Exception ex)
 		{
 			Utils.LogError("Store.OptOut", ex);
 		}
+		ComplianceChanged();
 		if (!optOut)
 		{
 			// Taken off the opt-out list: also off the block list, or the next send would still skip them.

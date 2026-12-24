@@ -970,6 +970,17 @@ public partial class YajesForm
 			}
 			InboxRecordNumber(number, name, "in");
 		}
+		// 1.0.28: a one-to-one reply that asks to stop (STOP, UNSUBSCRIBE, إلغاء, إيقاف, توقف, لا ترسل) puts the sender on the
+		// opt-out list, whether or not auto reply is on, and gets no automatic reply. Campaigns skip them from now on.
+		if (!isGroup)
+		{
+			string stopKeyword = ComplianceStopKeyword(body);
+			if (stopKeyword != null)
+			{
+				ComplianceRecordReplyOptOut(number, chatId, stopKeyword);
+				return;
+			}
+		}
 		if (string.IsNullOrWhiteSpace(body))
 		{
 			if (!settings.Enabled)

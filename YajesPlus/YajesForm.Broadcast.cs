@@ -2054,6 +2054,20 @@ namespace YajesPlus
 						}
 						continue;
 					}
+					string excluded = string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) ? SendExclusionsCurrent().Reason(target) : "";
+					if (excluded.Length > 0)
+					{
+						campaign.Skipped++;
+						campaign.Cursor = index + 1;
+						BroadcastLog(campaign, BroadcastText("Skipped ", "تم تجاوز ") + target + ": " + (excluded == YajesPlus.Contacts.SendExclusions.OptOutReason ? BroadcastText("asked to stop messages", "طلب إيقاف الرسائل") : BroadcastText("on the block list", "في قائمة الحظر")));
+						BroadcastPersist();
+						if (!await BroadcastBetween(campaign, settings, attempts, index, total))
+						{
+							BroadcastPersist();
+							break;
+						}
+						continue;
+					}
 					if (string.Equals(campaign.Kind, "broadcast", StringComparison.Ordinal) && SendGuardIsBlocked(target))
 					{
 						campaign.Skipped++;
@@ -2335,6 +2349,11 @@ namespace YajesPlus
 		{
 			string text = BroadcastRender(campaign.Message, name, number);
 			bool isGroup = string.Equals(campaign.Kind, "group", StringComparison.Ordinal);
+			if (!isGroup)
+			{
+				// 1.0.28: the stop line (Settings > Sending), for messages to people only.
+				text = ComplianceMessage(text);
+			}
 			string sendTarget = !isGroup && target.StartsWith("+", StringComparison.Ordinal) ? target.Substring(1) : target;
 			if (attachKind == "image" || attachKind == "file")
 			{
