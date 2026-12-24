@@ -120,14 +120,15 @@ public static class StoreLogic
 		case WaJidKind.Newsletter:
 			return "";
 		}
+		if (text.IndexOf('@') >= 0)
+		{
+			// WaJid.Kind already told a phone id from a linked id; the device suffix (":12") is not part of the number.
+			string phone = WaJid.Phone(text);
+			return phone.Length == 0 || WaJid.LooksLikeLidDigits(phone) ? "" : PhoneNormalizer.Normalize(phone, countryCode, false);
+		}
 		if (WaJid.LooksLikeLidDigits(text))
 		{
 			return "";
-		}
-		if (text.IndexOf('@') >= 0)
-		{
-			string phone = WaJid.Phone(text);
-			return phone.Length == 0 ? "" : PhoneNormalizer.Normalize(phone, countryCode, false);
 		}
 		return PhoneNormalizer.Normalize(text, countryCode, autoPrefix);
 	}
