@@ -140,6 +140,8 @@
   var listeners = [];
   function push(data) { listeners.forEach(function (fn) { try { fn({ data: data }); } catch (e) { console.error(e); } }); }
   window.__mockLog = [];
+  // perf.py: replay a full "state" push the way the app sends one after every change.
+  window.__mockPushState = function () { var json = JSON.stringify({ type: "state", state: state }); push(JSON.parse(json)); return json.length; };
   window.chrome = window.chrome || {};
   window.chrome.webview = {
     addEventListener: function (name, fn) { if (name === "message") listeners.push(fn); },
