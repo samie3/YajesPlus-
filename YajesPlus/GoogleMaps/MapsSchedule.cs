@@ -37,7 +37,7 @@ internal static class MapsSchedule
 		}
 
 		string xmlPath = Path.Combine(Path.GetTempPath(), "yajesplus-daily-" + Guid.NewGuid().ToString("N") + ".xml");
-		File.WriteAllText(xmlPath, BuildTaskXml(Application.ExecutablePath, time), Encoding.Unicode);
+		File.WriteAllText(xmlPath, BuildTaskXml(PackageIdentity.LaunchPath, time), Encoding.Unicode);
 		try
 		{
 			RunSchtasks("/Create /TN \"" + TaskName + "\" /XML \"" + xmlPath + "\" /F", MapsJobRules.Text("The daily refresh could not be scheduled.", "تعذر جدولة التحديث اليومي."));
