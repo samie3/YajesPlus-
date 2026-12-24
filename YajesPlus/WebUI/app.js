@@ -180,6 +180,10 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     buttons: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="11" height="6" rx="2"/><path d="M19 14v6M16 17h6"/>'
   };
 
+  // 1.0.26: one icon set. The vendored Lucide subset (vendor/lucide, ISC) replaces the hand-drawn paths above by name;
+  // a name Lucide doesn't cover keeps its own path.
+  if (window.YAJES_LUCIDE) Object.keys(window.YAJES_LUCIDE).forEach((name) => { ICONS[name] = window.YAJES_LUCIDE[name]; });
+
   const ACTIVITY_TEXT = {
     importContacts: { en: "Contacts imported", ar: "تم استيراد جهات الاتصال" },
     importGroups: { en: "Groups imported", ar: "تم استيراد المجموعات" },
@@ -1311,6 +1315,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
             <div class="hm-wa-foot ov-metrics">
               <button type="button" class="hm-metric" data-route="contacts"><span class="ov-metric-icon">${icon("contacts")}</span><strong>${esc(num(contacts))}</strong><small>${esc(t("home.stats.contacts"))}</small></button>
               <button type="button" class="hm-metric" data-action="show-groups"><span class="ov-metric-icon">${icon("group")}</span><strong>${esc(num(groups))}</strong><small>${esc(t("home.stats.groups"))}</small></button>
+              ${audienceLeadsCount() !== null ? `<button type="button" class="hm-metric" data-route="leads"><span class="ov-metric-icon">${icon("map")}</span><strong>${esc(num(audienceLeadsCount()))}</strong><small>${esc(t("aud.tab.leads"))}</small></button>` : ""}
             </div>
           </section>
           <section class="card hm-side-card ov-shortcuts" aria-label="${esc(t("home.quick.title"))}">

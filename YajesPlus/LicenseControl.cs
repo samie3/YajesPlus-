@@ -40,7 +40,9 @@ public class LicenseControl
 				return MakeFalse("00.00.00.05");
 			}
 
-			string licenseKey = File.ReadAllText(LicenseConstants.licenseFilePath).Trim();
+			// 1.0.26 (section 13): the saved licence is DPAPI-protected for this Windows user; a file written by an older
+			// version (plain text) still reads and is protected the next time it is saved.
+			string licenseKey = YajesPlus.Utils.UnprotectSecret(File.ReadAllText(LicenseConstants.licenseFilePath).Trim()).Trim();
 
 			ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
 			string payload = Newtonsoft.Json.JsonConvert.SerializeObject(new { product_id = LicenseConstants.myServerProductId, license_file = licenseKey });
@@ -99,10 +101,8 @@ public class LicenseControl
 					string token = parts.Length > 3 ? parts[3].Split(':')[1] : "";
 					try
 					{
-						using (StreamWriter streamWriter = new StreamWriter(LicenseConstants.licenseFilePath))
-						{
-							streamWriter.WriteLine(token);
-						}
+						// 1.0.26: written in one step (no half-written file) and protected for this Windows user.
+						YajesPlus.Utils.WriteAllTextAtomic(LicenseConstants.licenseFilePath, YajesPlus.Utils.ProtectSecret(token) + Environment.NewLine);
 					}
 					catch
 					{

@@ -86,7 +86,7 @@ public class AddKeyMarker : MyMaterialPopOp
 				return;
 			}
 			string contents = text + Environment.NewLine + msg;
-			File.WriteAllText(keyMarkersFilePath, contents);
+			YajesPlus.Utils.WriteAllTextAtomic(keyMarkersFilePath, contents);
 		}
 		else
 		{
@@ -100,7 +100,7 @@ public class AddKeyMarker : MyMaterialPopOp
 				materialSnackBar4.Show(this);
 				return;
 			}
-			File.WriteAllText(keyMarkersFilePath, text2);
+			YajesPlus.Utils.WriteAllTextAtomic(keyMarkersFilePath, text2);
 		}
 		keyMarker.LoadMarkers();
 		Hide();
@@ -111,7 +111,7 @@ public class AddKeyMarker : MyMaterialPopOp
 		string keyMarkersFilePath = Config.GetKeyMarkersFilePath();
 		string text = File.ReadAllText(keyMarkersFilePath);
 		string contents = text.Replace(PreviousText, "");
-		File.WriteAllText(keyMarkersFilePath, contents);
+		YajesPlus.Utils.WriteAllTextAtomic(keyMarkersFilePath, contents);
 		keyMarker.LoadMarkers();
 		Hide();
 	}

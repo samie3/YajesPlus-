@@ -5,6 +5,13 @@
   // error messages shared by the pages. Loaded after the other i18n files, so a key here replaces the older text.
   var YAJES = window.YAJES;
   if (!YAJES || !YAJES.i18n || typeof YAJES.i18n.add !== "function") return;
+  // Skip to content (first Tab stop): moves keyboard focus past the side bar to the page.
+  document.addEventListener("click", function (event) {
+    var skip = event.target && event.target.closest && event.target.closest(".skip-link");
+    if (!skip) return;
+    var content = document.getElementById("content");
+    if (content) content.focus();
+  });
   YAJES.i18n.add("en", {
     "la.toggle": "Keep it up to date: refresh every day and add new leads to my contacts",
     "la.hint": "Runs this search once a day (while this PC is on) and adds businesses with a phone number to your contacts. Numbers you already have are not added twice and saved names are kept.",
@@ -15,7 +22,8 @@
     "la.chipTip": "New leads go to your contacts after every run.",
     "la.chipLast": "Last run added {count} new contacts ({date}).",
     "la.added": "{count} new contacts were added from this search.",
-    "err.offline": "Yajes Plus isn't answering. Wait a moment; if it stays like this, restart the app."
+    "err.offline": "Yajes Plus isn't answering. Wait a moment; if it stays like this, restart the app.",
+    "ux26.skip": "Skip to content"
   });
   YAJES.i18n.add("ar", {
     "la.toggle": "أبقِه محدّثًا: حدّث يوميًا وأضف النتائج الجديدة إلى جهات الاتصال",
@@ -27,6 +35,7 @@
     "la.chipTip": "تذهب النتائج الجديدة إلى جهات الاتصال بعد كل تشغيل.",
     "la.chipLast": "أضاف آخر تشغيل {count} جهة اتصال جديدة ({date}).",
     "la.added": "أُضيفت {count} جهة اتصال جديدة من هذا البحث.",
-    "err.offline": "يجيس بلس لا يستجيب. انتظر قليلًا، وإذا استمر ذلك أعد تشغيل التطبيق."
+    "err.offline": "يجيس بلس لا يستجيب. انتظر قليلًا، وإذا استمر ذلك أعد تشغيل التطبيق.",
+    "ux26.skip": "تخطَّ إلى المحتوى"
   });
 })();

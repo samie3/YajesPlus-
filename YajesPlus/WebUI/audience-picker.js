@@ -217,7 +217,10 @@
       '<div class="ap-picker-count" id="ap-picked" aria-live="polite"></div><div class="ap-picker-list" id="ap-list"></div></div>';
     var list = body.querySelector("#ap-list"), search = body.querySelector("#ap-search"), countEl = body.querySelector("#ap-picked");
     var shownButton = body.querySelector('[data-ap-pick="shown"]');
-    var LIMIT = 400;
+    // 1.0.26 (P3 performance): every contact can be shown, not only the first 400. Only the rows on screen are drawn
+    // (fixed row height, as many columns as fit), so 50 000 contacts scroll as smoothly as 50.
+    var ROW = 46, COL = 232;
+    var current = [];
     function shown() {
       var q = (search.value || "").trim().toLowerCase(), qd = key(q);
       return contacts.filter(function (c) {
@@ -236,13 +239,39 @@
         shownButton.style.display = filtered ? "" : "none";
         shownButton.textContent = t("ap.selectShownCount", { count: num(rows.length) });
       }
-      list.innerHTML = rows.slice(0, LIMIT).map(function (c) {
-        var k = key(c.phone);
-        return '<label class="check-row ap-pick-row"><input type="checkbox" data-ap-phone="' + esc(c.phone) + '"' + (picked[k] ? " checked" : "") + '><span><bdi dir="auto">' + esc(c.name || c.phone) + '</bdi><small dir="ltr">' + esc(c.phone) + "</small></span></label>";
-      }).join("") + (rows.length > LIMIT ? '<div class="subtle">' + esc(t("ap.moreHidden", { count: num(rows.length - LIMIT) })) + "</div>" : "") +
-        (rows.length ? "" : '<div class="empty-inline">' + esc(t("ap.noMatch")) + "</div>");
+      current = rows;
+      list.scrollTop = 0;
+      if (!rows.length) {
+        list.classList.remove("ap-virtual");
+        list.innerHTML = '<div class="empty-inline">' + esc(t("ap.noMatch")) + "</div>";
+      } else {
+        list.classList.add("ap-virtual");
+        list.innerHTML = '<div class="ap-vspace"><div class="ap-vrows"></div></div>';
+        paintRows();
+      }
       paintCount();
     }
+    function rowHtml(c) {
+      var k = key(c.phone);
+      return '<label class="check-row ap-pick-row"><input type="checkbox" data-ap-phone="' + esc(c.phone) + '"' + (picked[k] ? " checked" : "") + '><span><bdi dir="auto">' + esc(c.name || c.phone) + '</bdi><small dir="ltr">' + esc(c.phone) + "</small></span></label>";
+    }
+    function paintRows() {
+      var space = list.querySelector(".ap-vspace"), holder = list.querySelector(".ap-vrows");
+      if (!space || !holder) return;
+      var cols = Math.max(1, Math.floor((list.clientWidth || COL) / COL));
+      var lines = Math.ceil(current.length / cols);
+      space.style.height = lines * ROW + "px";
+      var first = Math.max(0, Math.floor(list.scrollTop / ROW) - 4);
+      var last = Math.min(lines, Math.ceil((list.scrollTop + (list.clientHeight || 400)) / ROW) + 4);
+      holder.style.transform = "translateY(" + first * ROW + "px)";
+      holder.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
+      holder.innerHTML = current.slice(first * cols, last * cols).map(rowHtml).join("");
+    }
+    var frame = 0;
+    list.addEventListener("scroll", function () {
+      if (frame) return;
+      frame = requestAnimationFrame(function () { frame = 0; paintRows(); });
+    });
     search.addEventListener("input", paint);
     body.addEventListener("change", function (event) {
       var phone = event.target && event.target.getAttribute("data-ap-phone");
@@ -256,7 +285,8 @@
       var what = b.getAttribute("data-ap-pick");
       if (what === "clear") picked = {};
       else (what === "all" ? contacts : shown()).forEach(function (c) { var k = key(c.phone); if (k) picked[k] = c.phone; });
-      paint();
+      paintRows();
+      paintCount();
     });
     paint();
     search.focus();

@@ -264,7 +264,7 @@ public class AddMessage : MyMaterialPopOp
 		foreach (PollModel item in pollsModelList1)
 		{
 			string text2 = "\ud83d\udcca " + item.PollName;
-			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + item.id + "' >" + text2 + "</button>";
+			text = text + "<button style='margin:5px;" + documentButtonStypeStrig + "' type='button' id='" + HtmlPreview.Attr(item.id) + "' >" + HtmlPreview.Text(text2) + "</button>";
 		}
 		webBrowser1.DocumentText = text + "</body></html>";
 	}

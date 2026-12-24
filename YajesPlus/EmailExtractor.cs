@@ -34,14 +34,12 @@ public class EmailExtractor
 		visitedUrls.Clear();
 		string str = "";
 		int num = 5000;
-		bool flag = false;
 		Timer timer = new Timer
 		{
 			Interval = num
 		};
 		timer.Elapsed += delegate
 		{
-			flag = true;
 		};
 		timer.Start();
 		if (Url == null || Url == "")
@@ -110,14 +108,12 @@ public class EmailExtractor
 		visitedUrls.Clear();
 		string result = "";
 		int num = 5000;
-		bool flag = false;
 		Timer timer = new Timer
 		{
 			Interval = num
 		};
 		timer.Elapsed += delegate
 		{
-			flag = true;
 		};
 		timer.Start();
 		if (Url == null || Url == "")

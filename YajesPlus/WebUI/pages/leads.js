@@ -1776,7 +1776,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     return '<div class="la-box">' +
       '<label class="check-row"><input id="leads-job-auto" type="checkbox"' + (on ? " checked" : "") + "><span><strong>" + esc(t("la.toggle")) + "</strong></span></label>" +
       '<p class="lx-hint">' + esc(t("la.hint")) + "</p>" +
-      '<label class="field la-list"' + (on ? "" : " hidden") + '><span>' + esc(t("la.list")) + '</span><input id="leads-job-auto-list" type="text" maxlength="60" dir="auto" list="leads-auto-lists" placeholder="' + esc(t("la.listPlaceholder")) + '" value="' + esc(entry ? entry.list || "" : "") + '"><datalist id="leads-auto-lists"></datalist></label>' +
+      '<label class="field la-list"' + (on ? "" : ' hidden style="display:none"') + '><span>' + esc(t("la.list")) + '</span><input id="leads-job-auto-list" type="text" maxlength="60" dir="auto" list="leads-auto-lists" placeholder="' + esc(t("la.listPlaceholder")) + '" value="' + esc(entry ? entry.list || "" : "") + '"><datalist id="leads-auto-lists"></datalist></label>' +
       "</div>";
   }
 
@@ -1787,6 +1787,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
     if (!box || !wrap) return;
     box.addEventListener("change", function () {
       wrap.hidden = !box.checked;
+      wrap.style.display = box.checked ? "" : "none";
       if (box.checked && input && !input.value) {
         var queries = body.querySelector("#leads-job-queries");
         var first = queries ? String(queries.value || "").split("\n")[0].trim() : "";

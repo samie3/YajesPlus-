@@ -170,7 +170,7 @@ public class ButtonHolder : MyMaterialPopOp
 		{
 			string text2 = "";
 			text2 = ((button.buttonTypeEnum != ButtonTypeEnum.PHONE_NUMBER) ? ((button.buttonTypeEnum != ButtonTypeEnum.URL) ? button.text : ("\ud83d\udd17 " + button.text)) : ("\ud83d\udcde" + button.text));
-			text = text + "<button style='margin:5px;width:100%;" + documentButtonStypeStrig + "' type='button' id='" + button.id + "' >" + text2 + "</button>";
+			text = text + "<button style='margin:5px;width:100%;" + documentButtonStypeStrig + "' type='button' id='" + HtmlPreview.Attr(button.id) + "' >" + HtmlPreview.Text(text2) + "</button>";
 		}
 		webBrowser1.DocumentText = text + "</body></html>";
 		if (buttonHolderModel.buttons.Count() >= 3)
