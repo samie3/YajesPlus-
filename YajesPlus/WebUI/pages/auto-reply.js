@@ -938,12 +938,15 @@
     bind: function () {
       var search = document.getElementById("ar-search");
       if (search) {
-        search.addEventListener("input", function () {
+        // 1.0.28: the rules redraw once typing pauses; Esc clears at once.
+        var searchLater = ui.debounce(function () {
           state.query = search.value;
           paint();
-        });
+        }, 120);
+        search.addEventListener("input", searchLater);
         search.addEventListener("keydown", function (event) {
           if (event.key === "Escape" && search.value) {
+            searchLater.cancel();
             event.stopPropagation();
             search.value = "";
             state.query = "";

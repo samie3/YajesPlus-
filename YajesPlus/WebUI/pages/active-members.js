@@ -375,11 +375,12 @@
   function bind() {
     const search = document.getElementById("am-search");
     if (search) {
-      search.addEventListener("input", function () {
+      // 1.0.28: the list redraws once typing pauses.
+      search.addEventListener("input", ui.debounce(function () {
         am.query = search.value;
         const host = document.getElementById("am-group-list");
         if (host) host.innerHTML = groupRows();
-      });
+      }, 120));
     }
     if (am.busy && am.status !== "loading-groups") startPolling();
     if (!am.loaded) {

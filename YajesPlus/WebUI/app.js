@@ -260,11 +260,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return;
       }
       if (message.type === "maps") {
-        if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        bufferPageEvent("maps", message);
         return;
       }
       if (message.type === "campaign-run") {
-        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
+        bufferPageEvent("campaignRun", message);
         // 1.0.20: the Send page shows the progress of a run in place.
         try { window.dispatchEvent(new CustomEvent("yajes:campaign-run", { detail: message })); } catch (error) { }
         return;
@@ -482,9 +482,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
     };
-    state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
-    state.groups = Array.isArray(next.groups) ? next.groups : [];
-    state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    // 1.0.28: a push whose contacts, groups and recent chats did not change since the last one says listsSame
+    // instead of sending them again (YajesForm.WebBridge.cs WebStateListsUnchanged); the page keeps what it has.
+    if (!next.listsSame) {
+      state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
+      state.groups = Array.isArray(next.groups) ? next.groups : [];
+      state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    }
     state.messages = {
       contacts: normalizeMessages(next.messages && next.messages.contacts),
       groups: normalizeMessages(next.messages && next.messages.groups)
@@ -501,7 +505,33 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
     if (next.links && typeof next.links === "object") state.links = next.links;
-    applyPreferences();
+    scheduleStateView();
+  }
+
+  // 1.0.28: the app can send several state updates in a row (contacts sync, campaign start/stop, imports). The data
+  // above is taken at once; the screen is redrawn once per frame for the newest state, and not at all when a full
+  // render() already ran after it (boot, navigation), instead of once per update.
+  let stateViewQueued = false;
+  let renderCount = 0;
+  function scheduleStateView() {
+    if (stateViewQueued) return;
+    stateViewQueued = true;
+    const queuedAt = renderCount;
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      stateViewQueued = false;
+      applyPreferences();
+      if (renderCount !== queuedAt) return;
+      applyStateView();
+    };
+    // A frame when the window is visible; the timer when it is not (minimised windows get no frames).
+    requestAnimationFrame(run);
+    setTimeout(run, 100);
+  }
+
+  function applyStateView() {
     applyStaticText();
     renderChrome();
     const statePage = window.YAJES.toolPages && window.YAJES.toolPages[route];
@@ -581,20 +611,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // 1.0.28: runs on every render; a text or attribute is written only when it changes, so an unchanged side bar
+  // and top bar are not re-laid out (and the page observers are not woken) on each page change.
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function setText(el, value) {
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  }
+  // Markup this code wrote last time is remembered, so the same markup is not parsed and swapped in again.
+  function setHtml(el, html) {
+    if (el.__yajesHtml === html && el.childNodes.length) return;
+    el.__yajesHtml = html;
+    el.innerHTML = html;
+  }
   function applyStaticText() {
-    document.documentElement.lang = state.language;
-    document.documentElement.dir = state.language === "ar" ? "rtl" : "ltr";
+    const root = document.documentElement;
+    if (root.lang !== state.language) root.lang = state.language;
+    setAttr(root, "dir", state.language === "ar" ? "rtl" : "ltr");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
-      if (key) el.textContent = t(key);
+      if (key) { const text = t(key); if (el.textContent !== text) el.textContent = text; }
     });
     document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
       const key = el.getAttribute("data-i18n-aria");
-      if (key) el.setAttribute("aria-label", t(key));
+      if (key) setAttr(el, "aria-label", t(key));
     });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => {
       const key = el.getAttribute("data-i18n-title");
-      if (key) { el.setAttribute("title", t(key)); if (!el.hasAttribute("data-i18n-aria")) el.setAttribute("aria-label", t(key)); }
+      if (key) { setAttr(el, "title", t(key)); if (!el.hasAttribute("data-i18n-aria")) setAttr(el, "aria-label", t(key)); }
     });
     document.querySelectorAll("[data-icon]").forEach((el) => {
       el.innerHTML = icon(el.getAttribute("data-icon"));
@@ -612,44 +658,44 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const subtitle = document.getElementById("connection-subtitle");
     const dot = document.getElementById("connection-dot");
     const card = document.getElementById("connection-card");
-    if (title) title.textContent = conn.title;
-    if (subtitle) subtitle.textContent = conn.sub;
-    if (dot) dot.className = "connection-dot";
+    if (title) setText(title, conn.title);
+    if (subtitle) setText(subtitle, conn.sub);
+    if (dot && dot.className !== "connection-dot") dot.className = "connection-dot";
     if (card) {
-      card.className = "connection-card " + key;
-      card.setAttribute("aria-label", conn.title + " · " + conn.sub);
-      card.setAttribute("data-tip", conn.title);
+      if (card.className !== "connection-card " + key) card.className = "connection-card " + key;
+      setAttr(card, "aria-label", conn.title + " · " + conn.sub);
+      setAttr(card, "data-tip", conn.title);
     }
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) {
       // 1.0.21: the side bar is 192px; from 1,000 the badge reads 2K so the screen name stays on one line.
       const contacts = Number(state.counts.contacts) || 0;
-      contactCount.textContent = contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts);
-      contactCount.title = num(contacts);
+      setText(contactCount, contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts));
+      setAttr(contactCount, "title", num(contacts));
       contactCount.hidden = !state.counts.contacts;
     }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
       const shown = state.tools.filter((tool) => !MERGED_TOOLS[tool.id]).length;
-      toolCount.textContent = num(shown);
+      setText(toolCount, num(shown));
       toolCount.hidden = shown === 0;
     }
     const versionLabel = document.getElementById("version-label");
-    if (versionLabel) versionLabel.textContent = "v" + state.version;
+    if (versionLabel) setText(versionLabel, "v" + state.version);
     const favoritesGroup = document.getElementById("nav-favorites");
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       // 1.0.25: starred tools in the side bar, in the user's order (drag, or Alt+Up / Alt+Down), saved on this PC's
       // Windows user profile (localStorage of the app's WebView2 profile).
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join("");
+      setHtml(favoritesHost, items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join(""));
       favoritesGroup.hidden = items.length === 0;
     }
     const recentGroup = document.getElementById("nav-recent");
     const recentHost = document.getElementById("nav-recent-items");
     if (recentGroup && recentHost) {
       const items = recentTools.filter((id) => favorites.indexOf(id) < 0).map(toolById).filter(Boolean).slice(0, 3);
-      recentHost.innerHTML = items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      setHtml(recentHost, items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join(""));
       recentGroup.hidden = items.length === 0;
     }
     const advancedItems = document.getElementById("nav-advanced-items");
@@ -658,17 +704,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const screen = screenOf(route);
       const open = !!prefs.navAdvancedOpen || !!screen.advanced;
       advancedItems.hidden = !open;
-      advancedToggle.setAttribute("aria-expanded", String(open));
+      setAttr(advancedToggle, "aria-expanded", String(open));
       advancedToggle.classList.toggle("open", open);
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
-    if (profileAvatar) profileAvatar.innerHTML = avatarHtml();
+    if (profileAvatar) setHtml(profileAvatar, avatarHtml());
     const profileName = document.getElementById("profile-name-label");
-    if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
+    if (profileName) setText(profileName, prefs.profileName || t("app.workspace"));
     const profileButton = document.getElementById("profile-trigger");
     if (profileButton) {
-      profileButton.setAttribute("aria-label", t("profile.edit"));
-      profileButton.setAttribute("data-tip", t("profile.edit"));
+      setAttr(profileButton, "aria-label", t("profile.edit"));
+      setAttr(profileButton, "data-tip", t("profile.edit"));
     }
     document.querySelectorAll(".lang-button").forEach((button) => {
       button.classList.toggle("active", button.getAttribute("data-lang") === state.language);
@@ -681,7 +727,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const live = item.getAttribute("data-screen") === "send" && !!state.running;
       item.classList.toggle("is-live", live);
       const tipKey = item.getAttribute("data-tip-key");
-      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) item.setAttribute("data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
+      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) setAttr(item, "data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -841,9 +887,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
   // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
-  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
-  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog). Each file registers its route itself.
+  // 1.0.28: leads (with leads-import.js) and campaign-run load on first use too; Maps and run progress that arrives
+  // before they are in is kept (bufferPageEvent) and handed to them once they load, so no progress is lost.
   const LAZY_PAGES = {
+    leads: "leads", "campaign-run": "campaign-run", "campaign-results": "campaign-run",
     "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
     broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
     "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
@@ -860,25 +908,70 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
   }
 
-  /** Loads a tool page's script once; resolves true when its route is registered. */
-  function loadPage(name) {
-    const file = LAZY_PAGES[name];
-    if (!file || !lazyPending(name)) return Promise.resolve(true);
-    if (!lazyLoads[file]) {
-      lazyLoads[file] = new Promise((resolve) => {
+  // Shared scripts a page needs loaded before its own file (path from WebUI\).
+  const LAZY_DEPS = { leads: ["leads-import.js"] };
+  const lazyScripts = {};
+  function loadScriptOnce(path) {
+    if (!lazyScripts[path]) {
+      lazyScripts[path] = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.src = path + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
         script.async = false;
-        script.onload = () => resolve(!lazyPending(name));
+        script.onload = () => resolve(true);
         script.onerror = () => {
-          delete lazyLoads[file];
+          delete lazyScripts[path];
           script.remove();
           resolve(false);
         };
         document.body.appendChild(script);
       });
     }
+    return lazyScripts[path];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      const deps = LAZY_DEPS[file] || [];
+      lazyLoads[file] = Promise.all(deps.map(loadScriptOnce))
+        .then((ok) => ok.every(Boolean) ? loadScriptOnce("pages/" + file + ".js") : false)
+        .then((ok) => {
+          if (!ok) delete lazyLoads[file];
+          flushPageEvents();
+          return !lazyPending(name);
+        });
+    }
     return lazyLoads[file];
+  }
+
+  // 1.0.28: background progress for a page whose script is not in yet (Maps searches, a campaign run). The page is
+  // loaded at once and the messages are handed over in order; only the newest ones are kept if many arrive.
+  const PAGE_EVENTS = { maps: "leads", campaignRun: "campaign-run" };
+  const pageEventQueue = [];
+  function bufferPageEvent(kind, message) {
+    const handler = window.YAJES.events && window.YAJES.events[kind];
+    if (handler && !pageEventQueue.some((item) => item[0] === kind)) { handler(message); return; }
+    pageEventQueue.push([kind, message]);
+    if (pageEventQueue.length > 500) pageEventQueue.splice(0, pageEventQueue.length - 500);
+    loadPage(PAGE_EVENTS[kind]);
+  }
+  function flushPageEvents() {
+    const items = pageEventQueue.splice(0);
+    items.forEach((item) => {
+      const handler = window.YAJES.events && window.YAJES.events[item[0]];
+      if (!handler) { pageEventQueue.push(item); return; }
+      try { handler(item[1]); } catch (error) { console.error(error); }
+    });
+  }
+
+  // 1.0.28: once the first screen is up and the window is idle, the most used page scripts that are no longer loaded
+  // at start (Maps leads, the campaign run) are read in the background, one per idle moment, so opening them later
+  // is instant. Nothing on screen waits for them.
+  function warmPages() {
+    const idle = (fn) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 200));
+    setTimeout(() => idle(() => loadPage("leads").then(() => idle(() => loadPage("campaign-run")))), 2500);
   }
 
   // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
@@ -908,6 +1001,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function render() {
+    renderCount++;
     const resolved = resolveRoute(route);
     if (resolved !== route) {
       route = resolved;
@@ -1050,7 +1144,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // Audience: one line to start a Google Maps search from the contacts list (the Leads page runs it).
   function mapsQuickBar() {
     const toolbar = content.querySelector(".aud-toolbar");
-    if (!toolbar || content.querySelector(".x21-maps-bar") || !(window.YAJES.leads && window.YAJES.leads.quickStart)) return;
+    // The Leads page (pages/leads.js) runs the search; it loads when the search is sent (1.0.28).
+    if (!toolbar || content.querySelector(".x21-maps-bar")) return;
     toolbar.insertAdjacentHTML("afterend", `<form class="x21-maps-bar" data-x21-maps>
       <span class="x21-maps-icon">${icon("map")}</span>
       <input type="text" name="what" dir="auto" maxlength="120" autocomplete="off" placeholder="${esc(t("x21.maps.what"))}" aria-label="${esc(t("x21.maps.what"))}">
@@ -1066,7 +1161,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const where = String(form.elements.where.value || "").trim();
     if (!what) { form.elements.what.focus(); return; }
     navigate("leads");
-    setTimeout(() => { if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where); }, 0);
+    loadPage("leads").then(() => {
+      setTimeout(() => {
+        if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where);
+      }, 0);
+    });
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target && event.target.id === "x21-sb-text") { event.preventDefault(); runSandbox(); }
@@ -1536,8 +1635,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).join("");
   }
 
+  // 1.0.28: a search box filters once the user pauses typing (ms), not on every key. cancel() drops a pending run.
+  function debounce(fn, ms) {
+    let timer = null;
+    const run = function () {
+      const args = arguments;
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; fn.apply(null, args); }, ms);
+    };
+    run.cancel = () => { clearTimeout(timer); timer = null; };
+    return run;
+  }
+
   function bindContactsSearch() {
-    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
+    // The Maps leads count on the Audience chips comes from pages/leads.js (loaded on first need, 1.0.28).
+    loadPage("leads").then(() => { if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats(); });
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
@@ -1549,13 +1661,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
-    input.addEventListener("input", () => {
+    input.addEventListener("input", debounce(() => {
       contactsQuery = input.value;
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
       if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
-    });
+    }, 120));
     const sendFilter = document.getElementById("groups-send-filter");
     if (sendFilter) sendFilter.addEventListener("change", () => {
       groupsSendFilter = sendFilter.value;
@@ -5723,22 +5835,30 @@ ${parts.editor}${parts.side}
     if (event.target && event.target.id === "contact-csv-search") {
       contactCsvState.query = event.target.value;
       contactCsvState.page = 0;
-      refreshContactCsvResults();
+      contactCsvSearch();
       return;
     }
     if (event.target && event.target.id === "gm-search") {
       groupMembersState.query = event.target.value;
-      refreshGroupMembersList();
+      groupMembersSearch();
       return;
     }
     if (event.target && event.target.id === "tool-search") {
       toolQuery = event.target.value;
-      const focus = event.target.selectionStart;
-      render();
-      const next = document.getElementById("tool-search");
-      if (next) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+      toolSearch();
     }
   });
+  // 1.0.28: the lists redraw once typing pauses; the query itself is kept on every key.
+  const contactCsvSearch = debounce(() => refreshContactCsvResults(), 120);
+  const groupMembersSearch = debounce(() => refreshGroupMembersList(), 120);
+  const toolSearch = debounce(() => {
+    if (route !== "tools") return;
+    const field = document.getElementById("tool-search");
+    const focus = field && document.activeElement === field ? field.selectionStart : null;
+    render();
+    const next = document.getElementById("tool-search");
+    if (next && focus !== null) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+  }, 150);
 
   document.addEventListener("change", (event) => {
     const target = event.target;
@@ -5775,16 +5895,22 @@ ${parts.editor}${parts.side}
   function normalizePrimaries() {
     content.querySelectorAll("[data-dup-hidden]").forEach((button) => { button.hidden = false; button.removeAttribute("data-dup-hidden"); });
     content.querySelectorAll(".button[data-demoted]").forEach((button) => { button.classList.add("primary"); button.classList.remove("secondary"); button.removeAttribute("data-demoted"); });
-    const visible = (button) => button.offsetParent !== null && !button.closest(".modal");
+    // 1.0.28: every visibility read happens before any write below, so the page is laid out once, not once per button.
+    const all = Array.from(content.querySelectorAll(".button.primary"));
+    const shown = new Map();
+    all.forEach((button) => shown.set(button, button.offsetParent !== null && !button.closest(".modal")));
+    const visible = (button) => shown.has(button) ? shown.get(button) : button.offsetParent !== null && !button.closest(".modal");
     const empties = Array.from(content.querySelectorAll(".empty-state .button.primary")).filter(visible);
     const emptyKeys = empties.map(buttonKey);
+    const duplicates = [];
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
-      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
+      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { duplicates.push(button); shown.set(button, false); }
     });
     // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
     // action: it stays primary and every other primary on the screen becomes secondary.
-    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    const pinned = all.filter((button) => button.hasAttribute("data-keep-primary") && visible(button));
+    const primaries = all.filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    duplicates.forEach((button) => { button.hidden = true; button.setAttribute("data-dup-hidden", ""); });
     if (!pinned.length && primaries.length < 2) return;
     const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
@@ -5871,16 +5997,37 @@ ${parts.editor}${parts.side}
   }
   let primariesQueued = false;
   const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
-  const primariesObserver = new MutationObserver(() => {
+  // 1.0.28: rows a long list draws while it scrolls (table.cp-vt: Contacts, Maps leads) hold no page buttons or
+  // headings, so a change only there gets the number fix on those rows instead of a pass over the whole page.
+  let primariesFull = false;
+  const primariesRows = new Set();
+  const primariesObserver = new MutationObserver((records) => {
+    records.forEach((record) => {
+      if (primariesFull) return;
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      const body = record.type === "childList" && target && target.closest ? target.closest("table.cp-vt > tbody") : null;
+      if (body) primariesRows.add(body);
+      else primariesFull = true;
+    });
     if (primariesQueued) return;
     primariesQueued = true;
     requestAnimationFrame(() => {
       primariesQueued = false;
+      const full = primariesFull;
+      const rows = Array.from(primariesRows);
+      primariesFull = false;
+      primariesRows.clear();
       primariesObserver.disconnect();
-      try { normalizePrimaries(); } catch (_) { }
-      try { iconOnlyButtons(); } catch (_) { }
-      try { textTips(); } catch (_) { }
-      try { ltrNumbers(content); } finally { primariesObserver.observe(content, primariesWatch); }
+      try {
+        if (full) {
+          try { normalizePrimaries(); } catch (_) { }
+          try { iconOnlyButtons(); } catch (_) { }
+          try { textTips(); } catch (_) { }
+          ltrNumbers(content);
+        } else {
+          rows.forEach((body) => { if (body.isConnected) ltrNumbers(body); });
+        }
+      } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
@@ -6052,6 +6199,7 @@ ${parts.editor}${parts.side}
   };
   // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
   window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.debounce = debounce;
   window.YAJES.ui.audienceTabs = audienceTabs;
   window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {
@@ -6099,6 +6247,7 @@ ${parts.editor}${parts.side}
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
           maybeShowOnboarding();
+          warmPages();
         } catch (error) {
           bootFailed(error);
         }

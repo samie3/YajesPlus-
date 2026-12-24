@@ -31,7 +31,10 @@ const leads = fs.readFileSync(path.join(root, "YajesPlus/WebUI/pages/leads.js"),
 const imp = fs.readFileSync(path.join(root, "YajesPlus/WebUI/leads-import.js"), "utf8");
 const html = fs.readFileSync(path.join(root, "YajesPlus/WebUI/index.html"), "utf8");
 const cs = fs.readFileSync(path.join(root, "YajesPlus/YajesForm.LeadsImport.cs"), "utf8");
-check("index.html loads lead-query.js and leads-import.js", html.indexOf('src="lead-query.js"') >= 0 && html.indexOf('src="leads-import.js"') >= 0);
+const app = fs.readFileSync(path.join(root, "YajesPlus/WebUI/app.js"), "utf8");
+// 1.0.28: leads-import.js loads with the Leads page (app.js LAZY_DEPS), not at start.
+check("index.html loads lead-query.js; leads-import.js loads with the Leads page", html.indexOf('src="lead-query.js"') >= 0 &&
+  (html.indexOf('src="leads-import.js"') >= 0 || /LAZY_DEPS\s*=\s*\{[^}]*leads:\s*\["leads-import\.js"\]/.test(app)));
 check("the quick search uses the parser", /YAJES\.leadQuery\.parse\(/.test(leads));
 check("Add to contacts opens the import preview", /leadsImport\.open\(/.test(leads));
 check("the preview sends leads-import.preview and commit", imp.indexOf('"leads-import.preview"') >= 0 && imp.indexOf('"leads-import.commit"') >= 0);

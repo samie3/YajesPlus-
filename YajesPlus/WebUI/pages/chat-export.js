@@ -538,11 +538,12 @@
   function bind() {
     var search = document.getElementById("ce-search");
     if (search) {
-      search.addEventListener("input", function () {
+      // 1.0.28: the list redraws once typing pauses.
+      search.addEventListener("input", ui.debounce(function () {
         state.query = search.value;
         state.page = 0;
         refreshResults();
-      });
+      }, 150));
     }
     var select = document.getElementById("ce-label");
     if (select) {
