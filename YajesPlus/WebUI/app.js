@@ -3979,7 +3979,9 @@ ${parts.editor}${parts.side}
           settingRow(t("settings.countryCode"), t("settings.countryCodeDesc"), `<div class="input-affix" dir="ltr"><span>+</span><input class="select" id="adv-country-code" type="text" inputmode="numeric" maxlength="4" value="${esc(adv.countryCode || "966")}" aria-label="${esc(t("settings.countryCode"))}"></div>`)
           + settingRow(t("settings.autoPrefix"), t("settings.autoPrefixDesc"), switchControl("adv-auto-prefix", adv.autoPrefixLocalNumbers !== false, t("settings.autoPrefix"))))
         + `</div>`
-        + blockListCard();
+        + blockListCard()
+        // 1.0.28: customers who asked to stop, the stop line (compliance.js).
+        + (window.YAJES.compliance ? window.YAJES.compliance.optOutCardHtml() : "");
     } else if (settingsTab === "integrations") {
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",
@@ -3999,7 +4001,9 @@ ${parts.editor}${parts.side}
         : reportsCampaigns.length
           ? `<div class="account-list">${reportsCampaigns.map(reportCampaignRow).join("")}</div>`
           : `<div class="empty-inline">${esc(t("reports.campaignsEmpty"))}</div>`;
-      body = settingsCard(t("activity.title"), t("activity.subtitle"), list, activity.length
+      // 1.0.28: backup and restore in one file (compliance.js).
+      body = (window.YAJES.compliance ? window.YAJES.compliance.backupCardHtml() : "")
+        + settingsCard(t("activity.title"), t("activity.subtitle"), list, activity.length
           ? `<button class="button secondary small" data-action="export-activity">${icon("download")}${esc(t("reports.export"))}</button><button class="button ghost small danger-text" data-action="clear-activity">${icon("trash")}${esc(t("activity.clear"))}</button>`
           : "")
         + settingsCard(t("reports.campaigns"), t("reports.campaignsHint"),

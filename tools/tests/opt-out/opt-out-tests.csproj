@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.28 compliance: the opt-out keyword matcher (with the normal sentences it must NOT treat as a request to stop),
+       one key per person (05.. / +966.. / @c.us / @lid), the send-path exclusions (opt-out list + block list) and where
+       every send path asks them, the stop line added to campaign messages, and the Saudi occasion templates.
+       Run: dotnet run -c Release (from this folder). Runs in CI ("Opt-out, stop line and backup tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/Contacts/OptOut.cs" Link="src/OptOut.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/OccasionTemplates.cs" Link="src/OccasionTemplates.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+  </ItemGroup>
+</Project>

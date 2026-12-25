@@ -69,7 +69,15 @@
       case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
       case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };
       case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240, phones: [] }, { id: "l2", name: "VIP", count: 86, phones: [] }, { id: "l3", name: "أطباء أسنان الرياض", count: 168, phones: [], rule: { city: "الرياض", category: "طبيب أسنان", source: "maps", tag: "", addedDays: 0, text: "" } }], last: null, total: all.length, contacts: all.slice(0, 1200).map(function (c) { return { name: c.name, phone: c.phone }; }) };
-      case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0]; }), lists: [] };
+      case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0, "", "", i % 7 === 3 ? 1 : (i % 29 === 5 ? 2 : 0)]; }), lists: [] };
+      // 1.0.28 compliance (compliance.js, contacts-plus.js).
+      case "compliance.state": return { detectKeywords: true, appendOptOutLine: true, optOutLine: "", defaultLineAr: "للإيقاف أرسل: إلغاء", defaultLineEn: "To stop these messages, reply STOP", keywords: ["STOP", "UNSUBSCRIBE", "إلغاء", "إيقاف", "توقف", "لا ترسل"] };
+      case "compliance.save": return Object.assign(answer("compliance.state", {}), payload);
+      case "optout.list": return { count: 2, items: [{ key: "966501234567", phone: "+966501234567", name: AR[0], at: new Date().toISOString(), source: "reply", detail: "إلغاء" }, { key: "lid:136322379415602", phone: "lid:136322379415602", name: "", at: new Date(Date.now() - 86400000).toISOString(), source: "contacts", detail: "" }], log: [{ phone: "+966501234567", action: "out", at: new Date().toISOString(), source: "reply", detail: "إلغاء" }, { phone: "+966552223333", action: "in", at: new Date(Date.now() - 3600000).toISOString(), source: "settings", detail: "" }] };
+      case "optout.set": return { changed: (payload.phones || []).length, invalid: 0, total: (payload.phones || []).length, optOut: payload.optOut !== false, count: 3 };
+      case "backup.create": return { cancelled: false, path: "C:\\Users\\user\\Documents\\Yajes Plus\\Backups\\YajesPlus-backup.yajesbackup", files: 9, size: 123456 };
+      case "backup.pick": return { cancelled: false, path: "C:\\backup.yajesbackup", createdUtc: new Date().toISOString(), appVersion: "1.0.28", files: 9 };
+      case "backup.restore": return { restored: 9, restarting: true };
       case "views.list": return { views: [] };
       case "contacts-store.state": return { saving: true, contacts: all.length + 40, inList: all.length, removed: window.__removed == null ? 40 : window.__removed, savedAt: new Date().toISOString(), error: "" };
       case "contacts-store.restore": { var n = window.__removed == null ? 40 : window.__removed; window.__removed = 0; return { restored: n, added: n, count: all.length + n }; }

@@ -858,6 +858,11 @@ public partial class YajesForm
 	private static List<MessageTemplate> TemplateBuiltins()
 	{
 		List<MessageTemplate> list = new List<MessageTemplate>();
+		// 1.0.28: Saudi occasions with the line that tells the customer how to stop (shown first).
+		foreach (YajesPlus.Contacts.OccasionTemplate occasion in YajesPlus.Contacts.OccasionTemplates.All)
+		{
+			TemplatesAddPair(list, occasion.Key, occasion.NameEn, occasion.NameAr, occasion.Category, occasion.TextEn, occasion.TextAr);
+		}
 		TemplatesAddPair(list, "greeting", "Quick greeting", "تحية سريعة", "greetings",
 			"[GREETING] [FIRST_NAME],\nHope you are having a {good|great} day. How can we help you today?",
 			"[التحية] [الاسم الأول]،\nنتمنى لك يومًا {سعيدًا|جميلًا}. كيف نقدر نساعدك اليوم؟");

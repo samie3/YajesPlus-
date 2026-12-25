@@ -1257,7 +1257,8 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 						num = 1;
 					}
 				}
-				List<string> blockList = Config.getAllBlockListes();
+				// 1.0.28: the block list and the opt-out list (customers who replied STOP / إلغاء, or were marked in Contacts),
+				// matched by normalized number or WhatsApp linked id; re-read during the run so a reply mid-run counts.
 				int queueIndex = -1;
 				WaStage waStage = WaStage.Unknown;
 				// 1.0.18: one message per number in this run, even with "Skip numbers already sent" off.
@@ -1344,9 +1345,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					catch (Exception)
 					{
 					}
-					if (blockList.Where((string z) => z == item.number).Count() > 0)
+					string excludedReason = YajesForm.SendExclusionsCurrent().Reason(item.number);
+					if (excludedReason.Length > 0)
 					{
 						isBlockListed = true;
+						SendDiagnostics.Write("send", "skipped " + SendDiagnostics.Mask(item.number) + ": " + excludedReason);
 					}
 					try
 					{
@@ -1683,7 +1686,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 					num = 1;
 				}
 			}
-			List<string> blockList = Config.getAllBlockListes();
+			// 1.0.28: block list + opt-out list (YajesForm.SendExclusionsCurrent).
 			foreach (ContactModel item in wASenderSingleTransModel.contactList)
 			{
 				bool isBlockListed = false;
@@ -1748,9 +1751,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				catch (Exception)
 				{
 				}
-				if (blockList.Where((string z) => z == item.number).Count() > 0)
+				string excludedReason = YajesForm.SendExclusionsCurrent().Reason(item.number);
+				if (excludedReason.Length > 0)
 				{
 					isBlockListed = true;
+					SendDiagnostics.Write("send", "skipped " + SendDiagnostics.Mask(item.number) + ": " + excludedReason);
 				}
 				try
 				{

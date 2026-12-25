@@ -41,6 +41,22 @@
       "cp.invalid": "Invalid",
       "cp.duplicates": "Duplicates",
       "cp.optedOut": "Opted out",
+      "cp.stopBadge": "Asked to stop",
+      "cp.blockBadge": "Block list",
+      "cp.stopTip": "Asked to stop: campaigns skip this number",
+      "cp.blockTip": "On the block list (Settings > Sending): campaigns skip this number",
+      "cp.optOut": "Stop campaign messages to this number",
+      "cp.optIn": "Allow campaign messages again",
+      "cp.filterStopped": "Asked to stop",
+      "cp.optOutSel": "Stop messages",
+      "cp.optInSel": "Allow messages",
+      "cp.optOutDone": "{count} will not get campaign messages",
+      "cp.optInDone": "{count} can get campaign messages again",
+      "cp.optNothing": "Nothing changed",
+      "cp.optInConfirmTitle": "Allow messages again?",
+      "cp.optInConfirmBody": "Only do this if the customer asked to get your messages again.",
+      "cp.optInConfirm": "Allow messages",
+      "aud.health.stopped": "{count} asked to stop",
       "cp.overLimit": "Over the limit",
       "cp.saveList": "Save as list",
       "cp.listName": "List name",
@@ -100,6 +116,22 @@
       "cp.invalid": "غير صالحة",
       "cp.duplicates": "مكررة",
       "cp.optedOut": "ألغت الاشتراك",
+      "cp.stopBadge": "طلب الإيقاف",
+      "cp.blockBadge": "قائمة الحظر",
+      "cp.stopTip": "طلب إيقاف الرسائل: الحملات تتجاوز هذا الرقم",
+      "cp.blockTip": "في قائمة الحظر (الإعدادات > الإرسال): الحملات تتجاوز هذا الرقم",
+      "cp.optOut": "إيقاف رسائل الحملات لهذا الرقم",
+      "cp.optIn": "السماح برسائل الحملات مجددًا",
+      "cp.filterStopped": "طلبوا الإيقاف",
+      "cp.optOutSel": "إيقاف الرسائل",
+      "cp.optInSel": "السماح بالرسائل",
+      "cp.optOutDone": "{count} لن تصلهم رسائل الحملات",
+      "cp.optInDone": "{count} يمكن أن تصلهم رسائل الحملات مجددًا",
+      "cp.optNothing": "لم يتغير شيء",
+      "cp.optInConfirmTitle": "السماح بالرسائل مجددًا؟",
+      "cp.optInConfirmBody": "افعل ذلك فقط إذا طلب العميل أن تصله رسائلك مجددًا.",
+      "cp.optInConfirm": "السماح بالرسائل",
+      "aud.health.stopped": "{count} طلبوا الإيقاف",
       "cp.overLimit": "فوق الحد",
       "cp.saveList": "حفظ كقائمة",
       "cp.listName": "اسم القائمة",
@@ -590,14 +622,16 @@
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (q) {
-        if (row[6] === undefined) row[6] = (row[2] + " " + row[1] + " " + row[3] + " " + row[4]).toLowerCase();
-        if (row[6].indexOf(q) < 0 && !(qDigits.length >= 3 && digitsKey(row[1]).indexOf(qDigits) >= 0)) continue;
+        // 1.0.28: own search key (row[6] is the source since 1.0.27, so name search found nobody).
+        if (row._q === undefined) row._q = (row[2] + " " + row[1] + " " + row[3] + " " + row[4] + " " + (row[7] || "")).toLowerCase();
+        if (row._q.indexOf(q) < 0 && !(qDigits.length >= 3 && digitsKey(row[1]).indexOf(qDigits) >= 0)) continue;
       }
       if (city && String(row[3] || "").toLowerCase() !== city) continue;
       if (tag && !tagsOf(row).some(function (item) { return item.toLowerCase() === tag; })) continue;
       if (listKeys && !listKeys[digitsKey(row[1])]) continue;
-      if (f.messaged === "no" && row[5]) continue;
+      if (f.messaged === "no" && (row[5] || row[8])) continue;
       if (f.messaged === "yes" && !row[5]) continue;
+      if (f.messaged === "stopped" && !row[8]) continue;
       out.push(row);
     }
     var cmp = collator().compare;
@@ -626,12 +660,20 @@
       '<td><span class="mono num" dir="ltr">' + esc(showPhone(row[1]) || "—") + "</span></td>" +
       (CG.hasCity ? "<td><bdi>" + esc(row[3] || "") + "</bdi></td>" : "") +
       (CG.hasTags ? '<td><span class="cp-tags">' + tags.slice(0, 3).map(function (tag) { return '<span class="cp-tag"><bdi>' + esc(tag) + "</bdi></span>"; }).join("") + (tags.length > 3 ? '<span class="cp-tag">+' + esc(num(tags.length - 3)) + "</span>" : "") + "</span></td>" : "") +
-      "<td>" + (row[5] ? '<span class="badge proxy">' + esc(t("cp.messaged")) + "</span>" : '<span class="badge default">' + icon("check") + esc(t("contacts.ready")) + "</span>") + "</td>" +
+      "<td>" + statusBadge(row) + "</td>" +
       '<td><div class="row-actions">' +
       '<button class="icon-button" data-action="google-follow" data-name="' + esc(row[2] || "") + '" data-phone="' + esc(row[1] || "") + '" title="' + esc(t("google.followTip")) + '" aria-label="' + esc(t("google.followTip")) + '">' + icon("clock") + "</button>" +
+      (row[8] === 2 ? "" : '<button class="icon-button" data-cg-optout="' + index + '" title="' + esc(t(row[8] ? "cp.optIn" : "cp.optOut")) + '" aria-label="' + esc(t(row[8] ? "cp.optIn" : "cp.optOut")) + '">' + icon(row[8] ? "check" : "shield") + "</button>") +
       '<button class="icon-button" data-action="contact-edit" data-row="' + Number(row[0]) + '" title="' + esc(t("contacts.edit")) + '" aria-label="' + esc(t("contacts.edit")) + '">' + icon("compose") + "</button>" +
       '<button class="icon-button" data-action="contact-delete" data-row="' + Number(row[0]) + '" title="' + esc(t("contacts.delete")) + '" aria-label="' + esc(t("contacts.delete")) + '">' + icon("trash") + "</button>" +
       "</div></td></tr>";
+  }
+
+  // 1.0.28: asked to stop (opt-out list) or block list first, then messaged / ready.
+  function statusBadge(row) {
+    if (row[8] === 1) return '<span class="badge danger" title="' + esc(t("cp.stopTip")) + '">' + icon("shield") + esc(t("cp.stopBadge")) + "</span>";
+    if (row[8] === 2) return '<span class="badge danger" title="' + esc(t("cp.blockTip")) + '">' + icon("shield") + esc(t("cp.blockBadge")) + "</span>";
+    return row[5] ? '<span class="badge proxy">' + esc(t("cp.messaged")) + "</span>" : '<span class="badge default">' + icon("check") + esc(t("contacts.ready")) + "</span>";
   }
 
   function columnCount() {
@@ -656,7 +698,7 @@
       html += '<select class="cp-select" data-cg-filter="list" aria-label="' + esc(t("cp.allLists")) + '">' + option("", t("cp.allLists"), !f.list) +
         CG.lists.map(function (list) { return option(list.id, list.name + " (" + num(list.keys.length) + ")", f.list === list.id); }).join("") + "</select>";
     }
-    html += '<select class="cp-select" data-cg-filter="messaged" aria-label="' + esc(t("cp.anyStatus")) + '">' + option("", t("cp.anyStatus"), !f.messaged) + option("no", t("cp.notMessaged"), f.messaged === "no") + option("yes", t("cp.messaged"), f.messaged === "yes") + "</select>";
+    html += '<select class="cp-select" data-cg-filter="messaged" aria-label="' + esc(t("cp.anyStatus")) + '">' + option("", t("cp.anyStatus"), !f.messaged) + option("no", t("cp.notMessaged"), f.messaged === "no") + option("yes", t("cp.messaged"), f.messaged === "yes") + option("stopped", t("cp.filterStopped"), f.messaged === "stopped") + "</select>";
     html += '<select class="cp-select" data-cg-filter="sort" aria-label="' + esc(t("cp.sortName")) + '">' + option("name", t("cp.sortName"), f.sort === "name") + option("-name", t("cp.sortNameDesc"), f.sort === "-name") +
       option("phone", t("cp.sortPhone"), f.sort === "phone") + option("new", t("cp.sortNew"), f.sort === "new") + (CG.hasCity ? option("city", t("cp.sortCity"), f.sort === "city") : "") + "</select>";
     return html;
@@ -675,11 +717,12 @@
   // UX 2.0: how much of the list shown is still to message (row[5] = already messaged).
   function healthHtml() {
     if (!CG.rows || !CG.shown.length) return "";
-    var messaged = 0;
-    for (var i = 0; i < CG.shown.length; i++) if (CG.shown[i][5]) messaged++;
-    var ready = CG.shown.length - messaged;
+    var messaged = 0, stopped = 0;
+    for (var i = 0; i < CG.shown.length; i++) { if (CG.shown[i][8]) stopped++; else if (CG.shown[i][5]) messaged++; }
+    var ready = CG.shown.length - messaged - stopped;
     return '<span class="aud-health ok">' + icon("check") + esc(t("aud.health.ready", { count: num(ready) })) + "</span>" +
-      (messaged ? '<span class="aud-health">' + icon("message") + esc(t("aud.health.messaged", { count: num(messaged) })) + "</span>" : "");
+      (messaged ? '<span class="aud-health">' + icon("message") + esc(t("aud.health.messaged", { count: num(messaged) })) + "</span>" : "") +
+      (stopped ? '<span class="aud-health">' + icon("shield") + esc(t("aud.health.stopped", { count: num(stopped) })) + "</span>" : "");
   }
 
   function allShownPicked() {
@@ -694,6 +737,8 @@
       '<span class="aud-bulk-count">' + icon("check") + '<strong id="cg-bulk-count">' + esc(n === 1 ? t("aud.sel.one") : t("aud.sel.count", { count: num(n) })) + "</strong></span>" +
       '<span class="aud-bulk-actions">' +
       '<button type="button" class="button secondary small" data-keep-label data-cg-bulk="list">' + icon("layers") + esc(t("aud.sel.saveList")) + "</button>" +
+      '<button type="button" class="button ghost small" data-keep-label data-cg-bulk="optout" title="' + esc(t("cp.optOut")) + '">' + icon("shield") + esc(t("cp.optOutSel")) + "</button>" +
+      '<button type="button" class="button ghost small" data-keep-label data-cg-bulk="optin" title="' + esc(t("cp.optIn")) + '">' + icon("check") + esc(t("cp.optInSel")) + "</button>" +
       '<button type="button" class="button primary small" data-keep-primary data-cg-bulk="send">' + icon("campaigns") + esc(t("aud.sel.send")) + "</button>" +
       '<button type="button" class="icon-button" data-cg-bulk="clear" title="' + esc(t("aud.sel.clear")) + '" aria-label="' + esc(t("aud.sel.clear")) + '">' + icon("x") + "</button>" +
       "</span></div>";
@@ -729,7 +774,7 @@
     var head = '<th class="aud-check-cell"><input type="checkbox" class="aud-check" data-cg-sel-all aria-label="' + esc(t("aud.sel.all")) + '"></th>' +
       '<th style="width:30%">' + esc(t("contacts.table.name")) + '</th><th style="width:' + (CG.hasCity || CG.hasTags ? "20" : "30") + '%">' + esc(t("contacts.table.number")) + "</th>" +
       (CG.hasCity ? "<th>" + esc(t("cp.city")) + "</th>" : "") + (CG.hasTags ? "<th>" + esc(t("cp.tags")) + "</th>" : "") +
-      '<th style="width:130px">' + esc(t("contacts.table.status")) + '</th><th style="width:120px">' + esc(t("contacts.table.action")) + "</th>";
+      '<th style="width:130px">' + esc(t("contacts.table.status")) + '</th><th style="width:152px">' + esc(t("contacts.table.action")) + "</th>";
     var body;
     if (CG.failed) body = '<tr><td colspan="' + columnCount() + '"><div class="empty-inline">' + esc(t("toast.error")) + ' <button type="button" class="text-link" data-cg-retry>' + esc(t("cp.retry")) + "</button></div></td></tr>";
     else if (!CG.rows) body = '<tr><td colspan="' + columnCount() + '"><div class="empty-inline"><span class="spinner"></span> ' + esc(t("cp.loading")) + "</div></td></tr>";
@@ -938,6 +983,7 @@
     if (what === "clear") { clearPicked(); return; }
     var phones = pickedPhones();
     if (!phones.length) return;
+    if (what === "optout" || what === "optin") { setOptOut(phones, what === "optout", true); return; }
     if (what === "list") {
       ui.promptAction(t("aud.sel.saveList"), t("cp.listName"), "", function (name) {
         ui.bridge.send("audience.list-create", { name: name, phones: phones }, 120000).then(function (data) {
@@ -954,6 +1000,30 @@
     ui.toast(t("aud.sel.sendReady", { count: num(phones.length) }), "success");
     if (typeof ui.openLaunch === "function") ui.openLaunch("contacts");
     else ui.navigate("campaigns");
+  });
+
+  // 1.0.28: opt out / back in from the list (one row's shield button, or the selection bar). Opting back in asks first.
+  function setOptOut(phones, optOut, fromSelection) {
+    function run() {
+      ui.bridge.send("optout.set", { phones: phones, optOut: optOut, source: "contacts" }, 120000).then(function (data) {
+        var n = (data && data.changed) || 0;
+        ui.toast(n ? t(optOut ? "cp.optOutDone" : "cp.optInDone", { count: num(n) }) : t("cp.optNothing"), n ? "success" : "info");
+        if (fromSelection) clearPicked();
+        CG.sig = "";
+        fetchRows();
+      }).catch(errorToast);
+    }
+    if (optOut) run();
+    else ui.confirmAction(t("cp.optInConfirmTitle"), t("cp.optInConfirmBody"), t("cp.optInConfirm"), run);
+  }
+
+  document.addEventListener("click", function (event) {
+    var target = event.target && event.target.closest && event.target.closest("[data-cg-optout]");
+    if (!target) return;
+    event.preventDefault();
+    var row = CG.shown[Number(target.getAttribute("data-cg-optout"))];
+    if (!row) return;
+    setOptOut([row[1]], !row[8], false);
   });
 
   var searchTimer = null;

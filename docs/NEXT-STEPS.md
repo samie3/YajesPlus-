@@ -1,6 +1,6 @@
 # Yajes Plus: where things stand and what is left (read this first)
 
-Updated 24 Dec 2026. Any developer or AI picking this up: start here, then `docs/HANDOFF.md` (real-PC checklists, build, release) and `docs/TRANSFORMATION-PLAN.md` (the original P0 to P3 plan).
+Updated 25 Dec 2026. Any developer or AI picking this up: start here, then `docs/HANDOFF.md` (real-PC checklists, build, release) and `docs/TRANSFORMATION-PLAN.md` (the original P0 to P3 plan).
 
 ## Shipped
 
@@ -9,11 +9,12 @@ Updated 24 Dec 2026. Any developer or AI picking this up: start here, then `docs
 | Windows **v1.0.20** (`releases/latest`, the only version the in-app updater offers) | Sending journey and UX of 1.0.20 | tag `v1.0.20` |
 | Windows **v1.0.25, v1.0.26** (pre-release since 24 Dec 2026) | P0 multi-account campaigns, scheduling, pause/stop (1.0.23); audit, central `contacts.db`, Saudi-number dedup, one-box Maps search (1.0.24); simpler menu, 26 tools merged into 17 (1.0.25); smart lists, contacts restore, saved Maps searches auto-adding leads, no double sends, DPAPI licence file, atomic writes, escaped previews, Lucide icons, bento Home, plain errors (1.0.26); MSIX Store package. Set back to pre-release after the owner's PC froze on Contacts with 1.0.26 | tags `v1.0.25`, `v1.0.26` |
 | Windows **v1.0.27** (pre-release) | Hotfix: Contacts freeze, WhatsApp LID numbers in inbox/saved numbers. See `docs/HANDOFF.md` "HANDOFF 1.0.27" | PR #40, tag `v1.0.27` |
-| Windows **1.0.28** + Mac **1.0.28** (PR #48, not merged, not released) | Speed: leads/campaign-run scripts load on first use, one redraw per update, unchanged contact lists not resent (`listsSame`), block-drawn long lists, debounced searches (start-up JS 1,034 KB -> 855 KB). Design: search + Select all in every picker, searchable dropdowns, loading/empty states, WCAG AA contrast light + dark, audit fixes. Engine: pending per sending account, inbox hook origin check, DPAPI upgrade of old proxy passwords / AI keys. Mac parity with Windows 1.0.26/1.0.27. CI speed budget. See `docs/AUDIT-1.0.28.md`, `docs/HANDOFF.md` "HANDOFF 1.0.28" | PR #48 `hark/1.0.28` (from #43-#47) |
+| Windows **1.0.28** + Mac **1.0.28** (pre-release, tags `v1.0.28`, `mac-v1.0.28`) | Speed: leads/campaign-run scripts load on first use, one redraw per update, unchanged contact lists not resent (`listsSame`), block-drawn long lists, debounced searches (start-up JS 1,034 KB -> 855 KB). Design: search + Select all in every picker, searchable dropdowns, loading/empty states, WCAG AA contrast light + dark, audit fixes. Engine: pending per sending account, inbox hook origin check, DPAPI upgrade of old proxy passwords / AI keys. Mac parity with Windows 1.0.26/1.0.27. CI speed budget. See `docs/AUDIT-1.0.28.md`, `docs/HANDOFF.md` "HANDOFF 1.0.28" | PR #48 `hark/1.0.28` (from #43-#47) |
+| Windows **1.0.28** compliance (same tag `v1.0.28`) | Compliance: STOP / إلغاء / إيقاف / توقف / لا ترسل replies put the customer on an opt-out list (time, source, log) that every send path skips together with the block list; opt-out state and stop / allow in Contacts; stop line added to campaign messages (on by default); Arabic + English Saudi occasion templates; backup / restore in one file. See `docs/HANDOFF.md` "HANDOFF 1.0.28" | branch `hark/1.0.28-compliance` |
 | Microsoft Store **edition** (not yet submitted) | Second build flavor for the Store: assisted send through WhatsApp's own click-to-chat link and the official WhatsApp Business Cloud API, consent book, opt-out, free 25 messages a day; no WhatsApp Web automation, no Maps engine, no ChromeDriver. MSI/ZIP unchanged | PR #41, CI job `store-edition`, artifact `yajes-plus-store-<version>`, `docs/MICROSOFT-STORE.md` |
 | Mac **mac-v1.0.25** (pre-release) | Parity with Windows 1.0.25 for campaigns, multiple numbers, contacts, scheduling, new menu. Windows-only features show a plain "Windows app only" message | tag `mac-v1.0.25`, see `docs/MAC.md` |
 
-Merged PRs: #32, #33, #35, #36, #37, #38, #39, #40, #41 (all into `release/1.0.0`).
+Merged PRs: #32, #33, #35, #36, #37, #38, #39, #40, #41, #49, #48 (with #43-#47) (all into `release/1.0.0`).
 
 To make a version the public update: after its real-PC check passes, PATCH its release `prerelease: false`, `make_latest: "true"`.
 
@@ -34,10 +35,11 @@ Done in 1.0.28 (PR #48): pickers search + Select all; Mac to 1.0.26/1.0.27 (smar
 3. **Store edition follow-ups:** split the code so the Store build stops shipping the vendor WhatsApp Web DLLs (WPPHelper and others); export/backup of the consent book; reminders that fire when the app is closed.
 4. **Audit leftovers** (`docs/AUDIT-1.0.28.md`): F3 rest (i18n files carry both languages, 263 KB at start), F9 (Home leaves half the screen empty — needs a content decision), F14 (22 button looks, tokens defined three times), F15 (Cairo TTF -> WOFF2 subsets, ~160 KB less), F16 (bundle the 25 stylesheets / 37 scripts at build time).
 5. After 1.0.28 lands, tighten the time limits in `tools/webui-check/perf-budget.json` once a few CI runs show how noisy the runner is.
+6. **After 1.0.28 (compliance), from the review roadmap:** consent capture (consent source and date per contact, "these customers agreed" on import, a consent filter); an optional one-time confirmation reply after an opt-out; reading replies on every linked account (today the inbox reads the auto-reply account and open account windows only).
 
 ## Left to do (owner only)
 
-1. Run the real-PC check for 1.0.27 first (it fixes the 1.0.26 freeze), then 1.0.28 (`docs/HANDOFF.md` "HANDOFF 1.0.28"), then the checklists in `docs/HANDOFF.md` for 1.0.23 to 1.0.26. CI cannot prove real WhatsApp behaviour.
+1. Run the real-PC check for 1.0.27 first (it fixes the 1.0.26 freeze), then 1.0.28 (`docs/HANDOFF.md` "HANDOFF 1.0.28": speed/design/pickers, opt-out replies, stop line, backup / restore), then the checklists in `docs/HANDOFF.md` for 1.0.23 to 1.0.26. CI cannot prove real WhatsApp behaviour.
 2. Rotate the licence client key on the LicenseBox server (see `docs/AUDIT-1.0.24.md`), then the key can move out of source.
 3. Microsoft Store edition (`docs/HANDOFF.md` "HANDOFF Store edition", EN + AR steps in `docs/MICROSOFT-STORE.md`): open the free Partner Center account, reserve "Yajes Plus" and "ياجس بلس", add repo variables `STORE_EDITION_IDENTITY_NAME`, `STORE_EDITION_PUBLISHER`, `STORE_EDITION_PUBLISHER_DISPLAY_NAME` and secret `STORE_EDITION_APP_ID`, re-run the build, then do the first submission by hand with `YajesPlus-Store-<version>.msixupload`, the listing from `docs/store/LISTING.md` and the notes from `docs/store/REVIEWER-NOTES.md` (no activation key needed for review). Optional later: secrets `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`, `PARTNER_CENTER_SELLER_ID` so `store-submit.yml` uploads each non-pre-release tag. Run the Store edition real-PC check first.
 4. Send screenshots of any garbled Arabic.

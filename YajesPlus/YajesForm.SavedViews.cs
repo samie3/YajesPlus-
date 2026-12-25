@@ -227,7 +227,7 @@ public partial class YajesForm
 		}
 	}
 
-	/// <summary>Every contact as a compact row [rowIndex, number, name, city, tags, messaged 0/1, source, category]
+	/// <summary>Every contact as a compact row [rowIndex, number, name, city, tags, messaged 0/1, source, category, opted out 0/1/2]
 	/// (50k contacts ≈ 3 MB). 1.0.27: only the cell values are read on the window thread; number normalisation, the
 	/// sent history and the contacts store (a read of every saved person) run on a worker thread. Up to 1.0.26 all of
 	/// it ran on the window thread each time Contacts opened.</summary>
@@ -281,6 +281,8 @@ public partial class YajesForm
 				return await Task.Run(() =>
 				{
 					HashSet<string> messaged = MessagedNumbers();
+					// 1.0.28: row item 8 = 1 opted out (asked to stop), 2 on the block list, 0 neither.
+					YajesPlus.Contacts.SendExclusions exclusions = SendExclusionsCurrent();
 					// The contacts store adds what the list's own columns don't have (city and tags of Maps leads),
 					// plus the source and category (row items 6 and 7).
 					Dictionary<string, ContactRecord> store = StoreRecordsByKey();
@@ -311,7 +313,9 @@ public partial class YajesForm
 							category = record.Category;
 						}
 						bool sent = WasMessaged(messaged, phone, e164);
-						rows.Add(new object[] { int.Parse(cell[0], CultureInfo.InvariantCulture), phone, cell[2], city, tags, sent ? 1 : 0, source, category });
+						string excluded = exclusions.Reason(phone);
+						int stopped = excluded == YajesPlus.Contacts.SendExclusions.OptOutReason ? 1 : excluded.Length > 0 ? 2 : 0;
+						rows.Add(new object[] { int.Parse(cell[0], CultureInfo.InvariantCulture), phone, cell[2], city, tags, sent ? 1 : 0, source, category, stopped });
 					}
 					return (object)new
 					{

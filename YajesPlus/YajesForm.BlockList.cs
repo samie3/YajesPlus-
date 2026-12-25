@@ -24,6 +24,7 @@ public partial class YajesForm
 			string path = Config.getBlocklistFile();
 			Directory.CreateDirectory(Path.GetDirectoryName(path));
 			Utils.WriteAllTextAtomic(path, string.Join("\r\n", numbers));
+			ComplianceChanged();
 			return new WebCommandResult { Data = new { numbers } };
 		default:
 			throw new InvalidOperationException("Unknown command: " + type);

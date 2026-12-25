@@ -156,6 +156,21 @@ jobs:
           if (Test-Path $query) { Get-Content $query -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
 
+      - name: Opt-out, stop line and backup tests (STOP / إلغاء keywords and normal sentences that must not match, every send path skips opted-out numbers, stop line, occasion templates, backup round trip and refused files)
+        run: |
+          $failed = @()
+          $optout = Join-Path $env:RUNNER_TEMP 'opt-out-tests.txt'
+          $env:OPT_OUT_TEST_REPORT = $optout
+          dotnet run --project tools\tests\opt-out\opt-out-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { $failed += "opt-out ($LASTEXITCODE)" }
+          if (Test-Path $optout) { Get-Content $optout -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          $backup = Join-Path $env:RUNNER_TEMP 'backup-tests.txt'
+          $env:BACKUP_TEST_REPORT = $backup
+          dotnet run --project tools\tests\backup\backup-tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { $failed += "opt-out list and backup ($LASTEXITCODE)" }
+          if (Test-Path $backup) { Get-Content $backup -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
+
       - name: Check Web UI scripts
         run: |
           Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {
