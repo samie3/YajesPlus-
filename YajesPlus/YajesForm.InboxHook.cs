@@ -124,6 +124,11 @@ public partial class YajesForm
 	{
 		try
 		{
+			// 1.0.28: only WhatsApp Web itself may report messages (they save numbers); any other page is ignored.
+			if (!YajesPlus.Contacts.WaJid.IsWhatsAppWebOrigin(e.Source))
+			{
+				return;
+			}
 			JObject message = JObject.Parse(e.WebMessageAsJson);
 			if (!string.Equals(message.Value<string>("type"), "yajes-inbox", StringComparison.Ordinal))
 			{

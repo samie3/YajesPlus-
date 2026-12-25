@@ -72,14 +72,41 @@ public partial class YajesForm
 		{
 			Utils.LogError("AiReply.Config", ex);
 		}
-		defaults["apiKey"] = AiReplyUnprotect(defaults.Value<string>("apiKey"));
-		defaults["voiceApiKey"] = AiReplyUnprotect(defaults.Value<string>("voiceApiKey"));
+		string rawKey = defaults.Value<string>("apiKey") ?? "";
+		string rawVoiceKey = defaults.Value<string>("voiceApiKey") ?? "";
+		defaults["apiKey"] = AiReplyUnprotect(rawKey);
+		defaults["voiceApiKey"] = AiReplyUnprotect(rawVoiceKey);
+		// 1.0.28: a key saved in plain text by an older version is protected (DPAPI) now, not at the next Save. Never when
+		// a protected key could not be read (another Windows user): saving then would erase it.
+		bool plainKey = AiReplyIsPlain(rawKey) || AiReplyIsPlain(rawVoiceKey);
+		bool unreadable = AiReplyUnreadable(rawKey, defaults.Value<string>("apiKey")) || AiReplyUnreadable(rawVoiceKey, defaults.Value<string>("voiceApiKey"));
 		if (!(defaults["prompts"] is JArray))
 		{
 			defaults["prompts"] = new JArray();
 		}
 		aiReplyConfig = defaults;
+		if (plainKey && !unreadable)
+		{
+			try
+			{
+				AiReplySaveConfig(defaults);
+			}
+			catch (Exception ex)
+			{
+				Utils.LogError("AiReply.ProtectOldKey", ex);
+			}
+		}
 		return aiReplyConfig;
+	}
+
+	private static bool AiReplyIsPlain(string raw)
+	{
+		return !string.IsNullOrEmpty(raw) && !raw.StartsWith(AiReplyDpapiPrefix, StringComparison.Ordinal);
+	}
+
+	private static bool AiReplyUnreadable(string raw, string read)
+	{
+		return !string.IsNullOrEmpty(raw) && raw.StartsWith(AiReplyDpapiPrefix, StringComparison.Ordinal) && string.IsNullOrEmpty(read);
 	}
 
 	private void AiReplySaveConfig(JObject config)

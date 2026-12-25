@@ -278,7 +278,7 @@
       return '<div class="notice warning">' + icon("alert") + "<span>" + esc(state.error) + "</span></div>";
     }
     if (!state.loaded) {
-      return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("schedules.loading")) + "</p></div></div>";
+      return ui.skeleton(5, { label: t("schedules.loading") });
     }
     // Schedules are started by the app itself (no separate helper window any more). 1.0.23: say whether they keep
     // running after the window is closed (Settings > General > Background).
@@ -286,7 +286,7 @@
     var trayButton = state.tray ? "" : ' <button type="button" class="button ghost small" data-action="open-profile">' + esc(t("sched.trayOpen")) + "</button>";
     var checker = state.checkerRunning ? '<div class="notice mb-12 sch-inapp">' + icon("clock") + "<span>" + esc(t("schedules.inApp")) + " " + esc(trayLine) + "</span>" + trayButton + "</div>" : '<div class="notice warning mb-12">' + icon("alert") + "<span>" + esc(t("schedules.checkerOff")) + "</span></div>";
     if (!state.items.length) {
-      return checker + '<div class="card">' + ui.emptyState("clock", t("schedules.empty"), t("schedules.emptyBody"), "") + "</div>";
+      return checker + '<div class="card">' + ui.emptyState("clock", t("schedules.empty"), t("schedules.emptyBody"), '<button type="button" class="button primary" data-route="campaigns">' + ui.icon("campaigns") + esc(t("run.openCampaigns")) + "</button>") + "</div>";
     }
     return checker + tableHtml();
   }

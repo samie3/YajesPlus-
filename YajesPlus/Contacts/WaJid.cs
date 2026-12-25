@@ -84,6 +84,18 @@ public static class WaJid
 
 	public static bool IsLid(string raw) => Kind(raw) == WaJidKind.Lid;
 
+	/// <summary>1.0.28: true only for a page on https://web.whatsapp.com. Messages that a WhatsApp view posts to the app
+	/// (the inbox hook saves numbers from them) are accepted only from WhatsApp Web itself, never from another page the
+	/// view may have been sent to (a link in a chat, a redirect).</summary>
+	public static bool IsWhatsAppWebOrigin(string source)
+	{
+		return Uri.TryCreate((source ?? "").Trim(), UriKind.Absolute, out Uri uri)
+			&& uri.Scheme == Uri.UriSchemeHttps
+			&& string.Equals(uri.Host, "web.whatsapp.com", StringComparison.OrdinalIgnoreCase)
+			&& uri.IsDefaultPort
+			&& string.IsNullOrEmpty(uri.UserInfo);
+	}
+
 	/// <summary>"+9665..." for a phone id or a bare number (6 to 15 digits), "" for anything else (a @lid, a group, a
 	/// "lid:" key, a channel). Device suffixes ("966...:12@c.us") are dropped.</summary>
 	public static string Phone(string raw)

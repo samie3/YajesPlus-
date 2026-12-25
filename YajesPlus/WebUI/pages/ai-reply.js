@@ -448,7 +448,7 @@
     const builtins = state.prompts.filter((prompt) => prompt.builtin).map(localizedPrompt);
     const customs = state.prompts.filter((prompt) => !prompt.builtin);
     const templateSelect = builtins.length || customs.length
-      ? `<select id="ai-template" class="select ai-template" aria-label="${esc(t("aiReply.promptUse"))}"><option value="">${esc(t("aiReply.promptUse"))}</option>${builtins.length ? `<optgroup label="${esc(t("aiReply.promptBuiltin"))}">${builtins.map((prompt) => `<option value="${esc(prompt.id)}">${esc(prompt.name)}</option>`).join("")}</optgroup>` : ""}${customs.length ? `<optgroup label="${esc(t("aiReply.promptSaved"))}">${customs.map((prompt) => `<option value="${esc(prompt.id)}">${esc(prompt.name)}</option>`).join("")}</optgroup>` : ""}</select>`
+      ? `<select id="ai-template" class="select ai-template" data-pk-combo aria-label="${esc(t("aiReply.promptUse"))}"><option value="">${esc(t("aiReply.promptUse"))}</option>${builtins.length ? `<optgroup label="${esc(t("aiReply.promptBuiltin"))}">${builtins.map((prompt) => `<option value="${esc(prompt.id)}">${esc(prompt.name)}</option>`).join("")}</optgroup>` : ""}${customs.length ? `<optgroup label="${esc(t("aiReply.promptSaved"))}">${customs.map((prompt) => `<option value="${esc(prompt.id)}">${esc(prompt.name)}</option>`).join("")}</optgroup>` : ""}</select>`
       : "";
     return `<div class="card pad ai-setup ux20-side">
       <div class="ux20-card-head"><h2>${icon("settings")}<span>${esc(t("aiReply.desk.rulesTitle"))}</span></h2></div>
@@ -480,7 +480,7 @@
           <h3 class="ai-sub">${esc(t("aiReply.promptTitle"))}</h3>
           <p class="text-xs subtle">${esc(t("aiReply.promptBody"))}</p>
           <div class="field-grid mt-8">
-            ${field("ai-prompt-select", "aiReply.promptLibrary", `<select id="ai-prompt-select">${promptOptions("")}</select>`)}
+            ${field("ai-prompt-select", "aiReply.promptLibrary", `<select id="ai-prompt-select" data-pk-combo>${promptOptions("")}</select>`)}
             ${field("ai-prompt-name", "aiReply.promptName", `<input id="ai-prompt-name" type="text" maxlength="60" placeholder="${esc(t("aiReply.promptNamePlaceholder"))}">`)}
           </div>
           <div class="toolbar-right mt-12">

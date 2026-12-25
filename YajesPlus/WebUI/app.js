@@ -260,11 +260,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         return;
       }
       if (message.type === "maps") {
-        if (window.YAJES.events && window.YAJES.events.maps) window.YAJES.events.maps(message);
+        bufferPageEvent("maps", message);
         return;
       }
       if (message.type === "campaign-run") {
-        if (window.YAJES.events && window.YAJES.events.campaignRun) window.YAJES.events.campaignRun(message);
+        bufferPageEvent("campaignRun", message);
         // 1.0.20: the Send page shows the progress of a run in place.
         try { window.dispatchEvent(new CustomEvent("yajes:campaign-run", { detail: message })); } catch (error) { }
         return;
@@ -482,9 +482,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
     };
-    state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
-    state.groups = Array.isArray(next.groups) ? next.groups : [];
-    state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    // 1.0.28: a push whose contacts, groups and recent chats did not change since the last one says listsSame
+    // instead of sending them again (YajesForm.WebBridge.cs WebStateListsUnchanged); the page keeps what it has.
+    if (!next.listsSame) {
+      state.contacts = Array.isArray(next.contacts) ? next.contacts : [];
+      state.groups = Array.isArray(next.groups) ? next.groups : [];
+      state.recentChats = Array.isArray(next.recentChats) ? next.recentChats : [];
+    }
     state.messages = {
       contacts: normalizeMessages(next.messages && next.messages.contacts),
       groups: normalizeMessages(next.messages && next.messages.groups)
@@ -501,7 +505,33 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     state.tools = Array.isArray(next.tools) ? next.tools : state.tools;
     if (next.links && typeof next.links === "object") state.links = next.links;
-    applyPreferences();
+    scheduleStateView();
+  }
+
+  // 1.0.28: the app can send several state updates in a row (contacts sync, campaign start/stop, imports). The data
+  // above is taken at once; the screen is redrawn once per frame for the newest state, and not at all when a full
+  // render() already ran after it (boot, navigation), instead of once per update.
+  let stateViewQueued = false;
+  let renderCount = 0;
+  function scheduleStateView() {
+    if (stateViewQueued) return;
+    stateViewQueued = true;
+    const queuedAt = renderCount;
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      stateViewQueued = false;
+      applyPreferences();
+      if (renderCount !== queuedAt) return;
+      applyStateView();
+    };
+    // A frame when the window is visible; the timer when it is not (minimised windows get no frames).
+    requestAnimationFrame(run);
+    setTimeout(run, 100);
+  }
+
+  function applyStateView() {
     applyStaticText();
     renderChrome();
     const statePage = window.YAJES.toolPages && window.YAJES.toolPages[route];
@@ -581,20 +611,36 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // 1.0.28: runs on every render; a text or attribute is written only when it changes, so an unchanged side bar
+  // and top bar are not re-laid out (and the page observers are not woken) on each page change.
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function setText(el, value) {
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  }
+  // Markup this code wrote last time is remembered, so the same markup is not parsed and swapped in again.
+  function setHtml(el, html) {
+    if (el.__yajesHtml === html && el.childNodes.length) return;
+    el.__yajesHtml = html;
+    el.innerHTML = html;
+  }
   function applyStaticText() {
-    document.documentElement.lang = state.language;
-    document.documentElement.dir = state.language === "ar" ? "rtl" : "ltr";
+    const root = document.documentElement;
+    if (root.lang !== state.language) root.lang = state.language;
+    setAttr(root, "dir", state.language === "ar" ? "rtl" : "ltr");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
-      if (key) el.textContent = t(key);
+      if (key) { const text = t(key); if (el.textContent !== text) el.textContent = text; }
     });
     document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
       const key = el.getAttribute("data-i18n-aria");
-      if (key) el.setAttribute("aria-label", t(key));
+      if (key) setAttr(el, "aria-label", t(key));
     });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => {
       const key = el.getAttribute("data-i18n-title");
-      if (key) { el.setAttribute("title", t(key)); if (!el.hasAttribute("data-i18n-aria")) el.setAttribute("aria-label", t(key)); }
+      if (key) { setAttr(el, "title", t(key)); if (!el.hasAttribute("data-i18n-aria")) setAttr(el, "aria-label", t(key)); }
     });
     document.querySelectorAll("[data-icon]").forEach((el) => {
       el.innerHTML = icon(el.getAttribute("data-icon"));
@@ -612,44 +658,44 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const subtitle = document.getElementById("connection-subtitle");
     const dot = document.getElementById("connection-dot");
     const card = document.getElementById("connection-card");
-    if (title) title.textContent = conn.title;
-    if (subtitle) subtitle.textContent = conn.sub;
-    if (dot) dot.className = "connection-dot";
+    if (title) setText(title, conn.title);
+    if (subtitle) setText(subtitle, conn.sub);
+    if (dot && dot.className !== "connection-dot") dot.className = "connection-dot";
     if (card) {
-      card.className = "connection-card " + key;
-      card.setAttribute("aria-label", conn.title + " · " + conn.sub);
-      card.setAttribute("data-tip", conn.title);
+      if (card.className !== "connection-card " + key) card.className = "connection-card " + key;
+      setAttr(card, "aria-label", conn.title + " · " + conn.sub);
+      setAttr(card, "data-tip", conn.title);
     }
     const contactCount = document.getElementById("nav-contact-count");
     if (contactCount) {
       // 1.0.21: the side bar is 192px; from 1,000 the badge reads 2K so the screen name stays on one line.
       const contacts = Number(state.counts.contacts) || 0;
-      contactCount.textContent = contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts);
-      contactCount.title = num(contacts);
+      setText(contactCount, contacts >= 1000 ? (() => { try { return latinDigits(new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(contacts)); } catch (error) { return compactNum(contacts); } })() : compactNum(contacts));
+      setAttr(contactCount, "title", num(contacts));
       contactCount.hidden = !state.counts.contacts;
     }
     const toolCount = document.getElementById("nav-tool-count");
     if (toolCount) {
       const shown = state.tools.filter((tool) => !MERGED_TOOLS[tool.id]).length;
-      toolCount.textContent = num(shown);
+      setText(toolCount, num(shown));
       toolCount.hidden = shown === 0;
     }
     const versionLabel = document.getElementById("version-label");
-    if (versionLabel) versionLabel.textContent = "v" + state.version;
+    if (versionLabel) setText(versionLabel, "v" + state.version);
     const favoritesGroup = document.getElementById("nav-favorites");
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
       // 1.0.25: starred tools in the side bar, in the user's order (drag, or Alt+Up / Alt+Down), saved on this PC's
       // Windows user profile (localStorage of the app's WebView2 profile).
       const items = favorites.map(toolById).filter(Boolean);
-      favoritesHost.innerHTML = items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join("");
+      setHtml(favoritesHost, items.map((tool) => `<div class="nav-fav" role="listitem" draggable="true" data-fav-id="${esc(tool.id)}"><button class="nav-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool) + " · " + t("ux25.fav.reorderTip"))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button><button type="button" class="nav-unstar" data-favorite="${esc(tool.id)}" aria-label="${esc(t("ux20.tools.unstar") + ": " + toolTitle(tool))}" data-tip="${esc(t("ux20.tools.unstar"))}">${icon("star")}</button></div>`).join(""));
       favoritesGroup.hidden = items.length === 0;
     }
     const recentGroup = document.getElementById("nav-recent");
     const recentHost = document.getElementById("nav-recent-items");
     if (recentGroup && recentHost) {
       const items = recentTools.filter((id) => favorites.indexOf(id) < 0).map(toolById).filter(Boolean).slice(0, 3);
-      recentHost.innerHTML = items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join("");
+      setHtml(recentHost, items.map((tool) => `<button class="nav-item nav-recent-item" data-action="open-tool" data-tool-id="${esc(tool.id)}" data-tip="${esc(toolTitle(tool))}"><span class="icon">${icon(categoryIcon(tool.category, tool.id))}</span><span>${esc(toolTitle(tool))}</span></button>`).join(""));
       recentGroup.hidden = items.length === 0;
     }
     const advancedItems = document.getElementById("nav-advanced-items");
@@ -658,17 +704,17 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const screen = screenOf(route);
       const open = !!prefs.navAdvancedOpen || !!screen.advanced;
       advancedItems.hidden = !open;
-      advancedToggle.setAttribute("aria-expanded", String(open));
+      setAttr(advancedToggle, "aria-expanded", String(open));
       advancedToggle.classList.toggle("open", open);
     }
     const profileAvatar = document.getElementById("sidebar-avatar");
-    if (profileAvatar) profileAvatar.innerHTML = avatarHtml();
+    if (profileAvatar) setHtml(profileAvatar, avatarHtml());
     const profileName = document.getElementById("profile-name-label");
-    if (profileName) profileName.textContent = prefs.profileName || t("app.workspace");
+    if (profileName) setText(profileName, prefs.profileName || t("app.workspace"));
     const profileButton = document.getElementById("profile-trigger");
     if (profileButton) {
-      profileButton.setAttribute("aria-label", t("profile.edit"));
-      profileButton.setAttribute("data-tip", t("profile.edit"));
+      setAttr(profileButton, "aria-label", t("profile.edit"));
+      setAttr(profileButton, "data-tip", t("profile.edit"));
     }
     document.querySelectorAll(".lang-button").forEach((button) => {
       button.classList.toggle("active", button.getAttribute("data-lang") === state.language);
@@ -681,7 +727,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const live = item.getAttribute("data-screen") === "send" && !!state.running;
       item.classList.toggle("is-live", live);
       const tipKey = item.getAttribute("data-tip-key");
-      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) item.setAttribute("data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
+      if (label && !item.closest(".nav-fav") && !item.classList.contains("nav-recent-item")) setAttr(item, "data-tip", (tipKey ? t(tipKey) : label.textContent.trim()) + (live ? " · " + t("home.next.running") : ""));
     });
   }
 
@@ -841,9 +887,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   const TOOL_ROUTE_IDS = ["active-members","add-members","ai-reply","auto-reply","broadcast","chat-export","check-links","create-groups","google-sync","group-finder","group-joiner","group-links","group-warm-up","number-checker","poll-results","safety","save-contacts","saved-numbers","schedules","social-finder","templates","warm-up","web-contacts","contact-csv","group-members"];
 
   // 1.0.19: tool pages (pages/*.js) load the first time their page opens, so the workspace starts with less script.
-  // Loaded at start by index.html: paste-numbers (the shared paste dialog), leads (Maps progress arrives in the
-  // background) and campaign-run (run progress arrives in the background). Each file registers its route itself.
+  // Loaded at start by index.html: paste-numbers (the shared paste dialog). Each file registers its route itself.
+  // 1.0.28: leads (with leads-import.js) and campaign-run load on first use too; Maps and run progress that arrives
+  // before they are in is kept (bufferPageEvent) and handed to them once they load, so no progress is lost.
   const LAZY_PAGES = {
+    leads: "leads", "campaign-run": "campaign-run", "campaign-results": "campaign-run",
     "active-members": "active-members", "add-members": "add-members", "ai-reply": "ai-reply", "auto-reply": "auto-reply",
     broadcast: "broadcast", "chat-export": "chat-export", "check-links": "check-links", "create-groups": "create-groups",
     "google-sync": "google-sync", "group-finder": "group-finder", "group-joiner": "group-joiner", "group-links": "group-links",
@@ -860,25 +908,70 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return !!LAZY_PAGES[name] && !((window.YAJES && window.YAJES.toolPages) || {})[name];
   }
 
-  /** Loads a tool page's script once; resolves true when its route is registered. */
-  function loadPage(name) {
-    const file = LAZY_PAGES[name];
-    if (!file || !lazyPending(name)) return Promise.resolve(true);
-    if (!lazyLoads[file]) {
-      lazyLoads[file] = new Promise((resolve) => {
+  // Shared scripts a page needs loaded before its own file (path from WebUI\).
+  const LAZY_DEPS = { leads: ["leads-import.js"] };
+  const lazyScripts = {};
+  function loadScriptOnce(path) {
+    if (!lazyScripts[path]) {
+      lazyScripts[path] = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "pages/" + file + ".js" + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
+        script.src = path + (ASSET_STAMP ? "?v=" + encodeURIComponent(ASSET_STAMP) : "");
         script.async = false;
-        script.onload = () => resolve(!lazyPending(name));
+        script.onload = () => resolve(true);
         script.onerror = () => {
-          delete lazyLoads[file];
+          delete lazyScripts[path];
           script.remove();
           resolve(false);
         };
         document.body.appendChild(script);
       });
     }
+    return lazyScripts[path];
+  }
+
+  /** Loads a tool page's script once; resolves true when its route is registered. */
+  function loadPage(name) {
+    const file = LAZY_PAGES[name];
+    if (!file || !lazyPending(name)) return Promise.resolve(true);
+    if (!lazyLoads[file]) {
+      const deps = LAZY_DEPS[file] || [];
+      lazyLoads[file] = Promise.all(deps.map(loadScriptOnce))
+        .then((ok) => ok.every(Boolean) ? loadScriptOnce("pages/" + file + ".js") : false)
+        .then((ok) => {
+          if (!ok) delete lazyLoads[file];
+          flushPageEvents();
+          return !lazyPending(name);
+        });
+    }
     return lazyLoads[file];
+  }
+
+  // 1.0.28: background progress for a page whose script is not in yet (Maps searches, a campaign run). The page is
+  // loaded at once and the messages are handed over in order; only the newest ones are kept if many arrive.
+  const PAGE_EVENTS = { maps: "leads", campaignRun: "campaign-run" };
+  const pageEventQueue = [];
+  function bufferPageEvent(kind, message) {
+    const handler = window.YAJES.events && window.YAJES.events[kind];
+    if (handler && !pageEventQueue.some((item) => item[0] === kind)) { handler(message); return; }
+    pageEventQueue.push([kind, message]);
+    if (pageEventQueue.length > 500) pageEventQueue.splice(0, pageEventQueue.length - 500);
+    loadPage(PAGE_EVENTS[kind]);
+  }
+  function flushPageEvents() {
+    const items = pageEventQueue.splice(0);
+    items.forEach((item) => {
+      const handler = window.YAJES.events && window.YAJES.events[item[0]];
+      if (!handler) { pageEventQueue.push(item); return; }
+      try { handler(item[1]); } catch (error) { console.error(error); }
+    });
+  }
+
+  // 1.0.28: once the first screen is up and the window is idle, the most used page scripts that are no longer loaded
+  // at start (Maps leads, the campaign run) are read in the background, one per idle moment, so opening them later
+  // is instant. Nothing on screen waits for them.
+  function warmPages() {
+    const idle = (fn) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 200));
+    setTimeout(() => idle(() => loadPage("leads").then(() => idle(() => loadPage("campaign-run")))), 2500);
   }
 
   // Shows the page as soon as its script is in. A spinner only when that takes more than a moment.
@@ -908,6 +1001,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   }
 
   function render() {
+    renderCount++;
     const resolved = resolveRoute(route);
     if (resolved !== route) {
       route = resolved;
@@ -1050,7 +1144,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // Audience: one line to start a Google Maps search from the contacts list (the Leads page runs it).
   function mapsQuickBar() {
     const toolbar = content.querySelector(".aud-toolbar");
-    if (!toolbar || content.querySelector(".x21-maps-bar") || !(window.YAJES.leads && window.YAJES.leads.quickStart)) return;
+    // The Leads page (pages/leads.js) runs the search; it loads when the search is sent (1.0.28).
+    if (!toolbar || content.querySelector(".x21-maps-bar")) return;
     toolbar.insertAdjacentHTML("afterend", `<form class="x21-maps-bar" data-x21-maps>
       <span class="x21-maps-icon">${icon("map")}</span>
       <input type="text" name="what" dir="auto" maxlength="120" autocomplete="off" placeholder="${esc(t("x21.maps.what"))}" aria-label="${esc(t("x21.maps.what"))}">
@@ -1066,7 +1161,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     const where = String(form.elements.where.value || "").trim();
     if (!what) { form.elements.what.focus(); return; }
     navigate("leads");
-    setTimeout(() => { if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where); }, 0);
+    loadPage("leads").then(() => {
+      setTimeout(() => {
+        if (window.YAJES.leads && window.YAJES.leads.quickStart) window.YAJES.leads.quickStart(what, where);
+      }, 0);
+    });
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target && event.target.id === "x21-sb-text") { event.preventDefault(); runSandbox(); }
@@ -1212,6 +1311,14 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
 
   // 1.0.26: until the app has sent its first state, Home, Contacts and Campaigns show a loading placeholder
   // instead of zeros that look like an empty workspace.
+  // 1.0.28: the loading placeholder a page shows inside itself while its first data is on the way (pages/*.js):
+  // skeleton(rows, { card: false, label }) - grey bars shaped like the rows to come, announced as "Loading".
+  function skeleton(rows, options) {
+    const o = options || {};
+    const bars = Array.from({ length: Math.max(1, rows || 4) }, (x, i) => `<div class="skeleton${i === 0 ? " tall" : ""}"></div>`).join("");
+    return `<div class="${o.card === false ? "" : "card "}ds-loading" role="status" aria-busy="true"><span class="sr-only">${esc(o.label || t("ux26.loading"))}</span>${bars}</div>`;
+  }
+
   function loadingPage(titleKey) {
     const rows = Array.from({ length: 6 }, () => '<div class="skeleton"></div>').join("");
     return `<section class="page-loading" aria-busy="true" aria-live="polite"><h1 class="page-title">${esc(t(titleKey))}</h1><p class="sr-only">${esc(t("ux26.loading"))}</p><div class="card skeleton-rows">${rows}</div></section>`;
@@ -1299,7 +1406,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         </button>`;
       }).join("")
       : !reportsCampaignsLoaded
-        ? `<div class="hm-empty">${esc(t("reports.loading"))}</div>`
+        ? skeleton(3, { card: false, label: t("reports.loading") })
         : `<div class="ov-empty"><span class="ov-empty-icon">${icon("campaigns")}</span>
           <div class="ov-empty-copy"><strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ov20.campaigns.emptyReady", { count: num(contacts || groups) }) : t("home.campaigns.empty"))}</p></div>
           ${contacts || groups ? `<button type="button" class="button secondary small" data-route="campaigns">${icon("play")}${esc(t("ov20.campaigns.start"))}</button>` : ""}</div>`;
@@ -1536,8 +1643,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }).join("");
   }
 
+  // 1.0.28: a search box filters once the user pauses typing (ms), not on every key. cancel() drops a pending run.
+  function debounce(fn, ms) {
+    let timer = null;
+    const run = function () {
+      const args = arguments;
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; fn.apply(null, args); }, ms);
+    };
+    run.cancel = () => { clearTimeout(timer); timer = null; };
+    return run;
+  }
+
   function bindContactsSearch() {
-    if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats();
+    // The Maps leads count on the Audience chips comes from pages/leads.js (loaded on first need, 1.0.28).
+    loadPage("leads").then(() => { if (window.YAJES.leads && typeof window.YAJES.leads.loadStats === "function") window.YAJES.leads.loadStats(); });
     if (!contactsCacheLoaded && state.counts.contacts === 0) {
       contactsCacheLoaded = true;
       bridge.send("whatsapp-sync.load-cache", {}, 120000).then((data) => {
@@ -1549,13 +1669,13 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (contactsAudience === "contacts" && state.counts.contacts > 0 && window.YAJES.contactsGrid) window.YAJES.contactsGrid.bind();
     const input = document.getElementById("contacts-search");
     if (!input) return;
-    input.addEventListener("input", () => {
+    input.addEventListener("input", debounce(() => {
       contactsQuery = input.value;
       const isGroups = contactsAudience === "groups";
       const isRecent = contactsAudience === "recent";
       const rows = document.getElementById("contacts-rows");
       if (rows) rows.innerHTML = contactsRows(isRecent ? state.recentChats : (isGroups ? groupsShown() : state.contacts), isGroups, isRecent);
-    });
+    }, 120));
     const sendFilter = document.getElementById("groups-send-filter");
     if (sendFilter) sendFilter.addEventListener("change", () => {
       groupsSendFilter = sendFilter.value;
@@ -1659,7 +1779,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
               </div>
             </div>
             <div class="cmp-template">
-              <select class="select" id="template-select" aria-label="${esc(t("composer.templates"))}">
+              <select class="select" id="template-select" data-pk-combo aria-label="${esc(t("composer.templates"))}">
                 <option value="">${esc(t("compose3.templatePick"))}</option>${options}
               </select>
               <button type="button" class="icon-button" data-action="delete-template" title="${esc(t("compose3.deleteTemplate"))}" aria-label="${esc(t("compose3.deleteTemplate"))}">${icon("trash")}</button>
@@ -2309,7 +2429,7 @@ ${parts.editor}${parts.side}
     const isGroups = audience === "groups";
     const head = `<div class="card-header"><div><h2>${esc(t("launch.title"))}${tip(t("launch.subtitle"))}</h2></div></div>`;
     if (launch.loading || (!launch.info && !launch.failed)) {
-      return head + `<div class="card-body"><div class="empty-inline">${esc(t("launch.loading"))}</div></div>`;
+      return head + `<div class="card-body">${skeleton(3, { card: false, label: t("launch.loading") })}</div>`;
     }
     if (launch.failed) {
       return head + `<div class="card-body"><div class="notice warning">${icon("alert")}<span>${esc(t("launch.loadFailed"))}</span></div><button type="button" class="button secondary small mt-12" data-action="launch-reload">${icon("refresh")}${esc(t("common.retry"))}</button></div>`;
@@ -2324,7 +2444,10 @@ ${parts.editor}${parts.side}
     } else if (info.multiAccount) {
       // 1.0.23: every sender with its live status, number and what it may still send today.
       const live = window.YAJES.accounts;
-      from = `<div class="launch-accounts p0-senders" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}${live ? live.statusHtml(live.find(item.id || item.sessionId) || item) : ""}</label>`).join("")}</div>${accounts.length > 1 ? `<div class="p0-note">${esc(t("acc.skipNote"))}</div>` : ""}`;
+      // 1.0.28: search (6+ numbers) and Select all / Clear above the list (shared pickers in audience-picker.js).
+      const pk = window.YAJES.pickers;
+      registerLaunchPicker();
+      from = `${pk ? pk.toolbar("launch-accounts", { total: accounts.length, selected: selectedCount }) : ""}<div class="launch-accounts p0-senders" role="group" aria-label="${esc(t("launch.from"))}">${accounts.map((item) => `<label class="check-row launch-account"${pk ? pk.item("launch-accounts", [item.name, item.phone, item.number].filter(Boolean).join(" "), item.sessionId) : ""}><input type="checkbox" data-launch-account="${esc(item.sessionId)}" ${selected.has(item.sessionId) ? "checked" : ""}><span dir="auto">${esc(item.name || t("launch.unnamedAccount"))}</span>${item.primary ? `<span class="badge default">${esc(t("launch.primary"))}</span>` : ""}${live ? live.statusHtml(live.find(item.id || item.sessionId) || item) : ""}</label>`).join("")}</div>${accounts.length > 1 ? `<div class="p0-note">${esc(t("acc.skipNote"))}</div>` : ""}`;
     } else {
       const primary = accounts.find((item) => item.primary) || accounts[0];
       from = `<div class="audience-row"><span>${esc(t("launch.sendsFrom"))}</span><strong dir="auto">${esc(primary.name || t("launch.unnamedAccount"))}</strong></div>`;
@@ -2429,6 +2552,16 @@ ${parts.editor}${parts.side}
       launch.busy = false;
       renderLaunchPanel();
       errorToast(error);
+    });
+  }
+
+  // Select all / Clear on the senders list: one state change, one redraw.
+  function registerLaunchPicker() {
+    if (!window.YAJES.pickers) return;
+    window.YAJES.pickers.register("launch-accounts", (values, on) => {
+      if (!launch.selected) launch.selected = new Set();
+      values.forEach((id) => { if (on) launch.selected.add(id); else launch.selected.delete(id); });
+      renderLaunchPanel();
     });
   }
 
@@ -2680,7 +2813,7 @@ ${parts.editor}${parts.side}
       </div>`;
     }).join("");
     const body = loadingAccounts && !list.length
-      ? `<div class="card pad muted">${esc(t("common.loading"))}</div>`
+      ? skeleton(3)
       : list.length
         ? `<div class="account-list">${rows}</div>`
         : `<div class="card">${emptyState("accounts", t("accounts.empty"), t("accounts.emptyBody"), `<button class="button primary" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button>`)}</div>`;
@@ -2747,7 +2880,7 @@ ${parts.editor}${parts.side}
   function contactCsvResults() {
     const filtered = contactCsvFiltered();
     if (!filtered.length) {
-      return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), "")}</div>`;
+      return `<div class="card">${emptyState("search", t("contactCsv.noMatch"), t("contactCsv.noMatchBody"), window.YAJES.pickers ? window.YAJES.pickers.clearSearchButton("contact-csv-search") : "")}</div>`;
     }
     const pages = Math.max(1, Math.ceil(filtered.length / CONTACT_CSV_PAGE_SIZE));
     const page = Math.min(Math.max(0, contactCsvState.page), pages - 1);
@@ -3189,7 +3322,7 @@ ${parts.editor}${parts.side}
     loadBlockList();
     const count = blockList ? blockList.length : 0;
     const body = blockList === null
-      ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+      ? skeleton(3, { card: false, label: t("reports.loading") })
       : `<label class="field"><span>${esc(t("rel14.blockNumbers"))}</span><textarea id="blocklist-numbers" class="blocklist-box" rows="6" dir="ltr" spellcheck="false" placeholder="9665XXXXXXXX">${esc(blockList.join("\n"))}</textarea></label>
         <div class="flex items-center gap-8 mt-12"><button type="button" class="button primary small" data-action="blocklist-save">${icon("check")}${esc(t("common.save"))}</button><span class="text-sm muted">${esc(t("rel14.blockCount", { count }))}</span></div>`;
     return settingsCard(t("rel14.blockTitle"), t("rel14.blockDesc"), body);
@@ -3578,9 +3711,9 @@ ${parts.editor}${parts.side}
   // ----- UX 2.0: Control center (Settings › Control center, and the health chips on Accounts) -----
   // One screen for accounts, safety and setup. Everything shown comes from the app: the connection the app already
   // tracks (WaReadiness, through state.connection), list-accounts, warm-up.accounts (which account windows are open),
-  // warm-up.state, safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
+  // safety.state, google.status and updates.check. Every switch here is the same switch (same id, same
   // saved key) as on its own tab, so nothing is saved twice or in a new place.
-  const cc = { loading: false, loaded: false, at: 0, safety: null, warm: null, open: null, busy: false };
+  const cc = { loading: false, loaded: false, at: 0, safety: null, open: null, busy: false };
 
   function ccShown() {
     return route === "accounts" || (route === "settings" && settingsTab === "overview");
@@ -3602,14 +3735,12 @@ ${parts.editor}${parts.side}
     const wantSafety = route === "settings";
     Promise.all([
       wantSafety ? quiet(bridge.send("safety.state", {}, 15000)) : Promise.resolve(cc.safety),
-      wantSafety ? quiet(bridge.send("warm-up.state", { isGroup: false }, 15000)) : Promise.resolve(cc.warm),
       quiet(bridge.send("warm-up.accounts", {}, 15000))
     ]).then((results) => {
       if (results[0]) cc.safety = results[0];
-      if (results[1]) cc.warm = results[1];
-      if (results[2] && Array.isArray(results[2].accounts)) {
+      if (results[1] && Array.isArray(results[1].accounts)) {
         cc.open = {};
-        results[2].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
+        results[1].accounts.forEach((item) => { if (item && item.sessionId) cc.open[item.sessionId] = !!item.open; });
       }
       cc.loaded = true;
       cc.at = Date.now();
@@ -3645,46 +3776,11 @@ ${parts.editor}${parts.side}
     return chips.join("");
   }
 
-  function ccAccountLetter(name) {
-    // Skip the Arabic article so "المبيعات" shows م, not ا.
-    return (Array.from(String(name || "").trim().replace(/^ال(?=\S{2,})/, ""))[0] || "?").toUpperCase();
-  }
-
-  function ccAccountsCard() {
-    const list = accountsCache || [];
-    const key = connectionKey();
-    const connected = key === "connected";
-    const shown = list.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0)).slice(0, 4);
-    const rows = shown.map((account) => {
-      const name = account.name || account.sessionName || "—";
-      return `<div class="cc-account">
-        <span class="account-avatar">${esc(ccAccountLetter(name))}</span>
-        <span class="cc-account-copy"><strong><span class="truncate" dir="auto">${esc(name)}</span>${account.isDefault ? `<span class="badge default">${esc(t("accounts.default"))}</span>` : ""}</strong>
-          <span class="cc-chips">${ccAccountChips(account)}</span></span>
-        <button type="button" class="button ghost small" data-action="open-account" data-account-session="${esc(account.sessionId || "")}" title="${esc(t("accounts.openSession"))}">${icon("external")}${esc(t("cc.accounts.openBtn"))}</button>
-      </div>`;
-    }).join("");
-    const more = list.length > shown.length ? `<div class="cc-more">${esc(t("cc.accounts.more", { count: num(list.length - shown.length) }))}</div>` : "";
-    const body = accountsCache === null
-      ? `<div class="empty-inline">${esc(t("common.loading"))}</div>`
-      : list.length
-        ? `<div class="cc-accounts">${rows}</div>${more}`
-        : `<div class="cc-empty">${icon("device")}<div><strong>${esc(t("cc.accounts.empty"))}</strong><small>${esc(t("cc.accounts.emptyBody"))}</small></div></div>`;
-    const count = list.length === 1 ? t("cc.accounts.one") : t("cc.accounts.count", { count: num(list.length) });
-    const headChip = !list.length ? "" : ccChip(connected ? "success" : key === "qr" || key === "connecting" ? "warning" : "muted", "", count);
-    const connect = connected ? "" : `<button type="button" class="button secondary small" data-action="connect">${icon("qr")}${esc(t("home.quick.connect"))}</button>`;
-    return `<section class="card cc-card" aria-labelledby="cc-accounts-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("device")}</span><h2 id="cc-accounts-title">${esc(t("cc.accounts.title"))}</h2>${headChip}</header>
-      ${body}
-      <footer class="cc-card-foot">${connect}<button type="button" class="button ghost small" data-action="add-account">${icon("plus")}${esc(t("accounts.add"))}</button><span class="spacer"></span><button type="button" class="text-link" data-route="accounts">${esc(t("cc.accounts.manage"))}</button></footer>
-    </section>`;
-  }
-
   function ccSafetyCard() {
     const adv = state.advanced || {};
     const s = cc.safety;
     const pace = state.campaign.pace;
-    let status = `<div class="empty-inline">${esc(t(cc.loaded ? "cc.safety.unavailable" : "common.loading"))}</div>`;
+    let status = cc.loaded ? `<div class="empty-inline">${esc(t("cc.safety.unavailable"))}</div>` : skeleton(2, { card: false });
     if (s) {
       const paused = s.paused === true;
       const cap = Math.max(1, Number(s.dailyCap) || 80);
@@ -3753,30 +3849,6 @@ ${parts.editor}${parts.side}
     </section>`;
   }
 
-  function ccWarmCard() {
-    const w = cc.warm;
-    const list = accountsCache || [];
-    const openCount = cc.open ? Object.keys(cc.open).filter((id) => cc.open[id]).length : 0;
-    let chip = "";
-    let line = t(cc.loaded ? "cc.warm.idle" : "common.loading");
-    if (w) {
-      const active = !!(w.running || w.starting);
-      const sent = num(Number(w.sent) || 0);
-      if (active && w.paused) { chip = ccChip("warning", "pause", t("cc.warm.pausedChip")); line = t("cc.warm.paused", { sent }); }
-      else if (active) { chip = ccChip("success", "flame", t("cc.warm.runningChip")); line = t("cc.warm.running", { sent }); }
-      else { chip = ccChip("muted", "", t("cc.warm.idleChip")); line = t("cc.warm.idle"); }
-    }
-    const opened = cc.open && list.length ? `<small class="cc-line">${esc(t("cc.warm.openCount", { open: num(openCount), total: num(list.length) }))}</small>` : "";
-    const needTwo = accountsCache !== null && list.length < 2 ? `<div class="notice mt-8">${icon("info")}<span>${esc(t("cc.warm.needTwo"))}</span></div>` : "";
-    return `<section class="card cc-card" aria-labelledby="cc-warm-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("flame")}</span><h2 id="cc-warm-title">${esc(t("cc.warm.title"))}</h2>${chip}</header>
-      <p class="cc-text">${esc(t("cc.warm.body"))}</p>
-      <div class="cc-line-row"><strong>${esc(line)}</strong>${opened}</div>
-      ${needTwo}
-      <footer class="cc-card-foot"><button type="button" class="button secondary small" data-route="warm-up">${icon("flame")}${esc(t("cc.warm.accounts"))}</button><button type="button" class="button ghost small" data-route="group-warm-up">${icon("group")}${esc(t("cc.warm.groups"))}</button></footer>
-    </section>`;
-  }
-
   function ccWorkspaceCard() {
     const dark = prefs.theme === "dark";
     const info = updateInfo;
@@ -3786,27 +3858,13 @@ ${parts.editor}${parts.side}
     else if (info && info.configured !== false) update = ccChip("success", "check", t("settings.upToDate"));
     const updateButton = info && info.store ? "" : info && info.available
       ? `<button type="button" class="button primary small" data-action="install-update">${icon("download")}${esc(t("settings.updateInstall"))}</button>`
-      : `<button type="button" class="button secondary small" data-action="x21-update-now" data-keep-label ${updateCheckInFlight ? "disabled" : ""}>${icon("download")}${esc(t("x21.updateNow"))}</button>`;
+      : `<button type="button" class="button secondary small" data-action="x21-update-now" data-keep-label ${updateCheckInFlight ? "disabled" : ""}>${icon("refresh")}${esc(t("settings.updateCheck"))}</button>`;
     return `<section class="card cc-card" aria-labelledby="cc-ws-title">
       <header class="cc-card-head"><span class="cc-card-icon">${icon("settings")}</span><h2 id="cc-ws-title">${esc(t("cc.workspace"))}</h2></header>
       <div class="cc-field"><span>${esc(t("settings.language"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.language"))}"><button type="button" role="radio" aria-checked="${state.language === "en"}" data-language="en" class="${state.language === "en" ? "active" : ""}" lang="en">English</button><button type="button" role="radio" aria-checked="${state.language === "ar"}" data-language="ar" class="${state.language === "ar" ? "active" : ""}" lang="ar">العربية</button></div></div>
       <div class="cc-field"><span>${esc(t("settings.theme"))}</span><div class="segmented" role="radiogroup" aria-label="${esc(t("settings.theme"))}"><button type="button" role="radio" aria-checked="${!dark}" data-action="set-theme" data-theme="light" class="${dark ? "" : "active"}">${icon("sun")}${esc(t("settings.themeLight"))}</button><button type="button" role="radio" aria-checked="${dark}" data-action="set-theme" data-theme="dark" class="${dark ? "active" : ""}">${icon("moon")}${esc(t("settings.themeDark"))}</button></div></div>
       <div class="cc-version"><span>${esc(t("app.name"))} <bdi dir="ltr">v${esc(state.version)}</bdi></span>${update}</div>
       <footer class="cc-card-foot">${updateButton}<span class="spacer"></span><button type="button" class="text-link" data-settings-tab="general">${esc(t("cc.workspaceMore"))}</button></footer>
-    </section>`;
-  }
-
-  function ccAllSettingsCard() {
-    const items = [
-      { id: "sending", iconName: "campaigns", title: t("settings.tabSending"), sub: t("cc.all.sending") },
-      { id: "integrations", iconName: "plug", title: t("settings.tabConnections"), sub: t("cc.all.integrations") },
-      { id: "maps", iconName: "map", title: t("settings.tabMaps"), sub: t("cc.all.maps") },
-      { id: "advanced", iconName: "activity", title: t("settings.advanced"), sub: t("cc.all.advanced") },
-      { id: "about", iconName: "info", title: t("settings.about"), sub: t("cc.all.about") }
-    ];
-    return `<section class="card cc-card" aria-labelledby="cc-all-title">
-      <header class="cc-card-head"><span class="cc-card-icon">${icon("layers")}</span><h2 id="cc-all-title">${esc(t("cc.all"))}</h2></header>
-      <div class="cc-links">${items.map((item) => `<button type="button" class="cc-link" data-settings-tab="${item.id}"><span class="cc-link-icon">${icon(item.iconName)}</span><span class="cc-link-copy"><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${icon("chevron")}</button>`).join("")}</div>
     </section>`;
   }
 
@@ -3939,7 +3997,7 @@ ${parts.editor}${parts.side}
         ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
         : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
       const campaignsBody = !reportsCampaignsLoaded
-        ? `<div class="empty-inline">${esc(t("reports.loading"))}</div>`
+        ? skeleton(3, { card: false, label: t("reports.loading") })
         : reportsCampaigns.length
           ? `<div class="account-list">${reportsCampaigns.map(reportCampaignRow).join("")}</div>`
           : `<div class="empty-inline">${esc(t("reports.campaignsEmpty"))}</div>`;
@@ -5727,22 +5785,30 @@ ${parts.editor}${parts.side}
     if (event.target && event.target.id === "contact-csv-search") {
       contactCsvState.query = event.target.value;
       contactCsvState.page = 0;
-      refreshContactCsvResults();
+      contactCsvSearch();
       return;
     }
     if (event.target && event.target.id === "gm-search") {
       groupMembersState.query = event.target.value;
-      refreshGroupMembersList();
+      groupMembersSearch();
       return;
     }
     if (event.target && event.target.id === "tool-search") {
       toolQuery = event.target.value;
-      const focus = event.target.selectionStart;
-      render();
-      const next = document.getElementById("tool-search");
-      if (next) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+      toolSearch();
     }
   });
+  // 1.0.28: the lists redraw once typing pauses; the query itself is kept on every key.
+  const contactCsvSearch = debounce(() => refreshContactCsvResults(), 120);
+  const groupMembersSearch = debounce(() => refreshGroupMembersList(), 120);
+  const toolSearch = debounce(() => {
+    if (route !== "tools") return;
+    const field = document.getElementById("tool-search");
+    const focus = field && document.activeElement === field ? field.selectionStart : null;
+    render();
+    const next = document.getElementById("tool-search");
+    if (next && focus !== null) { next.focus(); try { next.setSelectionRange(focus, focus); } catch (_) { } }
+  }, 150);
 
   document.addEventListener("change", (event) => {
     const target = event.target;
@@ -5779,16 +5845,22 @@ ${parts.editor}${parts.side}
   function normalizePrimaries() {
     content.querySelectorAll("[data-dup-hidden]").forEach((button) => { button.hidden = false; button.removeAttribute("data-dup-hidden"); });
     content.querySelectorAll(".button[data-demoted]").forEach((button) => { button.classList.add("primary"); button.classList.remove("secondary"); button.removeAttribute("data-demoted"); });
-    const visible = (button) => button.offsetParent !== null && !button.closest(".modal");
+    // 1.0.28: every visibility read happens before any write below, so the page is laid out once, not once per button.
+    const all = Array.from(content.querySelectorAll(".button.primary"));
+    const shown = new Map();
+    all.forEach((button) => shown.set(button, button.offsetParent !== null && !button.closest(".modal")));
+    const visible = (button) => shown.has(button) ? shown.get(button) : button.offsetParent !== null && !button.closest(".modal");
     const empties = Array.from(content.querySelectorAll(".empty-state .button.primary")).filter(visible);
     const emptyKeys = empties.map(buttonKey);
+    const duplicates = [];
     content.querySelectorAll(".page-header .button.primary").forEach((button) => {
-      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { button.hidden = true; button.setAttribute("data-dup-hidden", ""); }
+      if (visible(button) && emptyKeys.indexOf(buttonKey(button)) >= 0) { duplicates.push(button); shown.set(button, false); }
     });
     // A button marked data-keep-primary (Resume on a campaign left unfinished, one per row) is the screen's main
     // action: it stays primary and every other primary on the screen becomes secondary.
-    const pinned = Array.from(content.querySelectorAll(".button.primary[data-keep-primary]")).filter(visible);
-    const primaries = Array.from(content.querySelectorAll(".button.primary")).filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    const pinned = all.filter((button) => button.hasAttribute("data-keep-primary") && visible(button));
+    const primaries = all.filter((button) => visible(button) && !button.hasAttribute("data-keep-primary"));
+    duplicates.forEach((button) => { button.hidden = true; button.setAttribute("data-dup-hidden", ""); });
     if (!pinned.length && primaries.length < 2) return;
     const keep = pinned.length ? null : empties.find(visible) || primaries.find((button) => !button.disabled) || primaries[0];
     primaries.forEach((button) => {
@@ -5875,16 +5947,37 @@ ${parts.editor}${parts.side}
   }
   let primariesQueued = false;
   const primariesWatch = { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden"] };
-  const primariesObserver = new MutationObserver(() => {
+  // 1.0.28: rows a long list draws while it scrolls (table.cp-vt: Contacts, Maps leads) hold no page buttons or
+  // headings, so a change only there gets the number fix on those rows instead of a pass over the whole page.
+  let primariesFull = false;
+  const primariesRows = new Set();
+  const primariesObserver = new MutationObserver((records) => {
+    records.forEach((record) => {
+      if (primariesFull) return;
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      const body = record.type === "childList" && target && target.closest ? target.closest("table.cp-vt > tbody") : null;
+      if (body) primariesRows.add(body);
+      else primariesFull = true;
+    });
     if (primariesQueued) return;
     primariesQueued = true;
     requestAnimationFrame(() => {
       primariesQueued = false;
+      const full = primariesFull;
+      const rows = Array.from(primariesRows);
+      primariesFull = false;
+      primariesRows.clear();
       primariesObserver.disconnect();
-      try { normalizePrimaries(); } catch (_) { }
-      try { iconOnlyButtons(); } catch (_) { }
-      try { textTips(); } catch (_) { }
-      try { ltrNumbers(content); } finally { primariesObserver.observe(content, primariesWatch); }
+      try {
+        if (full) {
+          try { normalizePrimaries(); } catch (_) { }
+          try { iconOnlyButtons(); } catch (_) { }
+          try { textTips(); } catch (_) { }
+          ltrNumbers(content);
+        } else {
+          rows.forEach((body) => { if (body.isConnected) ltrNumbers(body); });
+        }
+      } finally { primariesObserver.observe(content, primariesWatch); }
     });
   });
   primariesObserver.observe(content, primariesWatch);
@@ -6025,7 +6118,7 @@ ${parts.editor}${parts.side}
   window.YAJES.ui = {
     errorToast: errorToast,
     plainError: plainError,
-    t, esc, icon, tip, header, emptyState, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
+    t, esc, icon, tip, header, emptyState, skeleton, toast, num, bridge, showModal, closeModal, render, navigate, logActivity,
     confirmAction, promptAction,
     // Attachment cards shared with Quick send: attachmentCard(item, { removeAction, caption: false }).
     attachmentCard: (item, options) => attachmentCardHtml(item, options), fileSize: (bytes) => fileSize(bytes),
@@ -6056,6 +6149,7 @@ ${parts.editor}${parts.side}
   };
   // UX 2.0 Audience: the same header, count chips and source tabs on the Leads page (pages/leads.js).
   window.YAJES.ui.audienceHeader = audienceHeader;
+  window.YAJES.ui.debounce = debounce;
   window.YAJES.ui.audienceTabs = audienceTabs;
   window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
   window.YAJES.registerToolPage = function (routeName, definition) {
@@ -6103,6 +6197,7 @@ ${parts.editor}${parts.side}
           clearTimeout(bootWatchdog);
           loadGoogleStatus();
           maybeShowOnboarding();
+          warmPages();
         } catch (error) {
           bootFailed(error);
         }

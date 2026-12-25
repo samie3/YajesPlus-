@@ -229,8 +229,11 @@
       var head = scroller.querySelector("thead");
       var top = Math.max(0, scroller.scrollTop - (head ? head.offsetHeight : 0));
       var visible = Math.ceil((scroller.clientHeight || 640) / height);
-      var from = Math.max(0, Math.floor(top / height) - 10);
-      var to = Math.min(count, from + visible + 20);
+      // 1.0.28: the drawn range moves in steps of BLOCK rows, so scrolling redraws the rows once every BLOCK rows
+      // instead of on every frame; the margin keeps at least BLOCK rows drawn above and below what is on screen.
+      var BLOCK = 12;
+      var from = Math.max(0, Math.floor((Math.floor(top / height) - BLOCK) / BLOCK) * BLOCK);
+      var to = Math.min(count, from + visible + 3 * BLOCK);
       var key = from + ":" + to + ":" + count;
       if (!force && key === lastKey) return;
       lastKey = key;

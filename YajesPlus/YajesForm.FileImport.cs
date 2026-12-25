@@ -71,7 +71,7 @@ public partial class YajesForm
 		case "damaged":
 			return FileImportText("The file could not be read. It may be damaged or password protected.", "تعذرت قراءة الملف. قد يكون تالفًا أو محميًا بكلمة مرور.");
 		default:
-			return FileImportText("This file type is not supported. Use Excel, CSV, text, vCard (.vcf) or JSON.", "نوع الملف غير مدعوم. استخدم Excel أو CSV أو ملفًا نصيًا أو vCard (.vcf) أو JSON.");
+			return FileImportText("This file type is not supported. Choose an Excel, CSV, text or vCard (.vcf) file.", "نوع الملف غير مدعوم. اختر ملف Excel أو CSV أو ملفًا نصيًا أو vCard (.vcf).");
 		}
 	}
 

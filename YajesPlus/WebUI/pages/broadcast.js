@@ -797,7 +797,7 @@
 
   function listHtml() {
     if (!state.loaded) {
-      return '<div class="card"><div class="empty-state"><div class="empty-icon">' + icon("refresh") + "</div><p>" + esc(t("broadcast.loading")) + "</p></div></div>";
+      return ui.skeleton(5, { label: t("broadcast.loading") });
     }
     if (state.error && !state.campaigns.length) {
       return '<div class="notice warning">' + icon("alert") + "<span>" + esc(state.error) + "</span></div>";
@@ -1052,7 +1052,7 @@
           '<button type="button" class="bc-chip" data-token="{a|b}" data-label="' + esc(t("broadcast.varChoice")) + '">{a|b}</button>' +
         "</div>" +
         '<div id="bc-kit"></div>' +
-        '<div class="bc-inline"><span class="text-xs subtle">' + esc(t("broadcast.template")) + '</span><select id="bc-f-template">' + templateOptionsHtml() + "</select></div>" +
+        '<div class="bc-inline"><span class="text-xs subtle">' + esc(t("broadcast.template")) + '</span><select id="bc-f-template" data-pk-combo>' + templateOptionsHtml() + "</select></div>" +
       "</div>" +
       '<div class="bc-form-section">' +
         '<div class="bc-form-title"><span class="bc-step">4</span>' + esc(t("broadcast.attachment")) + "</div>" +

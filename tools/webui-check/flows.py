@@ -210,6 +210,23 @@ async def flows(browser, lang):
     await ctx.close()
 
 
+async def run_accounts(browser, lang):
+    """1.0.28: the run page shows per-number pending (still to send) next to sent / delivered / failed."""
+    ctx = await browser.new_context(viewport={"width": 1280, "height": 720})
+    await ctx.add_init_script("window.__noMissed=true;window.__MOCK_RUN=true;window.__MOCK_LANG=%s;try{localStorage.setItem('yajes.prefs.v1',JSON.stringify({language:%s}));localStorage.setItem('yajes.onboarding.v1','skipped');localStorage.setItem('yajes.tour.seen.v1','1');}catch(e){}" % (json.dumps(lang), json.dumps(lang)))
+    await ctx.add_init_script(path=os.path.join(HERE, "mock-bridge.js"))
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    await page.goto(pathlib.Path(WEBUI).as_uri() + "#campaign-run")
+    await page.wait_for_timeout(1800)
+    chips = await page.eval_on_selector_all(".p0-acc-pending", "els => els.map(e => e.innerText)")
+    check(lang, "run-accounts", "each number shows how many are still to send", len(chips) == 2 and 12 in numbers(chips[0]) and 15 in numbers(chips[1]), json.dumps(chips, ensure_ascii=False))
+    check(lang, "run-accounts", "no raw i18n key in the pending chip", not any("acc.pending" in c for c in chips), json.dumps(chips, ensure_ascii=False))
+    check(lang, "run-accounts", "no page errors", not errors, "; ".join(errors[:3]))
+    await ctx.close()
+
+
 async def run():
     async with async_playwright() as p:
         launch = dict(args=["--no-sandbox"])
@@ -218,6 +235,7 @@ async def run():
         browser = await p.chromium.launch(**launch)
         for lang in LANGS:
             await flows(browser, lang)
+            await run_accounts(browser, lang)
         await browser.close()
     failed = [r for r in results if not r[3]]
     for lang, flow, name, ok, detail in results:

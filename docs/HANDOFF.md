@@ -2,14 +2,15 @@
 
 Kept up to date on every push of the working branch. Read `docs/NEXT-STEPS.md` first (what shipped and what is left, 24 Dec 2026), then this, then `README.md`.
 
-> 25 Dec 2026: 1.0.28 (compliance) is on its own branch / PR (section "HANDOFF 1.0.28"). Everything below up to 1.0.27 and the Store edition is merged into `release/1.0.0`; `releases/latest` is v1.0.20 on purpose (1.0.21 to 1.0.27 are pre-releases), Mac mac-v1.0.25 (pre-release). The real-PC checklists still need the owner.
+> 25 Dec 2026: 1.0.28 (PR #48 speed + design + engine + Mac parity, merged with PR #49 compliance) is merged into `release/1.0.0` and tagged `v1.0.28` / `mac-v1.0.28` as **pre-releases**. `releases/latest` stays v1.0.20 on purpose until the owner's real-PC check passes. The real-PC checklists still need the owner.
 
 ## Current state (updated 24 Dec 2026)
 
 - **releases/latest = v1.0.20, on purpose.** The in-app updater reads `releases/latest/download/update.json`, so installed copies are offered only 1.0.20 until a later version passes its real-PC check.
 - **1.0.22 to 1.0.26 shipped inside v1.0.25 and v1.0.26** (PRs #32, #33, #35, #36, #37, #38 merged into `release/1.0.0`; there are no separate v1.0.22 to v1.0.24 releases). v1.0.25 and v1.0.26 were first published as normal releases; on 24 Dec 2026, after the owner saw "Yajes Plus is not responding" on Contacts with 1.0.26, both were set to **pre-release** and v1.0.20 was made latest again.
 - **1.0.27 hotfix** (Contacts freeze + WhatsApp LID numbers): PR #40 `hark/1.0.27-hotfix` -> `release/1.0.0`, tag `v1.0.27`, published as a **pre-release** (`docs/release-notes/1.0.27.prerelease`). Section "HANDOFF 1.0.27" below.
-- **1.0.28 compliance** (branch `hark/1.0.28-compliance`, PR into `release/1.0.0`): opt-out keywords (STOP / إلغاء ...) and the opt-out list honoured by every send path, stop line on campaign messages, Saudi occasion templates, backup / restore in one file. **Pre-release, not tagged**: no `v1.0.28` tag and no GitHub release yet; v1.0.20 stays `releases/latest`, 1.0.27 is still the pre-release awaiting the owner's PC test. Section "HANDOFF 1.0.28" below.
+- **1.0.28 quality push** (speed + design audit and fixes, Mac parity): PR #48 `hark/1.0.28` -> `release/1.0.0`, integrating the five stream branches (#43 engine, #44 mac, #45 audit, #46 design, #47 perf). Merged 25 Dec 2026, tag `v1.0.28` + `mac-v1.0.28` (pre-release). Release notes `docs/release-notes/1.0.28.md` with a `.prerelease` marker. Section "HANDOFF 1.0.28" below.
+- **1.0.28 compliance** (branch `hark/1.0.28-compliance`, PR into `release/1.0.0`): opt-out keywords (STOP / إلغاء ...) and the opt-out list honoured by every send path, stop line on campaign messages, Saudi occasion templates, backup / restore in one file. Merged (PR #49) and shipped together with PR #48 in tag `v1.0.28` (pre-release); v1.0.20 stays `releases/latest`. Section "HANDOFF 1.0.28" below.
 - **Microsoft Store edition** (PR #41 `hark/store-edition` -> `release/1.0.0`): a second build flavor (`-p:StoreEdition=true`, `STORE_EDITION`) packaged only as `YajesPlus-Store-<version>.msixupload`, CI job `store-edition`. The MSI/ZIP build is unchanged. Section "HANDOFF Store edition" below; full details `docs/MICROSOFT-STORE.md`.
 - Older entries below (1.0.21 to 1.0.23) describe the state at the time they were written.
 
@@ -482,6 +483,28 @@ Only a real PC can confirm (1.0.28), with 1.0.27 installed and a linked WhatsApp
 **Real-PC check before the first submission:** assisted send to two of your own numbers with WhatsApp for Windows and with wa.me; the opt-out line; "Asked to stop"; Cloud API test number (text inside 24 h and the `hello_world` template); the 26th message of the day refused in free mode; a key lifting the limit; uninstall removes the data.
 
 **Certification risks:** see "Remaining certification risks" in `docs/MICROSOFT-STORE.md` (WhatsApp brand/IP, assisted send read as mass messaging, Cloud API not testable by reviewers, vendor DLLs still shipped with WhatsApp Web strings inside, data deleted on uninstall, reminders only while open).
+
+## HANDOFF 1.0.28 (branch hark/1.0.28, PR #48) — what changed and the real-PC checklist
+
+Integration of five streams, each first a draft PR into `release/1.0.0` from `8a1f0a1`: engine #43, mac #44, audit #45, design #46, perf #47 (closed in favour of PR #48). Numbers and findings: `docs/AUDIT-1.0.28.md`.
+
+- **Perf** (#47): `pages/leads.js`, `leads-import.js`, `pages/campaign-run.js` load on first use or when the window is idle (`app.js` `LAZY_PAGES` / `LAZY_DEPS`; Maps and run progress that arrive earlier are queued and handed over in order). State pushes redraw once per frame; side and top bar are written only when they change; long lists (Contacts, Maps leads) redraw in blocks of 12 rows; search boxes are debounced (120-150 ms). C#: `YajesForm.WebBridge.cs` `WebStateListsUnchanged` — a state push whose contacts, groups and recent chats did not change sends `listsSame: true` instead of the lists; `ready` and `get-state` always send them. CI: `tools/webui-check/lazy-check.py` (in the Web UI check step).
+- **Design** (#46): search + Select all in account, group and template pickers; searchable long dropdowns (`data-pk-combo`, 5+ options, or any select with 12+); loading placeholders and next-step empty states; WCAG AA contrast light + dark; audit fixes F4-F8, F10-F13, F17, F18; unused `ccAccountsCard` / `ccWarmCard` / `ccAllSettingsCard` removed.
+- **Engine** (#43): pending per sending account on the run page (`AccountRotation.PendingByAccount`); inbox hook accepts number-saving messages only from `https://web.whatsapp.com`; AI key and proxy passwords saved in plain text by older versions are DPAPI-protected at load.
+- **Audit** (#45): `tools/webui-check/perf.py` + `perf-budget.json` (CI speed budget, tightened at integration to ~15 % above the 1.0.28 sizes), `design-audit.py`, 142 fresh screenshots.
+- **Mac** (#44): Windows 1.0.26/1.0.27 parity (smart lists, contacts restore, no double send, plain errors, report CSV). Mac version 1.0.28 (`mac/Directory.Build.props`).
+- Integration: file-type error in `YajesForm.FileImport.cs` no longer says "JSON" (app.js `plainError` hid any message with that word as technical).
+
+Real-PC checklist (pre-release until every line passes on a real Windows PC with real WhatsApp accounts):
+1. Install YajesPlus-1.0.28.msi over 1.0.27; licence, contacts, lists and history are all there. Note how long the window takes from double-click to the drawn Home (WebView2 start-up) and compare with 1.0.27 on the same PC.
+2. **Several numbers, pending counts:** start a campaign from two or more WhatsApp numbers. Each number's chip shows "{n} still to send" / "متبقٍ للإرسال {n}"; the counts go down as messages go out; sign one number out mid-run: its share moves to another chosen number and the counts follow.
+3. **Inbox hook origin:** with WhatsApp Web connected, incoming chats still save their numbers (inbox, saved numbers) as in 1.0.27. Nothing else changes.
+4. **DPAPI upgrade:** on a PC that had a proxy password and an AI reply key saved by 1.0.27 or older, after the update the proxy still connects and AI reply still answers (keys not lost, not asked again). `settings`/proxy files no longer hold them in plain text.
+5. **Searchable dropdowns in WebView2:** on Templates, Groups, time / time zone selects: open with the mouse, type to filter, pick with the mouse; then with the keyboard only (Tab, Enter/Space, arrows, Esc). The page reacts to the choice exactly as before. Account / group / template pickers: search and Select all act on the rows shown.
+6. **listsSame pushes:** with thousands of contacts, connect/disconnect WhatsApp, start and stop a campaign, change a setting: Contacts and Recent chats keep their rows (no empty list, no flicker); import a file or sync WhatsApp contacts: the new rows appear without reopening the page.
+7. **Lazy pages:** right after start, open Leads (Maps) and a running campaign's progress page: both open, nothing missing; a Maps search started from the Contacts one-line bar runs.
+8. Arabic and English, 1366x768 and 1920x1080, light and dark: side bar status not cut, text readable, focus ring on Tab.
+9. **Mac** (`mac-v1.0.28` build, real Mac): smart list (city = Riyadh) count matches and refreshes before a send; remove a contact and Restore it; export a campaign report (CSV lands in Downloads); install over mac 1.0.25 keeps contacts, lists, accounts and the licence.
 
 ## HANDOFF 1.0.27 (hotfix, branch hark/1.0.27-hotfix, PR #40) — root causes and real-PC check
 

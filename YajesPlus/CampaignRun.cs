@@ -105,6 +105,10 @@ internal sealed class CampaignRunAccount
 	public int Delivered = -1;
 
 	public int Read = -1;
+
+	/// <summary>1.0.28: recipients of this campaign still waiting to be sent from this account (its planned share; the
+	/// run may still move one to another account at send time).</summary>
+	public int Pending;
 }
 
 internal sealed class CampaignRunTarget

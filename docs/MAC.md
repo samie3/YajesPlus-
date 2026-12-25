@@ -53,17 +53,25 @@ The same steps (English and Arabic) are in the disk image as "Read me first".
 - **Data:** `~/Library/Application Support/YajesPlus` (settings, licence, send history, logs). Deleting that folder
   resets the app.
 
-## What works on the Mac (1.0.25)
+## What works on the Mac (1.0.28)
 
-The Mac app shows the Windows 1.0.25 interface (the new five-section navigation) and does, the same way as Windows:
+The Mac app shows the Windows interface (the five-section navigation) and does, the same way as Windows:
 
 - **Sending:** the Send page and the Campaigns page: numbers pasted, from the clipboard, imported from a file or taken
   from a saved list; the message with variables and spintax; review; live progress, pause, resume, stop; the run
-  survives a restart; **send again** to the ones not sent; campaign reports.
+  survives a restart; **send again** to the ones not sent; campaign reports, saved as CSV to Downloads (1.0.28; Excel
+  export asks for CSV in plain words).
 - **Several WhatsApp accounts:** add, rename, link by QR, connect all, choose the default and which account sends;
   a campaign reroutes to another linked account when one drops. Each account has its own Chrome profile.
 - **Contacts:** the central contacts database (import with the usual dedup, edit, delete, export), saved lists and
-  the blocklist.
+  the blocklist. Since 1.0.28 (Windows 1.0.26/1.0.27 parity): **smart lists** that fill themselves (city, category,
+  source, tag, date added, words; refreshed from the contacts at most every 20 s and always right before a send);
+  **removed contacts are kept** and can be restored from the Contacts footer (pasting or importing a removed number
+  brings it back; an opted-out contact stays opted out).
+- **No double sends** (1.0.28): every run (Send page, Campaigns, schedules) sends once per person, by the number
+  actually sent: 05…, 5…, 966…, +966…, 00966… and Arabic digits are one person, across manual lists, smart lists,
+  picked and typed numbers.
+- **Plain errors** (1.0.28): the same wording as Windows (AR + EN) instead of technical text.
 - **Scheduled campaigns:** create, edit, clone, start now, reports; missed runs are caught up after a restart.
 - Arabic and English, right-to-left included.
 - The **licence gate**: the same licence server and product as Windows, the same activation page. The machine id is

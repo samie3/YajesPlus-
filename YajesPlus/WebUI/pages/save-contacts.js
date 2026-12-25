@@ -449,7 +449,7 @@
     }
     var filtered = filteredRows();
     if (!filtered.length) {
-      return '<div class="card">' + ui.emptyState("search", ui.t("saveContacts.noMatch"), ui.t("saveContacts.noMatchBody"), "") + '</div>';
+      return '<div class="card">' + ui.emptyState("search", ui.t("saveContacts.noMatch"), ui.t("saveContacts.noMatchBody"), (YAJES.pickers ? YAJES.pickers.clearSearchButton("sv-search") : "")) + '</div>';
     }
     var pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     var pageIndex = Math.min(Math.max(0, state.page), pages - 1);
@@ -515,11 +515,12 @@
   function bind() {
     var search = document.getElementById("sv-search");
     if (search) {
-      search.addEventListener("input", function () {
+      // 1.0.28: the list redraws once typing pauses.
+      search.addEventListener("input", ui.debounce(function () {
         state.query = search.value;
         state.page = 0;
         refreshResults();
-      });
+      }, 150));
     }
     if (!state.loaded && !state.loading) loadState();
     if (state.busy) startPoll();

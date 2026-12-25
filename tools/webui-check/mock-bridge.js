@@ -39,6 +39,12 @@
     { index: 2, sender: "التوصيل", type: "Contains", fallback: false, active: true, messageCount: 1, message: "التوصيل متاح لجميع مدن المملكة خلال 24-48 ساعة.", attachments: 0 }
   ];
   function leadsRows(n) { var r = []; for (var i = 0; i < n; i++) r.push({ key: "p" + i, title: ["مطعم السنبلة", "مطعم البيك", "مطعم الرومانسية", "مطعم النخيل"][i % 4] + " " + (i + 1), phone: "+9665" + (10000000 + i * 7919), phoneKind: i % 4 ? "mobile" : "landline", category: "مطاعم", address: "حي العليا، الرياض", city: "الرياض", rating: 4.2, reviews: 30 + i, latitude: 24.69 + (i % 20) / 200, longitude: 46.67 + (i % 13) / 200, contacted: i % 7 === 0 }); return r; }
+  function mockRun() {
+    return { active: true, id: "run1", name: "حملة 22 ديسمبر", kind: "contacts", scheduled: false, connection: "connected", state: "running", total: 40, done: 13, sent: 12, failed: 1, skipped: 0, remaining: 27,
+      tracked: 12, delivered: 9, read: 4, percent: 32, current: { target: "966510007919", name: "سارة القحطاني" }, startedAt: new Date().toISOString().slice(0, 19), elapsed: 260, eta: 540, pace: null, reportId: "", check: null, problem: "", hold: "",
+      accounts: [{ id: "1", name: "Profile1", number: "966500000001", status: "connected", sent: 7, remainingToday: 73, failed: 1, delivered: 5, read: 2, pending: 12 },
+        { id: "2", name: "المبيعات", number: "966500000002", status: "connected", sent: 5, remainingToday: 75, failed: 0, delivered: 4, read: 2, pending: 15 }] };
+  }
   function answer(type, payload) {
     switch (type) {
       case "ready": return { state: state };
@@ -56,7 +62,8 @@
         return { count: lines.length, duplicates: 0, invalid: 0, named: 0, numbers: lines.slice(0, 60).map(function (l) { return { number: "966" + l.replace(/\D/g, "").replace(/^(966|0)/, ""), name: l.replace(/[\d+\s-]/g, "").trim(), kind: "mobile" }; }) };
       }
       case "numbers.clipboard": return { text: window.__clip || "" };
-      case "campaign-run.state": return { active: false };
+      // 1.0.28: window.__MOCK_RUN = true shows a running two-number campaign (per-account sent, delivered, failed, pending).
+      case "campaign-run.state": return window.__MOCK_RUN ? { run: mockRun(), rows: [] } : { active: false };
       case "auto-reply.list": return { path: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data\\WaAutoreplyRules.json", rules: rules };
       case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
       case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
@@ -141,6 +148,8 @@
   var listeners = [];
   function push(data) { listeners.forEach(function (fn) { try { fn({ data: data }); } catch (e) { console.error(e); } }); }
   window.__mockLog = [];
+  // perf.py: replay a full "state" push the way the app sends one after every change.
+  window.__mockPushState = function () { var json = JSON.stringify({ type: "state", state: state }); push(JSON.parse(json)); return json.length; };
   window.chrome = window.chrome || {};
   window.chrome.webview = {
     addEventListener: function (name, fn) { if (name === "message") listeners.push(fn); },
