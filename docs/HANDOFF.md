@@ -2,6 +2,8 @@
 
 Kept up to date on every push of the working branch. Read `docs/NEXT-STEPS.md` first (what shipped and what is left, 24 Dec 2026), then this, then `README.md`.
 
+> 27 Dec 2026: version **1.0.30** = 1.0.29 + the **free 3-day trial on every device** (owner's decision: the key price keeps changing, so no fixed price; every device gets an automatic trial of at least 3 days). Section "HANDOFF 1.0.30 (free 3-day trial)" below. Bumped also because Partner Center already holds the 1.0.29.0 package. Notes `docs/release-notes/1.0.30.md` (EN + AR) with a `.prerelease` marker. Not tagged, no GitHub release; `releases/latest` stays v1.0.20. Store package `YajesPlus-Store-1.0.30.msixupload` (artifact `yajes-plus-store-1.0.30`). Site: pricing / trial section at https://plus.yaajes.com/#pricing and /en/#pricing (site PR #5).
+>
 > 26 Dec 2026: version **1.0.29** = 1.0.28 + the Store edition "Website & support" link (PR #50). Bumped only because Partner Center already holds `YajesPlus.YajesPlus_1.0.28.0_x86` in the draft Store submission and refuses a different package with the same version (the Store needs the fourth part 0, so 1.0.28.1 is not possible). csproj, AssemblyInfo, README at 1.0.29; notes `docs/release-notes/1.0.29.md` (EN + AR) with a `.prerelease` marker; 1.0.28 notes kept. Not tagged, no GitHub release; `releases/latest` stays v1.0.20. Mac stays 1.0.28 (nothing changed there; Mac is versioned on its own). The Store draft gets `YajesPlus-Store-1.0.29.msixupload` (CI artifact `yajes-plus-store-1.0.29`).
 >
 > 25 Dec 2026: 1.0.28 (PR #48 speed + design + engine + Mac parity, merged with PR #49 compliance) is merged into `release/1.0.0` and tagged `v1.0.28` / `mac-v1.0.28` as **pre-releases**. `releases/latest` stays v1.0.20 on purpose until the owner's real-PC check passes. The real-PC checklists still need the owner.
@@ -458,6 +460,27 @@ Only a real PC can confirm (1.0.28), with 1.0.27 installed and a linked WhatsApp
 6. Templates: the seven occasion templates are first, in Arabic and English, with the stop line.
 7. Settings > Advanced > Make a backup: a `.yajesbackup` file is saved; on the same PC change some contacts and a template, then Restore a backup: the question shows the date and file count; the app restarts with the old contacts, lists, templates, opt-out list and settings; `Documents\Yajes Plus\Backups\before-restore-*.yajesbackup` exists. Try a renamed .zip / a text file: "This isn't a Yajes Plus backup file. Nothing was changed."
 8. Restore on a second PC (or Windows user) with a fresh install: everything comes back, WhatsApp still needs its own QR scan (sessions are not in the backup).
+
+## HANDOFF 1.0.30 (free 3-day trial)
+
+Owner's decision (26 Dec 2026): activation key price keeps changing, so no fixed price anywhere; **every device gets an automatic full-feature trial of 3 days**, no key, no sign-up. Before 1.0.30 the full app had no trial at all (a key was needed from the first start) and the Store edition only had the 25-a-day free mode.
+
+What it does:
+- **Full app (MSI / ZIP):** the first start on a device starts the trial; while it runs the splash opens the workspace without a key (`FrmSplash`: `valid || Edition.Store || trial`; `LicenseSession.CanOpenWorkspace` includes it, so `YajesForm.OnLoad` lets it through; the Maps helper `--maps-*` accepts it too). The top bar shows a chip "Free trial: 2 days left" / "تجربة مجانية: متبقٍ يومان" (last day in hours; `app.js` `renderTrialChip`, keys `trial.*` in `i18n-ux26.js`, CSS in `ux26.css`); clicking it opens the activation screen (`license.activate`, `YajesForm.WebBridge.cs` `ShowLicenseActivation`). After 3 days the next start shows the activation screen as before (a trial that ends while the app is open lets that session finish). Once a key is accepted the chip is hidden.
+- **Store edition:** during the trial `StoreUnlocked` (no daily cap) is true (`TrialLogic.StoreNoDailyCap(key, trial)`); `unlocked` in the state now means "a key", `noDailyCap` and `trial` are new. The side panel shows "Free trial: N days left on this device, no daily cap", Settings › Activation and Help explain it, and after the trial "Your free 3-day trial has ended. Free mode: 25 messages a day …". Consent, opt-out, one chat at a time and the user pressing Send are unchanged.
+- **Activation screen** (`activate.js`): during the trial "Free trial on this device: N left … No key is needed until it ends" + "Continue the free trial"; after it "Your free 3-day trial on this device has ended …" (Store wording: free mode continues with 25 a day).
+
+How it is kept (`YajesPlus/TrialLogic.cs` pure rules, `YajesPlus/TrialClock.cs` storage):
+- Record `v1|startTicks|lastSeenTicks|HMAC-SHA256` signed with the device id (`LicenseControl.GetHWID`, the machine id the licence check already uses; local WMI only). No network call is added (the trial is read in the start-up licence task before `CheckLicenseFile`).
+- Two copies: `%LocalAppData%\WASenderOriginalLic\trial.dat` (next to the licence; MSI uninstall keeps it) and `HKCU\Software\Yajes\Device` value `t` (a key the MSI never touches). The earliest valid start wins and a missing copy is written back, so deleting one copy or reinstalling does not restart the trial. A changed / copied / foreign record counts as ended (`Tampered`); the clock set back more than a day before the start or the last seen time counts as ended (`ClockBack`).
+- Store edition runs packaged: Windows keeps both copies inside the package's private data, so the trial survives Store updates but **is removed on uninstall** (reinstalling the Store app gives a new trial; writing outside the package would be a certification risk). If the MSI app ran on the same PC first, its record is visible to the package and is used.
+- `TrialClock.EndForTests()` (internal, only shortens) is used by CI.
+
+Tests: `tools/tests/trial` (CI step "Free trial tests": day 0, day 2.9, day 3 / 3.0001 / 4 / 30 fallback (full app needs a key, Store 25 a day), key entered, edited / copied / garbage / clock-back records, earliest start wins, source checks, wording); `tools/webui-check/store-check.py` (days left in the side panel, Help / Settings text, the trial-ended state shows the 25-a-day allowance); `tools/uishots` `trial` (ui-evidence: on the runner the trial is active with 1-3 days left and the workspace is allowed, the record is in the file and HKCU; after `EndForTests` the workspace is not allowed; then the activation timings / gate run as before; `trial.json`).
+
+Real-PC check (1.0.30): fresh PC (or delete both copies): first start opens the workspace with no key and the chip says 3 days; set the clock forward 3 days + restart: activation screen "trial has ended"; set the clock back: still ended; uninstall + reinstall MSI: still ended; enter a key: chip gone. Store edition: 30 assisted sends on day 0 are not stopped; after the trial the 26th message of the day is refused; a key lifts it.
+
+Not changed: Mac (`mac/`, own licence code) has no trial yet.
 
 ## HANDOFF Store edition (branch hark/store-edition, PR #41)
 

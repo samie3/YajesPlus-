@@ -171,6 +171,15 @@ jobs:
           if (Test-Path $backup) { Get-Content $backup -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
           if ($failed.Count) { throw "Tests failed: $($failed -join ', ')" }
 
+      - name: Free trial tests (3-day trial on every device - day 0, day 2.9, day 3+ fallback, key entered, edited / copied / clock-back records)
+        run: |
+          $trial = Join-Path $env:RUNNER_TEMP 'trial-tests.txt'
+          $env:TRIAL_TEST_REPORT = $trial
+          dotnet run --project tools\tests\trial\trial-tests.csproj -c Release
+          $code = $LASTEXITCODE
+          if (Test-Path $trial) { Get-Content $trial -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8 }
+          if ($code -ne 0) { throw "Free trial tests failed ($code)" }
+
       - name: Check Web UI scripts
         run: |
           Get-ChildItem YajesPlus\WebUI -Recurse -Filter *.js | ForEach-Object {

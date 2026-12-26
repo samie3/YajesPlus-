@@ -36,7 +36,8 @@ MOCK = r"""
   window.__sent = sent;
   window.__payloads = payloads;
   const state = {
-    edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, freeLimit: 25, usedToday: 3, remaining: 22,
+    edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, noDailyCap: !window.__trialEnded, freeLimit: 25, usedToday: 3, remaining: window.__trialEnded ? 22 : -1,
+    trial: window.__trialEnded ? { active: false, ended: true, days: 3, daysLeft: 0, hoursLeft: 0, activated: false } : { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false },
     settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "", defaultOptOutAr: "لإيقاف هذه الرسائل أرسل: إيقاف", defaultOptOutEn: "Reply STOP to stop these messages." },
     cloud: { configured: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", hasToken: false, verifiedName: "", displayNumber: "" },
     counts: { contacts: 1240, optedIn: 830, optedOut: 12, noConsent: 398 },
@@ -113,7 +114,7 @@ def main():
                 errors = []
                 page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
                 page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
-                page.add_init_script("window.__lang = %s;" % json.dumps(lang) + MOCK)
+                page.add_init_script("window.__lang = %s; window.__trialEnded = false;" % json.dumps(lang) + MOCK)
                 page.goto(base + "#" + route)
                 page.wait_for_selector(".st-page", timeout=10000)
                 page.wait_for_timeout(300)
@@ -130,6 +131,11 @@ def main():
                 forbidden = FORBIDDEN.findall(text)
                 if forbidden:
                     failures.append(name + ": wording the Store edition must not show " + str(forbidden))
+                # 1.0.30: the free 3-day trial shows its days left in the side panel, and Help / Settings explain it.
+                if page.query_selector("#st-allowance [data-trial='active']") is None:
+                    failures.append(name + ": the trial days left are not shown")
+                if route in ("help", "settings") and page.query_selector("[data-trial='help'], [data-trial='about']") is None:
+                    failures.append(name + ": the free trial is not explained")
                 if route in SUPPORT_ON:
                     selector = SUPPORT_ON[route]
                     if page.query_selector(selector) is None:
@@ -167,6 +173,26 @@ def main():
                     page.screenshot(path=os.path.join(OUT, name + ".png"))
                 print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
                 page.close()
+        # After the trial: the free daily allowance is back and Settings says the trial ended.
+        for lang in ("ar", "en"):
+            page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page.add_init_script("window.__lang = %s; window.__trialEnded = true;" % json.dumps(lang) + MOCK)
+            page.goto(base + "#settings")
+            page.wait_for_selector(".st-page", timeout=10000)
+            page.wait_for_timeout(300)
+            name = "%s-trial-ended" % lang
+            allowance = page.inner_text("#st-allowance")
+            if "25" not in allowance or page.query_selector("#st-allowance [data-trial='active']") is not None:
+                failures.append(name + ": the free daily allowance is not shown after the trial: " + allowance)
+            text = page.inner_text("#st-content")
+            if ("انتهت التجربة المجانية" if lang == "ar" else "trial has ended") not in text:
+                failures.append(name + ": Settings does not say the trial ended")
+            if BANNED.findall(text):
+                failures.append(name + ": banned wording")
+            if SHOTS:
+                page.screenshot(path=os.path.join(OUT, name + ".png"))
+            print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
+            page.close()
         browser.close()
     server.shutdown()
     with open(os.path.join(OUT, "store-check.txt"), "w", encoding="utf-8") as f:

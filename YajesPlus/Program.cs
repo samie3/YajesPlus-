@@ -94,7 +94,19 @@ internal static class Program
 		{
 			StartupRunKey.Ensure();
 		}
-		licenseTask = Task.Run(() => LicenseControl.CheckLicenseFile());
+		licenseTask = Task.Run(() =>
+		{
+			// 1.0.30: the device's free 3-day trial is read (or started) first, so the splash knows it as soon as the
+			// licence answer is there. Local only (files, registry, machine id); nothing is sent anywhere.
+			try
+			{
+				TrialClock.Load();
+			}
+			catch (Exception)
+			{
+			}
+			return LicenseControl.CheckLicenseFile();
+		});
 		// The activation and workspace windows reuse this environment instead of creating their own later.
 		WebUiAssets.Prewarm();
 		if (!Edition.Store)

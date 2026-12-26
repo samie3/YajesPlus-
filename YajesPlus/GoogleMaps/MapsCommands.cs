@@ -60,6 +60,11 @@ internal static class MapsCommandLine
 	{
 		try
 		{
+			if (TrialClock.Active)
+			{
+				// 1.0.30: the free 3-day trial has every feature (the app starts this helper during the trial too).
+				return true;
+			}
 			Task<Dictionary<object, object>> check = Task.Run(() => LicenseControl.CheckLicenseFile());
 			return check.Wait(TimeSpan.FromSeconds(20)) && LicenseGate.IsValid(check.Result);
 		}

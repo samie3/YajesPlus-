@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.0.30: the free 3-day trial on every device (YajesPlus/TrialLogic.cs): day 0, day 2.9, day 3+ (full app needs a
+       key, Store edition falls back to the free daily allowance), a key entered, edited / copied / clock-back records,
+       plus source checks that the app, the Store edition and the pages use it. No app, no network.
+       Run: dotnet run -c Release (from this folder). Runs in CI ("Free trial tests"). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../YajesPlus/TrialLogic.cs" Link="src/TrialLogic.cs" />
+    <Compile Include="../../../YajesPlus/Store/StoreLogic.cs" Link="src/StoreLogic.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

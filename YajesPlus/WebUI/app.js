@@ -471,6 +471,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     state.webviewVersion = next.webview || state.versions.webview || "";
     state.dataFolder = next.dataFolder || "";
     state.license = next.license || "";
+    state.trial = next.trial && typeof next.trial === "object" ? next.trial : null;
     const previousConnection = state.connection;
     state.connection = typeof next.connection === "string" ? next.connection : (next.connected ? "connected" : "disconnected");
     state.connected = state.connection === "connected";
@@ -651,6 +652,32 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     });
   }
 
+  // 1.0.30: every device gets a free 3-day trial with every feature; the top bar says how long is left (or that it
+  // ended) and opens the activation screen. Hidden once a key is active.
+  function trialLeftText(trial) {
+    const d = Math.max(0, trial.daysLeft | 0), h = Math.max(0, trial.hoursLeft | 0);
+    const ar = state.language === "ar";
+    if (d <= 1 && h > 0 && h < 24) {
+      if (ar) return h === 1 ? "ساعة واحدة" : h === 2 ? "ساعتان" : h <= 10 ? h + " ساعات" : h + " ساعة";
+      return h === 1 ? "1 hour" : h + " hours";
+    }
+    if (ar) return d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + " أيام";
+    return d === 1 ? "1 day" : d + " days";
+  }
+  function renderTrialChip() {
+    const chip = document.getElementById("trial-chip");
+    if (!chip) return;
+    const trial = state.trial;
+    if (!trial || trial.activated) { chip.hidden = true; return; }
+    const text = trial.active ? t("trial.chip", { left: trialLeftText(trial) }) : t("trial.chipEnded");
+    const tip = (trial.active ? t("trial.tip", { days: trial.days || 3 }) : t("trial.tipEnded")) + " · " + t("trial.enterKey");
+    setHtml(chip, icon("clock") + "<span>" + esc(text) + "</span>");
+    setAttr(chip, "data-tip", tip);
+    setAttr(chip, "aria-label", text + " · " + t("trial.enterKey"));
+    setAttr(chip, "data-trial", trial.active ? "active" : "ended");
+    chip.hidden = false;
+  }
+
   function renderChrome() {
     const conn = connectionCopy();
     const key = connectionKey();
@@ -682,6 +709,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     }
     const versionLabel = document.getElementById("version-label");
     if (versionLabel) setText(versionLabel, "v" + state.version);
+    renderTrialChip();
     const favoritesGroup = document.getElementById("nav-favorites");
     const favoritesHost = document.getElementById("nav-favorites-items");
     if (favoritesGroup && favoritesHost) {
@@ -5191,6 +5219,7 @@ ${parts.editor}${parts.side}
       case "x21-sb-run": runSandbox(); break;
       case "x21-ai-open": openAiSettings(); break;
       case "x21-update-now": checkForUpdates(false, true); break;
+      case "license-activate": bridge.send("license.activate", {}, 600000).catch(() => {}); break;
       case "toggle-sidebar":
         if (window.innerWidth > 1000) {
           prefs.sidebarCollapsed = !prefs.sidebarCollapsed;

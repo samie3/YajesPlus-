@@ -489,3 +489,12 @@ body.activate {
     font-size: 15px;
   }
 }
+
+/* 1.0.30: free 3-day trial line on the activation screen (activate.js renderTrial). */
+.act-trial { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid #f0c36b; background: #fff7e6; color: #6b4100; font-size: 13px; line-height: 1.5; }
+.act-trial[hidden] { display: none; }
+.act-trial p { margin: 0; }
+.act-trial[data-trial="ended"] { border-color: #f1a7a7; background: #fff1f1; color: #8a1c1c; }
+.act-trial .act-trial-continue { margin-top: 8px; }
+body.dark .act-trial { border-color: #8a6a2a; background: #3a2c10; color: #ffd98f; }
+body.dark .act-trial[data-trial="ended"] { border-color: #8a3a3a; background: #3a1616; color: #ffc2c2; }

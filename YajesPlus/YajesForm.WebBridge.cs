@@ -71,6 +71,22 @@ public partial class YajesForm
 		StartAutoConnect();
 	}
 
+	/// <summary>1.0.30: the activation screen opened from the workspace (trial chip); the state is pushed again after
+	/// it closes so the chip shows "Activated" or the days left.</summary>
+	private void ShowLicenseActivation()
+	{
+		try
+		{
+			using ActivateOnline activation = new ActivateOnline();
+			activation.ShowDialog(this);
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("License.Activation", ex);
+		}
+		PushWebState();
+	}
+
 	private void PushWebState()
 	{
 		if (webShell == null || !webShell.IsReady)
@@ -316,6 +332,9 @@ public partial class YajesForm
 		case "open-folder":
 			OpenWebDataFolder();
 			return new WebCommandResult { Data = new { ok = true } };
+		case "license.activate":
+			// 1.0.30: "Enter activation key" from the trial chip: the same activation screen as at start.
+			return new WebCommandResult { Data = new { ok = true }, After = ShowLicenseActivation };
 		case "window-minimize":
 			return new WebCommandResult
 			{
@@ -459,6 +478,8 @@ public partial class YajesForm
 			webview = webShell != null ? webShell.RuntimeVersion : "",
 			dataFolder = dataFolder,
 			license = "",
+			// 1.0.30: the device's free 3-day trial (days left, or ended) for the top bar chip.
+			trial = TrialClock.ForWeb(),
 			connection = webConnection,
 			connected = webConnection == "connected",
 			counts = new

@@ -151,6 +151,7 @@ internal static class Program
 				case "setlang": return SetLanguage(args[1]);
 				case "forms": return FormsRun.Run(args[1], args[2]);
 				case "gate": return GateRun.Run(args[1]);
+				case "trial": return TrialRun.Run(args[1]);
 				case "walive": return WaLiveRun.Run(args[1]);
 				case "freeze": return FreezeRun.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 20000);
 			}
@@ -257,6 +258,9 @@ internal static class GateRun
 		{
 			try { program.GetMethods(Any).First(x => x.Name == m && x.GetParameters().Length == 0).Invoke(null, null); } catch (Exception ex) { note(m + ": " + (ex.InnerException ?? ex).Message); }
 		}
+		// 1.0.30: the free 3-day trial would open the workspace; "trial" (run first by ui-evidence.ps1) already ended it on
+		// this runner, and it is ended here again so this check always tests the state after the trial.
+		try { app.GetType("YajesPlus.TrialClock").GetMethod("EndForTests", Any).Invoke(null, null); } catch (Exception ex) { note("trial: " + (ex.InnerException ?? ex).Message); }
 		bool activeBefore = (bool)app.GetType("YajesPlus.LicenseSession").GetProperty("IsActive", Any).GetValue(null);
 		var main = new YajesPlus.YajesForm(new string[0]);
 		bool shown = false, activationSeen = false, mainVisibleDuringActivation = false, workspaceLoaded = false;
@@ -316,6 +320,51 @@ internal static class GateRun
 		File.WriteAllText(Path.Combine(outDir, "gate.json"), json);
 		Console.WriteLine("gate: " + json);
 		return passed ? 0 : 5;
+	}
+}
+
+/// <summary>
+/// 1.0.30: the free 3-day trial on the CI runner. A device that has not ended its trial may open the workspace without a
+/// key (days left 1 to 3, the record saved in the licence folder and in HKCU); after the trial ends (EndForTests, which
+/// only takes trial time away) it may not, and the activation screen is what opens. Writes trial.json.
+/// </summary>
+internal static class TrialRun
+{
+	private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+	public static int Run(string outDir)
+	{
+		Directory.CreateDirectory(outDir);
+		Assembly app = typeof(YajesPlus.YajesForm).Assembly;
+		Type clock = app.GetType("YajesPlus.TrialClock");
+		Type session = app.GetType("YajesPlus.LicenseSession");
+		Func<object> status = () => clock.GetProperty("Current", Any).GetValue(null);
+		Func<object, string, object> prop = (o, name) => o.GetType().GetProperty(name, Any) != null ? o.GetType().GetProperty(name, Any).GetValue(o) : o.GetType().GetField(name, Any).GetValue(o);
+		clock.GetMethod("Load", Any).Invoke(null, null);
+		object before = status();
+		bool activeBefore = (bool)prop(before, "Active");
+		int daysBefore = (int)prop(before, "DaysLeft");
+		string stateBefore = prop(before, "State").ToString();
+		bool openBefore = (bool)session.GetProperty("CanOpenWorkspace", Any).GetValue(null);
+		string licenseFolder = (string)typeof(LicenseConstants).GetField("licenseFolderPath", Any).GetValue(null);
+		bool fileSaved = File.Exists(Path.Combine(licenseFolder, "trial.dat"));
+		bool registrySaved;
+		using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Yajes\Device"))
+		{
+			registrySaved = key != null && key.GetValue("t") is string;
+		}
+		clock.GetMethod("EndForTests", Any).Invoke(null, null);
+		object after = status();
+		bool activeAfter = (bool)prop(after, "Active");
+		string stateAfter = prop(after, "State").ToString();
+		bool openAfter = (bool)session.GetProperty("CanOpenWorkspace", Any).GetValue(null);
+		bool passed = activeBefore && daysBefore >= 1 && daysBefore <= 3 && openBefore && fileSaved && registrySaved && !activeAfter && !openAfter;
+		string json = "{\"passed\":" + (passed ? "true" : "false") + ",\"stateBefore\":" + Json.Str(stateBefore) + ",\"daysLeftBefore\":" + daysBefore
+			+ ",\"workspaceAllowedDuringTrial\":" + (openBefore ? "true" : "false") + ",\"savedInFile\":" + (fileSaved ? "true" : "false") + ",\"savedInRegistry\":" + (registrySaved ? "true" : "false")
+			+ ",\"stateAfter\":" + Json.Str(stateAfter) + ",\"workspaceAllowedAfterTrial\":" + (openAfter ? "true" : "false") + "}";
+		File.WriteAllText(Path.Combine(outDir, "trial.json"), json);
+		Console.WriteLine("trial: " + json);
+		return passed ? 0 : 6;
 	}
 }
 

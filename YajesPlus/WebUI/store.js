@@ -30,6 +30,9 @@
     "allow.free": { ar: "النسخة المجانية: {used} من {limit} رسالة اليوم", en: "Free mode: {used} of {limit} messages today" },
     "allow.unlocked": { ar: "مفعّل بمفتاح: بدون حد يومي", en: "Activated with a key: no daily limit" },
     "allow.unlock": { ar: "إدخال مفتاح التفعيل", en: "Enter activation key" },
+    "trial.active": { ar: "تجربة مجانية: متبقٍ {left} على هذا الجهاز، بدون حد يومي", en: "Free trial: {left} left on this device, no daily cap" },
+    "trial.ended": { ar: "انتهت التجربة المجانية ({days} أيام). النسخة المجانية: {limit} رسالة في اليوم، ومفتاح التفعيل يزيل الحد.", en: "Your free {days}-day trial has ended. Free mode: {limit} messages a day; an activation key removes the limit." },
+    "trial.about": { ar: "كل جهاز يحصل تلقائيًا على تجربة مجانية لمدة {days} أيام بكل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعدها: {limit} رسالة مجانية في اليوم، أو مفتاح تفعيل لإزالة الحد اليومي. السعر الحالي للمفتاح يظهر في صفحة الشراء على yaajes.com.", en: "Every device gets a free {days}-day trial automatically, with every feature and no daily cap, with no key and no sign-up. After it: {limit} free messages a day, or an activation key for no daily cap. The current key price is shown on the purchase page on yaajes.com." },
     "home.title": { ar: "أهلًا بك", en: "Welcome" },
     "home.intro": { ar: "أرسل رسائل مخصّصة لعملائك الذين وافقوا على تواصلك، من جهازك.", en: "Send personalised messages to your own customers who agreed to hear from you, from your PC." },
     "home.contacts": { ar: "جهات الاتصال", en: "Contacts" },
@@ -226,6 +229,18 @@
   }
   function phone(value) { return `<bdi class="ltr" dir="ltr">+${esc(value)}</bdi>`; }
   function num(value) { return `<bdi dir="ltr">${esc(value)}</bdi>`; }
+  // 1.0.30: the free 3-day trial of this device (state.trial from TrialClock.ForWeb): "2 days" / "يومان", the last day in hours.
+  function trialLeft(trial) {
+    const d = Math.max(0, trial.daysLeft | 0), h = Math.max(0, trial.hoursLeft | 0);
+    if (d <= 1 && h > 0 && h < 24) {
+      if (lang === "ar") return h === 1 ? "ساعة واحدة" : h === 2 ? "ساعتان" : h <= 10 ? h + " ساعات" : h + " ساعة";
+      return h === 1 ? "1 hour" : h + " hours";
+    }
+    if (lang === "ar") return d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + " أيام";
+    return d === 1 ? "1 day" : d + " days";
+  }
+  function trialActive() { return !!(state && !state.unlocked && state.trial && state.trial.active); }
+  function trialEnded() { return !!(state && !state.unlocked && state.trial && !state.trial.active); }
 
   // ----- bridge -----------------------------------------------------------------------------------------------------
   const bridge = {
@@ -345,6 +360,7 @@
     const allowance = document.getElementById("st-allowance");
     if (state) {
       if (state.unlocked) allowance.innerHTML = `<div>${esc(t("allow.unlocked"))}</div>`;
+      else if (trialActive()) allowance.innerHTML = `<div class="st-trial" data-trial="active">${esc(t("trial.active", { left: trialLeft(state.trial) }))}</div><button type="button" class="btn small" data-do="unlock">${esc(t("allow.unlock"))}</button>`;
       else {
         const pct = Math.min(100, Math.round(100 * state.usedToday / Math.max(1, state.freeLimit)));
         allowance.innerHTML = `<div>${esc(t("allow.free", { used: state.usedToday, limit: state.freeLimit }))}</div><div class="bar"><i style="width:${pct}%"></i></div><button type="button" class="btn small" data-do="unlock">${esc(t("allow.unlock"))}</button>`;
@@ -401,6 +417,7 @@
       <div class="card"><h2>${esc(t("help.steps"))}</h2><ol class="steps"><li>${esc(t("home.how1"))}</li><li>${esc(t("home.how2"))}</li><li>${esc(t("home.how3"))}</li></ol></div>
       <div class="card"><p>${esc(t("help.consent"))}</p><p class="muted small">${esc(t("help.data"))}</p></div>
       ${supportCard("st-help-support")}
+      <div class="card" data-trial="help"><p>${esc(t("trial.about", { days: (state.trial && state.trial.days) || 3, limit: state.freeLimit }))}</p>${trialActive() ? `<p class="muted small">${esc(t("trial.active", { left: trialLeft(state.trial) }))}</p>` : trialEnded() ? `<p class="muted small">${esc(t("trial.ended", { days: state.trial.days, limit: state.freeLimit }))}</p>` : ""}</div>
       <p class="muted small">${esc(t("home.disclaimer"))}</p>`;
   }
 
@@ -628,7 +645,8 @@
         <div class="row"><button type="button" class="btn primary" data-do="cloud-save">${esc(t("settings.connect"))}</button>${c.configured || c.hasToken ? `<button type="button" class="btn danger" data-do="cloud-clear">${esc(t("settings.disconnect"))}</button>` : ""}</div>
       </div>
       <div class="card stack"><h2>${esc(t("settings.activation"))}</h2>
-        <p>${esc(state.unlocked ? t("allow.unlocked") : t("settings.freeText", { limit: state.freeLimit }))}</p>
+        <p>${esc(state.unlocked ? t("allow.unlocked") : trialActive() ? t("trial.active", { left: trialLeft(state.trial) }) : trialEnded() ? t("trial.ended", { days: state.trial.days, limit: state.freeLimit }) : t("settings.freeText", { limit: state.freeLimit }))}</p>
+        ${state.unlocked ? "" : `<p class="muted small" data-trial="about">${esc(t("trial.about", { days: (state.trial && state.trial.days) || 3, limit: state.freeLimit }))}</p>`}
         ${state.unlocked ? "" : `<div class="row"><button type="button" class="btn" data-do="unlock">${esc(t("allow.unlock"))}</button></div>`}
       </div>
       <div class="card stack"><h2>${esc(t("settings.about"))}</h2>
