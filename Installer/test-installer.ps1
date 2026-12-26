@@ -332,6 +332,8 @@ function Seed-LegacyData {
 }
 
 # A campaign in the sending queue (what a crash in the middle of a campaign leaves): one recipient sent, one pending.
+# Columns are named: since 1.0.30 the free trial opens the workspace on the runner, which adds the 1.0.23 columns
+# (campaigns.paused, items.account) to the queue before this script runs again.
 $queueScript = @'
 import sqlite3, sys
 db, state = sys.argv[1], sys.argv[2]
@@ -345,9 +347,9 @@ if state == "read":
     print("%s %d %d" % row if row else "none 0 0")
 else:
     now = "2026-12-23T10:00:00.000"
-    c.execute("INSERT OR REPLACE INTO campaigns VALUES ('installer-test-seed', 'contacts', 'Installer test', ?, '{}', 2, ?, ?)", (state, now, now))
-    c.execute("INSERT OR REPLACE INTO items VALUES ('installer-test-seed', 0, '966500000001', 'A', 'sent', 1, 'Success', 'Hi', ?, ?)", (now, now))
-    c.execute("INSERT OR REPLACE INTO items VALUES ('installer-test-seed', 1, '966500000002', 'B', 'pending', 0, '', '', ?, NULL)", (now,))
+    c.execute("INSERT OR REPLACE INTO campaigns (id, kind, name, state, model, total, created_at, updated_at) VALUES ('installer-test-seed', 'contacts', 'Installer test', ?, '{}', 2, ?, ?)", (state, now, now))
+    c.execute("INSERT OR REPLACE INTO items (campaign_id, idx, target, name, state, attempts, reason, texts, updated_at, sent_at) VALUES ('installer-test-seed', 0, '966500000001', 'A', 'sent', 1, 'Success', 'Hi', ?, ?)", (now, now))
+    c.execute("INSERT OR REPLACE INTO items (campaign_id, idx, target, name, state, attempts, reason, texts, updated_at, sent_at) VALUES ('installer-test-seed', 1, '966500000002', 'B', 'pending', 0, '', '', ?, NULL)", (now,))
     c.commit()
 c.close()
 '@
