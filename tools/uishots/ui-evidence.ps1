@@ -83,6 +83,15 @@ Copy-Item $UiShots $copy -Force
 Copy-Item (Join-Path $installDir 'YajesPlus.exe.config') (Join-Path $copy 'UiShots.exe.config') -Force
 $UiShots = Join-Path $copy 'UiShots.exe'
 
+# 1.0.30: free 3-day trial. While it runs the workspace opens without a key; then the trial is ended on this runner so
+# the activation screen timings, screenshots and the gate below measure the state after the trial, as before.
+$tr = Start-Process $UiShots -ArgumentList @('trial', "`"$OutDir`"") -WorkingDirectory $copy -PassThru -Wait -RedirectStandardOutput (Join-Path $OutDir "trial.out.txt") -RedirectStandardError (Join-Path $OutDir "trial.err.txt")
+$trialJson = Join-Path $OutDir 'trial.json'
+$trial = if (Test-Path $trialJson) { Get-Content $trialJson -Raw | ConvertFrom-Json } else { $null }
+Write-Host "Free trial: $(if ($trial) { Get-Content $trialJson -Raw } else { 'no result: ' + (Get-Content (Join-Path $OutDir 'trial.out.txt') -Raw -ErrorAction SilentlyContinue) })"
+if (-not $trial -or -not $trial.passed) { [void]$failures.Add("free trial check failed: $(if ($trial) { Get-Content $trialJson -Raw } else { 'no trial.json' })") }
+if ($env:GITHUB_STEP_SUMMARY -and $trial) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n### Free 3-day trial`n`nbefore: ``$($trial.stateBefore)``, $($trial.daysLeftBefore) days left, workspace allowed: $($trial.workspaceAllowedDuringTrial); after ending it: ``$($trial.stateAfter)``, workspace allowed: $($trial.workspaceAllowedAfterTrial)`n" -Encoding UTF8 }
+
 # Fresh data: no settings yet, the default (English) interface.
 & $UiShots setlang English | Out-Host
 $cold = Run-Real 'real-1-en-first-start'

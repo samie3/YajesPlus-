@@ -13,6 +13,11 @@
     if (content) content.focus();
   });
   YAJES.i18n.add("en", {
+    "trial.chip": "Free trial: {left} left",
+    "trial.chipEnded": "Free trial ended",
+    "trial.tip": "Every device gets a free {days}-day trial with every feature, no key and no sign-up",
+    "trial.tipEnded": "The free trial on this device has ended. An activation key keeps every feature on",
+    "trial.enterKey": "Enter activation key",
     "pk.search": "Search…",
     "pk.selectAll": "Select all",
     "pk.clear": "Clear",
@@ -35,6 +40,11 @@
     "ux26.skip": "Skip to content"
   });
   YAJES.i18n.add("ar", {
+    "trial.chip": "تجربة مجانية: متبقٍ {left}",
+    "trial.chipEnded": "انتهت التجربة المجانية",
+    "trial.tip": "كل جهاز يحصل على تجربة مجانية لمدة {days} أيام بكل المزايا، بلا مفتاح ولا تسجيل",
+    "trial.tipEnded": "انتهت التجربة المجانية على هذا الجهاز. مفتاح التفعيل يُبقي كل المزايا متاحة",
+    "trial.enterKey": "إدخال مفتاح التفعيل",
     "pk.search": "ابحث…",
     "pk.selectAll": "تحديد الكل",
     "pk.clear": "مسح التحديد",

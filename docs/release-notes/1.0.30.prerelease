@@ -1,0 +1,1 @@
+Marker: 1.0.30 (1.0.29 + the free 3-day trial on every device; version bumped because Partner Center already holds a 1.0.29.0 package) is published as a pre-release (not latest) if it is tagged, until the HANDOFF "1.0.28" real-PC check and the 1.0.30 trial check pass on the owner's PC. v1.0.20 stays releases/latest. See docs/HANDOFF.md.

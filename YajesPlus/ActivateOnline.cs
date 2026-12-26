@@ -423,7 +423,7 @@ public class ActivateOnline : Form
 					HideSplash();
 					StartupStatus.Mark("activation-ready");
 				}
-				Reply(id, new { language, version = Application.ProductVersion, links = AppLinks.ForWeb() });
+				Reply(id, new { language, version = Application.ProductVersion, links = AppLinks.ForWeb(), trial = TrialForWeb(), store = Edition.Store, freeLimit = YajesPlus.StoreApp.StoreLogic.FreeDailyMessages });
 				break;
 			case "activate":
 				await ActivateAsync(id, (payload.Value<string>("key") ?? "").Trim());
@@ -509,6 +509,20 @@ public class ActivateOnline : Form
 			return;
 		}
 		Reply(id, new { ok = false, code = ErrorCode(LicenseControl.LastError) });
+	}
+
+	/// <summary>1.0.30: the device's free 3-day trial for the activation screen (days left, or ended).</summary>
+	private static object TrialForWeb()
+	{
+		try
+		{
+			return TrialClock.ForWeb();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("ActivateOnline.Trial", ex);
+			return null;
+		}
 	}
 
 	private static string ErrorCode(string error)

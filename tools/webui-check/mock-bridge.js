@@ -23,7 +23,7 @@
   var bigN = Number(window.__MOCK_CONTACTS || 2000);
   var all = contacts(bigN);
   var state = {
-    language: lang, version: "1.0.22", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", connection: "connected", connected: true,
+    language: lang, version: "1.0.22", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", trial: { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false }, connection: "connected", connected: true,
     counts: { contacts: all.length, groups: 34 }, contacts: all.slice(0, 2000),
     groups: Array.from({ length: 34 }, function (_, i) { return { name: "مجموعة العملاء " + (i + 1), id: "1203" + i + "@g.us", canSend: i % 3 ? true : (i % 2 ? false : null) }; }),
     recentChats: Array.from({ length: 12 }, function (_, i) { return { name: AR[i % 8], phone: "96655" + (1000000 + i), isGroup: i % 5 === 0 }; }),

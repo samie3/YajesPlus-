@@ -27,7 +27,11 @@
       errServerDown: "The license server is not responding. Try again in a moment or contact support.",
       errRejected: "The license server rejected this connection. Contact support.",
       errServerError: "The license server returned an error. Please try again later.",
-      errBridge: "The activation service is unavailable. Restart Yajes Plus and try again."
+      errBridge: "The activation service is unavailable. Restart Yajes Plus and try again.",
+      trialActive: "Free trial on this device: {left} left, with every feature. No key is needed until it ends.",
+      trialContinue: "Continue the free trial",
+      trialEnded: "Your free {days}-day trial on this device has ended. Enter an activation key to keep using Yajes Plus.",
+      trialEndedStore: "Your free {days}-day trial on this device has ended. Free mode continues with {limit} messages a day; an activation key removes the daily limit."
     },
     ar: {
       appName: "ياجس بلس",
@@ -50,7 +54,11 @@
       errServerDown: "خادم الترخيص لا يستجيب. حاول بعد قليل أو تواصل مع الدعم.",
       errRejected: "رفض خادم الترخيص هذا الاتصال. تواصل مع الدعم.",
       errServerError: "أعاد خادم الترخيص خطأ. حاول لاحقًا.",
-      errBridge: "خدمة التفعيل غير متاحة. أعد تشغيل ياجس بلس وحاول مجددًا."
+      errBridge: "خدمة التفعيل غير متاحة. أعد تشغيل ياجس بلس وحاول مجددًا.",
+      trialActive: "تجربة مجانية على هذا الجهاز: متبقٍ {left} بكل المزايا. لا يلزم مفتاح حتى تنتهي.",
+      trialContinue: "متابعة التجربة المجانية",
+      trialEnded: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. أدخل مفتاح التفعيل لمتابعة استخدام ياجس بلس.",
+      trialEndedStore: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. تستمر النسخة المجانية بـ {limit} رسالة في اليوم، ومفتاح التفعيل يزيل الحد اليومي."
     }
   };
 
@@ -113,7 +121,41 @@
   const titlebar = document.getElementById("act-titlebar");
   const inputs = [];
 
-  const t = (key) => (I18N[language] && I18N[language][key]) || I18N.en[key] || key;
+  const t = (key, vars) => {
+    let text = (I18N[language] && I18N[language][key]) || I18N.en[key] || key;
+    if (vars) Object.keys(vars).forEach((name) => { text = text.split("{" + name + "}").join(String(vars[name])); });
+    return text;
+  };
+  // 1.0.30: the device's free 3-day trial, from the "ready" reply (TrialClock.ForWeb).
+  let trialInfo = null;
+  let storeEdition = false;
+  let freeLimit = 25;
+  function trialLeft(trial) {
+    const d = Math.max(0, trial.daysLeft | 0), h = Math.max(0, trial.hoursLeft | 0);
+    if (d <= 1 && h > 0 && h < 24) {
+      if (language === "ar") return h === 1 ? "ساعة واحدة" : h === 2 ? "ساعتان" : h <= 10 ? h + " ساعات" : h + " ساعة";
+      return h === 1 ? "1 hour" : h + " hours";
+    }
+    if (language === "ar") return d === 1 ? "يوم واحد" : d === 2 ? "يومان" : d + " أيام";
+    return d === 1 ? "1 day" : d + " days";
+  }
+  function renderTrial() {
+    const box = document.getElementById("act-trial");
+    const text = document.getElementById("act-trial-text");
+    const button = document.getElementById("act-trial-continue");
+    if (!box || !text || !button) return;
+    if (!trialInfo || trialInfo.activated) { box.hidden = true; return; }
+    box.hidden = false;
+    box.setAttribute("data-trial", trialInfo.active ? "active" : "ended");
+    if (trialInfo.active) {
+      text.textContent = t("trialActive", { left: trialLeft(trialInfo) });
+      button.textContent = t("trialContinue");
+      button.hidden = false;
+    } else {
+      text.textContent = t(storeEdition ? "trialEndedStore" : "trialEnded", { days: trialInfo.days || 3, limit: freeLimit });
+      button.hidden = true;
+    }
+  }
   const normalize = (value) => (value || "").replace(/[^a-z0-9]/gi, "");
   const keyValue = () => {
     const parts = [];
@@ -195,6 +237,7 @@
     if (!busy) {
       submitLabel.textContent = t("submit");
     }
+    renderTrial();
     if (persist) {
       bridge.send("set-language", { language }, 8000).catch(() => {});
     }
@@ -264,6 +307,11 @@
 
   form.addEventListener("submit", submitKey);
 
+  // During the trial the workspace opens without a key: closing this screen continues the trial.
+  document.getElementById("act-trial-continue").addEventListener("click", () => {
+    bridge.send("window-close", {}, 3000).catch(() => {});
+  });
+
   document.querySelectorAll(".lang-button").forEach((button) => {
     button.addEventListener("click", () => applyLanguage(button.dataset.lang, true));
   });
@@ -303,6 +351,10 @@
   } else {
     bridge.send("ready", {}, 8000).then((data) => {
       if (data && data.links) links = data.links;
+      if (data && data.trial && typeof data.trial === "object") trialInfo = data.trial;
+      storeEdition = !!(data && data.store);
+      if (data && data.freeLimit) freeLimit = data.freeLimit;
+      renderTrial();
       if (data && data.language && data.language !== language) applyLanguage(data.language, false);
     }).catch(() => {});
   }

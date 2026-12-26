@@ -178,9 +178,23 @@ public class FrmSplash : Form
 		{
 			StartupTrace.Mark("Data folder preparation error: " + ex.Message);
 		}
-		if (valid || Edition.Store)
+		bool trial = false;
+		if (!valid && !Edition.Store)
 		{
-			// Store edition: without a key the app opens in free mode (daily allowance); a key is entered in Settings.
+			try
+			{
+				trial = TrialClock.Active;
+			}
+			catch (Exception ex)
+			{
+				StartupTrace.Mark("Trial check error: " + ex.Message);
+			}
+		}
+		if (valid || Edition.Store || trial)
+		{
+			// Store edition: without a key the app opens in free mode (daily allowance, no cap during the 3-day trial);
+			// a key is entered in Settings. Full app (1.0.30): the workspace opens without a key while the device's
+			// free 3-day trial runs; afterwards the activation screen below asks for a key, as before.
 			Close();
 			return;
 		}

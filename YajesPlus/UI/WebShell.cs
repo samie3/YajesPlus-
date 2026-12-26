@@ -186,6 +186,14 @@ public sealed class WebShell : UserControl
 			string userData = AppPaths.WebView2Folder(startupAttempts > 0 ? "WebView2-recovery" : "WebView2");
 			Directory.CreateDirectory(userData);
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", userData);
+			if (StartupStatus.SimulateHang && startupAttempts == 0)
+			{
+				// Installer tests only (YAJES_SIMULATE_STARTUP_HANG=1): since 1.0.30 the free trial opens the workspace
+				// on the test runner, so the workspace loading screen proves the timeout message too (ActivateOnline does
+				// the same). Try again (attempt 2) loads normally.
+				SetStage("simulated hang (installer test)");
+				return;
+			}
 			SetStage("creating the WebView2 environment (" + userData + ")");
 			// No environment options here on purpose: this user data folder is shared with the activation window and with
 			// tool WebViews created from WEBVIEW2_USER_DATA_FOLDER, and WebView2 refuses a second environment on the same

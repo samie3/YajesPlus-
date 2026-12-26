@@ -60,7 +60,13 @@ public partial class YajesForm
 		return storeData ?? (storeData = new StoreData(Config.GetSysFolderPath()));
 	}
 
-	private static bool StoreUnlocked => LicenseSession.IsActive;
+	/// <summary>An activation key was accepted this run.</summary>
+	private static bool StoreKeyActive => LicenseSession.IsActive;
+
+	/// <summary>No daily cap: a key, or the device's free 3-day trial (1.0.30, <see cref="TrialClock"/>) is still running.
+	/// After the trial the free daily allowance applies again unless a key is entered. Every other safety rule
+	/// (consent, opt-out, one chat at a time, the user presses Send) applies in all three cases.</summary>
+	private static bool StoreUnlocked => StoreKeyActive || TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active);
 
 	// ----- start, background --------------------------------------------------------------------------------------
 
@@ -222,7 +228,9 @@ public partial class YajesForm
 			version,
 			language = Strings.IsRTL() ? "ar" : "en",
 			packaged = PackageIdentity.IsPackaged,
-			unlocked = StoreUnlocked,
+			unlocked = StoreKeyActive,
+			noDailyCap = StoreUnlocked,
+			trial = TrialClock.ForWeb(),
 			freeLimit = StoreLogic.FreeDailyMessages,
 			usedToday = used,
 			remaining = remaining == int.MaxValue ? -1 : remaining,
