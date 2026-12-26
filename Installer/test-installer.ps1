@@ -462,7 +462,9 @@ if ($previousMsi) {
     Check 'Upgrade: the app and the vendor code now use the new folder (datafolder.txt)' ((Get-DataRoot) -ieq $newData) (Get-DataRoot)
     $different = @($seedFiles | Where-Object { (File-Hash (Join-Path $newData $_)) -ne $seedHashes[$_] })
     Check 'Upgrade: WhatsApp session files and settings copied byte for byte' ($different.Count -eq 0) (($different) -join ', ')
-    $oldFiles = @(Get-ChildItem $legacyData -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*\Cache\*' })
+    # Browser cache folders DataMigration skips on purpose (Chromium rebuilds them). Since 1.0.30 the free trial opens the
+    # workspace on the runner before the copy, so WebView2 profiles in the old folder also hold Code Cache / Crashpad.
+    $oldFiles = @(Get-ChildItem $legacyData -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(Cache|Code Cache|GPUCache|GrShaderCache|ShaderCache|Dawn[^\\]*Cache|GraphiteDawnCache|Crashpad)\\' })
     $notCopied = @($oldFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $newData $_.FullName.Substring($legacyData.Length + 1))) })
     Check 'Upgrade: every file of the old folder is in the new one (except browser caches)' ($notCopied.Count -eq 0) ("{0} files, missing: {1}" -f $oldFiles.Count, (($notCopied | Select-Object -First 5 | ForEach-Object { $_.FullName }) -join ', '))
     Check 'Upgrade: browser cache not copied' (-not (Test-Path -LiteralPath (Join-Path $newData $seedCache)))
