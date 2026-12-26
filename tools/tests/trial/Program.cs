@@ -127,7 +127,7 @@ internal static class Program
 		Check("Store edition: the state says key vs trial", store.Contains("unlocked = StoreKeyActive") && store.Contains("trial = TrialClock.ForWeb()"));
 		string clock = Read("YajesPlus/TrialClock.cs");
 		Check("the trial makes no network call", !Regex.IsMatch(clock, @"WebRequest|HttpClient|WebClient|GetMyIP|CheckLicense"));
-		Check("the trial is kept in two places (licence folder and HKCU)", clock.Contains("licenseFolderPath") && clock.Contains("Registry.CurrentUser") && clock.Contains("GetHWID"));
+		Check("the trial is kept in two places (licence folder and HKCU)", clock.Contains("licenseFolderPath") && clock.Contains("Registry.CurrentUser") && clock.Contains("MachineGuid"));
 		Check("the test helper can only end the trial", clock.Contains("internal static void EndForTests") && !Regex.IsMatch(clock, @"Reset|Extend", RegexOptions.IgnoreCase));
 		string maps = Read("YajesPlus/GoogleMaps/MapsCommands.cs");
 		Check("full app: the Maps helper works during the trial", maps.Contains("TrialClock.Active"));

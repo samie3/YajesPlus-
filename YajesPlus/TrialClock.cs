@@ -8,8 +8,8 @@ namespace YajesPlus;
 /// <summary>
 /// The 3-day free trial of this device (rules: <see cref="TrialLogic"/>). Read once per run (on the splash screen's
 /// background task, before the splash decides what opens), then answered from memory with the current time, so a trial
-/// that ends while the app is open ends on time. No network: the device id is the local machine id the licence check
-/// already uses (<see cref="LicenseControl.GetHWID"/>, two local WMI queries).
+/// that ends while the app is open ends on time. No network: the device id is a hash of the local Windows machine id
+/// (see <see cref="DeviceId"/>).
 ///
 /// The record is kept in two places, and the earliest valid start of the two wins, so deleting one never restarts the
 /// trial (the missing copy is written again):
@@ -137,11 +137,25 @@ public static class TrialClock
 		return a > b ? a : b;
 	}
 
+	/// <summary>
+	/// The device id the record is signed with: a one-way hash of the Windows machine id (MachineGuid, a registry read,
+	/// 64-bit view). Not the licence check's hardware id (<see cref="LicenseControl.GetHWID"/>): its two WMI queries take
+	/// about a second, which CI measured as a slower activation screen; the machine id is just as local and stable.
+	/// </summary>
 	private static string DeviceId()
 	{
 		try
 		{
-			return LicenseControl.GetHWID() ?? "";
+			using RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+			using RegistryKey crypto = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+			string guid = crypto?.GetValue("MachineGuid") as string;
+			if (string.IsNullOrWhiteSpace(guid))
+			{
+				return "";
+			}
+			using System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create();
+			byte[] hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes("yajes-device|" + guid.Trim().ToLowerInvariant()));
+			return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
 		}
 		catch (Exception)
 		{

@@ -16,7 +16,7 @@ namespace YajesPlus;
 /// back to the free mode of <c>StoreLogic.FreeDailyMessages</c> a day unless a key is entered.
 ///
 /// The record: "v1|start|lastSeen|signature", start and lastSeen as UTC ticks, the signature an HMAC-SHA256 over the
-/// three fields and the device id (the same machine id the licence check sends, <c>LicenseControl.GetHWID</c>). A record
+/// three fields and the device id (a hash of the Windows machine id, <c>TrialClock.DeviceId</c>). A record
 /// copied from another PC, edited by hand or with a bad signature does not give a new trial: it counts as an ended one.
 /// The clock set back by more than a day (before the start, or before the last time the app saw the clock) also ends it.
 /// </summary>
