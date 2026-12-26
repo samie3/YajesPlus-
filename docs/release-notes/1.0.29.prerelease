@@ -1,0 +1,1 @@
+Marker: 1.0.29 (1.0.28 + the Store edition "Website & support" link; version bumped because Partner Center already holds a 1.0.28.0 package) is published as a pre-release (not latest) if it is tagged, until the HANDOFF "1.0.28" real-PC check passes on the owner's PC. v1.0.20 stays releases/latest. See docs/HANDOFF.md.
