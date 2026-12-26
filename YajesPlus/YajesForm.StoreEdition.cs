@@ -252,6 +252,7 @@ public partial class YajesForm
 			history = file.History.AsEnumerable().Reverse().Take(10).Select(StoreSessionSummary).ToList(),
 			reminders = file.Reminders.Where(r => r.Status != "done" && r.Status != "dismissed").OrderBy(r => r.At, StringComparer.Ordinal).Select(StoreReminderForWeb).ToList(),
 			links = AppLinks.ForWeb(),
+			support = new { site = StoreLogic.SupportSite, email = StoreLogic.SupportEmail },
 			privacyAr = "https://plus.yaajes.com/privacy/",
 			privacyEn = "https://plus.yaajes.com/en/privacy/"
 		};
@@ -889,7 +890,7 @@ public partial class YajesForm
 		{
 			Utils.LogError("Store.Open", ex);
 			throw new InvalidOperationException(inApp
-				? StoreText("WhatsApp did not open. Install WhatsApp for Windows, or choose \"WhatsApp Web in the browser\" in Settings.", "لم يُفتح واتساب. ثبّت واتساب لويندوز، أو اختر \"واتساب ويب في المتصفح\" من الإعدادات.")
+				? StoreText("WhatsApp did not open. Install WhatsApp for Windows, or choose \"WhatsApp in the browser\" in Settings.", "لم يُفتح واتساب. ثبّت واتساب لويندوز، أو اختر \"واتساب في المتصفح\" من الإعدادات.")
 				: StoreText("The browser did not open.", "لم يُفتح المتصفح."));
 		}
 		if (!item.Counted)
@@ -1344,25 +1345,24 @@ public partial class YajesForm
 		StorePost("refresh");
 	}
 
-	private static readonly string[] StoreLinkHosts =
-	{
-		"yaajes.com", "plus.yaajes.com", "developers.facebook.com", "business.facebook.com", "www.facebook.com", "www.whatsapp.com",
-		"faq.whatsapp.com", "business.whatsapp.com", "apps.microsoft.com"
-	};
-
+	/// <summary>Opens a link from the Store page in the default browser (or the mail app for the support address):
+	/// the rules are <see cref="StoreLogic.ExternalLink"/> (https on our own and Meta's / Microsoft's help hosts only).</summary>
 	private WebCommandResult StoreOpenLink(JObject payload)
 	{
-		string url = payload.Value<string>("url") ?? "";
-		if (url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) && url.IndexOf(AppLinks.SupportEmail, StringComparison.OrdinalIgnoreCase) > 0)
-		{
-			Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-			return new WebCommandResult { Data = new { ok = true } };
-		}
-		if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri) || uri.Scheme != Uri.UriSchemeHttps || !StoreLinkHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase))
+		string target = StoreLogic.ExternalLink(payload.Value<string>("url"));
+		if (target.Length == 0)
 		{
 			throw new InvalidOperationException(StoreText("That link cannot be opened.", "لا يمكن فتح هذا الرابط."));
 		}
-		Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+		try
+		{
+			Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+		}
+		catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
+		{
+			Utils.LogError("Store.OpenLink", ex);
+			throw new InvalidOperationException(StoreText("The link did not open. Visit " + StoreLogic.SupportSite + " in your browser.", "لم يُفتح الرابط. افتح " + StoreLogic.SupportSite + " في متصفحك."));
+		}
 		return new WebCommandResult { Data = new { ok = true } };
 	}
 }

@@ -24,6 +24,7 @@ The full app's MSIX (`YajesPlus-<version>.msixupload`, artifact `yajes-plus-msix
 | Start with Windows, tray | yes | no sign-in entry |
 | Data folder | `%LocalAppData%\YajesPlus` | package-private `%LocalAppData%\Packages\<family name>\LocalState\YajesPlus` (removed with the app); manifest has **no** `unvirtualizedResources` |
 | Interface | full workspace (`index.html`) | Store page (`store.html`), Arabic first, right to left, English switch |
+| Website & support (الموقع والدعم) | links in the full workspace as before | small button on Home, a card on the **Help** page and in **Settings** › About: "Open the website" opens <https://plus.yaajes.com/> in the default browser, "Email us" opens a mail to help@yaajes.com (`store.open-link`, rules in `StoreLogic.ExternalLink`). Neutral wording only: no QR, WhatsApp Web, "unofficial", Google Maps or "full version / more features outside the Store" anywhere in the Store edition (checked by `tools/tests/store-edition` and `store-check.py`) |
 
 How it is enforced, so a reviewer cannot reach anything that is out:
 - **Bridge gate** (`YajesForm.ExecuteWebCommand`): in the Store edition only `store.*` commands and a short allow list (`StoreAllowedCommands` in `YajesForm.StoreEdition.cs`: language, window buttons, numbers parse/file, templates, block list, contact edit/export, `updates.check`) run; everything else is refused before it starts.

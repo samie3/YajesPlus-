@@ -232,6 +232,68 @@ internal static class Program
 			Check("Store manifest declares only internetClient and runFullTrust", Regex.Matches(manifest, "Capability Name=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).OrderBy(x => x).SequenceEqual(new[] { "internetClient", "runFullTrust" }));
 		}
 
+		// ---- "Website & support" link (Home, Help, Settings › About) -----------------------------------------------
+		{
+			Check("support site is https://plus.yaajes.com/", StoreLogic.SupportSite == "https://plus.yaajes.com/", StoreLogic.SupportSite);
+			Check("support site passes the link rules unchanged", StoreLogic.ExternalLink(StoreLogic.SupportSite) == "https://plus.yaajes.com/", StoreLogic.ExternalLink(StoreLogic.SupportSite));
+			Check("the site without a slash opens the same page", StoreLogic.ExternalLink("https://plus.yaajes.com") == "https://plus.yaajes.com/", StoreLogic.ExternalLink("https://plus.yaajes.com"));
+			Check("privacy page on the site opens", StoreLogic.ExternalLink("https://plus.yaajes.com/en/privacy/") == "https://plus.yaajes.com/en/privacy/");
+			Check("http is refused", StoreLogic.ExternalLink("http://plus.yaajes.com/") == "");
+			Check("another host is refused", StoreLogic.ExternalLink("https://plus.yaajes.com.evil.example/") == "" && StoreLogic.ExternalLink("https://example.com/") == "");
+			Check("a host hidden behind user info is refused", StoreLogic.ExternalLink("https://plus.yaajes.com@evil.example/") == "");
+			Check("a non-default port is refused", StoreLogic.ExternalLink("https://plus.yaajes.com:8443/") == "");
+			Check("file, javascript and program links are refused", StoreLogic.ExternalLink("file:///C:/Windows/System32/cmd.exe") == "" && StoreLogic.ExternalLink("javascript:alert(1)") == "" && StoreLogic.ExternalLink("ms-settings:") == "");
+			Check("empty link is refused", StoreLogic.ExternalLink(null) == "" && StoreLogic.ExternalLink("  ") == "");
+			Check("support mail is the documented address (help@yaajes.com)", StoreLogic.SupportEmail == "help@yaajes.com");
+			Check("mail to the support address opens", StoreLogic.ExternalLink("mailto:help@yaajes.com") == "mailto:help@yaajes.com", StoreLogic.ExternalLink("mailto:help@yaajes.com"));
+			Check("mail with a subject opens", StoreLogic.ExternalLink("mailto:help@yaajes.com?subject=Yajes%20Plus") == "mailto:help@yaajes.com?subject=Yajes%20Plus");
+			Check("mail to another address is refused", StoreLogic.ExternalLink("mailto:someone@example.com") == "" && StoreLogic.ExternalLink("mailto:x@example.com?cc=help@yaajes.com") == "");
+			Check("mail with an extra recipient is refused", StoreLogic.ExternalLink("mailto:help@yaajes.com?bcc=x@example.com") == "" && StoreLogic.ExternalLink("mailto:help@yaajes.com?to=x@example.com") == "");
+
+			string root = Root();
+			string Read(string relative) => File.ReadAllText(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+			string storeJs = Read("YajesPlus/WebUI/store.js");
+			string storeCs = Read("YajesPlus/YajesForm.StoreEdition.cs");
+			Check("Store page knows the support site", storeJs.Contains("const SUPPORT_SITE = \"https://plus.yaajes.com/\";") && storeJs.Contains("const SUPPORT_EMAIL = \"help@yaajes.com\";"));
+			Check("Website & support asks the app to open the support site", Regex.IsMatch(storeJs, @"""open-site""\(\)\s*\{\s*return bridge\.send\(""store\.open-link"", \{ url: supportSite\(\) \}\);"));
+			Check("Email us asks the app to open the support mail", Regex.IsMatch(storeJs, @"contact\(\)\s*\{\s*return bridge\.send\(""store\.open-link"", \{ url: ""mailto:"" \+ supportEmail\(\) \}\);"));
+			Check("Website & support is named the same in Arabic and English", storeJs.Contains("\"support.title\": { ar: \"الموقع والدعم\", en: \"Website & support\" }"));
+			Check("Website & support button on Home", Regex.IsMatch(storeJs, @"function homePage\(\)[\s\S]{0,1200}data-do=""open-site"" id=""st-home-support"""));
+			Check("Website & support card on the Help page", storeJs.Contains("help: helpPage") && Regex.IsMatch(storeJs, @"function helpPage\(\)[\s\S]{0,700}supportCard\(""st-help-support""\)") && storeJs.Contains("\"help\", \"settings\"]"));
+			Check("Website & support card in Settings next to About", Regex.IsMatch(storeJs, @"settings\.about[\s\S]{0,1500}supportCard\(""st-settings-support""\)"));
+			Check("support card has Open the website and Email us", Regex.IsMatch(storeJs, @"function supportCard\(id\)[\s\S]{0,800}data-do=""open-site""[\s\S]{0,300}data-do=""contact"""));
+			Check("the app gives the page the support site and mail", storeCs.Contains("support = new { site = StoreLogic.SupportSite, email = StoreLogic.SupportEmail }"));
+			Check("store.open-link goes through the link rules", Regex.IsMatch(Body(storeCs, "private WebCommandResult StoreOpenLink(JObject payload)"), @"string target = StoreLogic\.ExternalLink\(payload\.Value<string>\(""url""\)\);\s*if \(target\.Length == 0\)\s*\{\s*throw"));
+			Check("store.open-link is a Store command", storeCs.Contains("case \"store.open-link\":"));
+
+			// Nothing the Store edition shows or ships as text talks about QR codes, WhatsApp Web, unofficial clients,
+			// Google Maps (scraping) or getting more / full features outside the Store (Microsoft Store policy).
+			Regex forbiddenWords = new Regex(@"\bQR\b|WhatsApp\s*Web|واتساب\s*ويب|unofficial|غير\s*رسمي|Google\s*Maps|\bMaps\b|خرائط|scrap|full\s*version|النسخة\s*الكاملة|more\s*features|ميزات\s*أكثر", RegexOptions.IgnoreCase);
+			var shipped = new List<KeyValuePair<string, string>>
+			{
+				new KeyValuePair<string, string>("store.js", storeJs),
+				new KeyValuePair<string, string>("store.html", Read("YajesPlus/WebUI/store.html")),
+				new KeyValuePair<string, string>("store.css", Read("YajesPlus/WebUI/store.css")),
+				new KeyValuePair<string, string>("Strings-store en-US", Read("Installer/msix/Strings-store/en-US/Resources.resw")),
+				new KeyValuePair<string, string>("Strings-store ar-SA", Read("Installer/msix/Strings-store/ar-SA/Resources.resw")),
+				new KeyValuePair<string, string>("Package.store.appxmanifest", Read("Installer/msix/Package.store.appxmanifest")),
+				new KeyValuePair<string, string>("docs/store/LISTING.md", Read("docs/store/LISTING.md"))
+			};
+			// Texts the app itself shows in the Store edition: string literals (not comments) of its own C# files.
+			foreach (string file in new[] { "YajesPlus/YajesForm.StoreEdition.cs", "YajesPlus/Store/StoreLogic.cs", "YajesPlus/Store/StoreData.cs" })
+			{
+				string code = string.Join("\n", Read(file).Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+				string literals = string.Join("\n", Regex.Matches(code, "\"(?:[^\"\\\\\\n]|\\\\.)*\"").Cast<Match>().Select(m => m.Value));
+				shipped.Add(new KeyValuePair<string, string>(file + " (strings)", literals));
+			}
+			foreach (KeyValuePair<string, string> item in shipped)
+			{
+				List<string> found = forbiddenWords.Matches(item.Value).Cast<Match>().Select(m => m.Value).Distinct().ToList();
+				Check("no QR / WhatsApp Web / unofficial / Maps / full-version wording in " + item.Key, found.Count == 0, string.Join(", ", found));
+			}
+			Check("reviewer notes mention the Website & support link", Read("docs/store/REVIEWER-NOTES.md").Contains("Website & support") && Read("docs/store/REVIEWER-NOTES.md").Contains("https://plus.yaajes.com/"));
+		}
+
 		Report.Insert(0, "### Store edition tests\n\n" + passed + " passed, " + failures.Count + " failed\n\n");
 		string reportPath = Environment.GetEnvironmentVariable("STORE_EDITION_TEST_REPORT");
 		if (!string.IsNullOrEmpty(reportPath))

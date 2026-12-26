@@ -2,7 +2,9 @@
 
 Every screen is opened in both languages at 1280x720: no page errors, no console errors, no raw i18n keys on screen,
 Arabic is right to left, nothing scrolls sideways, the Store page never asks the app for a command outside the Store
-edition's allow list (YajesForm.StoreEdition.cs StoreAllows) and never mentions bulk / spam / unlimited.
+edition's allow list (YajesForm.StoreEdition.cs StoreAllows) and never mentions bulk / spam / unlimited, QR codes,
+WhatsApp Web, "unofficial", Google Maps or a "full version". "Website & support" on Home, Help and Settings asks the
+app to open https://plus.yaajes.com/ (store.open-link) and "Email us" the support address.
 Usage: python tools/webui-check/store-check.py [out-dir] [--shots]
 """
 import json
@@ -30,7 +32,9 @@ MOCK = r"""
 (() => {
   const listeners = [];
   const sent = [];
+  const payloads = [];
   window.__sent = sent;
+  window.__payloads = payloads;
   const state = {
     edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, freeLimit: 25, usedToday: 3, remaining: 22,
     settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "", defaultOptOutAr: "لإيقاف هذه الرسائل أرسل: إيقاف", defaultOptOutEn: "Reply STOP to stop these messages." },
@@ -43,6 +47,7 @@ MOCK = r"""
     history: [{ id: "h", mode: "cloud", title: "تذكير المواعيد", status: "finished", created: "2026-12-20T10:00:00Z", total: 40, sent: 38, failed: 2, skipped: 0, optedOut: 0 }],
     reminders: [{ id: "r1", title: "عرض العيد", at: "2026-12-30T10:00", autoStart: false, status: "waiting", mode: "assisted" }],
     links: { site: "https://yaajes.com", help: "mailto:help@yaajes.com", helpEmail: "help@yaajes.com", termsAr: "https://plus.yaajes.com/terms/", termsEn: "https://plus.yaajes.com/en/terms/" },
+    support: { site: "https://plus.yaajes.com/", email: "help@yaajes.com" },
     privacyAr: "https://plus.yaajes.com/privacy/", privacyEn: "https://plus.yaajes.com/en/privacy/"
   };
   const answers = {
@@ -62,6 +67,7 @@ MOCK = r"""
     addEventListener(type, fn) { if (type === "message") listeners.push(fn); },
     postMessage(message) {
       sent.push(message.type);
+      payloads.push({ type: message.type, payload: message.payload || {} });
       const make = answers[message.type];
       setTimeout(() => {
         const data = make ? make(message.payload) : { ok: true };
@@ -72,9 +78,16 @@ MOCK = r"""
 })();
 """
 
-ROUTES = ["home", "send", "run", "contacts", "optout", "history", "settings"]
-RAW_KEY = re.compile(r"\b(?:nav|home|send|run|contacts|optout|history|settings|allow|common|mode|app)\.[a-zA-Z][\w.-]*\b")
+ROUTES = ["home", "send", "run", "contacts", "optout", "history", "help", "settings"]
+RAW_KEY = re.compile(r"\b(?:nav|home|send|run|contacts|optout|history|settings|allow|common|mode|app|support|help)\.[a-zA-Z][\w.-]*\b")
 BANNED = re.compile(r"\b(bulk|spam|unlimited)\b|جماعي|سبام|غير محدود", re.I)
+# Microsoft Store policy: nothing on a Store screen about QR codes, WhatsApp Web, unofficial clients, Google Maps or
+# getting more features outside the Store.
+FORBIDDEN = re.compile(r"\bQR\b|WhatsApp\s*Web|واتساب\s*ويب|unofficial|غير\s*رسمي|Google\s*Maps|\bMaps\b|خرائط|scrap|full\s*version|النسخة\s*الكاملة|more\s*features", re.I)
+SUPPORT_SITE = "https://plus.yaajes.com/"
+SUPPORT_EMAIL = "help@yaajes.com"
+# Where the "Website & support" entry must be on each screen.
+SUPPORT_ON = {"home": "#st-home-support", "help": "#st-help-support [data-do='open-site']", "settings": "#st-settings-support [data-do='open-site']"}
 
 
 def serve():
@@ -114,6 +127,29 @@ def main():
                 banned = BANNED.findall(text)
                 if banned:
                     failures.append(name + ": banned wording " + str(banned))
+                forbidden = FORBIDDEN.findall(text)
+                if forbidden:
+                    failures.append(name + ": wording the Store edition must not show " + str(forbidden))
+                if route in SUPPORT_ON:
+                    selector = SUPPORT_ON[route]
+                    if page.query_selector(selector) is None:
+                        failures.append(name + ": no Website & support entry (" + selector + ")")
+                    else:
+                        page.click(selector)
+                        page.wait_for_timeout(150)
+                        opened = [p["payload"].get("url") for p in page.evaluate("window.__payloads") if p["type"] == "store.open-link"]
+                        if opened[-1:] != [SUPPORT_SITE]:
+                            failures.append(name + ": Website & support asked to open " + str(opened) + " instead of " + SUPPORT_SITE)
+                    contact = page.query_selector("[data-do='contact']")
+                    if route != "home":
+                        if contact is None:
+                            failures.append(name + ": no Email us entry")
+                        else:
+                            contact.click()
+                            page.wait_for_timeout(150)
+                            opened = [p["payload"].get("url") for p in page.evaluate("window.__payloads") if p["type"] == "store.open-link"]
+                            if opened[-1:] != ["mailto:" + SUPPORT_EMAIL]:
+                                failures.append(name + ": Email us asked to open " + str(opened))
                 direction = page.evaluate("document.documentElement.dir")
                 if (lang == "ar") != (direction == "rtl"):
                     failures.append(name + ": dir=" + direction)
