@@ -75,6 +75,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .btn.danger { color: var(--danger); }
 .btn.small { padding: 5px 10px; font-size: 12px; }
 .btn[disabled] { opacity: .5; cursor: default; }
+.btn svg { width: 15px; height: 15px; flex: none; }
 .note { border-radius: var(--r-sm); padding: 10px 12px; font-size: 13px; background: var(--soft); border: 1px solid var(--line); }
 .note.warn { background: var(--warn-soft); border-color: #fedf89; color: var(--warn); }
 .note.ok { background: var(--ok-soft); border-color: #abefc6; color: var(--ok); }

@@ -1,7 +1,9 @@
 // Yajes Plus, Microsoft Store edition workspace (store.html; C# side YajesForm.StoreEdition.cs).
-// Arabic first (right to left), English as the second language. Messages go out two ways, both without automating
-// WhatsApp Web: "assisted send" (the app opens a WhatsApp click-to-chat link with the text typed in, the user presses
-// Send) and the official WhatsApp Business Cloud API with the user's own Meta credentials.
+// Arabic first (right to left), English as the second language. Messages go out two ways, and the app never sends,
+// clicks or types anything in WhatsApp by itself: "assisted send" (the app opens a WhatsApp click-to-chat link with the
+// text typed in, the user presses Send) and the official WhatsApp Business Cloud API with the user's own Meta credentials.
+// "Website & support" (Home, Help, Settings › About) opens plus.yaajes.com through store.open-link; keep its wording
+// neutral (Microsoft Store policy): it is a help page, never a place to get other features.
 (function () {
   "use strict";
 
@@ -14,6 +16,7 @@
     "nav.contacts": { ar: "جهات الاتصال والموافقة", en: "Contacts & consent" },
     "nav.optout": { ar: "قائمة إلغاء الاشتراك", en: "Opt-out list" },
     "nav.history": { ar: "السجل والتذكيرات", en: "History & reminders" },
+    "nav.help": { ar: "المساعدة", en: "Help" },
     "nav.settings": { ar: "الإعدادات", en: "Settings" },
     "common.loading": { ar: "جارٍ التحميل…", en: "Loading…" },
     "common.save": { ar: "حفظ", en: "Save" },
@@ -98,7 +101,7 @@
     "run.pending": { ar: "بانتظار", en: "Waiting" },
     "run.opened": { ar: "فُتحت", en: "Opened" },
     "run.open": { ar: "افتح في واتساب", en: "Open in WhatsApp" },
-    "run.openWeb": { ar: "افتح في واتساب ويب", en: "Open in WhatsApp Web" },
+    "run.openWeb": { ar: "افتح في المتصفح", en: "Open in the browser" },
     "run.markSent": { ar: "تم الإرسال، التالي", en: "Sent, next" },
     "run.skip": { ar: "تخطَّ", en: "Skip" },
     "run.stopReq": { ar: "طلب إيقاف الرسائل", en: "Asked to stop messages" },
@@ -164,7 +167,7 @@
     "settings.defaultMode": { ar: "طريقة الإرسال الافتراضية", en: "Default way to send" },
     "settings.openIn": { ar: "افتح المحادثات في", en: "Open chats in" },
     "settings.openApp": { ar: "تطبيق واتساب لويندوز", en: "WhatsApp for Windows" },
-    "settings.openWeb": { ar: "واتساب ويب في المتصفح", en: "WhatsApp Web in the browser" },
+    "settings.openWeb": { ar: "واتساب في المتصفح", en: "WhatsApp in the browser" },
     "settings.optoutLine": { ar: "سطر إيقاف الرسائل", en: "Opt-out line" },
     "settings.optoutLineHint": { ar: "اتركه فارغًا لاستخدام السطر الافتراضي بلغة الرسالة.", en: "Leave empty to use the default line in the message's language." },
     "settings.cloud": { ar: "WhatsApp Business Cloud API (اختياري)", en: "WhatsApp Business Cloud API (optional)" },
@@ -185,11 +188,23 @@
     "settings.version": { ar: "الإصدار {v} · نسخة متجر Microsoft", en: "Version {v} · Microsoft Store edition" },
     "settings.privacy": { ar: "سياسة الخصوصية", en: "Privacy policy" },
     "settings.terms": { ar: "الشروط", en: "Terms" },
-    "settings.support": { ar: "الدعم", en: "Support" },
     "settings.data": { ar: "كل بياناتك محفوظة على هذا الجهاز فقط. ياجس بلس ليس له خادم ولا يجمع بياناتك.", en: "All your data stays on this PC. Yajes Plus has no server and does not collect your data." },
     "settings.language": { ar: "اللغة", en: "Language" },
-    "settings.updates": { ar: "التحديثات تصل من متجر Microsoft تلقائيًا.", en: "Updates come from the Microsoft Store automatically." }
+    "settings.updates": { ar: "التحديثات تصل من متجر Microsoft تلقائيًا.", en: "Updates come from the Microsoft Store automatically." },
+    "support.title": { ar: "الموقع والدعم", en: "Website & support" },
+    "support.intro": { ar: "أدلة الاستخدام والأسئلة الشائعة وطرق التواصل معنا على موقع ياجس بلس.", en: "Guides, frequently asked questions and ways to reach us on the Yajes Plus website." },
+    "support.site": { ar: "افتح الموقع", en: "Open the website" },
+    "support.contact": { ar: "راسلنا بالبريد", en: "Email us" },
+    "support.email": { ar: "البريد:", en: "Email:" },
+    "help.title": { ar: "المساعدة", en: "Help" },
+    "help.steps": { ar: "خطوات الإرسال", en: "Sending, step by step" },
+    "help.consent": { ar: "راسل فقط من وافق على تواصلك، وسجّل من أين جاءت موافقته. من يطلب الإيقاف يُضاف إلى قائمة إلغاء الاشتراك ولا يستلم شيئًا بعدها.", en: "Message only people who agreed to hear from you, and record where their agreement came from. Anyone who asks to stop goes on the opt-out list and gets nothing after that." },
+    "help.data": { ar: "بياناتك تبقى على هذا الجهاز. إن احتجت مساعدة فنحن هنا.", en: "Your data stays on this PC. If you need a hand, we are here." }
   };
+  const SUPPORT_SITE = "https://plus.yaajes.com/";
+  const SUPPORT_EMAIL = "help@yaajes.com";
+  function supportSite() { return (state && state.support && state.support.site) || SUPPORT_SITE; }
+  function supportEmail() { return (state && state.support && state.support.email) || SUPPORT_EMAIL; }
 
   let lang = (document.documentElement.lang || "ar") === "en" ? "en" : "ar";
   let state = null;
@@ -303,11 +318,13 @@
     contacts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
     optout: '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5"/><path d="M12 17.5h.01"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
   };
   function icon(name) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`; }
 
-  const ROUTES = ["home", "send", "run", "contacts", "optout", "history", "settings"];
+  const ROUTES = ["home", "send", "run", "contacts", "optout", "history", "help", "settings"];
 
   // ----- chrome -----------------------------------------------------------------------------------------------------
   function applyLanguage() {
@@ -340,7 +357,7 @@
     renderChrome();
     const content = document.getElementById("st-content");
     if (!state) { content.innerHTML = `<div class="st-boot"><div class="st-spin"></div></div>`; return; }
-    const pages = { home: homePage, send: sendPage, run: runPage, contacts: contactsPage, optout: optoutPage, history: historyPage, settings: settingsPage };
+    const pages = { home: homePage, send: sendPage, run: runPage, contacts: contactsPage, optout: optoutPage, history: historyPage, help: helpPage, settings: settingsPage };
     content.innerHTML = `<div class="st-page">${(pages[route] || homePage)()}</div>`;
     afterRender();
   }
@@ -358,7 +375,7 @@
     const due = (state.reminders || []).filter((r) => r.status === "due");
     return `
       <div class="card"><h2>${esc(t("home.title"))}</h2><p class="muted">${esc(t("home.intro"))}</p>
-        <div class="row"><button type="button" class="btn primary" data-route="send">${esc(t("home.start"))}</button><button type="button" class="btn" data-route="contacts">${esc(t("home.addContacts"))}</button></div></div>
+        <div class="row"><button type="button" class="btn primary" data-route="send">${esc(t("home.start"))}</button><button type="button" class="btn" data-route="contacts">${esc(t("home.addContacts"))}</button><span style="flex:1"></span><button type="button" class="btn small" data-do="open-site" id="st-home-support">${icon("globe")}${esc(t("support.title"))}</button></div></div>
       ${s ? `<div class="note ${s.status === "running" ? "ok" : "warn"} row"><strong>${esc(t("home.current"))}:</strong> ${esc(s.title || t("mode." + s.mode))} · ${esc(t("run.progress", { done: s.total - s.pending, total: s.total }))} <button type="button" class="btn small" data-route="run">${esc(t("home.continue"))}</button></div>` : ""}
       ${due.map((r) => `<div class="note warn row">${esc(t("home.due", { title: r.title || t("nav.send") }))} <button type="button" class="btn small" data-do="reminder-start" data-id="${esc(r.id)}">${esc(t("history.start"))}</button></div>`).join("")}
       <div class="st-grid">
@@ -368,6 +385,22 @@
         <div class="card stat"><b>${num(c.optedOut || 0)}</b><span>${esc(t("home.optedOut"))}</span></div>
       </div>
       <div class="card"><h2>${esc(t("home.how"))}</h2><ol class="steps"><li>${esc(t("home.how1"))}</li><li>${esc(t("home.how2"))}</li><li>${esc(t("home.how3"))}</li></ol></div>
+      <p class="muted small">${esc(t("home.disclaimer"))}</p>`;
+  }
+
+  // ----- help and support -------------------------------------------------------------------------------------------
+  function supportCard(id) {
+    return `<div class="card stack" id="${id}"><h2>${esc(t("support.title"))}</h2>
+        <p class="muted small">${esc(t("support.intro"))}</p>
+        <div class="row"><button type="button" class="btn primary" data-do="open-site">${icon("globe")}${esc(t("support.site"))}</button>
+          <button type="button" class="btn" data-do="contact">${esc(t("support.contact"))}</button>
+          <span class="muted small">${esc(t("support.email"))} ${num(supportEmail())}</span></div></div>`;
+  }
+  function helpPage() {
+    return `
+      <div class="card"><h2>${esc(t("help.steps"))}</h2><ol class="steps"><li>${esc(t("home.how1"))}</li><li>${esc(t("home.how2"))}</li><li>${esc(t("home.how3"))}</li></ol></div>
+      <div class="card"><p>${esc(t("help.consent"))}</p><p class="muted small">${esc(t("help.data"))}</p></div>
+      ${supportCard("st-help-support")}
       <p class="muted small">${esc(t("home.disclaimer"))}</p>`;
   }
 
@@ -602,8 +635,9 @@
         <p>${esc(t("settings.version", { v: state.version }))}</p>
         <p class="muted small">${esc(t("settings.data"))} ${esc(t("settings.updates"))}</p>
         <p class="muted small">${esc(t("home.disclaimer"))}</p>
-        <div class="row"><a href="${esc(lang === "ar" ? state.privacyAr : state.privacyEn)}" target="_blank" rel="noopener">${esc(t("settings.privacy"))}</a> · <a href="${esc(lang === "ar" ? links.termsAr : links.termsEn)}" target="_blank" rel="noopener">${esc(t("settings.terms"))}</a> · <a href="${esc(links.help || "mailto:help@yaajes.com")}">${esc(t("settings.support"))}</a></div>
-      </div>`;
+        <div class="row"><a href="${esc(lang === "ar" ? state.privacyAr : state.privacyEn)}" target="_blank" rel="noopener">${esc(t("settings.privacy"))}</a> · <a href="${esc(lang === "ar" ? links.termsAr : links.termsEn)}" target="_blank" rel="noopener">${esc(t("settings.terms"))}</a></div>
+      </div>
+      ${supportCard("st-settings-support")}`;
   }
 
   // ----- after render: bind inputs ----------------------------------------------------------------------------------
@@ -642,6 +676,8 @@
   }
   const ACTIONS = {
     unlock() { return bridge.send("store.unlock", {}); },
+    "open-site"() { return bridge.send("store.open-link", { url: supportSite() }); },
+    contact() { return bridge.send("store.open-link", { url: "mailto:" + supportEmail() }); },
     preview() {
       return bridge.send("store.preview", draftPayload()).then((data) => { draft.preview = data; render(); });
     },

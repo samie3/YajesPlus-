@@ -76,6 +76,44 @@ public static class StoreLogic
 
 	public const string OptOutLineEnglish = "Reply STOP to stop these messages.";
 
+	/// <summary>The "Website & support" entry of the Store page (Home, Help, Settings › About) opens this page.</summary>
+	public const string SupportSite = "https://plus.yaajes.com/";
+
+	/// <summary>Support address for the "Contact us" entry (same as AppLinks.SupportEmail).</summary>
+	public const string SupportEmail = "help@yaajes.com";
+
+	/// <summary>Hosts the Store page may open in the default browser (store.open-link).</summary>
+	public static readonly string[] ExternalLinkHosts =
+	{
+		"yaajes.com", "plus.yaajes.com", "developers.facebook.com", "business.facebook.com", "www.facebook.com", "www.whatsapp.com",
+		"faq.whatsapp.com", "business.whatsapp.com", "apps.microsoft.com"
+	};
+
+	/// <summary>
+	/// The address to hand to the shell for a link the Store page asks to open, or "" when it must not be opened:
+	/// https pages on <see cref="ExternalLinkHosts"/> only, and a mail link only to exactly <see cref="SupportEmail"/>
+	/// (no other recipient, no cc / bcc).
+	/// </summary>
+	public static string ExternalLink(string url)
+	{
+		url = (url ?? "").Trim();
+		if (url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+		{
+			string rest = url.Substring(7);
+			int query = rest.IndexOf('?');
+			string to = Uri.UnescapeDataString(query >= 0 ? rest.Substring(0, query) : rest).Trim();
+			string parameters = query >= 0 ? rest.Substring(query + 1) : "";
+			bool extraRecipient = parameters.Split('&').Any(part => part.StartsWith("to=", StringComparison.OrdinalIgnoreCase) || part.StartsWith("cc=", StringComparison.OrdinalIgnoreCase) || part.StartsWith("bcc=", StringComparison.OrdinalIgnoreCase));
+			return string.Equals(to, SupportEmail, StringComparison.OrdinalIgnoreCase) && !extraRecipient ? "mailto:" + SupportEmail + (parameters.Length > 0 ? "?" + parameters : "") : "";
+		}
+		if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length > 0 || !uri.IsDefaultPort
+			|| !ExternalLinkHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase))
+		{
+			return "";
+		}
+		return uri.AbsoluteUri;
+	}
+
 	/// <summary>Words a customer may answer with to stop messages (marked by hand in assisted send).</summary>
 	public static readonly string[] StopWords = { "stop", "unsubscribe", "إيقاف", "ايقاف", "الغاء", "إلغاء", "توقف" };
 
