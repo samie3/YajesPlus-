@@ -278,6 +278,7 @@ internal static class Program
 
 			// 1.0.31: the Store package carries no WhatsApp Web automation code at all (certification): no vendor
 			// WPPHelper.dll, no wa-js inside YajesPlus.exe, none of the full workspace's WhatsApp Web screens.
+			string csproj = Read("YajesPlus.csproj");
 			Check("WPPHelper.dll is referenced only outside the Store edition", Regex.IsMatch(csproj, @"<Reference Include=""WPPHelper"" Condition=""'\$\(StoreEdition\)' != 'true'"">"));
 			string stub = Read("YajesPlus/Store/WaWebUnavailable.g.cs");
 			Check("the Store edition's WPPHelper stand-in compiles only with STORE_EDITION", stub.Contains("#if STORE_EDITION") && stub.TrimEnd().EndsWith("#endif"));
