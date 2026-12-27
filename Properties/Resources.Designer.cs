@@ -584,7 +584,13 @@ public class Resources
 		}
 	}
 
-	public static string wppconnect => ResourceManager.GetString("wppconnect", resourceCulture);
+	// wa-js (WhatsApp Web page script) is its own resource, Properties/WaJs.resx, so the Microsoft Store edition can leave
+	// it out of YajesPlus.exe (YajesPlus.csproj, StoreEdition). The MSI build embeds it exactly as before.
+#if STORE_EDITION
+	public static string wppconnect => null;
+#else
+	public static string wppconnect => new ResourceManager("YajesPlus.Properties.WaJs", typeof(Resources).Assembly).GetString("wppconnect", resourceCulture);
+#endif
 
 	internal Resources()
 	{

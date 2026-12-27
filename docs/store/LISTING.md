@@ -22,7 +22,7 @@ Two ways to send:
 - Assisted: Yajes Plus opens each customer's chat in WhatsApp with your message ready, and you press Send yourself. Nothing is sent without you.
 - WhatsApp Business Cloud API: connect your own Meta business account to send official text and approved template messages.
 
-Free 3-day trial on every device: every feature and no daily cap, with no key and no sign-up. After the trial it stays free for up to 25 messages a day, and an activation key from yaajes.com removes the daily limit (the current key price is shown on the purchase page).
+Free 3-day trial on every device: every feature and no daily cap, with no key and no sign-up. After the 3 days an activation key from the developer is needed to keep sending; contact us through the website or help@yaajes.com to get one. Your contacts, templates and history stay available on your PC.
 
 Your contacts and settings stay on your PC; Yajes Plus has no server and does not collect your data.
 
@@ -35,7 +35,7 @@ Yajes Plus is an independent product and is not affiliated with, endorsed or spo
 - Personalised messages and saved templates
 - Assisted send through WhatsApp's own click-to-chat, or the official WhatsApp Business Cloud API
 - Scheduled reminders for your sends
-- Free 3-day trial on every device, then 25 free messages a day or an activation key for no daily cap
+- Free 3-day trial on every device with every feature; after it, an activation key from the developer is needed to keep sending
 - Arabic and English interface
 
 ## العربية
@@ -53,7 +53,7 @@ Yajes Plus is an independent product and is not affiliated with, endorsed or spo
 - بمساعدتك: يفتح ياجس بلس محادثة كل عميل في واتساب والرسالة جاهزة، وأنت تضغط إرسال بنفسك. لا يُرسل شيء بدونك.
 - WhatsApp Business Cloud API: اربط حساب أعمالك في Meta لإرسال رسائل نصية وقوالب معتمدة بشكل رسمي.
 
-تجربة مجانية لمدة 3 أيام على كل جهاز: كل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعد التجربة يبقى مجانيًا حتى 25 رسالة في اليوم، ومفتاح التفعيل من yaajes.com يزيل الحد اليومي (السعر الحالي للمفتاح يظهر في صفحة الشراء).
+تجربة مجانية لمدة 3 أيام على كل جهاز: كل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعد الأيام الثلاثة يلزم مفتاح تفعيل من المطوّر لمتابعة الإرسال؛ تواصل معنا عبر الموقع أو help@yaajes.com للحصول عليه. جهات اتصالك وقوالبك وسجلّك تبقى متاحة على جهازك.
 
 جهات اتصالك وإعداداتك تبقى على جهازك؛ ليس لياجس بلس خادم ولا يجمع بياناتك.
 
@@ -67,4 +67,4 @@ Yajes Plus is an independent product and is not affiliated with, endorsed or spo
 - إرسال بمساعدتك عبر رابط المحادثة الرسمي من واتساب، أو عبر WhatsApp Business Cloud API الرسمي
 - تذكيرات بالإرسالات المجدولة
 - واجهة عربية وإنجليزية
-- تجربة مجانية لمدة 3 أيام على كل جهاز، ثم 25 رسالة مجانية في اليوم أو مفتاح تفعيل لإزالة الحد اليومي
+- تجربة مجانية لمدة 3 أيام على كل جهاز بكل المزايا، وبعدها يلزم مفتاح تفعيل من المطوّر لمتابعة الإرسال

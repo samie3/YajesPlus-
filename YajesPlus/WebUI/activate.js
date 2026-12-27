@@ -31,7 +31,7 @@
       trialActive: "Free trial on this device: {left} left, with every feature. No key is needed until it ends.",
       trialContinue: "Continue the free trial",
       trialEnded: "Your free {days}-day trial on this device has ended. Enter an activation key to keep using Yajes Plus.",
-      trialEndedStore: "Your free {days}-day trial on this device has ended. Free mode continues with {limit} messages a day; an activation key removes the daily limit."
+      trialEndedStore: "Your free {days}-day trial on this device has ended. To keep sending, enter an activation key (buy one or contact us: plus.yaajes.com, help@yaajes.com). Your contacts and history stay available."
     },
     ar: {
       appName: "ياجس بلس",
@@ -58,7 +58,7 @@
       trialActive: "تجربة مجانية على هذا الجهاز: متبقٍ {left} بكل المزايا. لا يلزم مفتاح حتى تنتهي.",
       trialContinue: "متابعة التجربة المجانية",
       trialEnded: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. أدخل مفتاح التفعيل لمتابعة استخدام ياجس بلس.",
-      trialEndedStore: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. تستمر النسخة المجانية بـ {limit} رسالة في اليوم، ومفتاح التفعيل يزيل الحد اليومي."
+      trialEndedStore: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. لمتابعة الإرسال أدخل مفتاح تفعيل (اشترِ مفتاحًا أو تواصل معنا: plus.yaajes.com و help@yaajes.com). جهات اتصالك وسجلّك يبقيان متاحين."
     }
   };
 

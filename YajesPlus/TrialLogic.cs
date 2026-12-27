@@ -12,8 +12,8 @@ namespace YajesPlus;
 /// record and where it lives are <see cref="TrialClock"/>.
 ///
 /// Full app (MSI / ZIP): during the trial the workspace opens without a key; afterwards an activation key is needed, as
-/// before. Store edition: during the trial there is no daily cap (the other safety limits stay); afterwards it falls
-/// back to the free mode of <c>StoreLogic.FreeDailyMessages</c> a day unless a key is entered.
+/// before. Store edition: during the trial there is no daily cap (the other safety limits stay); afterwards sending is
+/// locked until an activation key is entered (owner, 27 Dec 2026: no free mode, <c>StoreLogic.FreeDailyMessages</c> is 0).
 ///
 /// The record: "v1|start|lastSeen|signature", start and lastSeen as UTC ticks, the signature an HMAC-SHA256 over the
 /// three fields and the device id (a hash of the Windows machine id, <c>TrialClock.DeviceId</c>). A record
@@ -187,7 +187,7 @@ public static class TrialLogic
 		return keyActive || storeEdition || trialActive;
 	}
 
-	/// <summary>Store edition: no daily cap with a key or during the trial; otherwise the free daily allowance.</summary>
+	/// <summary>Store edition: sending allowed (no daily cap) with a key or during the trial; otherwise sending is locked.</summary>
 	public static bool StoreNoDailyCap(bool keyActive, bool trialActive)
 	{
 		return keyActive || trialActive;

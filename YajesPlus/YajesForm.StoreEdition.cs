@@ -64,7 +64,8 @@ public partial class YajesForm
 	private static bool StoreKeyActive => LicenseSession.IsActive;
 
 	/// <summary>No daily cap: a key, or the device's free 3-day trial (1.0.30, <see cref="TrialClock"/>) is still running.
-	/// After the trial the free daily allowance applies again unless a key is entered. Every other safety rule
+	/// After the trial sending is locked until a key is entered (no free mode, owner 27 Dec 2026); contacts, templates,
+	/// history and backup stay available. Every other safety rule
 	/// (consent, opt-out, one chat at a time, the user presses Send) applies in all three cases.</summary>
 	private static bool StoreUnlocked => StoreKeyActive || TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active);
 
@@ -230,6 +231,8 @@ public partial class YajesForm
 			packaged = PackageIdentity.IsPackaged,
 			unlocked = StoreKeyActive,
 			noDailyCap = StoreUnlocked,
+			// The free trial ended and no key: sending is locked, the page shows "Your free trial has ended".
+			locked = !StoreUnlocked,
 			trial = TrialClock.ForWeb(),
 			freeLimit = StoreLogic.FreeDailyMessages,
 			usedToday = used,
@@ -1026,8 +1029,8 @@ public partial class YajesForm
 
 	private static string StoreFreeLimitText()
 	{
-		return StoreText("Today's free messages (" + StoreLogic.FreeDailyMessages + ") are used. Continue tomorrow, or enter an activation key in Settings to remove the limit.",
-			"استُخدمت رسائل اليوم المجانية (" + StoreLogic.FreeDailyMessages + "). تابع غدًا، أو أدخل مفتاح التفعيل من الإعدادات لإزالة الحد.");
+		return StoreText("Your free trial has ended. To keep using Yajes Plus, buy an activation key or contact us: " + StoreLogic.SupportSite + " or " + StoreLogic.SupportEmail + ". Then enter the key in Settings.",
+			"انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا: " + StoreLogic.SupportSite + " أو " + StoreLogic.SupportEmail + ". ثم أدخل المفتاح من الإعدادات.");
 	}
 
 	/// <summary>Cloud API send in the background (one message at a time, official API). Stops on a fatal error, on the

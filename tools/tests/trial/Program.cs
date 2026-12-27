@@ -77,25 +77,28 @@ internal static class Program
 		Check("day 0.9: 3 days left (2.1 rounded up)", TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(0.9)).DaysLeft == 3);
 		Check("day 1.5: 2 days left", TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(1.5)).DaysLeft == 2);
 
-		// ---- day 3 and later: fallback --------------------------------------------------------------------------
+		// ---- day 3 and later: the full app asks for a key; the Store edition locks sending (owner, 27 Dec 2026: no free mode)
 		foreach (double days in new[] { 3.0, 3.0001, 4, 30 })
 		{
 			TrialLogic.Status over = TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(days));
 			string at = "day " + days.ToString(System.Globalization.CultureInfo.InvariantCulture);
 			Check(at + ": trial ended", !over.Active && over.State == TrialLogic.State.Ended && over.DaysLeft == 0, over.State.ToString());
 			Check(at + ": full app asks for a key", !FullAppOpens(false, over));
-			Check(at + ": Store edition falls back to " + StoreLogic.FreeDailyMessages + " a day (7 used, 18 left)", StoreRemaining(false, over, 7) == StoreLogic.FreeDailyMessages - 7);
-			Check(at + ": Store edition stops at the free allowance", StoreRemaining(false, over, StoreLogic.FreeDailyMessages) == 0);
+			Check(at + ": Store edition sending is locked (nothing sent today yet)", StoreRemaining(false, over, 0) == 0);
+			Check(at + ": Store edition sending is locked (7 sent today)", StoreRemaining(false, over, 7) == 0);
+			Check(at + ": Store edition is locked, not a daily allowance", !TrialLogic.StoreNoDailyCap(false, over.Active));
 		}
 		TrialLogic.Status ended = TrialLogic.StatusAt(day0, day0, day0.AddDays(3).AddSeconds(1));
 		Check("a trial that ends while the app is open ends on time (StatusAt)", !ended.Active);
-		Check("the Store edition still opens after the trial (free mode)", TrialLogic.WorkspaceAllowed(false, true, false));
+		Check("the Store edition still opens after the trial (contacts, templates, history, backup stay; sending locked)", TrialLogic.WorkspaceAllowed(false, true, false));
+		Check("Store edition has no free mode after the trial", StoreLogic.FreeDailyMessages == 0);
 
 		// ---- key entered --------------------------------------------------------------------------------------------
 		Check("key entered during the trial: full app opens", FullAppOpens(true, mid));
 		Check("key entered after the trial: full app opens", FullAppOpens(true, ended));
 		Check("key entered after the trial: Store edition has no daily cap", StoreRemaining(true, ended, 999) == int.MaxValue);
 		Check("key entered on day 0: Store edition has no daily cap", StoreRemaining(true, fresh, 0) == int.MaxValue);
+		Check("key entered on day 30: Store edition sending unlocked", StoreRemaining(true, TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(30)), 0) == int.MaxValue);
 
 		// ---- tampering ------------------------------------------------------------------------------------------------
 		string edited = saved.Replace(day0.Ticks.ToString(), day0.AddDays(10).Ticks.ToString());
@@ -125,6 +128,8 @@ internal static class Program
 		string store = Read("YajesPlus/YajesForm.StoreEdition.cs");
 		Check("Store edition: no daily cap during the trial (StoreUnlocked)", store.Contains("TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active)"));
 		Check("Store edition: the state says key vs trial", store.Contains("unlocked = StoreKeyActive") && store.Contains("trial = TrialClock.ForWeb()"));
+		Check("Store edition: the state says sending is locked after the trial", store.Contains("locked = !StoreUnlocked"));
+		Check("Store edition: a send after the trial is refused with the trial-ended text and the contact info", Regex.IsMatch(store, @"Your free trial has ended\. To keep using Yajes Plus, buy an activation key or contact us: "" \+ StoreLogic\.SupportSite \+ "" or "" \+ StoreLogic\.SupportEmail") && store.Contains("انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا"));
 		string clock = Read("YajesPlus/TrialClock.cs");
 		Check("the trial makes no network call", !Regex.IsMatch(clock, @"WebRequest|HttpClient|WebClient|GetMyIP|CheckLicense"));
 		Check("the trial is kept in two places (licence folder and HKCU)", clock.Contains("licenseFolderPath") && clock.Contains("Registry.CurrentUser") && clock.Contains("MachineGuid"));

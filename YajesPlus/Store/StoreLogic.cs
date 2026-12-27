@@ -64,8 +64,10 @@ public sealed class CloudSendResult
 /// </summary>
 public static class StoreLogic
 {
-	/// <summary>Messages a day without an activation key (free mode; reviewers and new users).</summary>
-	public const int FreeDailyMessages = 25;
+	/// <summary>Messages a day without an activation key once the free 3-day trial has ended: none. Owner's decision
+	/// (27 Dec 2026): no free mode; after the trial sending is locked until an activation key is entered (contacts,
+	/// templates, history and backup stay available). During the trial there is no daily cap (TrialLogic.StoreNoDailyCap).</summary>
+	public const int FreeDailyMessages = 0;
 
 	/// <summary>Longest text WhatsApp accepts in one message.</summary>
 	public const int MaxMessageLength = 4096;
@@ -131,7 +133,7 @@ public static class StoreLogic
 		return string.Equals(savedDay, today, StringComparison.Ordinal) ? Math.Max(0, savedCount) : 0;
 	}
 
-	/// <summary>How many more messages may go out today; int.MaxValue when unlocked by a key.</summary>
+	/// <summary>How many more messages may go out today: int.MaxValue with a key or during the trial (unlocked), else 0.</summary>
 	public static int Remaining(bool unlocked, int usedToday)
 	{
 		return unlocked ? int.MaxValue : Math.Max(0, FreeDailyMessages - Math.Max(0, usedToday));

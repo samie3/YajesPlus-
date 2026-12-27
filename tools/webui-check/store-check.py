@@ -36,7 +36,7 @@ MOCK = r"""
   window.__sent = sent;
   window.__payloads = payloads;
   const state = {
-    edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, noDailyCap: !window.__trialEnded, freeLimit: 25, usedToday: 3, remaining: window.__trialEnded ? 22 : -1,
+    edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, noDailyCap: !window.__trialEnded, locked: !!window.__trialEnded, freeLimit: 0, usedToday: 3, remaining: window.__trialEnded ? 0 : -1,
     trial: window.__trialEnded ? { active: false, ended: true, days: 3, daysLeft: 0, hoursLeft: 0, activated: false } : { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false },
     settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "", defaultOptOutAr: "لإيقاف هذه الرسائل أرسل: إيقاف", defaultOptOutEn: "Reply STOP to stop these messages." },
     cloud: { configured: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", hasToken: false, verifiedName: "", displayNumber: "" },
@@ -173,26 +173,57 @@ def main():
                     page.screenshot(path=os.path.join(OUT, name + ".png"))
                 print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
                 page.close()
-        # After the trial: the free daily allowance is back and Settings says the trial ended.
+        # After the trial (owner, 27 Dec 2026: no free mode): sending is locked. The side panel says so, Home, New message
+        # and Current send show "Your free trial has ended" with the key field and the contact links (website + mail),
+        # nothing links to a shop, and contacts / templates / history stay available.
         for lang in ("ar", "en"):
-            page = browser.new_page(viewport={"width": 1280, "height": 720})
-            page.add_init_script("window.__lang = %s; window.__trialEnded = true;" % json.dumps(lang) + MOCK)
-            page.goto(base + "#settings")
-            page.wait_for_selector(".st-page", timeout=10000)
-            page.wait_for_timeout(300)
-            name = "%s-trial-ended" % lang
-            allowance = page.inner_text("#st-allowance")
-            if "25" not in allowance or page.query_selector("#st-allowance [data-trial='active']") is not None:
-                failures.append(name + ": the free daily allowance is not shown after the trial: " + allowance)
-            text = page.inner_text("#st-content")
-            if ("انتهت التجربة المجانية" if lang == "ar" else "trial has ended") not in text:
-                failures.append(name + ": Settings does not say the trial ended")
-            if BANNED.findall(text):
-                failures.append(name + ": banned wording")
-            if SHOTS:
-                page.screenshot(path=os.path.join(OUT, name + ".png"))
-            print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
-            page.close()
+            for route in ROUTES:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                errors = []
+                page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+                page.add_init_script("window.__lang = %s; window.__trialEnded = true;" % json.dumps(lang) + MOCK)
+                page.goto(base + "#" + route)
+                page.wait_for_selector(".st-page", timeout=10000)
+                page.wait_for_timeout(300)
+                name = "%s-trial-ended-%s" % (lang, route)
+                if errors:
+                    failures.append(name + ": " + "; ".join(errors))
+                if page.query_selector("#st-allowance [data-trial='ended']") is None or page.query_selector("#st-allowance [data-trial='active']") is not None:
+                    failures.append(name + ": the side panel does not say the trial ended: " + page.inner_text("#st-allowance"))
+                text = page.inner_text("#st-content")
+                if BANNED.findall(text) or FORBIDDEN.findall(text):
+                    failures.append(name + ": banned wording")
+                if re.search(r"p106995588|yaajes\.com/-/|\bprice\b|\bSAR\b|ريال|سعر", page.content(), re.I):
+                    failures.append(name + ": a shop link or price is on the page")
+                lock = page.query_selector("[data-trial='locked']")
+                if route in ("home", "send", "run"):
+                    if lock is None:
+                        failures.append(name + ": no 'Your free trial has ended' screen")
+                    else:
+                        lock_text = lock.inner_text()
+                        title = "انتهت تجربتك المجانية" if lang == "ar" else "Your free trial has ended"
+                        if title not in lock_text or SUPPORT_EMAIL not in lock_text or "plus.yaajes.com" not in lock_text:
+                            failures.append(name + ": the trial-ended screen lacks its title or contact info: " + lock_text)
+                        for do, expect in (("open-site", SUPPORT_SITE), ("contact", "mailto:" + SUPPORT_EMAIL)):
+                            page.click("[data-trial='locked'] [data-do='%s']" % do)
+                            page.wait_for_timeout(150)
+                            opened = [x["payload"].get("url") for x in page.evaluate("window.__payloads") if x["type"] == "store.open-link"]
+                            if opened[-1:] != [expect]:
+                                failures.append(name + ": %s opened %s" % (do, opened))
+                        page.click("[data-trial='locked'] [data-do='unlock']")
+                        page.wait_for_timeout(150)
+                        if "store.unlock" not in page.evaluate("window.__sent"):
+                            failures.append(name + ": Enter activation key does not open the key field")
+                    if route in ("send", "run") and page.query_selector("[data-do='start'], [data-do='preview']") is not None:
+                        failures.append(name + ": sending controls are still shown")
+                elif route in ("contacts", "history", "optout") and lock is not None:
+                    failures.append(name + ": the data screens must stay available after the trial")
+                if route == "settings" and ("انتهت التجربة المجانية" if lang == "ar" else "trial has ended") not in text:
+                    failures.append(name + ": Settings does not say the trial ended")
+                if SHOTS:
+                    page.screenshot(path=os.path.join(OUT, name + ".png"))
+                print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
+                page.close()
         browser.close()
     server.shutdown()
     with open(os.path.join(OUT, "store-check.txt"), "w", encoding="utf-8") as f:
