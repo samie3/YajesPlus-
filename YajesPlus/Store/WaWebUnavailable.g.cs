@@ -3,6 +3,7 @@
 // does not ship. Same names and signatures so the shared source compiles; every method throws, nothing runs.
 #if STORE_EDITION
 #pragma warning disable CS1998, CS0067, CS0649, CS0169, CS0414, CS1591, CS0108, CS0114
+global using WPPHelper = global::WASender.WaPageHelper;
 namespace YajesPlus.Store
 {
 	internal static class WaWebUnavailable
@@ -102,7 +103,7 @@ namespace WASender
 }
 namespace WASender
 {
-	public class WPPHelper
+	public class WaPageHelper
 	{
 		public static string GroupJoinFaildReson;
 		public static bool IsProductActive() { throw new global::System.NotSupportedException(global::YajesPlus.Store.WaWebUnavailable.Message); }
@@ -199,7 +200,7 @@ namespace WASender
 		public static global::System.Threading.Tasks.Task<bool> openAllchat(global::Microsoft.Web.WebView2.WinForms.WebView2 webView21, global::System.Collections.Generic.List<string> numbers) { throw new global::System.NotSupportedException(global::YajesPlus.Store.WaWebUnavailable.Message); }
 		public static global::System.Threading.Tasks.Task<string> InjectWapiSync(global::Microsoft.Web.WebView2.WinForms.WebView2 webView21, string injection) { throw new global::System.NotSupportedException(global::YajesPlus.Store.WaWebUnavailable.Message); }
 		public static global::System.Threading.Tasks.Task<string> InjectWapi(global::Microsoft.Web.WebView2.WinForms.WebView2 webView21, string injection) { throw new global::System.NotSupportedException(global::YajesPlus.Store.WaWebUnavailable.Message); }
-		public WPPHelper() { }
+		public WaPageHelper() { }
 	}
 }
 namespace WaSender

@@ -33,8 +33,6 @@ public class GetGroupMember : MaterialForm
 
 	private IWebDriver driver;
 
-	private BackgroundWorker worker;
-
 	private CampaignStatusEnum campaignStatusEnum;
 
 	private YajesForm waSenderForm;
@@ -55,11 +53,9 @@ public class GetGroupMember : MaterialForm
 
 	private int retryAttempt;
 
-	private List<string> chatNames;
-
 	private string DownloaType = "";
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private Panel materialCard2;
 
@@ -649,7 +645,11 @@ public class GetGroupMember : MaterialForm
 		this.materialLabel2.Name = "materialLabel2";
 		this.materialLabel2.Size = new System.Drawing.Size(518, 22);
 		this.materialLabel2.TabIndex = 2;
+#if STORE_EDITION
+		this.materialLabel2.Text = "";
+#else
 		this.materialLabel2.Text = "Open WhatsApp on your phone, go to Linked devices and scan the QR code";
+#endif
 		this.materialLabel2.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 		this.label5.AutoSize = false;
 		this.label5.Font = ToolStyle.BodyFont;
@@ -702,7 +702,11 @@ public class GetGroupMember : MaterialForm
 		this.materialLabel1.Name = "materialLabel1";
 		this.materialLabel1.Size = new System.Drawing.Size(518, 22);
 		this.materialLabel1.TabIndex = 12;
+#if STORE_EDITION
+		this.materialLabel1.Text = "";
+#else
 		this.materialLabel1.Text = "Open a group chat in WhatsApp Web, then press the button below";
+#endif
 		this.materialLabel1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 		this.materialButton1.Location = new System.Drawing.Point(16, 44);
 		this.materialButton1.Name = "materialButton1";

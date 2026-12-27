@@ -1261,12 +1261,14 @@ public partial class YajesForm : MaterialForm
 		case "GroupFinder":
 			OpenWebPage("group-finder");
 			break;
+#if !STORE_EDITION
 		case "BulkGroupGenerator":
 			OpenWebPage("create-groups");
 			break;
 		case "BulkAddGroupMembers":
 			OpenWebPage("add-members");
 			break;
+#endif
 		case "GroupLinkVerify":
 			OpenWebPage("check-links");
 			break;

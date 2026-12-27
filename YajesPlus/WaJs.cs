@@ -27,9 +27,17 @@ namespace YajesPlus;
 /// </summary>
 internal static class WaJs
 {
+#if STORE_EDITION
+	private const string ConfigScript = "";
+#else
 	private const string ConfigScript = "window.WPPConfig = window.WPPConfig || { deviceName: false, poweredBy: null, disableGoogleAnalytics: true, googleAnalyticsId: null, linkPreviewApiServers: null, sendStatusToDevice: false, syncAllStatus: false };";
+#endif
 
+#if STORE_EDITION
+	private const string FallbackProbe = "";
+#else
 	private const string FallbackProbe = "(function(){try{var d=document;var dom=!d.body?'loading':(d.getElementById('side')||d.getElementById('pane-side'))?'chats':d.querySelector('[data-ref]')?'qr':'other';var w=window.WPP;return JSON.stringify({v:1,dom:dom,loader:!!(window.Debug&&window.Debug.VERSION&&(typeof window.require==='function'||typeof window.__d==='function')),wa:(window.Debug&&window.Debug.VERSION)||null,wpp:w?(w.isReady?'ready':'loading'):'missing',auth:(function(){try{return w&&w.isReady?!!w.conn.isAuthenticated():null}catch(e){return null}})(),bridge:(window.__yajesWa&&window.__yajesWa.version)||0,err:null});}catch(e){return JSON.stringify({err:String(e&&e.message||e)})}})()";
+#endif
 
 	private static string library;
 
@@ -127,15 +135,31 @@ internal static class WaJs
 		{
 			if (action == WaAction.InjectLibrary)
 			{
+#if STORE_EDITION
+				library ??= null;
+#else
 				library ??= ReadFile("wppconnect-wa.js");
+#endif
 				if (library == null)
 				{
+#if STORE_EDITION
+					SendDiagnostics.Write("page", "page library is missing from the install folder");
+#else
 					SendDiagnostics.Write("wa-js", "wa\\wppconnect-wa.js is missing from the install folder");
+#endif
 					return false;
 				}
 				await Exec(view, ConfigScript);
+#if STORE_EDITION
+				await Exec(view, library + "\n;'ok'");
+#else
 				await Exec(view, "if (!window.WPP) {\n" + library + "\n}\n;'ok'");
+#endif
+#if STORE_EDITION
+				SendDiagnostics.Write("page", "page library loaded");
+#else
 				SendDiagnostics.Write("wa-js", "wa-js loaded into the page");
+#endif
 				return true;
 			}
 			if (action == WaAction.InjectBridge)
@@ -143,7 +167,11 @@ internal static class WaJs
 				bridge ??= ReadFile("wa-bridge.js");
 				if (bridge == null)
 				{
+#if STORE_EDITION
+					SendDiagnostics.Write("page", "page bridge is missing from the install folder");
+#else
 					SendDiagnostics.Write("wa-js", "wa\\wa-bridge.js is missing from the install folder");
+#endif
 					return false;
 				}
 				await Exec(view, bridge + "\n;'ok'");
@@ -152,7 +180,11 @@ internal static class WaJs
 		}
 		catch (Exception ex)
 		{
+#if STORE_EDITION
+			SendDiagnostics.Write("page", "loading " + action + " failed: " + ex.GetType().Name + " " + ex.Message);
+#else
 			SendDiagnostics.Write("wa-js", "loading " + action + " failed: " + ex.GetType().Name + " " + ex.Message);
+#endif
 		}
 		return false;
 	}

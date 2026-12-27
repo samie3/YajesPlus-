@@ -14,7 +14,7 @@ public class CountryCodeInput : MyMaterialPopOp
 
 	private NumberFilter numberFilter;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialMaskedTextBox materialMaskedTextBox1;
 

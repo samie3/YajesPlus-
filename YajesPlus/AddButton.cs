@@ -24,7 +24,7 @@ public class AddButton : MyMaterialPopOp
 
 	private string buttonType = "1";
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

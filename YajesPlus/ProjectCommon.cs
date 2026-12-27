@@ -62,9 +62,13 @@ public static class ProjectCommon
 		try
 		{
 			IJavaScriptExecutor javaScriptExecutor = (IJavaScriptExecutor)driver;
-			string wppconnect = Resources.wppconnect;
+#if STORE_EDITION
+			string pageScript = null;
+#else
+			string pageScript = Resources.wppconnect;
+#endif
 			string fmark = GetFmark();
-			string script = wppconnect + fmark;
+			string script = pageScript + fmark;
 			javaScriptExecutor.ExecuteAsyncScript(script);
 			await Task.Delay(2000);
 		}

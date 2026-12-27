@@ -147,7 +147,11 @@ public partial class RunSingle
 			{
 				// Before 1.0.15 this used the vendor check, which answers "not on WhatsApp" for every number when it
 				// fails. Better to send without the check than to drop every recipient.
+#if STORE_EDITION
+				logger.WriteLog("Number check not available; sending without it.");
+#else
 				logger.WriteLog("Number check not available (WhatsApp Web helper did not load); sending without it.");
+#endif
 				return false;
 			}
 		}

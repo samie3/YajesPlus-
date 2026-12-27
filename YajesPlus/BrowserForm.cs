@@ -10,7 +10,7 @@ public class BrowserForm : Form
 {
 	public WebView2 webView2Configured;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private WebView2 webView21;
 

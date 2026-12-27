@@ -16,7 +16,7 @@ public class AddAccount : MyMaterialPopOp
 {
 	private ManageAccounts manageAccounts;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private TextBox materialTextBox21;
 
@@ -110,7 +110,11 @@ public class AddAccount : MyMaterialPopOp
 		base.SuspendLayout();
 		base.Controls.Add(page);
 		base.Controls.Add(SettingsStyle.Heading("Add account", 24, 84, 552));
+#if STORE_EDITION
+		base.Controls.Add(SettingsStyle.Note("Name this account so you can find it later.", 24, 116, 552, 36));
+#else
 		base.Controls.Add(SettingsStyle.Note("Name this account so you can find it later. Next you will scan one QR code with your phone.", 24, 116, 552, 36));
+#endif
 		base.Controls.Add(card);
 		base.Controls.Add(footer);
 		page.SendToBack();

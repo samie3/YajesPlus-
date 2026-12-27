@@ -20,3 +20,4 @@ tools/tests/**/bin/
 tools/tests/**/obj/
 # macOS app build output (mac/scripts/build-app.sh)
 mac/out/
+__pycache__/

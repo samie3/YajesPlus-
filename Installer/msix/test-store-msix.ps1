@@ -79,19 +79,30 @@ $fullUi = @('WebUI\index.html', 'WebUI\app.js', 'WebUI\shell.js', 'WebUI\i18n.js
 Check 'Store edition: none of the full workspace screens (index.html, pages, vendor) in the package' (@($fullUi).Count -eq 0) (@($fullUi) -join ', ')
 $fonts = @('Cairo-Regular.ttf', 'Cairo-SemiBold.ttf', 'Cairo-Bold.ttf') | Where-Object { -not (Test-Path (Join-Path $installDir "WebUI\fonts\$_")) }
 Check 'Store edition: the Arabic font is where store.css loads it (WebUI\fonts)' (@($fonts).Count -eq 0) (@($fonts) -join ', ')
-$latin = [Text.Encoding]::GetEncoding(28591); $utf16 = [Text.Encoding]::Unicode
-$automationText = 'web\.whatsapp|wa-js|wppconnect|WPPHelper|whatsapp\s*web'
+$langCount = @(Get-ChildItem (Join-Path $installDir 'languages') -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { (Get-Content $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).Count })
+Check 'Store edition: ships the trimmed Store language tables (Arabic + English, fewer keys than the full app)' ($langCount.Count -eq 2 -and ($langCount | Where-Object { $_ -lt 1 -or $_ -ge 600 }).Count -eq 0) ($langCount -join ', ')
+$latin = [Text.Encoding]::GetEncoding(28591); $utf16 = [Text.Encoding]::Unicode; $utf8 = New-Object Text.UTF8Encoding($false)
+# 1.0.34: the app's own files (YajesPlus.exe, its language tables, the Store page, resources.pri, the manifest) carry
+# none of the words below, not even in code the Store edition never runs: no WhatsApp Web / wa-js / WPP names or
+# addresses, no "scan the QR code", no bulk / unlimited / spam / blast wording. Third-party libraries are only checked
+# for WhatsApp Web automation (their compiled bytes hold random "QR" pairs and HtmlAgilityPack's own "unlimited");
+# AppxSignature.p7x and AppxBlockMap.xml are signatures and base64 hashes.
+$storeWords = '(?i)web\.whatsapp|wa-js|wppconnect|whats\s*app\s*web|\u0648\u0627\u062a\u0633\u0627\u0628 \u0648\u064a\u0628|scan the QR|QR code|\u0631\u0645\u0632 QR|unlimited|\u063a\u064a\u0631 \u0645\u062d\u062f\u0648\u062f|bulk|unofficial|maps\.google|spam|blast|\bmass\b'
+$storeWordsCase = '\bWPP|\bQR\b'
+$automationText = '(?i)web\.whatsapp|wa-js|wppconnect|WPPHelper|whatsapp\s*web'
+$thirdParty = @('AeroWizard.dll', 'EPPlus.dll', 'FluentValidation.dll', 'HtmlAgilityPack.dll', 'MaterialSkin.dll', 'Microsoft.Bcl.AsyncInterfaces.dll', 'Microsoft.IO.RecyclableMemoryStream.dll', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'Models.dll', 'Newtonsoft.Json.dll', 'ProjectCommon.dll', 'System.Buffers.dll', 'System.Data.SQLite.dll', 'System.IO.Pipelines.dll', 'System.Memory.dll', 'System.Numerics.Vectors.dll', 'System.Resources.Extensions.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'System.Text.Encodings.Web.dll', 'System.Text.Json.dll', 'System.Threading.Tasks.Extensions.dll', 'System.ValueTuple.dll', 'SystemTask.Tacked.dll', 'TradeWright.TabControlExtra.dll', 'WebDriver.dll', 'WebView2Loader.dll', 'SQLite.Interop.dll')
 $textHits = New-Object System.Collections.ArrayList
 foreach ($file in Get-ChildItem $installDir -Recurse -File) {
     $rel = $file.FullName.Substring($installDir.Length).TrimStart('\')
-    if ($rel -like 'languages\*.json' -or $rel -eq 'AppxSignature.p7x') { continue }
+    if ($rel -eq 'AppxSignature.p7x' -or $rel -eq 'AppxBlockMap.xml' -or $file.Extension -in @('.png', '.ttf', '.woff2', '.ico', '.xlsx')) { continue }
     $bytes = [IO.File]::ReadAllBytes($file.FullName)
-    $text = $latin.GetString($bytes) + "`n" + $utf16.GetString($bytes) + "`n" + $(if ($bytes.Length -gt 1) { $utf16.GetString($bytes, 1, $bytes.Length - 1) } else { '' })
-    if ($rel -eq 'YajesPlus.exe') {
-        if ($text -match 'wppconnect-team/wa-js|self\.WPP=') { [void]$textHits.Add("$rel ($($Matches[0]))") }
-    } elseif ($text -match $automationText) { [void]$textHits.Add("$rel ($($Matches[0]))") }
+    $text = $latin.GetString($bytes) + "`n" + $utf8.GetString($bytes) + "`n" + $utf16.GetString($bytes) + "`n" + $(if ($bytes.Length -gt 1) { $utf16.GetString($bytes, 1, $bytes.Length - 1) } else { '' })
+    if ($thirdParty -contains $file.Name) {
+        if ($text -match $automationText) { [void]$textHits.Add("$rel ($($Matches[0]))") }
+    } elseif ($text -match $storeWords) { [void]$textHits.Add("$rel ($($Matches[0]))") }
+    elseif ($text -cmatch $storeWordsCase) { [void]$textHits.Add("$rel ($($Matches[0]))") }
 }
-Check 'Store edition: no file in the package carries WhatsApp Web automation (wa-js, WPPHelper, web.whatsapp.com)' ($textHits.Count -eq 0) ($textHits -join ', ')
+Check 'Store edition: no file in the package names WhatsApp Web automation, QR sign-in or bulk / unlimited sending (YajesPlus.exe and languages included)' ($textHits.Count -eq 0) ($textHits -join ', ')
 $before = @{}
 Get-ChildItem $installDir -Recurse -File | ForEach-Object { $before[$_.FullName] = $_.LastWriteTimeUtc.Ticks }
 

@@ -14,7 +14,7 @@ public class AddLocation : MyMaterialPopOp
 {
 	private YajesForm waSenderForm;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

@@ -21,7 +21,7 @@ public class MainUC : UserControl
 
 	private ProxyModel proxyModel;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private bool initStarted;
 
@@ -136,7 +136,11 @@ public class MainUC : UserControl
 		{
 			return;
 		}
+#if STORE_EDITION
+		webView21.CoreWebView2.Navigate("about:blank");
+#else
 		webView21.CoreWebView2.Navigate("https://web.whatsapp.com/");
+#endif
 	}
 
 	private async Task initizated()
@@ -208,6 +212,9 @@ public class MainUC : UserControl
 
 	// WhatsApp Web's sign-in page fills the window: a bigger QR code and no app-download banner. Only while the QR
 	// code shows; removed as soon as the chats appear, so the signed-in page is never changed.
+#if STORE_EDITION
+	private const string LoginFitScript = "";
+#else
 	private const string LoginFitScript = @"(function(){
  if(location.hostname!=='web.whatsapp.com'||window.__yjFit)return;window.__yjFit=1;
  var applied=false,pending=0,obs=null,hidden=[],lastCanvas=null,lastSize='';
@@ -231,6 +238,7 @@ public class MainUC : UserControl
  function start(){obs=new MutationObserver(soon);obs.observe(de(),{childList:true,subtree:true});addEventListener('resize',function(){if(outerWidth+'x'+outerHeight!==lastSize){lastCanvas=null;soon();}});soon();}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();";
+#endif
 
 	private void CoreWebView2_BasicAuthenticationRequested(object sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
 	{

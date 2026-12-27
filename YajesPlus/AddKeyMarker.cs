@@ -18,7 +18,7 @@ public class AddKeyMarker : MyMaterialPopOp
 
 	private string PreviousText;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

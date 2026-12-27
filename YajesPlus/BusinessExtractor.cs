@@ -39,13 +39,11 @@ public class BusinessExtractor : MyMaterialPopOp
 
 	private StatusNotifier _statusNotifier;
 
-	private Timer timerInitChecker;
-
 	private IWebDriver driver;
 
 	private int retryAttempt;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard3;
 

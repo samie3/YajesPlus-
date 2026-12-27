@@ -17,7 +17,7 @@ public class YajesBrowser : Form
 {
 	public List<ConnectedAccountModel> selectedAccounts;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private Label label1;
 

@@ -2309,7 +2309,11 @@ namespace YajesPlus
 				campaign.Cursor = 0;
 				campaign.Failed = 1;
 				campaign.NextRun = "";
+#if STORE_EDITION
+				BroadcastLog(campaign, BroadcastText("Status posting is not supported. Campaign stopped without sending.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة."));
+#else
 				BroadcastLog(campaign, BroadcastText("Status posting is not supported by this installed WhatsApp Web build (SendAttachmentsync returned false). Campaign stopped without sending.", "نشر الحالة غير مدعوم في إصدار واتساب ويب المثبت (أعاد SendAttachmentsync القيمة false). تم إيقاف الحملة دون إرسال."));
+#endif
 				BroadcastPersist();
 				return;
 			}

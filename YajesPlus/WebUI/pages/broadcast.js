@@ -430,15 +430,6 @@
     return "target";
   }
 
-  function statusIcon(status) {
-    var value = normalizedStatus(status);
-    if (value === "running") return "play";
-    if (value === "paused") return "pause";
-    if (value === "done") return "check";
-    if (value === "error") return "alert";
-    return "clock";
-  }
-
   function campaignById(id) {
     for (var index = 0; index < state.campaigns.length; index++) {
       if (state.campaigns[index].id === id) return state.campaigns[index];

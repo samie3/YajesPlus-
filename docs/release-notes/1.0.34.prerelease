@@ -1,0 +1,1 @@
+Marker: 1.0.34 (1.0.33 UI 2.0 + Store package cleanup and dead code) is published as a pre-release (not latest) if it is tagged, until the owner's real-PC check passes. releases/latest stays v1.0.33. See docs/HANDOFF.md.

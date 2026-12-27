@@ -64,7 +64,7 @@ public class GrabGroupActiveMembers : MaterialForm
 
 	private static List<ActiveMemberModel> activeMembers = new List<ActiveMemberModel>();
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard3;
 
@@ -799,7 +799,11 @@ public class GrabGroupActiveMembers : MaterialForm
 		this.materialLabel2.Name = "materialLabel2";
 		this.materialLabel2.Size = new System.Drawing.Size(369, 18);
 		this.materialLabel2.TabIndex = 2;
+#if STORE_EDITION
+		this.materialLabel2.Text = "";
+#else
 		this.materialLabel2.Text = "Initiate WhatsApp && Scane QR Code from yourr mobile";
+#endif
 		this.btnInitWA.AutoSize = false;
 		this.btnInitWA.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
 		this.btnInitWA.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;

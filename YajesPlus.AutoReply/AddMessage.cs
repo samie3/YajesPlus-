@@ -33,7 +33,7 @@ public class AddMessage : MyMaterialPopOp
 
 	private ToolTip toolTipReplyMessage;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

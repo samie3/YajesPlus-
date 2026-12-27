@@ -17,7 +17,7 @@ public class PasteNumber : MyMaterialPopOp
 
 	private NumberFilter numberFilter;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 
