@@ -7,6 +7,7 @@
   if (!YAJES || !YAJES.i18n || typeof YAJES.i18n.add !== "function") return;
   YAJES.i18n.add("en", {
     "ui2.search": "Search",
+    "ui2.activity.showAll": "Show all ({count})",
     "ui2.more": "More",
     "ui2.status.online": "WhatsApp online",
     "ui2.status.qr": "Scan QR code",
@@ -52,6 +53,7 @@
   });
   YAJES.i18n.add("ar", {
     "ui2.search": "بحث",
+    "ui2.activity.showAll": "عرض الكل ({count})",
     "ui2.more": "المزيد",
     "ui2.status.online": "واتساب متصل",
     "ui2.status.qr": "امسح رمز QR",

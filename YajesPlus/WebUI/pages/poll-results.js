@@ -388,12 +388,11 @@
     bridge.send("poll-results.groups", {}, 240000).then(function (data) {
       applySnapshot(data);
       if (pollState.phase === "stopped") toast(t("pollResults.stopped"), "info");
-      else if (pollState.phase === "error") toast(pollState.message || t("toast.error"), "error");
-      else toast(pollState.message || t("pollResults.done"), "success");
+      // UI 2.0: an error already shows as the warning line on the page, so no second (toast) copy of it.
+      else if (pollState.phase !== "error") toast(pollState.message || t("pollResults.done"), "success");
     }).catch(function (error) {
       pollState.phase = "error";
       pollState.message = window.YAJES.ui.plainError(error && error.message);
-      toast(pollState.message, "error");
     }).finally(function () {
       pollState.busy = false;
       pollState.running = false;

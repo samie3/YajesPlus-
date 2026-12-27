@@ -4076,7 +4076,7 @@ ${parts.editor}${parts.side}
     } else if (settingsTab === "advanced") {
       loadReportsCampaigns();
       const list = activity.length
-        ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.map(activityRowFull).join("")}</div>`
+        ? `<details class="summary-box"><summary>${icon("activity")}${esc(t("reports.summary"))}</summary><div class="summary-body">${activitySummary()}</div></details><div class="activity-list">${activity.slice(0, 8).map(activityRowFull).join("")}</div>${activity.length > 8 ? `<details class="activity-more"><summary>${esc(t("ui2.activity.showAll", { count: num(activity.length) }))}</summary><div class="activity-list">${activity.slice(8).map(activityRowFull).join("")}</div></details>` : ""}`
         : emptyState("activity", t("activity.empty"), t("activity.emptyBody"), "");
       const campaignsBody = !reportsCampaignsLoaded
         ? skeleton(3, { card: false, label: t("reports.loading") })
@@ -4088,8 +4088,9 @@ ${parts.editor}${parts.side}
         + settingsCard(t("activity.title"), t("activity.subtitle"), list, activity.length
           ? `<button class="button secondary small" data-action="export-activity">${icon("download")}${esc(t("reports.export"))}</button><button class="button ghost small danger-text" data-action="clear-activity">${icon("trash")}${esc(t("activity.clear"))}</button>`
           : "")
-        + settingsCard(t("reports.campaigns"), t("reports.campaignsHint"),
-          campaignsBody);
+        // UI 2.0: the campaigns report card shows only when there is a campaign to report (no empty card).
+        + (reportsCampaignsLoaded && !reportsCampaigns.length ? "" : settingsCard(t("reports.campaigns"), t("reports.campaignsHint"),
+          campaignsBody));
     } else {
       const info = updateInfo;
       let updateStatus = t("settings.updateAuto");
