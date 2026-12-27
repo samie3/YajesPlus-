@@ -173,7 +173,7 @@ def main():
                     page.screenshot(path=os.path.join(OUT, name + ".png"))
                 print(("FAIL " if any(f.startswith(name + ":") for f in failures) else "PASS ") + name)
                 page.close()
-        # After the trial (owner, 27 Dec 2026: no free mode): sending is locked. The side panel says so, Home, New message
+        # After the trial (owner, 27 Dec 2026: nothing free after the trial): sending is locked. The side panel says so, Home, New message
         # and Current send show "Your free trial has ended" with the key field and the contact links (website + mail),
         # nothing links to a shop, and contacts / templates / history stay available.
         for lang in ("ar", "en"):

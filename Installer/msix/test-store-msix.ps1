@@ -7,7 +7,7 @@ param(
 )
 # The Microsoft Store EDITION package on a clean Windows runner (docs/MICROSOFT-STORE.md "Store edition"):
 #   install it like a Store install, start it through its alias, and check what certification looks at:
-#   - it opens without an activation key (free mode), in Arabic, right to left, on the Store page (store.html);
+#   - it opens without an activation key (3-day trial), in Arabic, right to left, on the Store page (store.html);
 #   - nothing executable is downloaded: no Google Maps engine, no ChromeDriver, and the Maps command line is refused;
 #   - no WhatsApp Web automation is shipped or reachable: no injected page scripts in the package, no WhatsApp Web
 #     profile created, no browser driver process;

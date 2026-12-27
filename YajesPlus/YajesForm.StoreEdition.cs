@@ -64,10 +64,22 @@ public partial class YajesForm
 	private static bool StoreKeyActive => LicenseSession.IsActive;
 
 	/// <summary>No daily cap: a key, or the device's free 3-day trial (1.0.30, <see cref="TrialClock"/>) is still running.
-	/// After the trial sending is locked until a key is entered (no free mode, owner 27 Dec 2026); contacts, templates,
+	/// After the trial sending is locked until a key is entered (nothing free after the trial, owner 27 Dec 2026); contacts, templates,
 	/// history and backup stay available. Every other safety rule
 	/// (consent, opt-out, one chat at a time, the user presses Send) applies in all three cases.</summary>
 	private static bool StoreUnlocked => StoreKeyActive || TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active);
+
+	/// <summary>Owner, 27 Dec 2026: nothing free after the trial. No key and the trial over = every send path is locked (assisted send,
+	/// Cloud API, reminders / scheduled sends); contacts, templates, history and backup stay available.</summary>
+	private static bool StoreSendLocked => !StoreUnlocked && StoreLogic.FreeDailyMessages == 0;
+
+	private static void StoreThrowIfSendLocked()
+	{
+		if (StoreSendLocked)
+		{
+			throw new InvalidOperationException(StoreFreeLimitText());
+		}
+	}
 
 	// ----- start, background --------------------------------------------------------------------------------------
 
@@ -787,6 +799,7 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(StoreText("Finish or stop the current send first.", "أنهِ الإرسال الحالي أو أوقفه أولًا."));
 		}
+		StoreThrowIfSendLocked();
 		StoreSession session = StoreSessionFromPayload(payload, file.Settings);
 		if (session.Mode == "cloud" && !StoreCloudConfigured(file.Settings))
 		{
@@ -885,7 +898,7 @@ public partial class YajesForm
 			throw new InvalidOperationException(StoreText("Everyone in this send is done.", "تم الانتهاء من جميع من في هذا الإرسال."));
 		}
 		SessionItem item = session.Items[index];
-		if (!item.Counted && StoreLogic.Remaining(StoreUnlocked, db.UsedToday()) <= 0)
+		if (StoreSendLocked || (!item.Counted && StoreLogic.Remaining(StoreUnlocked, db.UsedToday()) <= 0))
 		{
 			throw new InvalidOperationException(StoreFreeLimitText());
 		}
@@ -960,6 +973,7 @@ public partial class YajesForm
 	private WebCommandResult StoreSessionResume()
 	{
 		StoreSession session = StoreCurrentSession();
+		StoreThrowIfSendLocked();
 		if (session.Mode != "cloud")
 		{
 			session.Status = "running";
@@ -1029,8 +1043,8 @@ public partial class YajesForm
 
 	private static string StoreFreeLimitText()
 	{
-		return StoreText("Your free trial has ended. To keep using Yajes Plus, buy an activation key or contact us: " + StoreLogic.SupportSite + " or " + StoreLogic.SupportEmail + ". Then enter the key in Settings.",
-			"انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا: " + StoreLogic.SupportSite + " أو " + StoreLogic.SupportEmail + ". ثم أدخل المفتاح من الإعدادات.");
+		return StoreText("Your free trial has ended. To keep using Yajes Plus, get an activation key from us. Contact us: " + StoreLogic.SupportSite + " or " + StoreLogic.SupportEmail + ". Then enter the key in Settings.",
+			"انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس احصل على مفتاح تفعيل منّا. تواصل معنا: " + StoreLogic.SupportSite + " أو " + StoreLogic.SupportEmail + ". ثم أدخل المفتاح من الإعدادات.");
 	}
 
 	/// <summary>Cloud API send in the background (one message at a time, official API). Stops on a fatal error, on the
@@ -1075,6 +1089,12 @@ public partial class YajesForm
 				}
 				SessionItem item = session.Items[index];
 				session.Index = index;
+				if (StoreSendLocked)
+				{
+					session.Status = "limit";
+					session.Problem = StoreFreeLimitText();
+					break;
+				}
 				if (!item.Counted)
 				{
 					if (!db.TryUse(StoreUnlocked))
@@ -1339,7 +1359,7 @@ public partial class YajesForm
 
 	// ----- activation, links ------------------------------------------------------------------------------------
 
-	/// <summary>Free mode by default; an activation key (bought on yaajes.com) removes the daily limit.</summary>
+	/// <summary>3-day full trial, then sending is locked until an activation key from the developer is entered (nothing free after the trial).</summary>
 	private void StoreShowActivation()
 	{
 		try

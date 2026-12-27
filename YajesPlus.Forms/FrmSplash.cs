@@ -192,7 +192,7 @@ public class FrmSplash : Form
 		}
 		if (valid || Edition.Store || trial)
 		{
-			// Store edition: without a key the app opens in free mode (daily allowance, no cap during the 3-day trial);
+			// Store edition: without a key the app opens (no cap during the 3-day trial, sending locked after it);
 			// a key is entered in Settings. Full app (1.0.30): the workspace opens without a key while the device's
 			// free 3-day trial runs; afterwards the activation screen below asks for a key, as before.
 			Close();

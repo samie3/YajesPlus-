@@ -59,13 +59,13 @@ public sealed class CloudSendResult
 
 /// <summary>
 /// Store edition rules without any UI, storage or network, so they are unit tested (tools/tests/store-edition):
-/// consent and opt-out filtering, the opt-out line, click-to-chat links, the free daily allowance, Cloud API requests
+/// consent and opt-out filtering, the opt-out line, click-to-chat links, the send counter (locked after the trial), Cloud API requests
 /// and answers.
 /// </summary>
 public static class StoreLogic
 {
 	/// <summary>Messages a day without an activation key once the free 3-day trial has ended: none. Owner's decision
-	/// (27 Dec 2026): no free mode; after the trial sending is locked until an activation key is entered (contacts,
+	/// (27 Dec 2026): nothing free after the trial; after the trial sending is locked until an activation key is entered (contacts,
 	/// templates, history and backup stay available). During the trial there is no daily cap (TrialLogic.StoreNoDailyCap).</summary>
 	public const int FreeDailyMessages = 0;
 
@@ -119,7 +119,7 @@ public static class StoreLogic
 	/// <summary>Words a customer may answer with to stop messages (marked by hand in assisted send).</summary>
 	public static readonly string[] StopWords = { "stop", "unsubscribe", "إيقاف", "ايقاف", "الغاء", "إلغاء", "توقف" };
 
-	// ----- the free daily allowance -------------------------------------------------------------------------------
+	// ----- the send counter (0 free after the trial) -------------------------------------------------------------------------------
 
 	/// <summary>The local day the allowance counts in, yyyy-MM-dd.</summary>
 	public static string DayKey(DateTime local)

@@ -141,8 +141,8 @@ internal static class Program
 			Check("day key is the local date", today == "2026-12-24", today);
 			Check("count from another day is 0", StoreLogic.UsedToday("2026-12-23", 25, today) == 0);
 			Check("count from today is kept", StoreLogic.UsedToday("2026-12-24", 7, today) == 7);
-			// Owner, 27 Dec 2026: no free mode. Locked (no key, trial over) = nothing may go out; a key or the trial = no cap.
-			Check("no free mode: locked allows nothing", StoreLogic.FreeDailyMessages == 0 && StoreLogic.Remaining(false, 0) == 0 && StoreLogic.Remaining(false, 7) == 0);
+			// Owner, 27 Dec 2026: nothing free after the trial. Locked (no key, trial over) = nothing may go out; a key or the trial = no cap.
+			Check("nothing free after the trial: locked allows nothing", StoreLogic.FreeDailyMessages == 0 && StoreLogic.Remaining(false, 0) == 0 && StoreLogic.Remaining(false, 7) == 0);
 			Check("locked remaining never below 0", StoreLogic.Remaining(false, 999) == 0);
 			Check("a key or the trial removes the limit", StoreLogic.Remaining(true, 999) == int.MaxValue);
 		}
@@ -267,7 +267,7 @@ internal static class Program
 			Check("store.open-link is a Store command", storeCs.Contains("case \"store.open-link\":"));
 
 			// 1.0.31 (owner, 27 Dec 2026): no shop link and no price anywhere in the Store edition. Automatic 3-day full trial,
-			// then sending is locked until an activation key is entered (bought from / asked of the developer via the contact links).
+			// then sending is locked until an activation key is entered (from the developer, via the contact links).
 			Regex purchase = new Regex(@"p106995588|/-/p\d+|\bprice\b|\bSAR\b|ريال|سعر|\bstore\.yaajes|salla|zid\.sa", RegexOptions.IgnoreCase);
 			foreach (KeyValuePair<string, string> item in new[] { new KeyValuePair<string, string>("store.js", storeJs), new KeyValuePair<string, string>("store.html", Read("YajesPlus/WebUI/store.html")), new KeyValuePair<string, string>("StoreLogic.cs", Read("YajesPlus/Store/StoreLogic.cs")), new KeyValuePair<string, string>("YajesForm.StoreEdition.cs", storeCs), new KeyValuePair<string, string>("docs/store/LISTING.md", Read("docs/store/LISTING.md")), new KeyValuePair<string, string>("docs/store/REVIEWER-NOTES.md", Read("docs/store/REVIEWER-NOTES.md")) })
 			{

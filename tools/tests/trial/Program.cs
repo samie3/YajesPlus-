@@ -77,7 +77,7 @@ internal static class Program
 		Check("day 0.9: 3 days left (2.1 rounded up)", TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(0.9)).DaysLeft == 3);
 		Check("day 1.5: 2 days left", TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(1.5)).DaysLeft == 2);
 
-		// ---- day 3 and later: the full app asks for a key; the Store edition locks sending (owner, 27 Dec 2026: no free mode)
+		// ---- day 3 and later: the full app asks for a key; the Store edition locks sending (owner, 27 Dec 2026: nothing free after the trial)
 		foreach (double days in new[] { 3.0, 3.0001, 4, 30 })
 		{
 			TrialLogic.Status over = TrialLogic.Evaluate(new[] { saved }, device, day0.AddDays(days));
@@ -91,7 +91,7 @@ internal static class Program
 		TrialLogic.Status ended = TrialLogic.StatusAt(day0, day0, day0.AddDays(3).AddSeconds(1));
 		Check("a trial that ends while the app is open ends on time (StatusAt)", !ended.Active);
 		Check("the Store edition still opens after the trial (contacts, templates, history, backup stay; sending locked)", TrialLogic.WorkspaceAllowed(false, true, false));
-		Check("Store edition has no free mode after the trial", StoreLogic.FreeDailyMessages == 0);
+		Check("Store edition has nothing free after the trial after the trial", StoreLogic.FreeDailyMessages == 0);
 
 		// ---- key entered --------------------------------------------------------------------------------------------
 		Check("key entered during the trial: full app opens", FullAppOpens(true, mid));
@@ -129,7 +129,17 @@ internal static class Program
 		Check("Store edition: no daily cap during the trial (StoreUnlocked)", store.Contains("TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active)"));
 		Check("Store edition: the state says key vs trial", store.Contains("unlocked = StoreKeyActive") && store.Contains("trial = TrialClock.ForWeb()"));
 		Check("Store edition: the state says sending is locked after the trial", store.Contains("locked = !StoreUnlocked"));
-		Check("Store edition: a send after the trial is refused with the trial-ended text and the contact info", Regex.IsMatch(store, @"Your free trial has ended\. To keep using Yajes Plus, buy an activation key or contact us: "" \+ StoreLogic\.SupportSite \+ "" or "" \+ StoreLogic\.SupportEmail") && store.Contains("انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا"));
+		Check("Store edition: a send after the trial is refused with the trial-ended text and the contact info", Regex.IsMatch(store, @"Your free trial has ended\. To keep using Yajes Plus, get an activation key from us\. Contact us: "" \+ StoreLogic\.SupportSite \+ "" or "" \+ StoreLogic\.SupportEmail") && store.Contains("انتهت التجربة المجانية. لمتابعة استخدام ياجس بلس احصل على مفتاح تفعيل منّا. تواصل معنا: "));
+		// Every send path is locked after the trial (owner, 27 Dec 2026): a new send (also a reminder / scheduled send,
+		// which starts through StoreSessionStart), Resume, the assisted wa.me step and the Cloud API loop.
+		Check("Store edition: one lock rule (no key and no trial = locked)", store.Contains("private static bool StoreSendLocked => !StoreUnlocked && StoreLogic.FreeDailyMessages == 0;"));
+		Check("Store edition: a new send is refused after the trial", Regex.IsMatch(store, @"private object StoreSessionStart\(JObject payload\)[\s\S]{0,600}StoreThrowIfSendLocked\(\);"));
+		Check("Store edition: reminders / scheduled sends start only through StoreSessionStart", Regex.Matches(store, @"StoreSessionStart\(reminder\.Draft").Count == 2);
+		Check("Store edition: Resume is refused after the trial", Regex.IsMatch(store, @"private WebCommandResult StoreSessionResume\(\)\s*\{\s*StoreSession session = StoreCurrentSession\(\);\s*StoreThrowIfSendLocked\(\);"));
+		Check("Store edition: the assisted wa.me step is refused after the trial (also for a person already opened)", store.Contains("if (StoreSendLocked || (!item.Counted && StoreLogic.Remaining(StoreUnlocked, db.UsedToday()) <= 0))"));
+		Check("Store edition: the Cloud API loop stops after the trial before each message", Regex.IsMatch(store, @"session\.Index = index;\s*if \(StoreSendLocked\)\s*\{\s*session\.Status = ""limit"";\s*session\.Problem = StoreFreeLimitText\(\);\s*break;"));
+		string storeTexts = store + Read("YajesPlus/WebUI/store.js") + Read("YajesPlus/WebUI/activate.js");
+		Check("Store edition: no buy / free tier / daily allowance wording", !Regex.IsMatch(storeTexts, @"\bbuy\b|اشترِ|اشتر مفتاح|25 ?/ ?day|25 a day|25 messages|free mode|25 رسالة", RegexOptions.IgnoreCase), string.Join(", ", Regex.Matches(storeTexts, @"\bbuy\b|اشترِ|25 ?/ ?day|25 a day|free mode", RegexOptions.IgnoreCase).Cast<Match>().Select(m => m.Value)));
 		string clock = Read("YajesPlus/TrialClock.cs");
 		Check("the trial makes no network call", !Regex.IsMatch(clock, @"WebRequest|HttpClient|WebClient|GetMyIP|CheckLicense"));
 		Check("the trial is kept in two places (licence folder and HKCU)", clock.Contains("licenseFolderPath") && clock.Contains("Registry.CurrentUser") && clock.Contains("MachineGuid"));
