@@ -35,7 +35,7 @@ Done in 1.0.28 (PR #48): pickers search + Select all; Mac to 1.0.26/1.0.27 (smar
 1. **Mac Windows-only gaps** (each shows a plain message today): Google Maps search, attachments/buttons/templates, groups, auto/AI reply, broadcast, warm-up, Safety Center, background scheduling (Mac schedules run only while the app is open).
 2. **Remaining warnings in decompiled vendor code** (not touched in 1.0.28).
 3. **Store edition follow-ups:** split the code so the Store build stops shipping the vendor WhatsApp Web DLLs (WPPHelper and others); export/backup of the consent book; reminders that fire when the app is closed.
-4. **Audit leftovers** (`docs/AUDIT-1.0.28.md`): F3 rest (i18n files carry both languages, 263 KB at start), F9 (Home leaves half the screen empty — needs a content decision), F14 (22 button looks, tokens defined three times), F15 (Cairo TTF -> WOFF2 subsets, ~160 KB less), F16 (bundle the 25 stylesheets / 37 scripts at build time).
+4. **Audit leftovers** (`docs/AUDIT-1.0.28.md`): F3 rest (i18n files carry both languages, 263 KB at start), F9 / F14 / F15 addressed in UI 2.0 (`hark/ui-v2`, draft PR; see `docs/ux-2.0/README.md`), F16 (bundle the 25 stylesheets / 37 scripts at build time).
 5. After 1.0.28 lands, tighten the time limits in `tools/webui-check/perf-budget.json` once a few CI runs show how noisy the runner is.
 6. **After 1.0.28 (compliance), from the review roadmap:** consent capture (consent source and date per contact, "these customers agreed" on import, a consent filter); an optional one-time confirmation reply after an opt-out; reading replies on every linked account (today the inbox reads the auto-reply account and open account windows only).
 
