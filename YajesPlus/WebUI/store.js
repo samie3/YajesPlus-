@@ -27,12 +27,15 @@
     "common.offline": { ar: "التطبيق لا يستجيب. أعد تشغيله إن استمر ذلك.", en: "The app is not answering. Restart it if this continues." },
     "common.search": { ar: "بحث بالاسم أو الرقم أو المدينة", en: "Search by name, number or city" },
     "common.none": { ar: "لا شيء بعد.", en: "Nothing yet." },
-    "allow.free": { ar: "النسخة المجانية: {used} من {limit} رسالة اليوم", en: "Free mode: {used} of {limit} messages today" },
+    "allow.ended": { ar: "انتهت التجربة المجانية: الإرسال متوقف", en: "Free trial ended: sending is paused" },
     "allow.unlocked": { ar: "مفعّل بمفتاح: بدون حد يومي", en: "Activated with a key: no daily limit" },
     "allow.unlock": { ar: "إدخال مفتاح التفعيل", en: "Enter activation key" },
     "trial.active": { ar: "تجربة مجانية: متبقٍ {left} على هذا الجهاز، بدون حد يومي", en: "Free trial: {left} left on this device, no daily cap" },
-    "trial.ended": { ar: "انتهت التجربة المجانية ({days} أيام). النسخة المجانية: {limit} رسالة في اليوم، ومفتاح التفعيل يزيل الحد.", en: "Your free {days}-day trial has ended. Free mode: {limit} messages a day; an activation key removes the limit." },
-    "trial.about": { ar: "كل جهاز يحصل تلقائيًا على تجربة مجانية لمدة {days} أيام بكل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعدها: {limit} رسالة مجانية في اليوم. من لديه مفتاح تفعيل يمكنه إدخاله لإزالة الحد اليومي.", en: "Every device gets a free {days}-day trial automatically, with every feature and no daily cap, with no key and no sign-up. After it: {limit} free messages a day. If you already have an activation key, you can enter it to remove the daily cap." },
+    "trial.ended": { ar: "انتهت التجربة المجانية ({days} أيام). لمتابعة الإرسال يلزم مفتاح تفعيل.", en: "Your free {days}-day trial has ended. An activation key is needed to keep sending." },
+    "trial.about": { ar: "كل جهاز يحصل تلقائيًا على تجربة مجانية لمدة {days} أيام بكل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعدها يلزم مفتاح تفعيل من المطوّر لمتابعة الإرسال، وتبقى جهات اتصالك وقوالبك وسجلّك متاحة.", en: "Every device gets a free {days}-day trial automatically, with every feature and no daily cap, with no key and no sign-up. After it, an activation key from the developer is needed to keep sending; your contacts, templates and history stay available." },
+    "lock.title": { ar: "انتهت تجربتك المجانية", en: "Your free trial has ended" },
+    "lock.body": { ar: "لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا، ثم أدخل المفتاح هنا ليعود الإرسال.", en: "To keep using Yajes Plus, buy an activation key or contact us. Enter the key here and sending starts again." },
+    "lock.keep": { ar: "جهات اتصالك وقوالبك وسجلّك والنسخة الاحتياطية تبقى متاحة؛ الإرسال فقط متوقف.", en: "Your contacts, templates, history and backup stay available; only sending is paused." },
     "home.title": { ar: "أهلًا بك", en: "Welcome" },
     "home.intro": { ar: "أرسل رسائل مخصّصة لعملائك الذين وافقوا على تواصلك، من جهازك.", en: "Send personalised messages to your own customers who agreed to hear from you, from your PC." },
     "home.contacts": { ar: "جهات الاتصال", en: "Contacts" },
@@ -186,7 +189,6 @@
     "settings.notConnected": { ar: "غير مربوط", en: "Not connected" },
     "settings.cloudHelp": { ar: "دليل Meta للبدء", en: "Meta's getting-started guide" },
     "settings.activation": { ar: "التفعيل", en: "Activation" },
-    "settings.freeText": { ar: "تعمل النسخة المجانية بدون مفتاح حتى {limit} رسالة في اليوم. مفتاح التفعيل يزيل الحد.", en: "Free mode works without a key, up to {limit} messages a day. An activation key removes the limit." },
     "settings.about": { ar: "حول", en: "About" },
     "settings.version": { ar: "الإصدار {v} · نسخة متجر Microsoft", en: "Version {v} · Microsoft Store edition" },
     "settings.privacy": { ar: "سياسة الخصوصية", en: "Privacy policy" },
@@ -241,6 +243,18 @@
   }
   function trialActive() { return !!(state && !state.unlocked && state.trial && state.trial.active); }
   function trialEnded() { return !!(state && !state.unlocked && state.trial && !state.trial.active); }
+  // Owner, 27 Dec 2026: no free mode. After the trial (and without a key) sending is locked; the page shows
+  // "Your free trial has ended" with the contact links and the key field. Contacts, templates, history, backup stay.
+  function locked() { return !!(state && !state.unlocked && (state.locked === true || trialEnded())); }
+  function trialEndedCard(id) {
+    return `<div class="card stack" id="${id}" data-trial="locked"><h2>${esc(t("lock.title"))}</h2>
+        <p>${esc(t("lock.body"))}</p>
+        <p class="muted small">${esc(t("lock.keep"))}</p>
+        <div class="row"><button type="button" class="btn primary" data-do="unlock">${esc(t("allow.unlock"))}</button>
+          <button type="button" class="btn" data-do="open-site">${icon("globe")}${esc(t("support.site"))}</button>
+          <button type="button" class="btn" data-do="contact">${esc(t("support.contact"))}</button></div>
+        <p class="muted small" dir="ltr">${esc(supportSite())} · ${esc(supportEmail())}</p></div>`;
+  }
 
   // ----- bridge -----------------------------------------------------------------------------------------------------
   const bridge = {
@@ -361,10 +375,7 @@
     if (state) {
       if (state.unlocked) allowance.innerHTML = `<div>${esc(t("allow.unlocked"))}</div>`;
       else if (trialActive()) allowance.innerHTML = `<div class="st-trial" data-trial="active">${esc(t("trial.active", { left: trialLeft(state.trial) }))}</div><button type="button" class="btn small" data-do="unlock">${esc(t("allow.unlock"))}</button>`;
-      else {
-        const pct = Math.min(100, Math.round(100 * state.usedToday / Math.max(1, state.freeLimit)));
-        allowance.innerHTML = `<div>${esc(t("allow.free", { used: state.usedToday, limit: state.freeLimit }))}</div><div class="bar"><i style="width:${pct}%"></i></div><button type="button" class="btn small" data-do="unlock">${esc(t("allow.unlock"))}</button>`;
-      }
+      else allowance.innerHTML = `<div class="st-trial" data-trial="ended">${esc(t("allow.ended"))}</div><button type="button" class="btn small" data-do="unlock">${esc(t("allow.unlock"))}</button>`;
     }
   }
 
@@ -374,7 +385,8 @@
     const content = document.getElementById("st-content");
     if (!state) { content.innerHTML = `<div class="st-boot"><div class="st-spin"></div></div>`; return; }
     const pages = { home: homePage, send: sendPage, run: runPage, contacts: contactsPage, optout: optoutPage, history: historyPage, help: helpPage, settings: settingsPage };
-    content.innerHTML = `<div class="st-page">${(pages[route] || homePage)()}</div>`;
+    const page = locked() && (route === "send" || route === "run") ? () => trialEndedCard("st-trial-ended") : (pages[route] || homePage);
+    content.innerHTML = `<div class="st-page">${page()}</div>`;
     afterRender();
   }
   function go(name) {
@@ -389,7 +401,7 @@
     const c = state.counts || {};
     const s = state.session;
     const due = (state.reminders || []).filter((r) => r.status === "due");
-    return `
+    return `${locked() ? trialEndedCard("st-home-trial-ended") : ""}
       <div class="card"><h2>${esc(t("home.title"))}</h2><p class="muted">${esc(t("home.intro"))}</p>
         <div class="row"><button type="button" class="btn primary" data-route="send">${esc(t("home.start"))}</button><button type="button" class="btn" data-route="contacts">${esc(t("home.addContacts"))}</button><span style="flex:1"></span><button type="button" class="btn small" data-do="open-site" id="st-home-support">${icon("globe")}${esc(t("support.title"))}</button></div></div>
       ${s ? `<div class="note ${s.status === "running" ? "ok" : "warn"} row"><strong>${esc(t("home.current"))}:</strong> ${esc(s.title || t("mode." + s.mode))} · ${esc(t("run.progress", { done: s.total - s.pending, total: s.total }))} <button type="button" class="btn small" data-route="run">${esc(t("home.continue"))}</button></div>` : ""}
@@ -645,7 +657,7 @@
         <div class="row"><button type="button" class="btn primary" data-do="cloud-save">${esc(t("settings.connect"))}</button>${c.configured || c.hasToken ? `<button type="button" class="btn danger" data-do="cloud-clear">${esc(t("settings.disconnect"))}</button>` : ""}</div>
       </div>
       <div class="card stack"><h2>${esc(t("settings.activation"))}</h2>
-        <p>${esc(state.unlocked ? t("allow.unlocked") : trialActive() ? t("trial.active", { left: trialLeft(state.trial) }) : trialEnded() ? t("trial.ended", { days: state.trial.days, limit: state.freeLimit }) : t("settings.freeText", { limit: state.freeLimit }))}</p>
+        <p>${esc(state.unlocked ? t("allow.unlocked") : trialActive() ? t("trial.active", { left: trialLeft(state.trial) }) : trialEnded() ? t("trial.ended", { days: state.trial.days, limit: state.freeLimit }) : t("trial.about", { days: (state.trial && state.trial.days) || 3 }))}</p>
         ${state.unlocked ? "" : `<p class="muted small" data-trial="about">${esc(t("trial.about", { days: (state.trial && state.trial.days) || 3, limit: state.freeLimit }))}</p>`}
         ${state.unlocked ? "" : `<div class="row"><button type="button" class="btn" data-do="unlock">${esc(t("allow.unlock"))}</button></div>`}
       </div>
