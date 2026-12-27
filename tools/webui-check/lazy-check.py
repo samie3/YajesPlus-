@@ -119,8 +119,9 @@ async def run(browser, lang):
     }""")
     check(p + "contacts: the rows on screen are drawn at every scroll position", not cover["bad"], cover)
     check(p + "contacts: a short scroll (200 px) redraws the rows at most once", cover["redraws"] <= 1, cover)
+    # UI 2.0: Contacts has one toolbar; the Maps search lives on the Map leads tab only (no second search bar here).
     bar = await page.query_selector("form[data-x21-maps]")
-    check(p + "contacts: the one-line Google Maps search shows", bar is not None)
+    check(p + "contacts: one toolbar (no second Google Maps search bar)", bar is None)
     tall = await page.evaluate("() => document.getElementById('cg-scroll').scrollHeight")
     await page.fill("#contacts-search", "أحمد")
     await page.wait_for_timeout(600)
@@ -128,19 +129,11 @@ async def run(browser, lang):
     check(p + "contacts: search narrows the rows after typing (2000 -> 250 matches)", rows[0] > 0 and rows[1] < tall / 4, (tall, rows))
     check(p + "contacts: no page or console errors", not errors, errors)
     await ctx.close()
-    # The Maps one-line search from a cold start: opens Leads (loading it) and hands the words over.
-    ctx, page, errors, loaded = await context(browser, lang, "contacts", 2000)
-    if await page.query_selector("form[data-x21-maps]"):
-        await page.fill("form[data-x21-maps] input[name=what]", "مطاعم")
-        await page.fill("form[data-x21-maps] input[name=where]", "الرياض")
-        await page.evaluate("window.__mockLog.length = 0")
-        await page.evaluate("document.querySelector('form[data-x21-maps]').requestSubmit()")
-        await page.wait_for_timeout(1500)
-        info = await page.evaluate("() => ({ route: document.body.getAttribute('data-page-route'), saved: JSON.stringify(window.__mapsSaved || null), log: window.__mockLog.slice() })")
-        check(p + "maps bar: opens Leads and starts the search with the words typed", info["route"] == "leads" and "مطاعم" in info["saved"] and "maps-start" in info["log"], info)
-    else:
-        check(p + "maps bar: shows on a cold start", False, "no form[data-x21-maps]")
-    check(p + "maps bar: no page or console errors", not errors, errors)
+    # The Maps search from a cold start: the Map leads tab loads Leads (and its script) on first use.
+    ctx, page, errors, loaded = await context(browser, lang, "leads", 2500)
+    info = await page.evaluate("() => ({ route: document.body.getAttribute('data-page-route'), leads: !!(window.YAJES.toolPages || {}).leads })")
+    check(p + "map leads: a cold start opens Leads with its script loaded", info["route"] == "leads" and info["leads"], info)
+    check(p + "map leads: no page or console errors", not errors, errors)
     await ctx.close()
     ctx, page, errors, loaded = await context(browser, lang, "auto-reply", 2500)
     if await page.query_selector("#ar-search"):

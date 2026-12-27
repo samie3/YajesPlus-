@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="p0.css">
   <link rel="stylesheet" href="ux25.css">
   <link rel="stylesheet" href="ux26.css">
+  <link rel="stylesheet" href="ui2.css">
 </head>
 <body>
   <script>try{if((JSON.parse(localStorage.getItem("yajes.prefs.v1"))||{}).theme==="dark")document.body.classList.add("dark");}catch(e){}</script>
@@ -71,14 +72,6 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button class="connection-card" id="connection-card" data-action="open-accounts">
-          <span class="connection-icon"><span class="icon" data-icon="wifi"></span><span class="connection-dot" id="connection-dot"></span></span>
-          <span class="connection-copy">
-            <strong id="connection-title">WhatsApp</strong>
-            <small id="connection-subtitle">Checking connection…</small>
-          </span>
-          <span class="icon" data-icon="chevron"></span>
-        </button>
         <div class="sidebar-account-row">
           <button type="button" class="profile-trigger" id="profile-trigger" data-action="open-profile">
             <span class="avatar" id="sidebar-avatar"></span>
@@ -96,15 +89,20 @@
         <div class="topbar-left">
           <button class="icon-button mobile-menu" data-action="toggle-sidebar" data-i18n-aria="nav.menu" aria-label="Menu"><span class="icon" data-icon="menu"></span></button>
           <div class="breadcrumb x21-title"><span class="x21-title-icon" id="screen-icon" aria-hidden="true"></span><strong id="page-crumb">Overview</strong></div>
-          <div class="x21-tabs" id="screen-tabs" role="tablist" hidden></div>
         </div>
         <div class="topbar-actions">
           <button type="button" class="trial-chip" id="trial-chip" data-action="license-activate" data-keep-label hidden></button>
-          <button class="search-trigger" data-action="search" data-i18n-aria="top.search"><span class="icon" data-icon="search"></span><span class="sr-only" data-i18n="top.search">Search anything</span><kbd dir="ltr">Ctrl K</kbd></button>
+          <button class="search-trigger" data-action="search" data-i18n-aria="top.search"><span class="icon" data-icon="search"></span><span class="search-label" data-i18n="ui2.search">Search</span><kbd dir="ltr">Ctrl K</kbd></button>
+          <button type="button" class="ui2-update-badge" id="update-badge" data-action="install-update" data-keep-label hidden></button>
+          <button type="button" class="connection-card" id="connection-card" data-action="open-accounts">
+            <span class="connection-dot" id="connection-dot"></span>
+            <span class="connection-copy"><strong id="connection-title">WhatsApp</strong><small id="connection-subtitle" class="sr-only">Checking connection…</small></span>
+          </button>
           <div class="lang-switch" role="group" data-i18n-aria="top.language" aria-label="Language">
             <button data-lang="en" class="lang-button" title="English" aria-label="English">EN</button>
             <button data-lang="ar" class="lang-button" title="العربية" aria-label="العربية">ع</button>
           </div>
+          <button type="button" class="icon-button ui2-theme-toggle" id="theme-toggle" data-action="toggle-theme" aria-label="Dark mode"><span class="icon" data-icon="moon"></span></button>
           <div class="window-controls" data-i18n-aria="window.controls" aria-label="Window controls">
             <button class="window-button" data-action="window-minimize" data-i18n-aria="window.minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
             <button class="window-button" data-action="window-toggle-maximize" data-i18n-aria="window.maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
@@ -113,6 +111,11 @@
         </div>
       </header>
 
+      <!-- UI 2.0: the section's tabs and the page's own buttons share one bar under the top bar (hidden when empty). -->
+      <div class="ui2-pagebar" id="page-bar" hidden>
+        <div class="x21-tabs" id="screen-tabs" role="tablist" hidden></div>
+        <div class="page-header ui2-page-actions" id="page-actions"></div>
+      </div>
       <div class="content" id="content" tabindex="-1">
         <div class="boot-screen">
           <div class="boot-mark"><img src="logo.svg" alt="" width="44" height="44"></div>
@@ -150,6 +153,7 @@
   <script src="lead-query.js"></script>
   <script src="i18n-ux25.js"></script>
   <script src="i18n-ux26.js"></script>
+  <script src="i18n-ui2.js"></script>
   <script src="message-variables.js"></script>
   <script src="composer-kit.js"></script>
   <script src="vendor/lucide/lucide-icons.js"></script>

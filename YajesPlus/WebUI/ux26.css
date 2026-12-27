@@ -117,12 +117,12 @@ body.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb
    - text contrast WCAG AA (4.5:1) on every surface, in light and dark.
    ============================================================================================================= */
 :root, body {
-  --ds-1: 4px; --ds-2: 8px; --ds-3: 12px; --ds-4: 16px; --ds-5: 24px;
-  --ds-fs-xs: 11.5px; --ds-fs-sm: 12.5px; --ds-fs-md: 13.5px; --ds-fs-lg: 15px; --ds-fs-xl: 18px;
-  --ds-ctl: 32px; --ds-ctl-sm: 28px; --ds-field: 38px;
+  /* Aliases of the design-system tokens in styles.css. */
+  --ds-1: var(--s-1); --ds-2: var(--s-2); --ds-3: var(--s-3); --ds-4: var(--s-4); --ds-5: var(--s-6);
+  --ds-fs-xs: var(--fs-xs); --ds-fs-sm: var(--fs-sm); --ds-fs-md: var(--fs-md); --ds-fs-lg: var(--fs-lg); --ds-fs-xl: var(--fs-xl);
+  --ds-ctl: var(--h-sm); --ds-ctl-sm: var(--h-sm); --ds-field: var(--h-md);
 }
 /* AA contrast: the quiet grey was 4.48:1 on white and 3.5:1 on the selected side-bar item. */
-body:not(.dark) { --subtle: #64656f; }
 .sidebar .nav-item.active .nav-badge, .sidebar .nav-item.active .nav-badge.subtle { color: var(--brand-ink); }
 .panel-tab[data-audience].active .count, .panel-tab[data-audience].active .count .ltr { color: var(--brand-ink); }
 /* Text on the brand colour uses --on-brand (white in light, deep navy on the bright dark-mode green, which was 1.6:1). */
@@ -199,7 +199,9 @@ body.dark .x21-wa-head { color: #00291f; }
 .sidebar .connection-card { min-height: 34px; height: auto; }
 .connection-copy strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; overflow-wrap: anywhere; }
 /* F12: side-bar labels, profile name: Cairo needs ~1.5 line height; clipping kept horizontal only. */
-.sidebar .nav-item > span:not(.icon):not(.nav-badge), .profile-copy strong, .connection-copy small { line-height: 1.5; overflow-x: hidden; overflow-y: visible; }
+/* UI 2.0: overflow-x hidden + overflow-y visible made Chromium use overflow-y auto, so on Windows every Arabic label
+   (taller Cairo glyphs) showed a tiny scroll bar with up / down arrows. clip cuts horizontally without a scroll box. */
+.sidebar .nav-item > span:not(.icon):not(.nav-badge), .profile-copy strong, .connection-copy small { line-height: 1.5; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; }
 /* F10: targets at least 24 px. */
 .text-link { min-height: 24px; padding: 2px 4px; border-radius: 6px; display: inline-flex; align-items: center; }
 .cmp-link { min-height: 24px; }

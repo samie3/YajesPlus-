@@ -10,11 +10,11 @@
     home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="campaigns"]', ".ytour-btn"],
     accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
     contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
-    composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
-    campaigns: [".panel-tabs", ".card:has(.steps)", "#launch-panel", ".pace-card", ".card:has([data-action=stop-campaign])"],
+    composer: [".variant-bar", "#composer-text", ".token-row|.ui2-insert-wrap", "#template-select", '.page-header [data-route="campaigns"]'],
+    campaigns: [".panel-tabs", "#launch-who", "#composer-text", "#launch-panel", ".card:has([data-action=stop-campaign])"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
-    // UX 2.0: Settings opens on the Control center; its Workspace card stands in for the profile card of General.
-    settings: ["#screen-tabs .x21-seg|.settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
+    // UI 2.0: Settings opens on General; language and dark / light are in the top bar only.
+    settings: ["#screen-tabs .x21-seg|.settings-nav", ".card:has(#profile-name)", ".lang-switch", "#theme-toggle"],
     // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
     integrations: ['#screen-tabs [data-settings-tab="integrations"]|.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
     tools: ["#tool-search", ".tool-categories", ".x21-tool-grid .tool-row|.tools20-group .tool-row|.tools20-results .tool-row|.tool-grid .tool-card", ".x21-tool .favorite-button|.tool-row .favorite-button|.tool-grid .favorite-button"],
