@@ -25,7 +25,7 @@ LANGS = OPT.get("lang", "ar,en").split(",")
 VIEWPORTS = [tuple(int(x) for x in v.split("x")) for v in OPT.get("vp", "1366x768,1920x1080").split(",")]
 THEMES = OPT.get("themes", "light,dark").split(",")
 ROUTES = OPT.get("routes", "home,send,campaigns,schedules,templates,contacts,leads,accounts,settings,auto-reply,tools").split(",")
-NO_SCROLL = {"home", "send"}
+NO_SCROLL = {"home", "send", "campaigns"}
 
 
 def prefs(lang, dark):
