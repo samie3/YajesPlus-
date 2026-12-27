@@ -266,6 +266,44 @@ internal static class Program
 			Check("store.open-link goes through the link rules", Regex.IsMatch(Body(storeCs, "private WebCommandResult StoreOpenLink(JObject payload)"), @"string target = StoreLogic\.ExternalLink\(payload\.Value<string>\(""url""\)\);\s*if \(target\.Length == 0\)\s*\{\s*throw"));
 			Check("store.open-link is a Store command", storeCs.Contains("case \"store.open-link\":"));
 
+			// 1.0.31 (owner, 27 Dec 2026): the Store edition sells nothing and links to no shop. Automatic 3-day full trial,
+			// then free mode; "Enter activation key" stays only for people who already have a key.
+			Regex purchase = new Regex(@"p106995588|/-/p\d+|\bbuy\b|purchase|\bprice\b|\bSAR\b|ريال|شراء|سعر|\bstore\.yaajes|salla|zid\.sa", RegexOptions.IgnoreCase);
+			foreach (KeyValuePair<string, string> item in new[] { new KeyValuePair<string, string>("store.js", storeJs), new KeyValuePair<string, string>("store.html", Read("YajesPlus/WebUI/store.html")), new KeyValuePair<string, string>("StoreLogic.cs", Read("YajesPlus/Store/StoreLogic.cs")), new KeyValuePair<string, string>("YajesForm.StoreEdition.cs", storeCs), new KeyValuePair<string, string>("docs/store/LISTING.md", Read("docs/store/LISTING.md")), new KeyValuePair<string, string>("docs/store/REVIEWER-NOTES.md", Read("docs/store/REVIEWER-NOTES.md")) })
+			{
+				List<string> found = purchase.Matches(item.Value).Cast<Match>().Select(m => m.Value).Distinct().ToList();
+				Check("no key purchase link, shop or price in " + item.Key, found.Count == 0, string.Join(", ", found));
+			}
+			Check("Enter activation key stays (for people who already have a key), with no link beside it", storeJs.Contains("\"allow.unlock\": { ar: \"إدخال مفتاح التفعيل\", en: \"Enter activation key\" }") && !storeJs.Contains("buy-key"));
+
+			// 1.0.31: the Store package carries no WhatsApp Web automation code at all (certification): no vendor
+			// WPPHelper.dll, no wa-js inside YajesPlus.exe, none of the full workspace's WhatsApp Web screens.
+			Check("WPPHelper.dll is referenced only outside the Store edition", Regex.IsMatch(csproj, @"<Reference Include=""WPPHelper"" Condition=""'\$\(StoreEdition\)' != 'true'"">"));
+			string stub = Read("YajesPlus/Store/WaWebUnavailable.g.cs");
+			Check("the Store edition's WPPHelper stand-in compiles only with STORE_EDITION", stub.Contains("#if STORE_EDITION") && stub.TrimEnd().EndsWith("#endif"));
+			Check("the stand-in has the vendor classes", new[] { "public class WPPHelper", "public class WAPIHelper", "public static class InjectJavaScript", "public class Utils" }.All(stub.Contains));
+			int methods = Regex.Matches(stub, @"\) \{ [^\n]*\}").Count;
+			int throwing = Regex.Matches(stub, @"\) \{ [^\n]*throw new global::System\.NotSupportedException\(global::YajesPlus\.Store\.WaWebUnavailable\.Message\); \}").Count;
+			int ctors = Regex.Matches(stub, @"public (WPPHelper|WAPIHelper|Utils)\(\) \{ \}").Count;
+			Check("every stand-in method throws (nothing of WhatsApp Web can run)", methods > 100 && methods == throwing + ctors, methods + " methods, " + throwing + " throw, " + ctors + " constructors");
+			Check("the stand-in carries no script or WhatsApp Web address", !Regex.IsMatch(stub, @"web\.whatsapp|wa-js|wppconnect", RegexOptions.IgnoreCase));
+			string resources = Read("Properties/Resources.resx");
+			Check("wa-js is not in Properties/Resources.resx (embedded in both editions)", resources.IndexOf("wppconnect", StringComparison.OrdinalIgnoreCase) < 0 && resources.IndexOf("wa-js", StringComparison.OrdinalIgnoreCase) < 0);
+			Check("wa-js resource (Properties/WaJs.resx) is left out of the Store edition", csproj.Contains("<EmbeddedResource Remove=\"Properties\\WaJs.resx\" Condition=\"'$(StoreEdition)' == 'true'\" />") && Read("Properties/WaJs.resx").Contains("<data name=\"wppconnect\""));
+			Check("Resources.wppconnect is null in the Store edition", Regex.IsMatch(Read("Properties/Resources.Designer.cs"), @"#if STORE_EDITION\s+public static string wppconnect => null;\s+#else"));
+			Match storeUi = Regex.Match(csproj, @"<WebUiFile Include=""([^""]+)"" Condition=""'\$\(StoreEdition\)' == 'true'"" />");
+			List<string> storeUiFiles = storeUi.Success ? storeUi.Groups[1].Value.Split(';').Select(f => f.Replace('\\', '/')).ToList() : new List<string>();
+			Check("Store package Web UI is an explicit file list", storeUi.Success && storeUiFiles.Contains("YajesPlus/WebUI/store.html") && storeUiFiles.All(f => f != "YajesPlus/WebUI/**/*"), storeUi.Value);
+			string[] notInStore = { "index.html", "app.js", "shell.js", "i18n.js", "pages/", "vendor/", "p0.js", "contacts-plus.js", "i18n-runner.js", "lead-query.js" };
+			List<string> leaked = storeUiFiles.Where(f => notInStore.Any(n => f.EndsWith("/WebUI/" + n, StringComparison.Ordinal) || f.Contains("/WebUI/" + n))).ToList();
+			Check("Store package Web UI has none of the full workspace screens", leaked.Count == 0, string.Join(", ", leaked));
+			Regex automationText = new Regex(@"web\.whatsapp|wa-js|wppconnect|WPPHelper|WhatsApp\s*Web|\bunofficial\b|maps\.google|\bbulk\b|\bspam\b|\bunlimited\b|\bblast\b|\bmass\b", RegexOptions.IgnoreCase);
+			foreach (string file in storeUiFiles.Where(f => !f.Contains("*") && Regex.IsMatch(f, @"\.(html|js|css)$")))
+			{
+				List<string> hits = automationText.Matches(Read(file)).Cast<Match>().Select(m => m.Value).Distinct().ToList();
+				Check("Store package file " + file.Substring("YajesPlus/WebUI/".Length) + " has no WhatsApp Web / automation / bulk wording", hits.Count == 0, string.Join(", ", hits));
+			}
+
 			// Nothing the Store edition shows or ships as text talks about QR codes, WhatsApp Web, unofficial clients,
 			// Google Maps (scraping) or getting more / full features outside the Store (Microsoft Store policy).
 			Regex forbiddenWords = new Regex(@"\bQR\b|WhatsApp\s*Web|واتساب\s*ويب|unofficial|غير\s*رسمي|Google\s*Maps|\bMaps\b|خرائط|scrap|full\s*version|النسخة\s*الكاملة|more\s*features|ميزات\s*أكثر", RegexOptions.IgnoreCase);

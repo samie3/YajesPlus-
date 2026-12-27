@@ -22,7 +22,7 @@ Two ways to send:
 - Assisted: Yajes Plus opens each customer's chat in WhatsApp with your message ready, and you press Send yourself. Nothing is sent without you.
 - WhatsApp Business Cloud API: connect your own Meta business account to send official text and approved template messages.
 
-Free 3-day trial on every device: every feature and no daily cap, with no key and no sign-up. After the trial it stays free for up to 25 messages a day, and an activation key from yaajes.com removes the daily limit (the current key price is shown on the purchase page).
+Free 3-day trial on every device: every feature and no daily cap, with no key and no sign-up. After the trial it stays free for up to 25 messages a day, for as long as you like. Nothing is sold in the app. If you already have an activation key, you can enter it to remove the daily limit.
 
 Your contacts and settings stay on your PC; Yajes Plus has no server and does not collect your data.
 
@@ -53,7 +53,7 @@ Yajes Plus is an independent product and is not affiliated with, endorsed or spo
 - بمساعدتك: يفتح ياجس بلس محادثة كل عميل في واتساب والرسالة جاهزة، وأنت تضغط إرسال بنفسك. لا يُرسل شيء بدونك.
 - WhatsApp Business Cloud API: اربط حساب أعمالك في Meta لإرسال رسائل نصية وقوالب معتمدة بشكل رسمي.
 
-تجربة مجانية لمدة 3 أيام على كل جهاز: كل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعد التجربة يبقى مجانيًا حتى 25 رسالة في اليوم، ومفتاح التفعيل من yaajes.com يزيل الحد اليومي (السعر الحالي للمفتاح يظهر في صفحة الشراء).
+تجربة مجانية لمدة 3 أيام على كل جهاز: كل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعد التجربة يبقى مجانيًا حتى 25 رسالة في اليوم، بلا مدة محددة. لا يُباع شيء داخل التطبيق، ومن لديه مفتاح تفعيل يمكنه إدخاله لإزالة الحد اليومي.
 
 جهات اتصالك وإعداداتك تبقى على جهازك؛ ليس لياجس بلس خادم ولا يجمع بياناتك.
 

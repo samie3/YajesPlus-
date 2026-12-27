@@ -14,9 +14,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Product>Yajes Plus</Product>
     <Company>Yajes</Company>
-    <Version>1.0.30</Version>
-    <FileVersion>1.0.30.0</FileVersion>
-    <InformationalVersion>1.0.30</InformationalVersion>
+    <Version>1.0.31</Version>
+    <FileVersion>1.0.31.0</FileVersion>
+    <InformationalVersion>1.0.31</InformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
@@ -89,7 +89,9 @@
     <Reference Include="ProjectCommon">
       <HintPath>lib\ProjectCommon.dll</HintPath>
     </Reference>
-    <Reference Include="WPPHelper">
+    <!-- Vendor WhatsApp Web helper: MSI / ZIP only. The Store edition compiles YajesPlus\Store\WaWebUnavailable.g.cs instead
+         (same names, every method throws; tools\store\gen-wa-web-stub.py), so WPPHelper.dll is not in the Store package. -->
+    <Reference Include="WPPHelper" Condition="'$(StoreEdition)' != 'true'">
       <HintPath>lib\WPPHelper.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.CSharp" />
@@ -105,6 +107,9 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="app.ico" LogicalName="YajesPlus.app.ico" />
+    <!-- wa-js (WhatsApp Web page script, Resources.wppconnect): its own resource so the Store edition leaves it out. -->
+    <EmbeddedResource Update="Properties\WaJs.resx" LogicalName="YajesPlus.Properties.WaJs.resources" />
+    <EmbeddedResource Remove="Properties\WaJs.resx" Condition="'$(StoreEdition)' == 'true'" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="languages\**">
@@ -158,7 +163,9 @@
     <ItemGroup>
       <!-- The Store edition page (store.html/js/css) ships only in the Store edition; the MSI keeps exactly its files. -->
       <WebUiFile Include="YajesPlus\WebUI\**\*" Exclude="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css" Condition="'$(StoreEdition)' != 'true'" />
-      <WebUiFile Include="YajesPlus\WebUI\**\*" Condition="'$(StoreEdition)' == 'true'" />
+      <!-- Store edition: only its own page, the activation window and their fonts / logo. The full workspace (index.html, its
+           pages, scripts and texts for the WhatsApp Web tools) is not shipped in the Store package. -->
+      <WebUiFile Include="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css;YajesPlus\WebUI\activate.html;YajesPlus\WebUI\activate.js;YajesPlus\WebUI\activate.css;YajesPlus\WebUI\styles.css;YajesPlus\WebUI\logo.png;YajesPlus\WebUI\logo.svg;YajesPlus\WebUI\fonts\**\*" Condition="'$(StoreEdition)' == 'true'" />
     </ItemGroup>
     <Copy SourceFiles="@(WebUiFile)" DestinationFiles="@(WebUiFile->'$(OutputPath)WebUI\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>

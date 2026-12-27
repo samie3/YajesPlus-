@@ -70,6 +70,26 @@ $caps = @([regex]::Matches($manifestText, 'Capability Name="([^"]+)"') | ForEach
 Check 'Store edition: capabilities are internetClient and runFullTrust only' (($caps -join ',') -eq 'internetClient,runFullTrust') ($caps -join ',')
 $automation = @(Get-ChildItem $installDir -Recurse -File -Include wppconnect-wa.js, wa-bridge.js, wa-probe.js, wapi.js, chatTemplate.csv, ScheduleChecker.exe, WaSender.exe, chromedriver.exe, google-maps-scraper.exe, node.exe -ErrorAction SilentlyContinue)
 Check 'Store edition: no WhatsApp Web page scripts, schedule helper, browser driver or Maps engine in the package' ($automation.Count -eq 0) (($automation | ForEach-Object { $_.Name }) -join ', ')
+# 1.0.31: no WhatsApp Web automation code at all: no vendor WPPHelper.dll, no wa-js resource, none of the full workspace's
+# screens, and no file (other than the app's own YajesPlus.exe and its legacy language tables) that names WhatsApp Web
+# or its page script. YajesPlus.exe itself must not carry the wa-js bundle (Properties/WaJs.resx is MSI-only).
+$vendor = @(Get-ChildItem $installDir -Recurse -File -Include WPPHelper.dll, *WaJs*.resources -ErrorAction SilentlyContinue)
+Check 'Store edition: no vendor WhatsApp Web helper (WPPHelper.dll) in the package' ($vendor.Count -eq 0) (($vendor | ForEach-Object { $_.Name }) -join ', ')
+$fullUi = @('WebUI\index.html', 'WebUI\app.js', 'WebUI\shell.js', 'WebUI\i18n.js', 'WebUI\p0.js', 'WebUI\pages', 'WebUI\vendor') | Where-Object { Test-Path (Join-Path $installDir $_) }
+Check 'Store edition: none of the full workspace screens (index.html, pages, vendor) in the package' (@($fullUi).Count -eq 0) (@($fullUi) -join ', ')
+$latin = [Text.Encoding]::GetEncoding(28591); $utf16 = [Text.Encoding]::Unicode
+$automationText = 'web\.whatsapp|wa-js|wppconnect|WPPHelper|whatsapp\s*web'
+$textHits = New-Object System.Collections.ArrayList
+foreach ($file in Get-ChildItem $installDir -Recurse -File) {
+    $rel = $file.FullName.Substring($installDir.Length).TrimStart('\')
+    if ($rel -like 'languages\*.json' -or $rel -eq 'AppxSignature.p7x') { continue }
+    $bytes = [IO.File]::ReadAllBytes($file.FullName)
+    $text = $latin.GetString($bytes) + "`n" + $utf16.GetString($bytes) + "`n" + $(if ($bytes.Length -gt 1) { $utf16.GetString($bytes, 1, $bytes.Length - 1) } else { '' })
+    if ($rel -eq 'YajesPlus.exe') {
+        if ($text -match 'wppconnect-team/wa-js|self\.WPP=') { [void]$textHits.Add("$rel ($($Matches[0]))") }
+    } elseif ($text -match $automationText) { [void]$textHits.Add("$rel ($($Matches[0]))") }
+}
+Check 'Store edition: no file in the package carries WhatsApp Web automation (wa-js, WPPHelper, web.whatsapp.com)' ($textHits.Count -eq 0) ($textHits -join ', ')
 $before = @{}
 Get-ChildItem $installDir -Recurse -File | ForEach-Object { $before[$_.FullName] = $_.LastWriteTimeUtc.Ticks }
 

@@ -532,8 +532,10 @@ jobs:
           $required = @('YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'db.db', 'x86\SQLite.Interop.dll', 'WebUI\store.html', 'WebUI\store.js', 'WebUI\store.css', 'WebUI\logo.png')
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $out $_)) }
           if ($missing) { throw "Missing from the Store edition output: $($missing -join ', ')" }
-          $forbidden = Get-ChildItem $out -Recurse -File | Where-Object { @('wppconnect-wa.js', 'wa-bridge.js', 'wa-probe.js', 'wapi.js', 'chatTemplate.csv', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config', 'WaSender.exe', 'google-maps-scraper.exe', 'node.exe', 'chromedriver.exe', 'chrome-headless-shell.exe') -contains $_.Name }
+          $forbidden = Get-ChildItem $out -Recurse -File | Where-Object { @('wppconnect-wa.js', 'wa-bridge.js', 'wa-probe.js', 'wapi.js', 'chatTemplate.csv', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config', 'WaSender.exe', 'google-maps-scraper.exe', 'node.exe', 'chromedriver.exe', 'chrome-headless-shell.exe', 'WPPHelper.dll') -contains $_.Name }
           if ($forbidden) { throw "Must not be in the Store edition: $(($forbidden | ForEach-Object { $_.Name }) -join ', ')" }
+          $fullUi = @('WebUI\index.html', 'WebUI\app.js', 'WebUI\pages', 'WebUI\vendor') | Where-Object { Test-Path (Join-Path $out $_) }
+          if ($fullUi) { throw "The full workspace must not be in the Store edition: $($fullUi -join ', ')" }
           $exe = (Get-Item "$out\YajesPlus.exe").VersionInfo
           if ($exe.ProductVersion -notlike "$env:VERSION*") { throw "YajesPlus.exe reports $($exe.ProductVersion), expected $env:VERSION" }
           Get-ChildItem $out -Recurse -File -Include *.pdb, *.xml | Where-Object { $_.Name -notlike '*.exe.config' } | Remove-Item -Force
