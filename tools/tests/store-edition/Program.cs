@@ -298,6 +298,7 @@ internal static class Program
 			string[] notInStore = { "index.html", "app.js", "shell.js", "i18n.js", "pages/", "vendor/", "p0.js", "contacts-plus.js", "i18n-runner.js", "lead-query.js" };
 			List<string> leaked = storeUiFiles.Where(f => notInStore.Any(n => f.EndsWith("/WebUI/" + n, StringComparison.Ordinal) || f.Contains("/WebUI/" + n))).ToList();
 			Check("Store package Web UI has none of the full workspace screens", leaked.Count == 0, string.Join(", ", leaked));
+			Check("Store fonts are copied to WebUI\\fonts (store.css loads fonts/Cairo-*.ttf)", csproj.Contains("<StoreWebUiFont Include=\"YajesPlus\\WebUI\\fonts\\*\" Condition=\"'$(StoreEdition)' == 'true'\" />") && csproj.Contains("DestinationFolder=\"$(OutputPath)WebUI\\fonts\"") && Read("YajesPlus/WebUI/store.css").Contains("url(\"fonts/Cairo-Regular.ttf\")"));
 			Regex automationText = new Regex(@"web\.whatsapp|wa-js|wppconnect|WPPHelper|WhatsApp\s*Web|\bunofficial\b|maps\.google|\bbulk\b|\bspam\b|\bunlimited\b|\bblast\b|\bmass\b", RegexOptions.IgnoreCase);
 			foreach (string file in storeUiFiles.Where(f => !f.Contains("*") && Regex.IsMatch(f, @"\.(html|js|css)$")))
 			{
