@@ -165,9 +165,13 @@
       <WebUiFile Include="YajesPlus\WebUI\**\*" Exclude="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css" Condition="'$(StoreEdition)' != 'true'" />
       <!-- Store edition: only its own page, the activation window and their fonts / logo. The full workspace (index.html, its
            pages, scripts and texts for the WhatsApp Web tools) is not shipped in the Store package. -->
-      <WebUiFile Include="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css;YajesPlus\WebUI\activate.html;YajesPlus\WebUI\activate.js;YajesPlus\WebUI\activate.css;YajesPlus\WebUI\styles.css;YajesPlus\WebUI\logo.png;YajesPlus\WebUI\logo.svg;YajesPlus\WebUI\fonts\**\*" Condition="'$(StoreEdition)' == 'true'" />
+      <WebUiFile Include="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css;YajesPlus\WebUI\activate.html;YajesPlus\WebUI\activate.js;YajesPlus\WebUI\activate.css;YajesPlus\WebUI\styles.css;YajesPlus\WebUI\logo.png;YajesPlus\WebUI\logo.svg" Condition="'$(StoreEdition)' == 'true'" />
+      <!-- Store fonts go to WebUI\fonts (store.css / styles.css load url("fonts/Cairo-*.ttf")); copied on their own because
+           an explicit list gives them no %(RecursiveDir). -->
+      <StoreWebUiFont Include="YajesPlus\WebUI\fonts\*" Condition="'$(StoreEdition)' == 'true'" />
     </ItemGroup>
     <Copy SourceFiles="@(WebUiFile)" DestinationFiles="@(WebUiFile->'$(OutputPath)WebUI\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(StoreWebUiFont)" DestinationFolder="$(OutputPath)WebUI\fonts" SkipUnchangedFiles="true" Condition="'$(StoreEdition)' == 'true'" />
   </Target>
   <!-- The Google Maps engine is downloaded on first use (MapsEngineSetup). tools\gosom\pack-engine.py writes the engine's
        id, SHA-256 and file list to tools\gosom\out\MapsEngineInfo.g.cs; without it (no payload packed) the build says

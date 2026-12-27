@@ -77,6 +77,8 @@ $vendor = @(Get-ChildItem $installDir -Recurse -File -Include WPPHelper.dll, *Wa
 Check 'Store edition: no vendor WhatsApp Web helper (WPPHelper.dll) in the package' ($vendor.Count -eq 0) (($vendor | ForEach-Object { $_.Name }) -join ', ')
 $fullUi = @('WebUI\index.html', 'WebUI\app.js', 'WebUI\shell.js', 'WebUI\i18n.js', 'WebUI\p0.js', 'WebUI\pages', 'WebUI\vendor') | Where-Object { Test-Path (Join-Path $installDir $_) }
 Check 'Store edition: none of the full workspace screens (index.html, pages, vendor) in the package' (@($fullUi).Count -eq 0) (@($fullUi) -join ', ')
+$fonts = @('Cairo-Regular.ttf', 'Cairo-SemiBold.ttf', 'Cairo-Bold.ttf') | Where-Object { -not (Test-Path (Join-Path $installDir "WebUI\fonts\$_")) }
+Check 'Store edition: the Arabic font is where store.css loads it (WebUI\fonts)' (@($fonts).Count -eq 0) (@($fonts) -join ', ')
 $latin = [Text.Encoding]::GetEncoding(28591); $utf16 = [Text.Encoding]::Unicode
 $automationText = 'web\.whatsapp|wa-js|wppconnect|WPPHelper|whatsapp\s*web'
 $textHits = New-Object System.Collections.ArrayList

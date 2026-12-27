@@ -529,7 +529,7 @@ jobs:
       - name: Verify the Store edition output
         run: |
           $out = 'bin\Release\net48'
-          $required = @('YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'db.db', 'x86\SQLite.Interop.dll', 'WebUI\store.html', 'WebUI\store.js', 'WebUI\store.css', 'WebUI\logo.png')
+          $required = @('YajesPlus.exe', 'YajesPlus.exe.config', 'WebView2Loader.dll', 'db.db', 'x86\SQLite.Interop.dll', 'WebUI\store.html', 'WebUI\store.js', 'WebUI\store.css', 'WebUI\logo.png', 'WebUI\fonts\Cairo-Regular.ttf', 'WebUI\fonts\Cairo-Bold.ttf', 'WebUI\fonts\Cairo-SemiBold.ttf')
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $out $_)) }
           if ($missing) { throw "Missing from the Store edition output: $($missing -join ', ')" }
           $forbidden = Get-ChildItem $out -Recurse -File | Where-Object { @('wppconnect-wa.js', 'wa-bridge.js', 'wa-probe.js', 'wapi.js', 'chatTemplate.csv', 'ScheduleChecker.exe', 'ScheduleChecker.exe.config', 'WaSender.exe', 'google-maps-scraper.exe', 'node.exe', 'chromedriver.exe', 'chrome-headless-shell.exe', 'WPPHelper.dll') -contains $_.Name }
