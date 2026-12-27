@@ -56,6 +56,7 @@
     "templates.language": "Language",
     "templates.text": "Message text",
     "templates.textPlaceholder": "Hello [NAME], ...",
+    "templates.variablesLabel": "Variables",
     "templates.variablesHint": "Variables: [NAME] [FIRST_NAME] [PHONE] [DATE] [TIME] [DAY] [RANDOM], and choices such as {good|great}.",
     "templates.nameRequired": "Enter a template name.",
     "templates.textRequired": "Write the template message.",
@@ -135,6 +136,7 @@
     "templates.language": "اللغة",
     "templates.text": "نص الرسالة",
     "templates.textPlaceholder": "مرحبًا [NAME]، ...",
+    "templates.variablesLabel": "المتغيرات",
     "templates.variablesHint": "المتغيرات: [NAME] [الاسم الأول] [PHONE] [DATE] [TIME] [DAY] [RANDOM]، وخيارات مثل {جيد|ممتاز}.",
     "templates.nameRequired": "أدخل اسم القالب.",
     "templates.textRequired": "اكتب نص القالب.",
@@ -392,7 +394,8 @@
         '<div class="toolbar-right"><div class="segmented" id="tpl-lang-filter">' + langFilterHtml() + "</div></div>" +
       "</div>" +
       '<div class="tpl-chips" id="tpl-chips">' + chipsHtml() + "</div>" +
-      '<p class="tpl-vars">' + icon("info") + "<span>" + esc(t("templates.variablesHint")) + "</span></p>" +
+      // 1.0.33: one word and an (i) tip with the list, instead of a line of codes.
+      '<p class="tpl-vars"><span>' + esc(t("templates.variablesLabel")) + "</span>" + (YAJES.ui && YAJES.ui.tip ? YAJES.ui.tip(t("templates.variablesHint")) : "") + "</p>" +
       '<div id="tpl-grid">' + gridHtml() + "</div>" +
       '<p class="muted text-xs mt-12">' + esc(t("templates.note")) + "</p>" +
     "</div>";
@@ -470,9 +473,8 @@
         '<label class="field"><span>' + esc(t("templates.category")) + '</span><select id="tpl-category">' + categoryOptions(draft.category) + "</select></label>" +
         '<label class="field"><span>' + esc(t("templates.language")) + '</span><select id="tpl-lang">' + langOptions(draft.lang) + "</select></label>" +
       "</div>" +
-      '<label class="field mt-12"><span>' + esc(t("templates.text")) + '</span><textarea id="tpl-text" class="tpl-textarea" maxlength="8000" dir="auto" spellcheck="false" placeholder="' + esc(t("templates.textPlaceholder")) + '">' + esc(draft.text) + "</textarea></label>" +
+      '<label class="field mt-12"><span>' + esc(t("templates.text")) + (YAJES.ui && YAJES.ui.tip ? YAJES.ui.tip(t("templates.variablesHint")) : "") + '</span><textarea id="tpl-text" class="tpl-textarea" maxlength="8000" dir="auto" spellcheck="false" placeholder="' + esc(t("templates.textPlaceholder")) + '">' + esc(draft.text) + "</textarea></label>" +
       '<div id="tpl-kit"></div>' +
-      '<p class="muted text-xs mt-8">' + esc(t("templates.variablesHint")) + "</p>" +
       '<p class="tpl-error" id="tpl-error"></p>' +
     "</div>";
     // Phrase library, uniqueness hint and sample variations (composer-kit.js).

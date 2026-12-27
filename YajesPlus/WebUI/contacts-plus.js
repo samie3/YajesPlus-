@@ -510,7 +510,12 @@
       var added = Number(data && data.added) || 0;
       var parts = [added ? t("cp.imported", { count: num(added) }) : t("cp.importedNone")];
       if (data && data.listId) parts.push(t("cp.listSaved", { name: listName, count: num(data.listCount || 0) }));
-      ui.toast(parts.join(" · "), added || (data && data.listId) ? "success" : "info");
+      // UI 2.0: the next step sits in the same toast: "Send" opens Send with these contacts (the new list) picked.
+      var listId = data && data.listId;
+      ui.toast(parts.join(" · "), added || listId ? "success" : "info", added || listId ? { label: t("ui2.next.send"), run: function () {
+        if (listId && YAJES.audiencePicker && typeof YAJES.audiencePicker.select === "function") YAJES.audiencePicker.select({ mode: "pick", lists: [listId] });
+        location.hash = "send";
+      } } : null);
       if (added && typeof ui.logActivity === "function") ui.logActivity("importContacts", { value: String(added) });
       if (YAJES.audiencePicker && typeof YAJES.audiencePicker.reload === "function") YAJES.audiencePicker.reload();
       CG.sig = "";

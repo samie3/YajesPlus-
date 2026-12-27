@@ -714,11 +714,8 @@
         '<span class="bc-flag ' + (validateOn ? "on" : "off") + '">' + icon("check") + esc(validateOn ? t("broadcast.validateOn") : t("broadcast.validateOff")) + "</span>" +
         '<span class="bc-flag ' + (disconnectOn ? "on" : "off") + '">' + icon("pause") + esc(disconnectOn ? t("broadcast.pauseOnDisconnectOn") : t("broadcast.pauseOnDisconnectOff")) + "</span>" +
       "</div>" +
-      '<div class="bc-cap">' +
-        '<div class="bc-cap-head"><span>' + esc(t("broadcast.today")) + "</span><strong>" + ltr(num(sent) + " / " + num(cap)) + "</strong></div>" +
-        '<div class="bc-progress"><span style="width:' + pct + '%"></span></div>' +
-        '<div class="bc-cap-foot"><span>' + esc(t("broadcast.remaining", { count: num(remaining) })) + "</span><span>" + esc(t("broadcast.delay")) + ": " + esc(t("broadcast.delayValue", { min: num(settings.minDelay), max: num(settings.maxDelay) })) + "</span></div>" +
-      "</div>" +
+      // UI 2.0: the metrics above already say today / remaining / delay, so only the bar stays.
+      '<div class="bc-cap"><div class="bc-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + num(cap) + '" aria-valuenow="' + num(sent) + '"><span style="width:' + pct + '%"></span></div></div>' +
     "</div>";
   }
 

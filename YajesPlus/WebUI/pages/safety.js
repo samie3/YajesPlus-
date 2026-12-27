@@ -10,7 +10,7 @@
     "safety.statusTitle": "Automation status",
     "safety.running": "Running normally",
     "safety.paused": "All automation is paused",
-    "safety.runningBody": "Schedulers and auto-replies may send according to your limits.",
+    "safety.runningBody": "Sending within your limits.",
     "safety.pausedBody": "No campaign, broadcast, status or auto-reply will be sent until you resume.",
     "safety.pause": "Pause all automation",
     "safety.resume": "Resume automation",
@@ -47,7 +47,7 @@
     "safety.runningBadge": "Active",
     "safety.capLeft": "{count} left before today's cap",
     "safety.capReached": "Today's cap is reached; bulk sending waits until tomorrow.",
-    "safety.sameSwitch": "The cooldown is the same switch as \"Skip numbers already sent\" in Settings › Sending.",
+    "safety.sameSwitch": "Same as “Skip numbers already sent”.",
     "safety.paceLink": "Sending pace",
     "safety.controlLink": "Control center"
   });
@@ -58,7 +58,7 @@
     "safety.statusTitle": "حالة الأتمتة",
     "safety.running": "تعمل بشكل طبيعي",
     "safety.paused": "كل الأتمتة متوقفة",
-    "safety.runningBody": "قد ترسل الجدولة والردود التلقائية وفق حدودك.",
+    "safety.runningBody": "الإرسال ضمن حدودك.",
     "safety.pausedBody": "لن تُرسل أي حملة أو بث أو حالة أو رد تلقائي حتى تستأنف.",
     "safety.pause": "إيقاف كل الأتمتة",
     "safety.resume": "استئناف الأتمتة",
@@ -95,7 +95,7 @@
     "safety.runningBadge": "نشط",
     "safety.capLeft": "بقي {count} قبل حد اليوم",
     "safety.capReached": "وصلت إلى حد اليوم؛ ينتظر الإرسال الجماعي حتى الغد.",
-    "safety.sameSwitch": "التهدئة هي نفسها خيار «تخطّي الأرقام التي أُرسل إليها» في الإعدادات › الإرسال.",
+    "safety.sameSwitch": "نفس خيار «تخطّي الأرقام التي أُرسل إليها».",
     "safety.paceLink": "سرعة الإرسال",
     "safety.controlLink": "مركز التحكم"
   });

@@ -6,49 +6,26 @@
    =========================================================================================================== */
 
 :root, body {
-  --x21-gap-xs: 4px;
-  --x21-gap-sm: 8px;
-  --x21-gap: 12px;
-  --x21-gap-lg: 16px;
-  --x21-radius: 8px;
-  --x21-radius-lg: 12px;
-  --x21-row: 36px;
-  --x21-topbar: 48px;
-  --x21-side: 192px;
-  --x21-rail: 56px;
-  --x21-secondary: #006c4a;
-  --x21-secondary-soft: #d1fae5;
-  --x21-on-secondary-soft: #005137;
-  --x21-tertiary: #934a26;
-  --x21-tertiary-soft: #ffede7;
-  --ux20-page-margin: 16px;
-  --ux20-topbar-height: 48px;
-  --ux20-sidebar-width: 192px;
-  --ux20-sidebar-collapsed: 56px;
-}
-body:not(.dark) {
-  --canvas: #f5f7fa;
-  --surface-soft: #f8f9fc;
-  --surface-strong: #efedf4;
-  --line: #e2e4ec;
-  --line-strong: #d5d7e2;
-  --ink: #1b1b20;
-  --ink-soft: #2d2e36;
-  --muted: #454651;
-  --subtle: #767682;
-}
-html[data-accent="yajes"] body:not(.dark), html:not([data-accent]) body:not(.dark) {
-  --brand: #1e2a78;
-  --brand-hover: #021064;
-  --brand-ink: #021064;
-  --brand-soft: #e2e1ef;
-  --brand-rgb: 30, 42, 120;
-}
-body.dark {
-  --x21-secondary: #68dba9;
-  --x21-secondary-soft: #005137;
-  --x21-on-secondary-soft: #85f8c4;
-  --x21-tertiary-soft: #753311;
+  /* Aliases of the design-system tokens in styles.css (no values of their own). */
+  --x21-gap-xs: var(--s-1);
+  --x21-gap-sm: var(--s-2);
+  --x21-gap: var(--s-3);
+  --x21-gap-lg: var(--s-4);
+  --x21-radius: var(--r-sm);
+  --x21-radius-lg: var(--r-md);
+  --x21-row: var(--h-md);
+  --x21-topbar: 52px;
+  --x21-side: var(--sidebar-width);
+  --x21-rail: 60px;
+  --x21-secondary: var(--success);
+  --x21-secondary-soft: var(--success-soft);
+  --x21-on-secondary-soft: var(--success);
+  --x21-tertiary: var(--warning);
+  --x21-tertiary-soft: var(--warning-soft);
+  --ux20-page-margin: var(--s-4);
+  --ux20-topbar-height: 52px;
+  --ux20-sidebar-width: var(--sidebar-width);
+  --ux20-sidebar-collapsed: 60px;
 }
 
 html[lang="ar"] body, html[dir="rtl"] body { font-family: var(--font-ar); }

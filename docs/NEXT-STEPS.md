@@ -2,6 +2,13 @@
 
 Updated 27 Dec 2026. Any developer or AI picking this up: start here, then `docs/HANDOFF.md` (real-PC checklists, build, release) and `docs/TRANSFORMATION-PLAN.md` (the original P0 to P3 plan).
 
+## 1.0.33 released (27 Dec 2026)
+
+- Windows **v1.0.33** is the public update (`releases/latest`, the version the in-app updater offers): https://github.com/samie3/YajesPlus-/releases/tag/v1.0.33 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json, Store `.msixupload`).
+- Contents: 1.0.32 + UI 2.0 (PR #57 `hark/ui-v2`, frontend only): one design system, compact shell, one-screen Home and Send, first-run step strip on Home (Activate, Link WhatsApp, Add contacts, First send) instead of the welcome dialog, QR link goes straight to the next step, copy pass AR + EN (long helper lines become (i) tips, also in dialogs), wide-screen column balance. Details `docs/ux-2.0/README.md`, `docs/HANDOFF.md` (1.0.33 entry).
+- Checks before release: `ux2-check.py --strict` (ar/en x light/dark x 1366x768/1920x1080), `ux-check.py`, `flows.py`, `lazy-check.py`, `perf.py` with the budget, `store-check.py`, `saved-numbers-check.py`, `onboarding-check.py`; CI green on the PR, `release/1.0.0` and the tag.
+- Still open for the owner: the real-PC check of the new interface (first run on a clean PC: strip, QR link, import, first send).
+
 ## Shipped
 
 | Release | What | Where |
@@ -35,7 +42,7 @@ Done in 1.0.28 (PR #48): pickers search + Select all; Mac to 1.0.26/1.0.27 (smar
 1. **Mac Windows-only gaps** (each shows a plain message today): Google Maps search, attachments/buttons/templates, groups, auto/AI reply, broadcast, warm-up, Safety Center, background scheduling (Mac schedules run only while the app is open).
 2. **Remaining warnings in decompiled vendor code** (not touched in 1.0.28).
 3. **Store edition follow-ups:** split the code so the Store build stops shipping the vendor WhatsApp Web DLLs (WPPHelper and others); export/backup of the consent book; reminders that fire when the app is closed.
-4. **Audit leftovers** (`docs/AUDIT-1.0.28.md`): F3 rest (i18n files carry both languages, 263 KB at start), F9 (Home leaves half the screen empty — needs a content decision), F14 (22 button looks, tokens defined three times), F15 (Cairo TTF -> WOFF2 subsets, ~160 KB less), F16 (bundle the 25 stylesheets / 37 scripts at build time).
+4. **Audit leftovers** (`docs/AUDIT-1.0.28.md`): F3 rest (i18n files carry both languages, 263 KB at start), F9 / F14 / F15 addressed in UI 2.0 (`hark/ui-v2`, draft PR; see `docs/ux-2.0/README.md`), F16 (bundle the 25 stylesheets / 37 scripts at build time).
 5. After 1.0.28 lands, tighten the time limits in `tools/webui-check/perf-budget.json` once a few CI runs show how noisy the runner is.
 6. **After 1.0.28 (compliance), from the review roadmap:** consent capture (consent source and date per contact, "these customers agreed" on import, a consent filter); an optional one-time confirmation reply after an opt-out; reading replies on every linked account (today the inbox reads the auto-reply account and open account windows only).
 

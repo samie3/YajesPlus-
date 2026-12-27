@@ -10,11 +10,11 @@
     home: ["#connection-card", '.nav-item[data-route="contacts"]', '.nav-item[data-route="campaigns"]', ".ytour-btn"],
     accounts: [".health-strip", '.health-strip [data-action="connect"]|.health-strip [data-action="open-browser"]', '.page-header [data-action="add-account"]|.empty-state [data-action="add-account"]', ".section-heading"],
     contacts: ['.page-header [data-action="import-contacts"]|.empty-state [data-action="import-contacts"]', '[data-action="paste-contacts"]', '.toolbar [data-action="whatsapp-sync"]', ".panel-tabs", ".table-wrap"],
-    composer: [".variant-bar", "#composer-text", ".token-row", "#template-select", '.page-header [data-route="campaigns"]'],
-    campaigns: [".panel-tabs", ".card:has(.steps)", "#launch-panel", ".pace-card", ".card:has([data-action=stop-campaign])"],
+    composer: [".variant-bar", "#composer-text", ".token-row|.ui2-insert-wrap", "#template-select", '.page-header [data-route="campaigns"]'],
+    campaigns: [".panel-tabs", "#launch-who", "#composer-text", "#launch-panel", ".card:has([data-action=stop-campaign])"],
     leads: ['.page-header [data-leads-action="new"]', "#leads-stats", ".leads-schedule", '[data-leads-action="to-contacts"]', '[data-leads-action="export"]'],
-    // UX 2.0: Settings opens on the Control center; its Workspace card stands in for the profile card of General.
-    settings: ["#screen-tabs .x21-seg|.settings-nav", '.card:has(#profile-name)|.cc-card:has([data-settings-tab="general"])', ".segmented:has([data-language])", ".lang-switch"],
+    // UI 2.0: Settings opens on General; language and dark / light are in the top bar only.
+    settings: ["#screen-tabs .x21-seg|.settings-nav", ".card:has(#profile-name)", ".lang-switch", "#theme-toggle"],
     // Settings › Integrations (Google card); picked instead of "settings" while that tab is open.
     integrations: ['#screen-tabs [data-settings-tab="integrations"]|.settings-nav [data-settings-tab="integrations"]', '.google-card [data-action="google-connect"]', ".google-card .g-features", ".google-card .g-foot"],
     tools: ["#tool-search", ".tool-categories", ".x21-tool-grid .tool-row|.tools20-group .tool-row|.tools20-results .tool-row|.tool-grid .tool-card", ".x21-tool .favorite-button|.tool-row .favorite-button|.tool-grid .favorite-button"],
@@ -67,7 +67,7 @@
     "#ytour .yt-row button{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--ink-soft);cursor:pointer;padding:0}" +
     "#ytour .yt-row button:hover{border-color:var(--brand);color:var(--brand)}#ytour .yt-row .go{width:auto;padding:0 12px;background:var(--brand);border-color:var(--brand);color:var(--on-brand);font:inherit;font-size:12.5px}" +
     "#ytour .yt-row .skip{width:auto;padding:0 10px;border-color:transparent;background:transparent;color:var(--muted);font:inherit;font-size:12.5px}#ytour .yt-row svg{width:15px;height:15px}html[dir=rtl] #ytour .flip{transform:scaleX(-1)}";
-  var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
+  var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
   var I = { play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), pause: SVG('<path d="M9 5v14M15 5v14"/>'), next: SVG('<path d="M9 6l6 6-6 6"/>'), back: SVG('<path d="M15 6l-6 6 6 6"/>'), close: SVG('<path d="M6 6l12 12M18 6L6 18"/>'), help: SVG('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>') };
   var cur = null; // {route, list, i, el, paused, timer, left, started, raf}
   var styled = false;
@@ -236,19 +236,7 @@
       btn.addEventListener("click", function (e) { e.stopPropagation(); start(tourKey(route)); });
       host.insertBefore(btn, host.firstChild);
     }
-    if (route === "home" && !cur) {
-      var seen = true; try { seen = !!localStorage.getItem(SEEN); } catch (_) { }
-      if (!seen) {
-        // Waits for the first-run welcome (or any dialog) to close: the tour is only marked seen when it starts.
-        setTimeout(function () {
-          var open = document.querySelector(".modal-layer.open, .command-palette.open");
-          if (!cur && !open && location.hash.replace(/^#/, "") in { "": 1, home: 1 }) {
-            try { localStorage.setItem(SEEN, "1"); } catch (_) { }
-            start("home");
-          }
-        }, 600);
-      }
-    }
+    // 1.0.33: no automatic tour on the first start; Home's step strip shows what to do. The Guide button stays.
   }
 
   // The first render can happen before this script loads; catch up with it.

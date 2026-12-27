@@ -11,7 +11,7 @@
     "pollResults.open": "Open WhatsApp",
     "pollResults.connected": "WhatsApp connected",
     "pollResults.notConnected": "WhatsApp not connected",
-    "pollResults.connectBody": "Open the shared WhatsApp browser and keep it signed in.",
+    "pollResults.connectBody": "Keep WhatsApp signed in.",
     "pollResults.scan": "Scan polls",
     "pollResults.rescan": "Scan again",
     "pollResults.scanning": "Reading polls…",
@@ -56,7 +56,7 @@
     "pollResults.open": "فتح واتساب",
     "pollResults.connected": "واتساب متصل",
     "pollResults.notConnected": "واتساب غير متصل",
-    "pollResults.connectBody": "افتح متصفح واتساب المشترك وابقَ مسجلًا للدخول.",
+    "pollResults.connectBody": "أبقِ واتساب مسجّلًا.",
     "pollResults.scan": "فحص التصويتات",
     "pollResults.rescan": "إعادة الفحص",
     "pollResults.scanning": "جارٍ قراءة التصويتات…",
@@ -388,12 +388,11 @@
     bridge.send("poll-results.groups", {}, 240000).then(function (data) {
       applySnapshot(data);
       if (pollState.phase === "stopped") toast(t("pollResults.stopped"), "info");
-      else if (pollState.phase === "error") toast(pollState.message || t("toast.error"), "error");
-      else toast(pollState.message || t("pollResults.done"), "success");
+      // UI 2.0: an error already shows as the warning line on the page, so no second (toast) copy of it.
+      else if (pollState.phase !== "error") toast(pollState.message || t("pollResults.done"), "success");
     }).catch(function (error) {
       pollState.phase = "error";
       pollState.message = window.YAJES.ui.plainError(error && error.message);
-      toast(pollState.message, "error");
     }).finally(function () {
       pollState.busy = false;
       pollState.running = false;

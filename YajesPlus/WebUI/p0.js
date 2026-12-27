@@ -59,7 +59,15 @@
     var esc = u.esc || function (v) { return String(v == null ? "" : v); };
     var t = u.t || function (k) { return k; };
     if (!account) return "";
-    var status = account.status || "connecting";
+    // UI 2.0: a row without its own live status (e.g. the launch list before the account list arrives) takes the live
+    // list's status, else, for the main account, the app's one connection answer; never a made-up "Connecting".
+    var live = find(account.id || account.sessionId);
+    var status = account.status || (live && live.status) || "";
+    if (!status && (account.isDefault || account.primary) && u.whatsapp) {
+      var key = u.whatsapp().key;
+      status = key === "connected" ? "connected" : key === "connecting" || key === "qr" ? "connecting" : "logged-out";
+    }
+    if (!status) return account.number ? '<span class="p0-acc-number" dir="ltr">+' + esc(account.number) + "</span>" : "";
     var detailKey = "acc.detail." + (account.detail || "");
     var detail = t(detailKey) === detailKey ? "" : t(detailKey);
     var bits = '<span class="p0-acc-status p0-' + esc(status) + '" title="' + esc(detail) + '"><span class="p0-dot" aria-hidden="true"></span>' + esc(t("acc.status." + status)) + "</span>";

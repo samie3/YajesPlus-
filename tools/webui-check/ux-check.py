@@ -119,6 +119,10 @@ async def run():
                         if got != "#" + tr: problems.append(f"{lang}-{w}x{h}: tab {tr} on {sec} opened {got}")
                 # Advanced folds open; favourites are in the side bar and reorder with Alt+Down.
                 await page.evaluate("location.hash='home'"); await page.wait_for_timeout(500)
+                # UI 2.0: Advanced is open until the user folds it; it folds and opens again.
+                if await page.is_hidden('#nav-advanced-items .nav-item[data-route="tools"]'): problems.append(f"{lang}-{w}x{h}: Advanced is not open by default")
+                await page.click("#nav-advanced-toggle"); await page.wait_for_timeout(200)
+                if not await page.is_hidden('#nav-advanced-items .nav-item[data-route="tools"]'): problems.append(f"{lang}-{w}x{h}: Advanced does not fold")
                 await page.click("#nav-advanced-toggle"); await page.wait_for_timeout(200)
                 if await page.is_hidden('#nav-advanced-items .nav-item[data-route="tools"]'): problems.append(f"{lang}-{w}x{h}: Advanced does not open")
                 favs = await page.evaluate("Array.from(document.querySelectorAll('#nav-favorites-items .nav-fav')).map(e=>e.getAttribute('data-fav-id'))")

@@ -63,7 +63,7 @@
     "sched.missed.gone": "{count} schedule(s) no longer exist and were left out",
     "sched.state.skipped": "Skipped",
     "sched.state.started": "Started",
-    "sched.trayOff": "Schedules start only while Yajes Plus is running. To keep them running after you close the window, turn on \"Keep running in the tray\" in Settings > General.",
+    "sched.trayOff": "Closing the window stops them; turn on “Keep running in the tray”.",
     "sched.trayOn": "Closing the window keeps Yajes Plus in the tray, so schedules start on time.",
     "sched.trayOpen": "Background settings"
   });
@@ -126,7 +126,7 @@
     "sched.missed.gone": "{count} جدول لم يعد موجودًا ولم يُضف",
     "sched.state.skipped": "تم تخطيه",
     "sched.state.started": "بدأ",
-    "sched.trayOff": "تبدأ الجداول فقط ما دام ياجس بلس يعمل. لتستمر بعد إغلاق النافذة فعّل \"البقاء في شريط المهام\" من الإعدادات > عام.",
+    "sched.trayOff": "إغلاق النافذة يوقفها؛ فعّل «البقاء في شريط المهام».",
     "sched.trayOn": "إغلاق النافذة يبقي ياجس بلس في شريط المهام، فتبدأ الجداول في موعدها.",
     "sched.trayOpen": "إعدادات الخلفية"
   });

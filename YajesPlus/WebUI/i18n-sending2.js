@@ -14,7 +14,7 @@
     "run.wa.preparing": "Connected, getting ready",
     "run.wa.preparingHint": "WhatsApp is open. Sending starts in a few seconds.",
 
-    "schedules.inApp": "Schedules start by themselves while Yajes Plus is open, even minimized.",
+    "schedules.inApp": "Runs while the app is open.",
 
     "qs.title": "Send a message",
     "qs.subtitle": "Pick who gets it, write it, send it.",
@@ -98,7 +98,7 @@
     "run.wa.preparing": "متصل، جارٍ التجهيز",
     "run.wa.preparingHint": "واتساب مفتوح. يبدأ الإرسال خلال ثوانٍ.",
 
-    "schedules.inApp": "تبدأ الجداول تلقائيًا ما دام ياجس بلس مفتوحًا، حتى لو كان مصغّرًا.",
+    "schedules.inApp": "تعمل ما دام التطبيق مفتوحًا.",
 
     "qs.title": "إرسال رسالة",
     "qs.subtitle": "اختر المستلمين، اكتب الرسالة، وأرسلها.",

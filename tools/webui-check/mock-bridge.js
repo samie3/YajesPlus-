@@ -23,7 +23,7 @@
   var bigN = Number(window.__MOCK_CONTACTS || 2000);
   var all = contacts(bigN);
   var state = {
-    language: lang, version: "1.0.22", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", trial: { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false }, connection: "connected", connected: true,
+    language: lang, version: "1.0.33", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", trial: { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false }, connection: "connected", connected: true,
     counts: { contacts: all.length, groups: 34 }, contacts: all.slice(0, 2000),
     groups: Array.from({ length: 34 }, function (_, i) { return { name: "مجموعة العملاء " + (i + 1), id: "1203" + i + "@g.us", canSend: i % 3 ? true : (i % 2 ? false : null) }; }),
     recentChats: Array.from({ length: 12 }, function (_, i) { return { name: AR[i % 8], phone: "96655" + (1000000 + i), isGroup: i % 5 === 0 }; }),
@@ -32,6 +32,13 @@
     advanced: { countryCode: "966", skipSent: true, skipSentDays: 14, filterNumbers: true }, tools: tools,
     links: { site: "https://plus.yaajes.com", termsAr: "https://plus.yaajes.com/terms/", termsEn: "https://plus.yaajes.com/en/terms/" }
   };
+  // 1.0.33: window.__MOCK_FRESH = "link" | "contacts" | "send" starts a new workspace at that first-run step
+  // (WhatsApp not linked / no contacts / nothing sent yet) for the Home step strip.
+  var fresh = window.__MOCK_FRESH || "";
+  if (fresh) {
+    if (fresh === "link") { state.connection = "disconnected"; state.connected = false; }
+    if (fresh === "link" || fresh === "contacts") { state.counts = { contacts: 0, groups: 0 }; state.contacts = []; state.groups = []; state.recentChats = []; }
+  }
   var accounts = [{ id: "1", name: "Profile1", sessionName: "Profile1", sessionId: "s1", isDefault: true }, { id: "2", name: "المبيعات", sessionName: "sales", sessionId: "s2", isDefault: false }];
   var rules = [
     { index: 0, sender: "السعر", type: "Contains", fallback: false, active: true, messageCount: 1, message: "الأسعار تبدأ من 99 ريال مع خصم 15% هذا الأسبوع.", attachments: 0 },
@@ -50,13 +57,24 @@
       case "ready": return { state: state };
       case "set-language": state.language = payload.language; setTimeout(function () { push({ type: "state", state: state }); }, 10); return {};
       case "list-accounts": return { accounts: accounts };
+      // UI 2.0: the live account list (p0.js) with a status per account, as YajesForm.WebBridge.cs "accounts.state" sends it.
+      case "accounts.state": return { accounts: accounts.map(function (a, i) { return Object.assign({}, a, { status: window.__MOCK_ACC_STATUS || (fresh === "link" ? "logged-out" : "connected"), number: "96650000000" + (i + 1), remainingToday: 78 - i * 3 }); }), dailyCap: 80 };
       case "campaign.launch-info": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, primary: a.isDefault }; }), multiAccount: true, pace: {}, defaultName: "حملة 22 ديسمبر" };
-      case "safety.state": return { paused: false, sentToday: 2, dailyCap: 80, history: [], settings: {} };
+      case "safety.state": return { paused: false, sentToday: fresh ? 0 : 2, dailyCap: 80, history: [], settings: {} };
       case "warm-up.state": return { running: false, sent: 0 };
       case "warm-up.accounts": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, open: a.isDefault }; }) };
       case "getstarted.state": return { templates: 1, testSent: false, hidden: false };
       case "campaign-report.list": return { campaigns: [{ id: "c1", name: "عروض الجمعة", status: "done", sent: 120, total: 124, failed: 4, lastRun: new Date().toISOString() }] };
-      case "templates.state": return { customs: [{ id: "t1", name: "عروض نهاية الأسبوع", text: "مرحبا [الاسم]" }], builtins: [] };
+      // UI 2.0: a few built-in templates like the ones the app ships (Ramadan, offers, reminders), for the Templates screenshots.
+      case "templates.state": return { customs: [{ id: "t1", name: "عروض نهاية الأسبوع", text: "مرحبا [الاسم]", category: "offers", lang: "ar" }], builtins: [
+        { id: "b1", builtin: true, category: "seasonal", lang: "ar", name: "رمضان كريم", text: "[الاسم]، رمضان كريم وكل عام وأنتم بخير. خصم 15% على طلباتكم طوال الشهر." },
+        { id: "b2", builtin: true, category: "seasonal", lang: "en", name: "Ramadan Kareem", text: "[NAME], Ramadan Kareem from all of us. Enjoy 15% off your orders all month." },
+        { id: "b3", builtin: true, category: "offers", lang: "ar", name: "عرض جديد", text: "مرحبا [الاسم]، لدينا عرض جديد لهذا الأسبوع فقط. رد بكلمة نعم لنرسل لك التفاصيل." },
+        { id: "b4", builtin: true, category: "reminders", lang: "ar", name: "تذكير بالموعد", text: "تذكير: موعدك غدًا الساعة [TIME]. للتأكيد رد بـ 1، وللتأجيل رد بـ 2." },
+        { id: "b5", builtin: true, category: "greetings", lang: "en", name: "Welcome new customer", text: "Welcome [FIRST_NAME]! Thanks for choosing us. Reply here any time you need help." },
+        { id: "b6", builtin: true, category: "seasonal", lang: "ar", name: "اليوم الوطني السعودي", text: "[الاسم]، كل عام والوطن بخير. احتفل معنا بخصم 23% بمناسبة اليوم الوطني." },
+        { id: "b7", builtin: true, category: "orders", lang: "ar", name: "الطلب جاهز", text: "[الاسم]، طلبك رقم [RANDOM] جاهز للاستلام. نسعد بخدمتك." },
+        { id: "b8", builtin: true, category: "support", lang: "en", name: "Price inquiry reply", text: "Hi [FIRST_NAME], prices start at 99 SAR. Tell us what you need and we'll send the details." }] };
       case "numbers.parse": {
         var lines = String(payload.text || "").split(/\n/).filter(function (l) { return /\d{7,}/.test(l.replace(/\D/g, "")); });
         return { count: lines.length, duplicates: 0, invalid: 0, named: 0, numbers: lines.slice(0, 60).map(function (l) { return { number: "966" + l.replace(/\D/g, "").replace(/^(966|0)/, ""), name: l.replace(/[\d+\s-]/g, "").trim(), kind: "mobile" }; }) };
@@ -66,7 +84,7 @@
       case "campaign-run.state": return window.__MOCK_RUN ? { run: mockRun(), rows: [] } : { active: false };
       case "auto-reply.list": return { path: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data\\WaAutoreplyRules.json", rules: rules };
       case "auto-reply.test": { var m = rules.filter(function (r) { return String(payload.text || "").indexOf(r.sender) >= 0; })[0]; return m ? { matched: true, keyword: m.sender, reply: m.message, fallback: false } : { matched: false }; }
-      case "inbox.state": return { running: false, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 0, repliesToday: 0 };
+      case "inbox.state": return { running: false, engine: true, settings: { enabled: false, aiEnabled: false, autoSave: true, replyToGroups: false, voiceReply: false, cooldownDays: 1, maxPerHour: 30 }, recent: [], replies: 41, repliesToday: 7 };
       case "ai-reply.state": return { provider: "openai", apiKeyMasked: "sk-••••", hasApiKey: true, model: "auto", systemPrompt: "رد مختصر ومباشر بلهجة المتجر.", enabled: true, prompts: [] };
       case "audience.state": return { lists: [{ id: "l1", name: "عملاء الرياض", count: 1240, phones: [] }, { id: "l2", name: "VIP", count: 86, phones: [] }, { id: "l3", name: "أطباء أسنان الرياض", count: 168, phones: [], rule: { city: "الرياض", category: "طبيب أسنان", source: "maps", tag: "", addedDays: 0, text: "" } }], last: null, total: all.length, contacts: all.slice(0, 1200).map(function (c) { return { name: c.name, phone: c.phone }; }) };
       case "contacts-view.rows": return { total: all.length, rows: all.map(function (c, i) { return [i, c.phone, c.name, i % 3 ? "الرياض" : "جدة", i % 4 ? "" : "VIP", i % 6 === 0, "", "", i % 7 === 3 ? 1 : (i % 29 === 5 ? 2 : 0)]; }), lists: [] };
