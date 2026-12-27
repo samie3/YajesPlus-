@@ -158,6 +158,9 @@ def ident(n):
     return "@" + n if n in KEYWORDS else n
 
 
+# vendor class name -> neutral stand-in name (see the global using aliases written below)
+RENAMED = {"WPPHelper": "WaPageHelper"}
+
 THROW = "throw new global::System.NotSupportedException(global::YajesPlus.Store.WaWebUnavailable.Message)"
 
 out = []
@@ -166,6 +169,11 @@ out.append("// Microsoft Store edition only (STORE_EDITION): stand-ins for the v
 out.append("// does not ship. Same names and signatures so the shared source compiles; every method throws, nothing runs.")
 out.append("#if STORE_EDITION")
 out.append("#pragma warning disable CS1998, CS0067, CS0649, CS0169, CS0414, CS1591, CS0108, CS0114")
+# 1.0.33: the vendor class name is not written into the Store YajesPlus.exe either. The stand-in class gets a neutral
+# name and the shared source keeps calling it by the vendor name through this alias (an alias leaves no name in the
+# compiled metadata).
+for vendor, neutral in sorted(RENAMED.items()):
+    out.append("global using %s = global::WASender.%s;" % (vendor, neutral))
 out.append("namespace YajesPlus.Store")
 out.append("{")
 out.append("\tinternal static class WaWebUnavailable")
@@ -192,6 +200,8 @@ for ti, td in enumerate(rows, start=1):
     if not flag(f, "tdPublic") or flag(f, "tdInterface"):
         continue
     ns = str(td.TypeNamespace); name = clean(td.TypeName)
+    if ns == "WASender" and name in RENAMED:
+        name = RENAMED[name]
     is_static = flag(f, "tdAbstract") and flag(f, "tdSealed")
     out.append("namespace " + ns)
     out.append("{")

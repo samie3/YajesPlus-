@@ -87,7 +87,7 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 
 	private int retryAttempt;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialButton btnInitWA;
 
@@ -418,7 +418,11 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 			// WhatsApp window does not have); they go as text that always arrives (ButtonFallback).
 			text = ButtonFallback.Compose(text, mesageModel.buttons[0]);
 			flag = false;
+#if STORE_EDITION
+			logger.WriteLog("Buttons sent as text to group " + item.Name);
+#else
 			logger.WriteLog("Buttons sent as text (WhatsApp Web) to group " + item.Name);
+#endif
 		}
 		runMonitor.RecordText(item, text ?? "");
 		foreach (FilesModel file in MessageVariables.CloneFiles(mesageModel.files))
@@ -1616,7 +1620,11 @@ public partial class RunGroup : MaterialForm, ICampaignRunEngine
 		this.materialLabel2.Name = "materialLabel2";
 		this.materialLabel2.Size = new System.Drawing.Size(369, 18);
 		this.materialLabel2.TabIndex = 2;
+#if STORE_EDITION
+		this.materialLabel2.Text = "";
+#else
 		this.materialLabel2.Text = "Initiate WhatsApp && Scane QR Code from yourr mobile";
+#endif
 		this.lblInitStatus.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
 		this.lblInitStatus.AutoSize = true;
 		this.lblInitStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 0);

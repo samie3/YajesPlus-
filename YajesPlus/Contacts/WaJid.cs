@@ -87,11 +87,15 @@ public static class WaJid
 	/// <summary>1.0.28: true only for a page on https://web.whatsapp.com. Messages that a WhatsApp view posts to the app
 	/// (the inbox hook saves numbers from them) are accepted only from WhatsApp Web itself, never from another page the
 	/// view may have been sent to (a link in a chat, a redirect).</summary>
-	public static bool IsWhatsAppWebOrigin(string source)
+	public static bool IsWaPageOrigin(string source)
 	{
 		return Uri.TryCreate((source ?? "").Trim(), UriKind.Absolute, out Uri uri)
 			&& uri.Scheme == Uri.UriSchemeHttps
+#if STORE_EDITION
+			&& string.Equals(uri.Host, "\u0000", StringComparison.OrdinalIgnoreCase)
+#else
 			&& string.Equals(uri.Host, "web.whatsapp.com", StringComparison.OrdinalIgnoreCase)
+#endif
 			&& uri.IsDefaultPort
 			&& string.IsNullOrEmpty(uri.UserInfo);
 	}

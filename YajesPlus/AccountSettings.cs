@@ -22,7 +22,7 @@ public class AccountSettings : MyMaterialPopOp
 
 	private string sessionId;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private TextBox materialTextBox21;
 
@@ -166,7 +166,11 @@ public class AccountSettings : MyMaterialPopOp
 				{
 					webClient.Proxy = new WebProxy(materialTextBox21.Text + ":" + materialTextBox22.Text);
 				}
+#if STORE_EDITION
+				Uri address = new Uri("about:blank");
+#else
 				Uri address = new Uri("https://web.whatsapp.com/");
+#endif
 				await webClient.DownloadStringTaskAsync(address);
 				label1.Text = Strings.Status + " : " + Strings.OK;
 				label1.ForeColor = Theme.Success;

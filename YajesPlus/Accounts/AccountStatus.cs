@@ -171,7 +171,11 @@ internal static class AccountStatusRules
 		}
 		else if (!probe.PageReady)
 		{
+#if STORE_EDITION
+			Connecting(state, "connecting", now);
+#else
 			Connecting(state, "starting WhatsApp Web", now);
+#endif
 		}
 		else
 		{
@@ -182,7 +186,11 @@ internal static class AccountStatusRules
 				Set(state, AccountStatus.Connected, probe.Stage == WaStage.Ready ? "ready" : "signed in", now);
 				break;
 			case WaStage.QrCode:
+#if STORE_EDITION
+				Set(state, AccountStatus.LoggedOut, "link the account again", now);
+#else
 				Set(state, AccountStatus.LoggedOut, "scan the QR code", now);
+#endif
 				break;
 			case WaStage.OtherWindow:
 				Set(state, AccountStatus.Error, "open in another window", now);

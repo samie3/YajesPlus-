@@ -1,0 +1,1 @@
+Marker: 1.0.33 (1.0.32 + Store package without the full app's tool texts / names, Store-only trimmed language tables, dead code removed) is published as a pre-release (not latest) if it is tagged, until the HANDOFF real-PC checks pass on the owner's PC. v1.0.20 stays releases/latest. See docs/HANDOFF.md.

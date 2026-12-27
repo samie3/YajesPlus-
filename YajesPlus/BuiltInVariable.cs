@@ -18,7 +18,7 @@ public class BuiltInVariable : MyMaterialPopOp
 
 	private bool freezeName;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private DataGridView gridMarker;
 

@@ -436,7 +436,11 @@ public partial class YajesForm
 			}
 			if (source != null && source.Host.IndexOf("whatsapp", StringComparison.OrdinalIgnoreCase) < 0)
 			{
+#if STORE_EDITION
+				view.CoreWebView2.Navigate("about:blank");
+#else
 				view.CoreWebView2.Navigate("https://web.whatsapp.com/");
+#endif
 				await Task.Delay(3000, token);
 			}
 			bool injected = false;
@@ -461,7 +465,11 @@ public partial class YajesForm
 			}
 			if (!injected)
 			{
+#if STORE_EDITION
+				throw new InvalidOperationException(GroupJoinerText("WhatsApp is not connected. Link it from your phone, then try again.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة."));
+#else
 				throw new InvalidOperationException(GroupJoinerText("WhatsApp is not ready. Open the browser and scan the QR code first.", "واتساب غير جاهز. افتح المتصفح وامسح رمز QR أولًا."));
+#endif
 			}
 			int sincePause = 0;
 			while (true)

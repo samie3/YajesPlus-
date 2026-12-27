@@ -100,9 +100,7 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 
 	private bool isAllFocused;
 
-	private static bool CanStopWaitingForDelevetry;
-
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 
@@ -364,7 +362,9 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		gridStatus.Columns[1].HeaderText = Strings.Status;
 		label4.Text = Strings.ImportentNotes;
 		label1.Text = Strings.Keepapplicationopenwhilesendingmessagesanduntilallmessagesaresentfromyourmobile;
+#if !STORE_EDITION
 		label2.Text = Strings.DontuseyourAccountforbulkSendingifitsbrandnew;
+#endif
 		label3.Text = Strings.SendToPhoneDisclaimer;
 	}
 
@@ -847,7 +847,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 	{
 		if (!await WaJs.EnsureAsync(wv, 10000))
 		{
+#if STORE_EDITION
+			logger.WriteLog("Page helper not ready; old sending path for " + item.number);
+#else
 			logger.WriteLog("WhatsApp Web helper not ready; old sending path for " + item.number);
+#endif
 			return false;
 		}
 		WaJsResult.Send result = await WaJs.SendTextAsync(wv, item.number, text, !generalSettingsModel.disableLinkPreview, SendTyping.ForText(text));
@@ -905,7 +909,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 				// Round 3: buttons as text that always arrives (see ButtonFallback), sent and confirmed like any text.
 				NewMessage = ButtonFallback.Compose(NewMessage, holder);
 				holder = null;
+#if STORE_EDITION
+				logger.WriteLog("Buttons sent as text = " + item.number);
+#else
 				logger.WriteLog("Buttons sent as text (WhatsApp Web) = " + item.number);
+#endif
 				runMonitor.RecordText(item, NewMessage);
 			}
 			ButtonHolderModel escapedHolder = YajesForm.EscapeButtonHolder(holder);
@@ -1321,7 +1329,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 							}
 							if (!(await WPPHelper.isWPPinjected(wv)))
 							{
+#if STORE_EDITION
+								writetrace("page helper not loaded");
+#else
 								writetrace("!await WPPHelper.isWPPinjected");
+#endif
 								await ProjectCommon.injectWapi(wv, Config.GetSysFolderPath());
 								if (mainUC != null)
 								{
@@ -2575,7 +2587,11 @@ public partial class RunSingle : MaterialForm, ICampaignRunEngine
 		this.materialLabel2.Name = "materialLabel2";
 		this.materialLabel2.Size = new System.Drawing.Size(369, 18);
 		this.materialLabel2.TabIndex = 2;
+#if STORE_EDITION
+		this.materialLabel2.Text = "";
+#else
 		this.materialLabel2.Text = "Initiate WhatsApp && Scane QR Code from yourr mobile";
+#endif
 		this.btnInitWA.AutoSize = false;
 		this.btnInitWA.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
 		this.btnInitWA.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;

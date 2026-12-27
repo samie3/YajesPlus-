@@ -413,7 +413,11 @@ public partial class YajesForm
 			}
 			await Task.Delay(1000, token);
 		}
+#if STORE_EDITION
+		throw new TimeoutException(SaveContactsText("WhatsApp is not connected. Link it from your phone, then try again.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة."));
+#else
 		throw new TimeoutException(SaveContactsText("WhatsApp did not finish connecting. Scan the QR code in the WhatsApp browser, then try again.", "لم يكتمل اتصال واتساب. امسح رمز QR في متصفح واتساب ثم أعد المحاولة."));
+#endif
 	}
 
 	private static async Task<T> SaveContactsTimeout<T>(Task<T> task, int seconds, string message, CancellationToken token)

@@ -18,7 +18,7 @@ public class KeyMarker : MyMaterialPopOp
 
 	private AddCaption addCaption;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

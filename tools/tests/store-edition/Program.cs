@@ -53,6 +53,92 @@ internal static class Program
 		return source.Substring(start, Math.Min(900, source.Length - start));
 	}
 
+	/// <summary>1.0.33: the string literals and identifiers of C# source that the Store edition compiles (STORE_EDITION
+	/// defined): lines inside a false #if / #else branch and comments are skipped. Handles regular, verbatim and
+	/// interpolated strings and char literals.</summary>
+	private static List<string> StoreCompiledTokens(string source)
+	{
+		StringBuilder active = new StringBuilder();
+		Stack<bool> live = new Stack<bool>();
+		foreach (string raw in source.Replace("\r\n", "\n").Split('\n'))
+		{
+			string line = raw.Trim();
+			if (line.StartsWith("#if ", StringComparison.Ordinal))
+			{
+				string cond = line.Substring(4).Trim();
+				bool value = cond == "STORE_EDITION" ? true : cond == "!STORE_EDITION" ? false : true;
+				live.Push(value);
+				active.Append('\n');
+				continue;
+			}
+			if (line.StartsWith("#else", StringComparison.Ordinal))
+			{
+				live.Push(!live.Pop());
+				active.Append('\n');
+				continue;
+			}
+			if (line.StartsWith("#endif", StringComparison.Ordinal))
+			{
+				live.Pop();
+				active.Append('\n');
+				continue;
+			}
+			active.Append(live.All(v => v) ? raw : "").Append('\n');
+		}
+		string s = active.ToString();
+		List<string> tokens = new List<string>();
+		int i = 0;
+		while (i < s.Length)
+		{
+			char c = s[i];
+			if (c == '/' && i + 1 < s.Length && s[i + 1] == '/')
+			{
+				while (i < s.Length && s[i] != '\n') i++;
+				continue;
+			}
+			if (c == '/' && i + 1 < s.Length && s[i + 1] == '*')
+			{
+				int end = s.IndexOf("*/", i + 2, StringComparison.Ordinal);
+				i = end < 0 ? s.Length : end + 2;
+				continue;
+			}
+			if (c == '\'')
+			{
+				i++;
+				while (i < s.Length && s[i] != '\'' && s[i] != '\n') i += s[i] == '\\' ? 2 : 1;
+				i++;
+				continue;
+			}
+			bool verbatim = (c == '@' && i + 1 < s.Length && s[i + 1] == '"') || (c == '$' && i + 2 < s.Length && s[i + 1] == '@' && s[i + 2] == '"') || (c == '@' && i + 2 < s.Length && s[i + 1] == '$' && s[i + 2] == '"');
+			if (verbatim || c == '"' || (c == '$' && i + 1 < s.Length && s[i + 1] == '"'))
+			{
+				while (s[i] != '"') i++;
+				int start = ++i;
+				StringBuilder text = new StringBuilder();
+				while (i < s.Length)
+				{
+					if (verbatim && s[i] == '"' && i + 1 < s.Length && s[i + 1] == '"') { text.Append('"'); i += 2; continue; }
+					if (!verbatim && s[i] == '\\') { text.Append(s, i, Math.Min(2, s.Length - i)); i += 2; continue; }
+					if (s[i] == '"' || (!verbatim && s[i] == '\n')) break;
+					text.Append(s[i]);
+					i++;
+				}
+				i++;
+				tokens.Add(text.ToString());
+				continue;
+			}
+			if (char.IsLetter(c) || c == '_')
+			{
+				int start = i;
+				while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_')) i++;
+				tokens.Add(s.Substring(start, i - start));
+				continue;
+			}
+			i++;
+		}
+		return tokens;
+	}
+
 	private static int Main()
 	{
 		// ---- consent and opt-out ----------------------------------------------------------------------------------
@@ -282,16 +368,17 @@ internal static class Program
 			Check("WPPHelper.dll is referenced only outside the Store edition", Regex.IsMatch(csproj, @"<Reference Include=""WPPHelper"" Condition=""'\$\(StoreEdition\)' != 'true'"">"));
 			string stub = Read("YajesPlus/Store/WaWebUnavailable.g.cs");
 			Check("the Store edition's WPPHelper stand-in compiles only with STORE_EDITION", stub.Contains("#if STORE_EDITION") && stub.TrimEnd().EndsWith("#endif"));
-			Check("the stand-in has the vendor classes", new[] { "public class WPPHelper", "public class WAPIHelper", "public static class InjectJavaScript", "public class Utils" }.All(stub.Contains));
+			Check("the stand-in has the vendor classes", new[] { "public class WaPageHelper", "public class WAPIHelper", "public static class InjectJavaScript", "public class Utils" }.All(stub.Contains));
+			Check("1.0.33: the stand-in for WPPHelper has a neutral class name; the source reaches it through an alias (no vendor name in the exe)", stub.Contains("global using WPPHelper = global::WASender.WaPageHelper;") && !stub.Contains("class WPPHelper"));
 			int methods = Regex.Matches(stub, @"\) \{ [^\n]*\}").Count;
 			int throwing = Regex.Matches(stub, @"\) \{ [^\n]*throw new global::System\.NotSupportedException\(global::YajesPlus\.Store\.WaWebUnavailable\.Message\); \}").Count;
-			int ctors = Regex.Matches(stub, @"public (WPPHelper|WAPIHelper|Utils)\(\) \{ \}").Count;
+			int ctors = Regex.Matches(stub, @"public (WaPageHelper|WAPIHelper|Utils)\(\) \{ \}").Count;
 			Check("every stand-in method throws (nothing of WhatsApp Web can run)", methods > 100 && methods == throwing + ctors, methods + " methods, " + throwing + " throw, " + ctors + " constructors");
 			Check("the stand-in carries no script or WhatsApp Web address", !Regex.IsMatch(stub, @"web\.whatsapp|wa-js|wppconnect", RegexOptions.IgnoreCase));
 			string resources = Read("Properties/Resources.resx");
 			Check("wa-js is not in Properties/Resources.resx (embedded in both editions)", resources.IndexOf("wppconnect", StringComparison.OrdinalIgnoreCase) < 0 && resources.IndexOf("wa-js", StringComparison.OrdinalIgnoreCase) < 0);
 			Check("wa-js resource (Properties/WaJs.resx) is left out of the Store edition", csproj.Contains("<EmbeddedResource Remove=\"Properties\\WaJs.resx\" Condition=\"'$(StoreEdition)' == 'true'\" />") && Read("Properties/WaJs.resx").Contains("<data name=\"wppconnect\""));
-			Check("Resources.wppconnect is null in the Store edition", Regex.IsMatch(Read("Properties/Resources.Designer.cs"), @"#if STORE_EDITION\s+public static string wppconnect => null;\s+#else"));
+			Check("Resources.wppconnect does not exist in the Store edition", Regex.IsMatch(Read("Properties/Resources.Designer.cs"), @"#if !STORE_EDITION\s+public static string wppconnect => new ResourceManager\(""YajesPlus\.Properties\.WaJs""[^\n]*\s+#endif"));
 			Match storeUi = Regex.Match(csproj, @"<WebUiFile Include=""([^""]+)"" Condition=""'\$\(StoreEdition\)' == 'true'"" />");
 			List<string> storeUiFiles = storeUi.Success ? storeUi.Groups[1].Value.Split(';').Select(f => f.Replace('\\', '/')).ToList() : new List<string>();
 			Check("Store package Web UI is an explicit file list", storeUi.Success && storeUiFiles.Contains("YajesPlus/WebUI/store.html") && storeUiFiles.All(f => f != "YajesPlus/WebUI/**/*"), storeUi.Value);
@@ -331,6 +418,53 @@ internal static class Program
 				List<string> found = forbiddenWords.Matches(item.Value).Cast<Match>().Select(m => m.Value).Distinct().ToList();
 				Check("no QR / WhatsApp Web / unofficial / Maps / full-version wording in " + item.Key, found.Count == 0, string.Join(", ", found));
 			}
+			// 1.0.33: nothing the Store edition COMPILES names WhatsApp Web automation, QR sign-in or bulk / unlimited sending,
+			// not even code it never runs: every such text and name of the shared source sits in an #else / #if !STORE_EDITION
+			// branch, and the Store edition ships its own trimmed language tables. Installer/msix/test-store-msix.ps1 checks
+			// the same words in the built YajesPlus.exe and languages of the installed package.
+			Regex storeWords = new Regex(@"web\.whatsapp|wa-js|wppconnect|whats\s*app\s*web|واتساب ويب|scan the QR|QR code|رمز QR|unlimited|غير محدود|bulk|unofficial|maps\.google|spam|blast|\bmass\b", RegexOptions.IgnoreCase);
+			Regex storeWordsCase = new Regex(@"\bWPP(?!Helper\b)|\bQR\b");
+			List<string> sourceHits = new List<string>();
+			string[] appFolders = Directory.GetDirectories(root).Where(d => Path.GetFileName(d).StartsWith("YajesPlus", StringComparison.Ordinal) || Path.GetFileName(d) == "Properties" || Path.GetFileName(d) == "Security").ToArray();
+			int scannedFiles = 0;
+			foreach (string file in appFolders.SelectMany(d => Directory.GetFiles(d, "*.cs", SearchOption.AllDirectories)))
+			{
+				scannedFiles++;
+				string rel = file.Substring(root.Length + 1).Replace('\\', '/');
+				foreach (string token in StoreCompiledTokens(File.ReadAllText(file)))
+				{
+					Match m = storeWords.Match(token);
+					if (!m.Success)
+					{
+						m = storeWordsCase.Match(token);
+					}
+					if (m.Success)
+					{
+						sourceHits.Add(rel + ": " + (token.Length > 70 ? token.Substring(0, 70) + "..." : token));
+					}
+				}
+			}
+			Check("the Store edition compiles no WhatsApp Web / QR / bulk / unlimited text or name (" + scannedFiles + " files)", scannedFiles > 200 && sourceHits.Count == 0, string.Join(" | ", sourceHits.Take(12)));
+			Check("the scanner sees what it must (self-test: an active literal is found, #else and comments are not)",
+				StoreCompiledTokens("#if STORE_EDITION\nx = \"ok\";\n#else\nx = \"WhatsApp Web\";\n#endif\n// scan the QR code\ny = \"Bulk send\";").Count(tk => storeWords.IsMatch(tk)) == 1
+				&& StoreCompiledTokens("#if !STORE_EDITION\nz = \"unlimited\";\n#endif\nchar c = '\"'; s = @\"a \"\"b\"\" QR code\";").Count(tk => storeWords.IsMatch(tk)) == 1);
+			Check("the regular (MSI) build keeps languages/*.json; the Store build ships Installer/store/languages instead",
+				csproj.Contains("<Content Include=\"languages\\**\" Condition=\"'$(StoreEdition)' != 'true'\">")
+				&& csproj.Contains("<Content Include=\"Installer\\store\\languages\\*.json\" Condition=\"'$(StoreEdition)' == 'true'\">")
+				&& csproj.Contains("<Link>languages\\%(Filename)%(Extension)</Link>"));
+			foreach (string lang in new[] { "English", "Arabic" })
+			{
+				JArray full = JArray.Parse(Read("languages/" + lang + ".json"));
+				JArray store = JArray.Parse(Read("Installer/store/languages/" + lang + ".json"));
+				HashSet<string> fullEntries = new HashSet<string>(full.Select(e => (string)e["name"] + "\u0001" + (string)e["value"]));
+				List<string> changed = store.Where(e => !fullEntries.Contains((string)e["name"] + "\u0001" + (string)e["value"])).Select(e => (string)e["name"]).ToList();
+				List<string> words = store.Where(e => storeWords.IsMatch((string)e["name"] + " " + (string)e["value"]) || storeWordsCase.IsMatch((string)e["name"] + " " + (string)e["value"])).Select(e => (string)e["name"]).ToList();
+				Check("Store " + lang + ".json: every entry is the full table's entry, unchanged", store.Count > 250 && store.Count < full.Count && changed.Count == 0, store.Count + "/" + full.Count + " " + string.Join(", ", changed.Take(5)));
+				Check("Store " + lang + ".json: no WhatsApp Web / QR / bulk / unlimited text", words.Count == 0, string.Join(", ", words.Take(8)));
+				Check("full " + lang + ".json (MSI) still has the texts the regular app shows", full.Any(e => (string)e["name"] == "Put0asunlimited") && full.Any(e => (string)e["name"] == "BulkAddGroupMembers"));
+			}
+			string strings = Read("YajesPlus/Strings.cs");
+			Check("Strings fields that name bulk sending exist only in the regular build", Regex.IsMatch(strings, @"#if !STORE_EDITION\s+public static string BulkAddGroupMembers = GetValue\(""BulkAddGroupMembers""\);\s+#endif") && Regex.IsMatch(strings, @"#if !STORE_EDITION\s+public static string DontuseyourAccountforbulkSendingifitsbrandnew = "));
 			Check("reviewer notes mention the Website & support link", Read("docs/store/REVIEWER-NOTES.md").Contains("Website & support") && Read("docs/store/REVIEWER-NOTES.md").Contains("https://plus.yaajes.com/"));
 		}
 

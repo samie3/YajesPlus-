@@ -22,7 +22,7 @@ public class ButtonHolder : MyMaterialPopOp
 
 	private ButtonHolderModel buttonHolderModel;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

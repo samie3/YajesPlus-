@@ -117,10 +117,18 @@ public partial class YajesForm
 					await ProjectCommon.injectWapi(view, Config.GetSysFolderPath());
 					await Task.Delay(500);
 				}
+#if STORE_EDITION
+				bool ready = await ActiveMembersTimeout(WPPHelper.isWaInited(view), 90, ActiveMembersText("WhatsApp did not finish loading. Try again.", "لم يكتمل تحميل واتساب. أعد المحاولة."));
+#else
 				bool ready = await ActiveMembersTimeout(WPPHelper.isWaInited(view), 90, ActiveMembersText("WhatsApp did not finish loading. Scan the QR code, then try again.", "لم يكتمل تحميل واتساب. امسح رمز QR ثم أعد المحاولة."));
+#endif
 				if (!ready)
 				{
+#if STORE_EDITION
+					throw new InvalidOperationException(ActiveMembersText("WhatsApp is not ready yet. Try again.", "واتساب غير جاهز بعد. أعد المحاولة."));
+#else
 					throw new InvalidOperationException(ActiveMembersText("WhatsApp is not ready yet. Scan the QR code in the browser, then try again.", "واتساب غير جاهز بعد. امسح رمز QR في المتصفح ثم أعد المحاولة."));
+#endif
 				}
 				if (!activeMembersRunning && (activeMembersStatus == "idle" || activeMembersStatus == "paused"))
 				{

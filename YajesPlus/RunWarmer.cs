@@ -45,7 +45,7 @@ public class RunWarmer : MyMaterialPopOp
 
 	private Progressbar pgbar;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

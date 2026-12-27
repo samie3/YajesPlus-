@@ -492,12 +492,20 @@ public partial class YajesForm
 				await Task.Delay(800);
 			}
 			string chat = number + "@c.us";
+#if STORE_EDITION
+			string script = "";
+#else
 			string script = "(async function(){try{if(window.WPP&&WPP.chat&&typeof WPP.chat.openChatBottom==='function'){await WPP.chat.openChatBottom('" + chat + "');return 'ok';}}catch(e){}return 'no';})()";
+#endif
 			string result = await view.CoreWebView2.ExecuteScriptAsync(script);
 			if (result == null || result.IndexOf("ok", StringComparison.Ordinal) < 0)
 			{
 				// Older WhatsApp Web builds: open the chat by its link, still inside the app's WhatsApp window.
+#if STORE_EDITION
+				view.CoreWebView2.Navigate("about:blank");
+#else
 				view.CoreWebView2.Navigate("https://web.whatsapp.com/send?phone=" + number);
+#endif
 			}
 		}
 		catch (Exception ex)

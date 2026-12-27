@@ -123,5 +123,5 @@ opening, favourites not showing or not reordering, and each merged tool not open
 - Replacing the inline icon set with a vendored Lucide subset (not vendored in this repo; not added).
 - Drag-reordering favourites inside real WebView2 (checked here with Alt+Down; HTML5 drag in headless Chromium only).
 - The real app's `navigate` after `open-tool` for merged tools (mock mirrors `YajesForm.OpenToolSwitch`).
-- `ccAccountsCard`, `ccWarmCard`, `ccAllSettingsCard` in app.js are no longer rendered; kept for one release in case
+- `ccAccountsCard`, `ccWarmCard`, `ccAllSettingsCard` in app.js are no longer rendered; kept for one release in case (removed by 1.0.33's dead-code pass; no longer in app.js)
   the owner wants a card back, then delete.

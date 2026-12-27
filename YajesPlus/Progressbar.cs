@@ -11,7 +11,7 @@ namespace YajesPlus;
 
 public class Progressbar : MyMaterialPopOp
 {
-	private IContainer components;
+	private IContainer components = null;
 
 	private ProgressBar progressBar1;
 

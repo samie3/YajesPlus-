@@ -31,7 +31,7 @@ public class Warmer : Form
 
 	private bool isGroupWarmer;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private StepWizardControl stepWizardControl1;
 

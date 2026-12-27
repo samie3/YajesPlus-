@@ -75,7 +75,7 @@ public class WaAutoReplyForm : MyMaterialForm
 
 	private bool isWebViewRegistered;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private TableLayoutPanel tableLayoutPanel1;
 
