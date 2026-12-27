@@ -21,7 +21,7 @@ public class AddRule : MyMaterialPopOp
 
 	private WaAutoReplyForm waAutoReplyForm;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

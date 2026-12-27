@@ -349,7 +349,11 @@ public partial class YajesForm
 		}
 		if (webConnection != "connected" && WhatsAppAccounts.Container == null)
 		{
+#if STORE_EDITION
+			throw new InvalidOperationException(WarmUpText("WhatsApp is not connected. Link it from your phone, then try again.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة."));
+#else
 			throw new InvalidOperationException(WarmUpText("WhatsApp is not connected. Open the browser and scan the QR code first.", "واتساب غير متصل. افتح المتصفح وامسح رمز QR أولًا."));
+#endif
 		}
 		DataTable table = new SqLiteBaseRepository().ReadData();
 		Dictionary<string, DataRow> byId = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
@@ -384,7 +388,11 @@ public partial class YajesForm
 		if (missing.Count > 0)
 		{
 			throw new InvalidOperationException(WhatsAppAccounts.Container != null
+#if STORE_EDITION
+				? WarmUpText("These accounts are not connected: ", "هذه الحسابات غير متصلة: ") + string.Join(", ", missing)
+#else
 				? WarmUpText("These accounts are not connected (open them and scan the QR code): ", "هذه الحسابات غير متصلة (افتحها وامسح رمز QR): ") + string.Join(", ", missing)
+#endif
 				: WarmUpText("Open these accounts in the WhatsApp browser first: ", "افتح هذه الحسابات في متصفح واتساب أولًا: ") + string.Join(", ", missing));
 		}
 		if (!isGroup && prepared.Count < 2)

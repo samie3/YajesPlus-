@@ -1420,8 +1420,16 @@ public partial class YajesForm
 		string idJson = JsonConvert.SerializeObject(id);
 		string script = "(async()=>{try{const id=" + idJson + ";"
 			+ "const call=async(fn)=>{try{const r=await fn(id);return r&&r.base64?String(r.base64):'';}catch(e){return '';}};"
+#if STORE_EDITION
+			+ ""
+#else
 			+ "if(window.WPP&&window.WPP.chat&&typeof window.WPP.chat.downloadMedia==='function'){const a=await call(window.WPP.chat.downloadMedia.bind(window.WPP.chat));if(a)return a;}"
+#endif
+#if STORE_EDITION
+			+ ""
+#else
 			+ "if(typeof WPP!=='undefined'&&WPP.chat&&typeof WPP.chat.downloadMedia==='function'){const b=await call(WPP.chat.downloadMedia.bind(WPP.chat));if(b)return b;}"
+#endif
 			+ "return '';}catch(e){return '';}})()";
 		Task<string> task = view.ExecuteScriptAsync(script);
 		Task finished = await Task.WhenAny(task, Task.Delay(20000));

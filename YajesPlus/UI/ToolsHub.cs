@@ -25,8 +25,10 @@ public sealed class ToolsHub : UserControl
 		new ToolInfo("AutoGroupJoiner", "Group Joiner", "Join many groups from a list of invite links, with safe pauses.", "Groups"),
 		new ToolInfo("GetWhatsAppGroupLinksfromweb", "Find Group Links on the Web", "Collect WhatsApp invite links from web pages.", "Groups"),
 		new ToolInfo("GroupFinder", "Group Finder", "Search public WhatsApp groups by keyword.", "Groups"),
+#if !STORE_EDITION
 		new ToolInfo("BulkGroupGenerator", "Create Groups in Bulk", "Create many groups from a list of names.", "Groups"),
 		new ToolInfo("BulkAddGroupMembers", "Add Members in Bulk", "Add phone numbers from a file to your groups.", "Groups"),
+#endif
 		new ToolInfo("GroupLinkVerify", "Check Group Links", "Find out which invite links still work.", "Groups"),
 		new ToolInfo("WhatsAppAutoreplyBot", "Auto Reply Bot", "Reply automatically to new messages.", "Automate"),
 		new ToolInfo("WhatsAppNumberFilter", "Number Checker", "See which phone numbers have WhatsApp.", "Automate"),

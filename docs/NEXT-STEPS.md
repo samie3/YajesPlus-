@@ -2,6 +2,12 @@
 
 Updated 27 Dec 2026. Any developer or AI picking this up: start here, then `docs/HANDOFF.md` (real-PC checklists, build, release) and `docs/TRANSFORMATION-PLAN.md` (the original P0 to P3 plan).
 
+## 1.0.34 (27 Dec 2026, pre-release, not tagged)
+
+- 1.0.33 (UI 2.0) + the Store package cleanup and dead-code pass that was PR #56: Store edition YajesPlus.exe and its own trimmed language tables (`Installer/store/languages`) name no WhatsApp Web / wa-js / WPP, QR sign-in or bulk / unlimited wording; 335 unused Strings fields and unused Web UI functions removed (each re-checked as unused after UI 2.0). No behaviour change in either edition. Notes `docs/release-notes/1.0.34.md` with `.prerelease`.
+- New CI check: the csproj version's release notes need a `.prerelease` or a `.release` marker (`tools/release/check-channel.py`), so a version can no longer become the public latest without saying so (1.0.33 had no marker).
+- Store package `YajesPlus-Store-1.0.34.msixupload` (build-msi artifact `yajes-plus-store-1.0.34`) is for the next Store update.
+
 ## 1.0.33 released (27 Dec 2026)
 
 - Windows **v1.0.33** is the public update (`releases/latest`, the version the in-app updater offers): https://github.com/samie3/YajesPlus-/releases/tag/v1.0.33 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json, Store `.msixupload`).

@@ -75,7 +75,11 @@ public partial class YajesForm
 				{
 					opened = true,
 					connected = false,
+#if STORE_EDITION
+					message = PollResultsText("WhatsApp opened. Come back when it is connected.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة.")
+#else
 					message = PollResultsText("WhatsApp browser opened. Scan the QR code if asked, then come back.", "تم فتح متصفح واتساب. امسح رمز QR إذا طُلب منك ثم عد إلى هنا.")
+#endif
 				},
 				After = delegate { OpenWebBrowser(); }
 			};
@@ -526,7 +530,11 @@ public partial class YajesForm
 			}
 			await Task.Delay(1000, token);
 		}
+#if STORE_EDITION
+		throw new TimeoutException(PollResultsText("WhatsApp is not connected. Link it from your phone, then try again.", "واتساب غير متصل. اربطه من هاتفك ثم أعد المحاولة."));
+#else
 		throw new TimeoutException(PollResultsText("WhatsApp is not ready. Scan the QR code if needed, open a chat and try again.", "واتساب غير جاهز. امسح رمز QR إذا لزم، افتح محادثة ثم أعد المحاولة."));
+#endif
 	}
 
 	private static async Task<T> PollResultsTimeout<T>(Task<T> task, int seconds, string message)

@@ -22,7 +22,7 @@ public class AddPoll : MyMaterialPopOp
 
 	private PollModel pollModel;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

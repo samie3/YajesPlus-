@@ -429,7 +429,11 @@ public static class Utils
 			_driver = new ChromeDriver(chromeDriverService, Config.GetChromeOptions());
 			try
 			{
+#if STORE_EDITION
+				_driver.Url = "about:blank";
+#else
 				_driver.Url = "https://web.whatsapp.com";
+#endif
 			}
 			catch (Exception)
 			{

@@ -2944,14 +2944,6 @@ ${parts.editor}${parts.side}
     }).catch((error) => errorToast(error));
   }
 
-  function stepRow(number, done, title, description, action, iconName) {
-    return `<div class="step ${done ? "done" : ""}">
-      <span class="step-marker">${done ? icon("check") : number}</span>
-      <span class="step-copy"><strong>${esc(title)}</strong><small>${esc(description)}</small></span>
-      ${done ? "" : `<button class="button secondary small step-action" data-${action === "connect" ? "action" : "route"}="${action}">${icon(iconName)}${esc(action === "connect" ? t("home.quick.connect") : action === "composer" ? t("campaigns.edit") : t("contacts.import"))}</button>`}
-    </div>`;
-  }
-
   // ----- ux20: Tools hub grouped by job (search ranks with the palette's bilingual finder) -----
   // The catalog (id, title, summary, category) comes from ToolsHub.CatalogForWeb(); this only decides which
   // job group each tool shows under. A tool missing here falls back to its own category, so new tools still show.
@@ -3072,21 +3064,6 @@ ${parts.editor}${parts.side}
       <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
       <span class="x21-tool-name">${esc(toolShortTitle(tool))}</span>
       <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(favorite ? t("ux20.tools.unstar") : t("ux20.tools.star"))}" aria-label="${esc((favorite ? t("ux20.tools.unstar") : t("ux20.tools.star")) + ": " + title)}" aria-pressed="${favorite}">${icon("star")}</button>
-      <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" data-tool-route="${esc(TOOL_PAGE_ROUTES[tool.id] || "")}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
-    </div>`;
-  }
-
-  function toolRow(tool, showJob, first) {
-    const favorite = favorites.indexOf(tool.id) >= 0;
-    const title = toolTitle(tool);
-    const description = toolDescription(tool);
-    const job = toolJob(tool);
-    return `<div class="tool-row ${first ? "first-match" : ""}" data-job="${job}">
-      <span class="tool-tile">${icon(categoryIcon(tool.category, tool.id))}</span>
-      <span class="tool-row-copy"><strong>${esc(title)}</strong><small title="${esc(description)}">${esc(description)}</small>${showJob ? `<em class="tools20-job-tag">${esc(jobLabel(job))}</em>` : ""}</span>
-      ${first ? `<kbd class="tools20-enter" aria-hidden="true">Enter ↵</kbd>` : ""}
-      <button type="button" class="favorite-button ${favorite ? "active" : ""}" data-favorite="${esc(tool.id)}" title="${esc(favorite ? t("ux20.tools.unstar") : t("ux20.tools.star"))}" aria-label="${esc((favorite ? t("ux20.tools.unstar") : t("ux20.tools.star")) + ": " + title)}" aria-pressed="${favorite}">${icon("star")}</button>
-      <span class="tool-row-go" aria-hidden="true">${icon("chevron")}</span>
       <button type="button" class="tool-card-open" data-tool-id="${esc(tool.id)}" data-tool-route="${esc(TOOL_PAGE_ROUTES[tool.id] || "")}" aria-label="${esc(t("tools.open") + " " + title)}"></button>
     </div>`;
   }
@@ -3515,10 +3492,6 @@ ${parts.editor}${parts.side}
     groupMembersState.query = "";
     groupMembersState.result = null;
     render();
-  }
-
-  function activityRow(entry) {
-    return `<div class="activity-item"><span class="activity-dot"></span><span class="activity-copy"><strong>${esc(activityText(entry))}</strong><small>${esc(formatTime(entry.ts))}</small></span></div>`;
   }
 
   function activityRowFull(entry) {
@@ -5021,16 +4994,6 @@ ${parts.editor}${parts.side}
     if (input) { input.focus(); input.select(); }
   }
 
-  function sendCommand(type, payload, options) {
-    const opts = options || {};
-    if (opts.toast !== false) {
-      const pending = bridge.send(type, payload);
-      pending.catch((error) => errorToast(error));
-      return pending;
-    }
-    return bridge.send(type, payload);
-  }
-
   function saveAdvancedSettings() {
     const linkPreviews = document.getElementById("adv-link-previews");
     const filterNumbers = document.getElementById("adv-filter-numbers");
@@ -5366,12 +5329,6 @@ ${parts.editor}${parts.side}
     bridge.send("open-whatsapp", {}).catch((error) => errorToast(error));
   }
 
-  function openAccounts() {
-    logActivity("accountsOpened");
-    accountsCache = null;
-    navigate("accounts");
-  }
-
   function connect() {
     if (connectionKey() === "connected") {
       navigate("accounts");
@@ -5565,10 +5522,6 @@ ${parts.editor}${parts.side}
       if (kind === "recent" && data && Array.isArray(data.rows) && data.rows.length) state.recentChats = data.rows;
       if (route === "contacts" && contactsAudience === kind) render();
     }).catch(() => { }).finally(() => { autoSyncInFlight[kind] = false; });
-  }
-
-  function autoSyncRecentChats() {
-    autoSyncAudience("recent");
   }
 
   function addRecentContact(phone, name) {

@@ -39,7 +39,7 @@ public class ChooseGroup : MyMaterialPopOp
 
 	private bool allowRefresh = true;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

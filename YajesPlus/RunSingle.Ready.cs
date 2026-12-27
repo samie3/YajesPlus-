@@ -54,7 +54,11 @@ public partial class RunSingle
 		switch (wait)
 		{
 		case "qr":
+#if STORE_EDITION
+			return Say("WhatsApp is signed out. Link it again from your phone; the campaign continues by itself.", "واتساب غير متصل. اربطه من هاتفك وستكمل الحملة تلقائيًا.");
+#else
 			return Say("WhatsApp is signed out. Scan the QR code with your phone; the campaign continues by itself.", "واتساب غير متصل. امسح رمز QR بهاتفك وستكمل الحملة تلقائيًا.");
+#endif
 		case "elsewhere":
 			return Say("WhatsApp is open in another window. Press \"Use here\" in WhatsApp; the campaign continues by itself.", "واتساب مفتوح في نافذة أخرى. اضغط \"استخدام هنا\" في واتساب وستكمل الحملة تلقائيًا.");
 		default:
@@ -389,8 +393,16 @@ public partial class RunSingle
 		WaJs.Readiness ready = await WaJs.EnsureDetailedAsync(wv, 15000);
 		if (!ready.Ready)
 		{
+#if STORE_EDITION
+			logger.WriteLog("Page helper not ready (" + ready.Stage + "); old sending path for " + item.number);
+#else
 			logger.WriteLog("WhatsApp Web helper not ready (" + ready.Stage + "); old sending path for " + item.number);
+#endif
+#if STORE_EDITION
+			SendDiagnostics.Write("send", "page helper not ready for " + SendDiagnostics.Mask(item.number) + " (" + ready.Stage + ", " + ready.Detail + "): old path");
+#else
 			SendDiagnostics.Write("send", "wa-js not ready for " + SendDiagnostics.Mask(item.number) + " (" + ready.Stage + ", " + ready.Detail + "): old path");
+#endif
 			return null;
 		}
 		int sentParts = 0;

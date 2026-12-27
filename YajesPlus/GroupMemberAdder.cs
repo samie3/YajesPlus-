@@ -69,7 +69,7 @@ public class GroupMemberAdder : MaterialForm
 
 	private WASenderSingleTransModel wASenderGroupTransModel;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard4;
 
@@ -422,7 +422,9 @@ public class GroupMemberAdder : MaterialForm
 
 	private void InitLanguage()
 	{
+#if !STORE_EDITION
 		Text = Strings.BulkAddGroupMembers;
+#endif
 		materialButton1.Text = Strings.UploadSampleExcel;
 		De.Text = Strings.DelaySettings;
 		materialLabel3.Text = Strings.Wait;
@@ -1352,7 +1354,11 @@ public class GroupMemberAdder : MaterialForm
 		this.materialLabel2.Name = "materialLabel2";
 		this.materialLabel2.Size = new System.Drawing.Size(351, 17);
 		this.materialLabel2.TabIndex = 2;
+#if STORE_EDITION
+		this.materialLabel2.Text = "";
+#else
 		this.materialLabel2.Text = "Initiate WhatsApp && Scane QR Code from yourr mobile";
+#endif
 		this.btnInitWA.AutoSize = false;
 		this.btnInitWA.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
 		this.btnInitWA.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
@@ -1532,7 +1538,11 @@ public class GroupMemberAdder : MaterialForm
 		base.Icon = global::YajesPlus.Strings.AppIcon;
 		base.Name = "GroupMemberAdder";
 		base.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+#if STORE_EDITION
+		this.Text = "Add Group Members";
+#else
 		this.Text = "Bulk Add Group Members";
+#endif
 		base.FormClosed += new System.Windows.Forms.FormClosedEventHandler(GroupMemberAdder_FormClosed);
 		base.Load += new System.EventHandler(GroupMemberAdder_Load);
 		this.materialCard4.ResumeLayout(false);

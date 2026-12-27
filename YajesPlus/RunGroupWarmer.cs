@@ -23,8 +23,6 @@ public class RunGroupWarmer : MyMaterialPopOp
 {
 	private WarmerModel warmerModel;
 
-	private BackgroundWorker backgroundWorker1;
-
 	private YajesBrowser waMultiInstance;
 
 	public static bool IsRunning;
@@ -45,7 +43,7 @@ public class RunGroupWarmer : MyMaterialPopOp
 
 	private WAPI_GroupModel selectedGroup;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

@@ -77,7 +77,11 @@ public partial class RunGroup
 				if (WaReadiness.NeedsUser(stage))
 				{
 					whatsAppWait = stage == WaStage.QrCode ? "qr" : "elsewhere";
+#if STORE_EDITION
+					runProblem = Strings.IsRTL() ? "اربط واتساب من هاتفك (أو اضغط \"استخدام هنا\") وستبدأ الحملة تلقائيًا." : "Link WhatsApp on your phone (or press \"Use here\"); the campaign starts by itself.";
+#else
 					runProblem = Strings.IsRTL() ? "امسح رمز QR بهاتفك (أو اضغط \"استخدام هنا\") وستبدأ الحملة تلقائيًا." : "Scan the QR code with your phone (or press \"Use here\"); the campaign starts by itself.";
+#endif
 					if (runBrowserPresenter != null && !initPresented)
 					{
 						initPresented = true;

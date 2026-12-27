@@ -16,7 +16,7 @@ public class GenerateNumbers : MyMaterialPopOp
 
 	private List<string> list;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

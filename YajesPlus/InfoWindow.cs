@@ -16,7 +16,7 @@ public class InfoWindow : MyMaterialPopOp
 
 	private int infoRowNumbr;
 
-	private IContainer components;
+	private IContainer components = null;
 
 	private MaterialCard materialCard1;
 

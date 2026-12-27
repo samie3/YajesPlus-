@@ -330,7 +330,11 @@ internal static class WhatsAppAccounts
 			state.Started = true;
 			state.Since = DateTime.UtcNow;
 			state.Status = AccountStatus.Connecting;
+#if STORE_EDITION
+			state.Detail = "connecting";
+#else
 			state.Detail = "starting WhatsApp Web";
+#endif
 			lastStart = DateTime.UtcNow;
 			try
 			{
@@ -607,7 +611,11 @@ internal static class WhatsAppAccounts
 		return changed;
 	}
 
+#if STORE_EDITION
+	private const string IdentityScript = "";
+#else
 	private const string IdentityScript = "(function(){try{var W=window.WPP;if(!W||!W.conn||!W.conn.getMyUserId)return '';var id=W.conn.getMyUserId();var wid=id?(id._serialized||String(id)):'';var name='';try{if(W.profile&&W.profile.getMyProfileName){name=W.profile.getMyProfileName()||'';}}catch(e){}return JSON.stringify({wid:wid,name:String(name||'')});}catch(e){return '';}})()";
+#endif
 
 	private static async Task<bool> ReadIdentityAsync(AccountState state, WebView2 view)
 	{

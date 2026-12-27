@@ -1,0 +1,1266 @@
+[
+    {
+        "name": "AppName",
+        "value": "ياجز بلس"
+    },
+    {
+        "name": "Number",
+        "value": "الرقم"
+    },
+    {
+        "name": "DownloadSample",
+        "value": "تحميل نموذج Excel"
+    },
+    {
+        "name": "UploadSampleExcel",
+        "value": "رفع ملف Excel"
+    },
+    {
+        "name": "ContectSender",
+        "value": "مرسل جهات الاتصال"
+    },
+    {
+        "name": "GroupSender",
+        "value": "مرسل المجموعات"
+    },
+    {
+        "name": "Tools",
+        "value": "الأدوات"
+    },
+    {
+        "name": "Filedownloadedsuccessfully",
+        "value": "تم تنزيل الملف بنجاح!"
+    },
+    {
+        "name": "SelectExcel",
+        "value": "اختر ملف Excel"
+    },
+    {
+        "name": "PleaseselectExcelfilesformatonly",
+        "value": "يرجى اختيار ملفات Excel بصيغة (.xls) فقط"
+    },
+    {
+        "name": "AddNew",
+        "value": "إضافة جديد"
+    },
+    {
+        "name": "KeyMarkers",
+        "value": "علامات المفاتيح"
+    },
+    {
+        "name": "AddKeyMarker",
+        "value": "إضافة علامة مفتاح"
+    },
+    {
+        "name": "SaveNClose",
+        "value": "حفظ وإغلاق"
+    },
+    {
+        "name": "KeyMarkerFormatinIncorrect",
+        "value": "تنسيق علامة المفتاح غير صحيح"
+    },
+    {
+        "name": "OK",
+        "value": "موافق"
+    },
+    {
+        "name": "SelectedKeyMarkeralreadyExist",
+        "value": "علامة المفتاح المحددة موجودة بالفعل"
+    },
+    {
+        "name": "Delete",
+        "value": "حذف"
+    },
+    {
+        "name": "WrongKey",
+        "value": "علامة المفتاح تبدأ بـ {{ KEY : "
+    },
+    {
+        "name": "Target",
+        "value": "الهدف"
+    },
+    {
+        "name": "Messages",
+        "value": "الرسائل"
+    },
+    {
+        "name": "MessageOne",
+        "value": "الرسالة 1"
+    },
+    {
+        "name": "MessageTwo",
+        "value": "الرسالة 2"
+    },
+    {
+        "name": "MessageThree",
+        "value": "الرسالة 3"
+    },
+    {
+        "name": "MessageFour",
+        "value": "الرسالة 4"
+    },
+    {
+        "name": "MessageFive",
+        "value": "الرسالة 5"
+    },
+    {
+        "name": "Attachments",
+        "value": "المرفقات"
+    },
+    {
+        "name": "Addfile",
+        "value": "إضافة ملف"
+    },
+    {
+        "name": "Yourfirstmessage",
+        "value": "* رسالتك الأولى"
+    },
+    {
+        "name": "YourSecondmessage",
+        "value": "* رسالتك الثانية"
+    },
+    {
+        "name": "YourThirdmessage",
+        "value": "* رسالتك الثالثة"
+    },
+    {
+        "name": "YourFourthmessage",
+        "value": "* رسالتك الرابعة"
+    },
+    {
+        "name": "YourFifthmessage",
+        "value": "* رسالتك الخامسة"
+    },
+    {
+        "name": "DelaySettings",
+        "value": "إعدادات التأخير"
+    },
+    {
+        "name": "Wait",
+        "value": "انتظر"
+    },
+    {
+        "name": "secondsafterevery",
+        "value": "ثوانٍ بعد كل "
+    },
+    {
+        "name": "to",
+        "value": "إلى"
+    },
+    {
+        "name": "Clear",
+        "value": "مسح"
+    },
+    {
+        "name": "StartCampaign",
+        "value": "بدء الحملة"
+    },
+    {
+        "name": "secondsbeforeeverymessage",
+        "value": "ثوانٍ قبل كل رسالة"
+    },
+    {
+        "name": "AddKeyMarkers",
+        "value": "إضافة علامات مفاتيح"
+    },
+    {
+        "name": "RandomNumber",
+        "value": "رقم عشوائي"
+    },
+    {
+        "name": "RowNo",
+        "value": "رقم الصف"
+    },
+    {
+        "name": "Errors",
+        "value": "الأخطاء"
+    },
+    {
+        "name": "WhatsAppBot",
+        "value": "روبوت واتساب"
+    },
+    {
+        "name": "Rules",
+        "value": "القواعد"
+    },
+    {
+        "name": "AddRule",
+        "value": "إضافة قاعدة"
+    },
+    {
+        "name": "Log",
+        "value": "السجل"
+    },
+    {
+        "name": "Status",
+        "value": "الحالة"
+    },
+    {
+        "name": "Start",
+        "value": "بدء"
+    },
+    {
+        "name": "Stop",
+        "value": "إيقاف"
+    },
+    {
+        "name": "IsActive",
+        "value": "مفعل"
+    },
+    {
+        "name": "UserInput",
+        "value": "إدخال المستخدم"
+    },
+    {
+        "name": "Type",
+        "value": "النوع"
+    },
+    {
+        "name": "Match",
+        "value": "مطابقة"
+    },
+    {
+        "name": "ReplySend",
+        "value": "إرسال الرد "
+    },
+    {
+        "name": "NotMatch",
+        "value": "لا يطابق "
+    },
+    {
+        "name": "Fallback",
+        "value": "رسالة احتياطية"
+    },
+    {
+        "name": "PleaseaddRules",
+        "value": "يرجى إضافة قواعد"
+    },
+    {
+        "name": "Run",
+        "value": "تشغيل"
+    },
+    {
+        "name": "ClicktoInitiate",
+        "value": "اضغط للبدء"
+    },
+    {
+        "name": "ChatName",
+        "value": "اسم الدردشة"
+    },
+    {
+        "name": "ImportentNotes",
+        "value": "ملاحظات هامة"
+    },
+    {
+        "name": "Keepapplicationopenwhilesendingmessagesanduntilallmessagesaresentfromyourmobile",
+        "value": "1) أبقِ التطبيق مفتوحًا أثناء إرسال الرسائل وحتى يتم إرسال جميع الرسائل من هاتفك"
+    },
+    {
+        "name": "ClearWhatsAppchathistoryafter5001000150020000messagesasperyourphoneconfiguration",
+        "value": "2) امسح سجل دردشة واتساب بعد 500/1000/1500/20000 رسالة حسب إعدادات هاتفك"
+    },
+    {
+        "name": "SendToPhoneDisclaimer",
+        "value": "3) البرنامج يرسل الرسائل إلى هاتفك، ولا يتحمل مسؤولية تسليم الرسالة"
+    },
+    {
+        "name": "Completed",
+        "value": "مكتمل"
+    },
+    {
+        "name": "PleasefollowStepNo1FirstInitialiseWhatsapp",
+        "value": "يرجى اتباع الخطوة رقم 1 أولاً، قم بتهيئة واتساب"
+    },
+    {
+        "name": "Processisalreadyrunning",
+        "value": "العملية تعمل بالفعل"
+    },
+    {
+        "name": "RunGroup",
+        "value": "تشغيل المجموعات"
+    },
+    {
+        "name": "KeyMarker",
+        "value": "علامة مفتاح"
+    },
+    {
+        "name": "Select",
+        "value": "اختر"
+    },
+    {
+        "name": "GroupLink",
+        "value": "رابط المجموعة"
+    },
+    {
+        "name": "PleaseFollowStepnoThree",
+        "value": "يرجى اتباع الخطوة رقم 3"
+    },
+    {
+        "name": "StartGrabbing",
+        "value": "بدء الاستخراج"
+    },
+    {
+        "name": "GetGroupMember",
+        "value": "جلب أعضاء المجموعة"
+    },
+    {
+        "name": "OpenanyGroupchatClickbuttonbellow",
+        "value": "افتح أي دردشة مجموعة واضغط على الزر أدناه"
+    },
+    {
+        "name": "fallback",
+        "value": "رسالة احتياطية"
+    },
+    {
+        "name": "Usefallback",
+        "value": "استخدام الرسالة الاحتياطية"
+    },
+    {
+        "name": "If",
+        "value": "إذا..."
+    },
+    {
+        "name": "UserSend",
+        "value": "المستخدم أرسل..."
+    },
+    {
+        "name": "Condition",
+        "value": "الشرط"
+    },
+    {
+        "name": "Which",
+        "value": "الذي"
+    },
+    {
+        "name": "ThenReplywith",
+        "value": "ثم الرد بـ..."
+    },
+    {
+        "name": "AddMessage",
+        "value": "إضافة رسالة"
+    },
+    {
+        "name": "Message",
+        "value": "رسالة"
+    },
+    {
+        "name": "Cancel",
+        "value": "إلغاء"
+    },
+    {
+        "name": "Save",
+        "value": "حفظ"
+    },
+    {
+        "name": "Confirm",
+        "value": "تأكيد"
+    },
+    {
+        "name": "AreyousuretodeletethisRule",
+        "value": "هل أنت متأكد من حذف هذه القاعدة؟"
+    },
+    {
+        "name": "ReplyMessage",
+        "value": "رسالة الرد"
+    },
+    {
+        "name": "TypeYourMessagehere",
+        "value": "اكتب رسالتك هنا"
+    },
+    {
+        "name": "Files",
+        "value": "الملفات"
+    },
+    {
+        "name": "Add",
+        "value": "إضافة"
+    },
+    {
+        "name": "GroupNames",
+        "value": "أسماء المجموعات"
+    },
+    {
+        "name": "ContactNumberShouldNotbeEmpty",
+        "value": "رقم الاتصال يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "MessageShouldNotbeEmpty",
+        "value": "الرسالة يجب ألا تكون فارغة"
+    },
+    {
+        "name": "delayAfterMessagesShouldNotbeEmpty",
+        "value": "التأخير بعد الرسائل يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "delayAfterMessagesFromShouldNotbeEmpty",
+        "value": "حقل التأخير بعد الرسائل (من) يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "delayAfterMessagesTOShouldNotbeEmpty",
+        "value": "حقل التأخير بعد الرسائل (إلى) يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "delayAfterEveryMessageFromShouldNotbeEmpty",
+        "value": "حقل التأخير بعد كل رسالة (من) يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "delayAfterEveryMessageToShouldNotbeEmpty",
+        "value": "حقل التأخير بعد كل رسالة (إلى) يجب ألا يكون فارغًا"
+    },
+    {
+        "name": "delayAfterMessages_ShouldGraterthenoero",
+        "value": "التأخير بعد الرسائل يجب أن يكون أكبر من 0"
+    },
+    {
+        "name": "delayAfterMessagesFrom_ShouldGraterthenoero",
+        "value": "التأخير بعد الرسائل (من) يجب أن يكون أكبر من 0"
+    },
+    {
+        "name": "delayAfterMessagesTo_ShouldGraterthenoero",
+        "value": "التأخير بعد الرسائل (إلى) يجب أن يكون أكبر من 0"
+    },
+    {
+        "name": "delayAfterEveryMessageFrom_ShouldGraterthenoero",
+        "value": "التأخير بعد كل رسالة (من) يجب أن يكون أكبر من 0"
+    },
+    {
+        "name": "delayAfterEveryMessageTo_ShouldGraterthenoero",
+        "value": "التأخير بعد كل رسالة (إلى) يجب أن يكون أكبر من 0"
+    },
+    {
+        "name": "thetoamountismustbegraterthenstartingamount",
+        "value": "قيمة (إلى) يجب أن تكون أكبر من القيمة الابتدائية"
+    },
+    {
+        "name": "UsermessageMustEmptyincaseoffallback",
+        "value": "رسالة المستخدم يجب أن تكون فارغة في حالة الرسالة الاحتياطية"
+    },
+    {
+        "name": "PleaseAddatleastoneMessage",
+        "value": "يرجى إضافة رسالة واحدة على الأقل"
+    },
+    {
+        "name": "PleaseEnterAmessage",
+        "value": "يرجى إدخال رسالة "
+    },
+    {
+        "name": "PleaseaddatleastoneGroupinlist",
+        "value": "يرجى إضافة مجموعة واحدة على الأقل في القائمة"
+    },
+    {
+        "name": "PleaseaddatleastoneContactinlist",
+        "value": "يرجى إضافة جهة اتصال واحدة على الأقل في القائمة"
+    },
+    {
+        "name": "StartGrabbing",
+        "value": "بدء"
+    },
+    {
+        "name": "StartGrabbing",
+        "value": "بدء"
+    },
+    {
+        "name": "StartGrabbing",
+        "value": "بدء"
+    },
+    {
+        "name": "Name",
+        "value": "الاسم"
+    },
+    {
+        "name": "WhatsAppNumberFilter",
+        "value": "فلتر أرقام واتساب"
+    },
+    {
+        "name": "NumberCheck",
+        "value": "فحص الأرقام"
+    },
+    {
+        "name": "secondsbeforeeveryNumberCheck",
+        "value": "ثوانٍ قبل كل فحص رقم"
+    },
+    {
+        "name": "GrabActiveGroupMembers",
+        "value": "استخراج أعضاء المجموعات النشطين"
+    },
+    {
+        "name": "TotalFound ",
+        "value": "المجموع الذي تم العثور عليه "
+    },
+    {
+        "name": "Export",
+        "value": "تصدير"
+    },
+    {
+        "name": "Nothingtoexport",
+        "value": "لا يوجد ما يتم تصديره"
+    },
+    {
+        "name": "EnterCountryCode",
+        "value": "أدخل رمز الدولة"
+    },
+    {
+        "name": "Catagory",
+        "value": "الفئة"
+    },
+    {
+        "name": "MobileNumber",
+        "value": "رقم الجوال"
+    },
+    {
+        "name": "Website",
+        "value": "الموقع الإلكتروني"
+    },
+    {
+        "name": "AddCountryCode",
+        "value": "إضافة رمز الدولة"
+    },
+    {
+        "name": "AddButtons",
+        "value": "إضافة أزرار"
+    },
+    {
+        "name": "Buttons",
+        "value": "الأزرار"
+    },
+    {
+        "name": "ButtonText",
+        "value": "نص الزر"
+    },
+    {
+        "name": "ButtonType",
+        "value": "نوع الزر"
+    },
+    {
+        "name": "NormalButton",
+        "value": "زر عادي"
+    },
+    {
+        "name": "Link",
+        "value": "رابط"
+    },
+    {
+        "name": "PhoneNumber",
+        "value": "رقم الهاتف"
+    },
+    {
+        "name": "EnterURL",
+        "value": "أدخل الرابط"
+    },
+    {
+        "name": "EnterPhoneNumber",
+        "value": "أدخل رقم الهاتف"
+    },
+    {
+        "name": "AddButton",
+        "value": "إضافة زر"
+    },
+    {
+        "name": "GrabAllGroups",
+        "value": "استخراج جميع المجموعات"
+    },
+    {
+        "name": "ChooseGroup",
+        "value": "اختر مجموعة"
+    },
+    {
+        "name": "PleaseSelectGroup",
+        "value": "يرجى اختيار مجموعة"
+    },
+    {
+        "name": "CopyPasteNumber",
+        "value": "نسخ ولصق الأرقام"
+    },
+    {
+        "name": "Import",
+        "value": "استيراد"
+    },
+    {
+        "name": "AddCaption",
+        "value": "إضافة تعليق"
+    },
+    {
+        "name": "Caption",
+        "value": "تعليق"
+    },
+    {
+        "name": "NumberAdd",
+        "value": "إضافة رقم"
+    },
+    {
+        "name": "Search",
+        "value": "بحث"
+    },
+    {
+        "name": "GroupName",
+        "value": "اسم المجموعة"
+    },
+    {
+        "name": "Pause",
+        "value": "إيقاف مؤقت"
+    },
+    {
+        "name": "AttachWithMainMessage",
+        "value": "إرفاق مع الرسالة الرئيسية"
+    },
+    {
+        "name": "EmailId",
+        "value": "البريد الإلكتروني"
+    },
+    {
+        "name": "GenerateNumbers",
+        "value": "توليد الأرقام"
+    },
+    {
+        "name": "Increment",
+        "value": "الزيادة"
+    },
+    {
+        "name": "Quentity",
+        "value": "الكمية"
+    },
+    {
+        "name": "CountryCode",
+        "value": "رمز الدولة"
+    },
+    {
+        "name": "SendGroupInvitationcodeiffail",
+        "value": "إرسال رمز دعوة المجموعة في حالة الفشل"
+    },
+    {
+        "name": "Generate",
+        "value": "توليد"
+    },
+    {
+        "name": "Loding",
+        "value": "جارٍ التحميل..."
+    },
+    {
+        "name": "Yes",
+        "value": "نعم"
+    },
+    {
+        "name": "AccountName",
+        "value": "اسم الحساب"
+    },
+    {
+        "name": "AreYouSuretodeletethisAccount",
+        "value": "هل أنت متأكد من حذف هذا الحساب؟"
+    },
+    {
+        "name": "AccountDeleted",
+        "value": "تم حذف الحساب"
+    },
+    {
+        "name": "SameNameAlreadyExists",
+        "value": "اسم مماثل موجود بالفعل"
+    },
+    {
+        "name": "AccountAddedSuccessfully",
+        "value": "تمت إضافة الحساب بنجاح"
+    },
+    {
+        "name": "CantDeleteDefaultAccount",
+        "value": "لا يمكن حذف الحساب الأساسي PRIMARY"
+    },
+    {
+        "name": "Accounts",
+        "value": "الحسابات"
+    },
+    {
+        "name": "YouhaventaddedanyaccountyetToaddnewaccountpleaseuseACCOUNTSbutton",
+        "value": "لم تقم بإضافة أي حساب بعد، لإضافة حساب جديد يرجى استخدام زر \"الحسابات\""
+    },
+    {
+        "name": "AddPoll",
+        "value": "إضافة تصويت"
+    },
+    {
+        "name": "PollName",
+        "value": "اسم التصويت"
+    },
+    {
+        "name": "Options",
+        "value": "الخيارات"
+    },
+    {
+        "name": "Polls",
+        "value": "التصويتات"
+    },
+    {
+        "name": "selectableCount",
+        "value": "عدد الاختيارات المسموح بها"
+    },
+    {
+        "name": "DuplicateValue",
+        "value": "قيمة مكررة"
+    },
+    {
+        "name": "Loading",
+        "value": "جارٍ التحميل"
+    },
+    {
+        "name": "PleaseWait",
+        "value": "يرجى الانتظار"
+    },
+    {
+        "name": "WhatsAppWarmer",
+        "value": "مسخّن حساب واتساب"
+    },
+    {
+        "name": "SelectAccounts",
+        "value": "اختر الحسابات"
+    },
+    {
+        "name": "Prepare",
+        "value": "تحضير"
+    },
+    {
+        "name": "Conversessions",
+        "value": "المحادثة"
+    },
+    {
+        "name": "Refresh",
+        "value": "تحديث"
+    },
+    {
+        "name": "Selecttextfile",
+        "value": "اختر ملف نصي"
+    },
+    {
+        "name": "Delaybetween",
+        "value": "التأخير بين"
+    },
+    {
+        "name": "and",
+        "value": "و"
+    },
+    {
+        "name": "Seconds",
+        "value": "ثوانٍ"
+    },
+    {
+        "name": "Finish",
+        "value": "إنهاء"
+    },
+    {
+        "name": "Next",
+        "value": "التالي"
+    },
+    {
+        "name": "PleaseSelectTWOormoreaccounts",
+        "value": "يرجى اختيار حسابين أو أكثر"
+    },
+    {
+        "name": "PleaseselctyourInputfile",
+        "value": "يرجى اختيار ملف الإدخال الخاص بك"
+    },
+    {
+        "name": "PleaseenteryourDelaysettings",
+        "value": "يرجى إدخال إعدادات التأخير الخاصة بك"
+    },
+    {
+        "name": "Returnstoapreviouspage",
+        "value": "العودة إلى الصفحة السابقة"
+    },
+    {
+        "name": "Running",
+        "value": "قيد التشغيل"
+    },
+    {
+        "name": "Stopped",
+        "value": "متوقف"
+    },
+    {
+        "name": "Warmer",
+        "value": "مسخّن"
+    },
+    {
+        "name": "NotStarted",
+        "value": "لم يبدأ"
+    },
+    {
+        "name": "From",
+        "value": "من"
+    },
+    {
+        "name": "Time",
+        "value": "الوقت"
+    },
+    {
+        "name": "Error",
+        "value": "خطأ"
+    },
+    {
+        "name": "RemoveDuplicateNumbers",
+        "value": "إزالة الأرقام المكررة"
+    },
+    {
+        "name": "SingleSelect",
+        "value": "اختيار مفرد"
+    },
+    {
+        "name": "MultiSelect",
+        "value": "اختيار متعدد"
+    },
+    {
+        "name": "ProductIsNotActivated ",
+        "value": "المنتج غير مفعل"
+    },
+    {
+        "name": "Note",
+        "value": "ملاحظة"
+    },
+    {
+        "name": "MarkAllchatasread",
+        "value": "علّم جميع الدردشات كمقروءة من واتساب هاتفك قبل بدء البوت"
+    },
+    {
+        "name": "GetPollResults",
+        "value": "الحصول على نتائج التصويت"
+    },
+    {
+        "name": "Result",
+        "value": "النتيجة"
+    },
+    {
+        "name": "PollOptions",
+        "value": "خيارات التصويت"
+    },
+    {
+        "name": "NonReactedNumbers",
+        "value": "الأرقام غير المتفاعلة"
+    },
+    {
+        "name": "Option",
+        "value": "خيار"
+    },
+    {
+        "name": "VotedNumbers",
+        "value": "الأرقام المصوتة"
+    },
+    {
+        "name": "BusinessProfileExtractor",
+        "value": "أداة استخراج الملف التجاري"
+    },
+    {
+        "name": "TotalBusinessProfilestoExtract",
+        "value": "إجمالي الملفات التجارية التي سيتم استخراجها"
+    },
+    {
+        "name": "BusinessInstruction_1",
+        "value": "أداة استخراج الأعمال تأخذ فقط الأرقام التي تستخدم حساب واتساب للأعمال، ويمكنها جلب جميع بيانات الملف التجاري لكل رقم"
+    },
+    {
+        "name": "BusinessName",
+        "value": "اسم النشاط التجاري"
+    },
+    {
+        "name": "Description",
+        "value": "الوصف"
+    },
+    {
+        "name": "PrimaryInstruction",
+        "value": "إذا تمت الإضافة ولم يتم تعيين أي حساب كافتراضي، اذهب إلى \"الحسابات\" (أيقونة الزاوية اليمنى العليا)، واضغط بزر الفأرة الأيمن على أي حساب وعيّنه كحساب أساسي"
+    },
+    {
+        "name": "Title",
+        "value": "العنوان"
+    },
+    {
+        "name": "MSEdgeDriversarenotDownloadedProperly",
+        "value": "لم يتم تنزيل مشغلات MS Edge بشكل صحيح. يرجى الذهاب إلى الإعدادات (أيقونة الزاوية اليمنى العليا) والضغط على تحديث EdgeDriver"
+    },
+    {
+        "name": "ChromeDriversarenotDownloadedProperly",
+        "value": "لم يتم تنزيل مشغلات Chrome بشكل صحيح. يرجى الذهاب إلى الإعدادات (أيقونة الزاوية اليمنى العليا) والضغط على تحديث ChromeDriver"
+    },
+    {
+        "name": "Paused",
+        "value": "موقوف مؤقتًا"
+    },
+    {
+        "name": "NotInitialised",
+        "value": "غير مهيأ"
+    },
+    {
+        "name": "Initialising",
+        "value": "جاري التهيئة"
+    },
+    {
+        "name": "initialised",
+        "value": "مهيأ"
+    },
+    {
+        "name": "Warning",
+        "value": "تحذير"
+    },
+    {
+        "name": "YouraretryingtosendLargefile",
+        "value": "أنت تحاول إرسال ملفات كبيرة. قد لا يتم تسليمها. للحصول على أفضل النتائج، حاول أن تبقي المرفقات أقل من 12 ميجابايت."
+    },
+    {
+        "name": "WaitingforyourWhatsappAccountReadiness",
+        "value": "في انتظار جاهزية حساب واتساب الخاص بك"
+    },
+    {
+        "name": "fetchingdata",
+        "value": "جاري جلب البيانات..."
+    },
+    {
+        "name": "Success",
+        "value": "نجاح"
+    },
+    {
+        "name": "Clone",
+        "value": "استنساخ"
+    },
+    {
+        "name": "Group",
+        "value": "مجموعة"
+    },
+    {
+        "name": "FriendlyNumber",
+        "value": "رقم ودود"
+    },
+    {
+        "name": "WhatIs",
+        "value": "ما هو"
+    },
+    {
+        "name": "Failed",
+        "value": "فشل"
+    },
+    {
+        "name": "Fallbackmessagemeansifanyincommingmessage",
+        "value": "تعني الرسالة الاحتياطية أنه إذا لم تتطابق أي رسالة واردة مع أي قاعدة معطاة، فسيتم إرسال الرسالة الاحتياطية"
+    },
+    {
+        "name": "forexampleIdontunderstandthat",
+        "value": "على سبيل المثال - لا أفهم ذلك"
+    },
+    {
+        "name": "IfincomingmessagematchEXACTwithyourrulemessage",
+        "value": "إذا كانت الرسالة الواردة تطابق تمامًا رسالة القاعدة الخاصة بك"
+    },
+    {
+        "name": "RuleMessagehi",
+        "value": "مثال - رسالة القاعدة: hi"
+    },
+    {
+        "name": "Usersnedhi",
+        "value": "المستخدم أرسل: hi"
+    },
+    {
+        "name": "IfincomingmessageCONTAINSwithanyspecificword",
+        "value": "إذا كانت الرسالة الواردة تحتوي على أي كلمة محددة"
+    },
+    {
+        "name": "ieRuleMessagenotworking",
+        "value": "مثال = رسالة القاعدة: not working"
+    },
+    {
+        "name": "UserSendheythereproductisnotworking",
+        "value": "المستخدم أرسل: hey there, product is not working"
+    },
+    {
+        "name": "IfincomingmessageStartwithanyspecificword",
+        "value": "إذا كانت الرسالة الواردة تبدأ بأي كلمة محددة"
+    },
+    {
+        "name": "ieRuleMessageSameError",
+        "value": "مثال = رسالة القاعدة: Same Error"
+    },
+    {
+        "name": "UserSendSameerrorafterthesameprocess",
+        "value": "المستخدم أرسل: Same error after the same process"
+    },
+    {
+        "name": "IfincomingmessageEndswithanyspecificword",
+        "value": "إذا كانت الرسالة الواردة تنتهي بأي كلمة محددة"
+    },
+    {
+        "name": "ieRuleMessageThankYou",
+        "value": "مثال = رسالة القاعدة: Thank You"
+    },
+    {
+        "name": "UserSendHaveagoodaybrothankyou",
+        "value": "المستخدم أرسل: Have a good day bro, thank you"
+    },
+    {
+        "name": "Summery",
+        "value": "الملخص"
+    },
+    {
+        "name": "TotalSuccess",
+        "value": "إجمالي الناجحة"
+    },
+    {
+        "name": "TotalFail",
+        "value": "إجمالي الفاشلة"
+    },
+    {
+        "name": "DownloadReport",
+        "value": "تنزيل التقرير"
+    },
+    {
+        "name": "Toeditaruledoubleclickonit",
+        "value": "لتحرير قاعدة، انقر عليها نقرتين"
+    },
+    {
+        "name": "ToeditaMessagedoubleclickonit",
+        "value": "لتحرير رسالة، انقر عليها نقرتين"
+    },
+    {
+        "name": "WarmingMethod",
+        "value": "نوع التسخين"
+    },
+    {
+        "name": "OnetoOne",
+        "value": "واحد إلى واحد"
+    },
+    {
+        "name": "OnetoMany",
+        "value": "واحد إلى عدة"
+    },
+    {
+        "name": "Onetoonemeans",
+        "value": "واحد إلى واحد يعني أن حسابًا واحدًا سيراسل حسابًا واحدًا فقط. إذا أضفت أربعة حسابات، سيتواصل الحسابان الأولان معًا، والحسابان التاليان معًا. مثلاً، إذا أضفت الحسابات A و B و C و D، فسيتواصل A مع B، و C مع D."
+    },
+    {
+        "name": "RecommendedIfyouhavenewwhatsappaccounts",
+        "value": "موصى به إذا كان لديك حسابات واتساب جديدة"
+    },
+    {
+        "name": "OnetoManymeans",
+        "value": "واحد إلى عدة يعني أن حسابًا واحدًا سيرسل رسائل إلى جميع الحسابات الأخرى. إذا أضفت أربعة حسابات، فالحساب الأول سيرسل رسائل إلى الثلاثة الباقية. مثلاً، إذا أضفت الحسابات A و B و C و D، فالحساب الأول (A) سيرسل رسائل إلى B و C و D، ثم B سيرسل رسائل إلى A و C و D"
+    },
+    {
+        "name": "RecommendedifyouhaveOldWhatsAppAccounts",
+        "value": "موصى به إذا كانت لديك حسابات واتساب قديمة"
+    },
+    {
+        "name": "Browser",
+        "value": "المتصفح"
+    },
+    {
+        "name": "YourComputerdonthaveCompatiblewebviewinstallation",
+        "value": "لا يحتوي جهازك على تثبيت WebView متوافق، اضغط على زر المساعدة أدناه للتثبيت"
+    },
+    {
+        "name": "BuiltInVariable",
+        "value": "متغير مدمج"
+    },
+    {
+        "name": "Spoiler",
+        "value": "إخفاء (Spoiler)"
+    },
+    {
+        "name": "Info",
+        "value": "معلومات"
+    },
+    {
+        "name": "Close",
+        "value": "إغلاق"
+    },
+    {
+        "name": "NAMEvariableinsertsausersnameintoamessageautomaticallywhilesendingmessages",
+        "value": "المتغير [NAME] يدرج اسم المستخدم في الرسالة تلقائيًا أثناء إرسال الرسائل. يمكنك استخدام هذا المتغير المدمج بنفس طريقة [NAME]."
+    },
+    {
+        "name": "Donottranslatethisvariableintoanyotherlanguage",
+        "value": "لا تترجم هذا المتغير إلى أي لغة أخرى"
+    },
+    {
+        "name": "ImportantNotethisvariableonlyworksforthosenumberswho",
+        "value": "ملاحظة هامة: يعمل هذا المتغير فقط مع الأرقام التي تواصلتَ معها من قبل وهي موجودة بالفعل في قائمة الدردشة لديك، وإلا فسيتم استبداله برقم المستخدم بدلاً من الاسم"
+    },
+    {
+        "name": "SPOILERthisvariableSendWhatsAppmessageswithspoilertags",
+        "value": "المتغير [SPOILER] يرسل رسائل واتساب مع علامات إخفاء (Spoiler)!"
+    },
+    {
+        "name": "NoteSpoilerswillnotworkforiOS",
+        "value": "ملاحظة: خاصية الـ Spoiler لن تعمل على أجهزة iOS"
+    },
+    {
+        "name": "CountryShortCode",
+        "value": "اختصار الدولة"
+    },
+    {
+        "name": "Starting",
+        "value": "البداية"
+    },
+    {
+        "name": "ExportAll",
+        "value": "تصدير الكل"
+    },
+    {
+        "name": "ExportAvailable",
+        "value": "تصدير المتاح"
+    },
+    {
+        "name": "DeleteAllRows",
+        "value": "حذف جميع الصفوف"
+    },
+    {
+        "name": "CalltoActionButton",
+        "value": "زر دعوة لاتخاذ إجراء"
+    },
+    {
+        "name": "ReplyButtons",
+        "value": "أزرار الرد"
+    },
+    {
+        "name": "title",
+        "value": "العنوان"
+    },
+    {
+        "name": "FooterText",
+        "value": "نص التذييل"
+    },
+    {
+        "name": "PleaseSelectButtonType",
+        "value": "يرجى اختيار نوع الزر"
+    },
+    {
+        "name": "PleaseaddOneorMoreButtons",
+        "value": "يرجى إضافة زر واحد أو أكثر"
+    },
+    {
+        "name": "PleaseEnterTitle",
+        "value": "يرجى إدخال العنوان"
+    },
+    {
+        "name": "WhatsAppGroupWarmer",
+        "value": "مسخّن مجموعات واتساب"
+    },
+    {
+        "name": "SelectedAccountsDonthaveanyGroupInCommon",
+        "value": "الحسابات المحددة لا تمتلك أي مجموعة مشتركة."
+    },
+    {
+        "name": "CommonGroups",
+        "value": "المجموعات المشتركة"
+    },
+    {
+        "name": "GettingyourGroups",
+        "value": "جارٍ جلب مجموعاتك..."
+    },
+    {
+        "name": "SelectGrouptowarmingup",
+        "value": "اختر مجموعة لتسخينها"
+    },
+    {
+        "name": "GettignEmailIds",
+        "value": "جارٍ جلب عناوين البريد الإلكتروني"
+    },
+    {
+        "name": "Pleaseproviderequiredinputs",
+        "value": "يرجى إدخال البيانات المطلوبة"
+    },
+    {
+        "name": "Connecting",
+        "value": "جارٍ الاتصال..."
+    },
+    {
+        "name": "ProxySettingsaresavedSuccessfully",
+        "value": "تم حفظ إعدادات البروكسي بنجاح"
+    },
+    {
+        "name": "MembersCount",
+        "value": "عدد الأعضاء"
+    },
+    {
+        "name": "Participants",
+        "value": "المشاركون"
+    },
+    {
+        "name": "IsAnnouncementGroup",
+        "value": "مجموعة إعلانات"
+    },
+    {
+        "name": "Media",
+        "value": "وسائط"
+    },
+    {
+        "name": "Location",
+        "value": "موقع"
+    },
+    {
+        "name": "Contact",
+        "value": "جهة اتصال"
+    },
+    {
+        "name": "AudioRecording",
+        "value": "تسجيل صوتي"
+    },
+    {
+        "name": "Sticker",
+        "value": "ملصق"
+    },
+    {
+        "name": "VideoNote",
+        "value": "ملاحظة فيديو"
+    },
+    {
+        "name": "Audio",
+        "value": "صوت"
+    },
+    {
+        "name": "AtachLocation",
+        "value": "إرفاق موقع"
+    },
+    {
+        "name": "Latitute",
+        "value": "خط العرض"
+    },
+    {
+        "name": "Longitude",
+        "value": "خط الطول"
+    },
+    {
+        "name": "NameofLocationoptional",
+        "value": "اسم الموقع (اختياري)"
+    },
+    {
+        "name": "Addressoptional",
+        "value": "العنوان (اختياري)"
+    },
+    {
+        "name": "URLoptional",
+        "value": "الرابط (اختياري)"
+    },
+    {
+        "name": "Pleaseprovidemandatorydetails",
+        "value": "يرجى إدخال التفاصيل الإلزامية"
+    },
+    {
+        "name": "AddAtachment",
+        "value": "إضافة مرفق"
+    },
+    {
+        "name": "Cantsetcaptionorcantatachitwithmainmessagetononmediatypeofatachments",
+        "value": "لا يمكن تعيين تعليق أو إرفاقه بالرسالة الرئيسية لأنواع المرفقات غير الوسائط. يرجى اختيار مرفق من نوع \"وسائط\" للقيام بذلك."
+    },
+    {
+        "name": "AttachContact",
+        "value": "إرفاق جهة اتصال"
+    },
+    {
+        "name": "ContactName",
+        "value": "اسم جهة الاتصال"
+    },
+    {
+        "name": "ContactNumberwithcountrycode",
+        "value": "رقم جهة الاتصال (مع رمز الدولة)"
+    },
+    {
+        "name": "ErrorClickonStartButtonagain",
+        "value": "خطأ - اضغط على زر البدء مرة أخرى"
+    },
+    {
+        "name": "NoPollsfound",
+        "value": "لم يتم العثور على أي تصويت"
+    }
+]
