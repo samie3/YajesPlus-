@@ -2,6 +2,13 @@
 
 Updated 27 Dec 2026. Any developer or AI picking this up: start here, then `docs/HANDOFF.md` (real-PC checklists, build, release) and `docs/TRANSFORMATION-PLAN.md` (the original P0 to P3 plan).
 
+## 1.0.33 released (27 Dec 2026)
+
+- Windows **v1.0.33** is the public update (`releases/latest`, the version the in-app updater offers): https://github.com/samie3/YajesPlus-/releases/tag/v1.0.33 (MSI, ZIP, Maps engine zip, SHA256SUMS.txt, update.json, Store `.msixupload`).
+- Contents: 1.0.32 + UI 2.0 (PR #57 `hark/ui-v2`, frontend only): one design system, compact shell, one-screen Home and Send, first-run step strip on Home (Activate, Link WhatsApp, Add contacts, First send) instead of the welcome dialog, QR link goes straight to the next step, copy pass AR + EN (long helper lines become (i) tips, also in dialogs), wide-screen column balance. Details `docs/ux-2.0/README.md`, `docs/HANDOFF.md` (1.0.33 entry).
+- Checks before release: `ux2-check.py --strict` (ar/en x light/dark x 1366x768/1920x1080), `ux-check.py`, `flows.py`, `lazy-check.py`, `perf.py` with the budget, `store-check.py`, `saved-numbers-check.py`, `onboarding-check.py`; CI green on the PR, `release/1.0.0` and the tag.
+- Still open for the owner: the real-PC check of the new interface (first run on a clean PC: strip, QR link, import, first send).
+
 ## Shipped
 
 | Release | What | Where |

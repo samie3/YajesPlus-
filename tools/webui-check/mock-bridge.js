@@ -23,7 +23,7 @@
   var bigN = Number(window.__MOCK_CONTACTS || 2000);
   var all = contacts(bigN);
   var state = {
-    language: lang, version: "1.0.32", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", trial: { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false }, connection: "connected", connected: true,
+    language: lang, version: "1.0.33", webview: "131.0", dataFolder: "C:\\Users\\user\\AppData\\Local\\YajesPlus\\Data", trial: { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false }, connection: "connected", connected: true,
     counts: { contacts: all.length, groups: 34 }, contacts: all.slice(0, 2000),
     groups: Array.from({ length: 34 }, function (_, i) { return { name: "مجموعة العملاء " + (i + 1), id: "1203" + i + "@g.us", canSend: i % 3 ? true : (i % 2 ? false : null) }; }),
     recentChats: Array.from({ length: 12 }, function (_, i) { return { name: AR[i % 8], phone: "96655" + (1000000 + i), isGroup: i % 5 === 0 }; }),
@@ -32,6 +32,13 @@
     advanced: { countryCode: "966", skipSent: true, skipSentDays: 14, filterNumbers: true }, tools: tools,
     links: { site: "https://plus.yaajes.com", termsAr: "https://plus.yaajes.com/terms/", termsEn: "https://plus.yaajes.com/en/terms/" }
   };
+  // 1.0.33: window.__MOCK_FRESH = "link" | "contacts" | "send" starts a new workspace at that first-run step
+  // (WhatsApp not linked / no contacts / nothing sent yet) for the Home step strip.
+  var fresh = window.__MOCK_FRESH || "";
+  if (fresh) {
+    if (fresh === "link") { state.connection = "disconnected"; state.connected = false; }
+    if (fresh === "link" || fresh === "contacts") { state.counts = { contacts: 0, groups: 0 }; state.contacts = []; state.groups = []; state.recentChats = []; }
+  }
   var accounts = [{ id: "1", name: "Profile1", sessionName: "Profile1", sessionId: "s1", isDefault: true }, { id: "2", name: "المبيعات", sessionName: "sales", sessionId: "s2", isDefault: false }];
   var rules = [
     { index: 0, sender: "السعر", type: "Contains", fallback: false, active: true, messageCount: 1, message: "الأسعار تبدأ من 99 ريال مع خصم 15% هذا الأسبوع.", attachments: 0 },
@@ -51,9 +58,9 @@
       case "set-language": state.language = payload.language; setTimeout(function () { push({ type: "state", state: state }); }, 10); return {};
       case "list-accounts": return { accounts: accounts };
       // UI 2.0: the live account list (p0.js) with a status per account, as YajesForm.WebBridge.cs "accounts.state" sends it.
-      case "accounts.state": return { accounts: accounts.map(function (a, i) { return Object.assign({}, a, { status: window.__MOCK_ACC_STATUS || "connected", number: "96650000000" + (i + 1), remainingToday: 78 - i * 3 }); }), dailyCap: 80 };
+      case "accounts.state": return { accounts: accounts.map(function (a, i) { return Object.assign({}, a, { status: window.__MOCK_ACC_STATUS || (fresh === "link" ? "logged-out" : "connected"), number: "96650000000" + (i + 1), remainingToday: 78 - i * 3 }); }), dailyCap: 80 };
       case "campaign.launch-info": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, primary: a.isDefault }; }), multiAccount: true, pace: {}, defaultName: "حملة 22 ديسمبر" };
-      case "safety.state": return { paused: false, sentToday: 2, dailyCap: 80, history: [], settings: {} };
+      case "safety.state": return { paused: false, sentToday: fresh ? 0 : 2, dailyCap: 80, history: [], settings: {} };
       case "warm-up.state": return { running: false, sent: 0 };
       case "warm-up.accounts": return { accounts: accounts.map(function (a) { return { sessionId: a.sessionId, name: a.name, open: a.isDefault }; }) };
       case "getstarted.state": return { templates: 1, testSent: false, hidden: false };

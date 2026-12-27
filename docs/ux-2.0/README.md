@@ -51,6 +51,12 @@ Images: `before/` = fresh v1.0.32 renders (mocked bridge, 1366x768). `after/` = 
 - **Shorter texts, EN + AR**: Home ready line ("{count} recipients ready."), schedules in-app / tray lines, Poll results connect line, Safety status and "same switch" note, Website Contact Finder hints, warm-up "Open Closed accounts first", Google "not verified" note, "Resend to not sent" and its result lines.
 - **Next step beside the current one**: a toast can carry one action button. After a contacts import the toast has **Send**, which opens Send with the imported list already picked. Already in place before this round: Maps leads "Send to selected" / "Campaign with these results", Contacts "Send to selected", finished campaign "Resend to not sent", Home next-step strip.
 
+### 1.0.33 (owner's last asks, released as v1.0.33)
+- **First run in one strip on Home** (`after/ar-1366x768-light-home-first-run.png`): Activate → Link WhatsApp → Add contacts → First send, read from the real state (the current step has the only primary button; Activate shows as passed with a clock while the free trial runs). It disappears when every step is done. The old welcome dialog and the automatic Home tour are retired (the Guide button stays).
+- **QR link goes straight on**: when a number turns connected on WhatsApp accounts, a "WhatsApp linked" toast and, during the first run, Home with the next step.
+- **Copy pass, AR + EN**: pace cards ("New numbers / Most campaigns / Warm lists · higher risk", one compact timing line), Send options ("Past chats only", skip-sent text in an (i) tip, "Offline numbers are skipped"), templates "Variables (i)" instead of a line of codes, Settings ("Run in tray", "Schedule alerts", Google feature lines), update dialog; dialogs with a form show a long description as an (i) tip beside the title; the empty campaigns card says one line.
+- **Layout at 1920x1080**: Send columns share the width (1 : 1.5 : 1), the template picker uses the whole row (delete shows only for your own template), Home panels are as tall as their content, Settings › General in two balanced columns.
+
 ## Checks (all on this branch)
 | Check | Result |
 |---|---|

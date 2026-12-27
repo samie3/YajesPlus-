@@ -381,3 +381,40 @@ body .tpl-page .tpl-chip { font-size: var(--fs-sm); }
 .ui2-trimmed { display: none !important; }
 .toast .toast-next { width: auto; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-sm, 8px); background: var(--brand); color: #fff; font-weight: 600; font-size: 12.5px; white-space: nowrap; flex: none; align-self: center; }
 .toast .toast-next .icon { width: 14px; height: 14px; flex: 0 0 14px; margin: 0; }
+
+/* ---------- 1.0.33: first-run step strip on Home ------------------------------------------------------------ */
+.ui2-hero.onboard { padding-block: var(--s-5); }
+.ui2-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-2); padding: 0; list-style: none; }
+.ui2-steps li { display: inline-flex; align-items: center; gap: var(--s-2); color: #c3c7ee; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.ui2-steps li + li::before { content: ""; width: 24px; height: 1px; background: rgba(255, 255, 255, .28); margin-inline-end: var(--s-3); }
+.ui2-step-dot { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .42); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui2-step-dot .icon { width: 14px; height: 14px; }
+.ui2-steps li.done { color: #d9dcf5; }
+.ui2-steps li.done .ui2-step-dot { background: var(--mint); border-color: var(--mint); color: #0b0b3d; }
+.ui2-steps li.soft .ui2-step-dot { border-style: dashed; color: var(--mint); }
+.ui2-steps li.current { color: #fff; }
+.ui2-steps li.current .ui2-step-dot { background: #fff; border-color: #fff; color: #0b0b3d; box-shadow: 0 0 0 4px rgba(255, 255, 255, .16); }
+body.dark .ui2-steps li { color: var(--muted); }
+body.dark .ui2-steps li.done, body.dark .ui2-steps li.current { color: var(--ink); }
+body.dark .ui2-steps li + li::before { background: var(--line); }
+body.dark .ui2-step-dot { border-color: var(--line-strong, var(--line)); }
+body.dark .ui2-steps li.current .ui2-step-dot { background: var(--brand); border-color: var(--brand); color: #0b0b3d; box-shadow: none; }
+
+/* 1.0.33: Home's two panels are as tall as their content (the taller one sets the row) and scroll inside only when
+   they reach the bottom of the window, so a new workspace has no tall empty cards at 1920x1080. */
+.ui2-home-grid { flex: 0 1 auto; }
+.ui2-home-grid .ui2-panel { min-height: 220px; }
+
+/* 1.0.33: Send's template row uses the full width (no empty start on wide windows), and on wide screens the three
+   columns share the width (message a little wider) instead of two narrow side columns around a very wide editor. */
+.ui2-msg .cmp-top { width: 100%; }
+.ui2-msg .cmp-template { flex-wrap: nowrap; justify-content: flex-start; }
+.ui2-msg .cmp-template .select { max-width: none; }
+@media (min-width: 1600px) {
+  .ui2-send-grid { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr) minmax(320px, 1fr); }
+}
+.ui2-msg .cmp-template [hidden] { display: none !important; }
+/* 1.0.33: Settings › General at full width: Profile on one side, Appearance and Background stacked on the other. */
+.settings-body.ui2-general { align-items: start; }
+.settings-body.ui2-general > .settings-card:first-child { grid-row: span 2; }
+.section-heading .cc-chip > span { line-height: 1.6; }

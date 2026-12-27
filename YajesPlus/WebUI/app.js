@@ -471,6 +471,29 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return t("home.stats.connectionOffline");
   }
 
+  // 1.0.33: after a QR code is scanned on WhatsApp accounts, go straight on. A link counts when the main connection
+  // or one saved account turns "connected" after a state that was not connected, while the Accounts page is open.
+  // During the first run Home shows the next step; afterwards the page stays and a toast confirms the link.
+  let linkSeen = null;
+  function linkSnapshot() {
+    const reg = window.YAJES && window.YAJES.accounts;
+    const list = reg && reg.loaded && reg.loaded() ? reg.list() : [];
+    const accounts = {};
+    list.forEach((account) => { if (account && account.id) accounts[account.id] = account.status === "connected"; });
+    return { main: connectionKey() === "connected", accounts };
+  }
+  function checkLinked() {
+    const now = linkSnapshot();
+    const before = linkSeen;
+    linkSeen = now;
+    if (!before || !stateReceived || route !== "accounts") return;
+    const linked = (now.main && !before.main) || Object.keys(now.accounts).some((id) => now.accounts[id] && before.accounts[id] === false);
+    if (!linked) return;
+    toast(t("ui2.ob.linked"), "success");
+    if (!onboardingDone()) setTimeout(() => { if (route === "accounts") navigate("home"); }, 0);
+  }
+  window.addEventListener("yajes:accounts-changed", () => checkLinked());
+
   function applyState(next) {
     stateReceived = true;
     maybeAutoCheckUpdates();
@@ -494,6 +517,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     if (previousConnection !== state.connection) {
       try { window.dispatchEvent(new CustomEvent("yajes:connection", { detail: whatsappInfo() })); } catch (error) { /* old engines */ }
     }
+    checkLinked();
     state.counts = {
       contacts: Number(next.counts && next.counts.contacts) || (Array.isArray(next.contacts) ? next.contacts.length : 0),
       groups: Number(next.counts && next.counts.groups) || (Array.isArray(next.groups) ? next.groups.length : 0)
@@ -1131,7 +1155,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
   // UI 2.0 copy diet (owner, 27 Dec 2026: users are not technical; no explanatory paragraphs on screen). A helper line
   // longer than a few words under a setting, a card title or an empty state becomes an (i) tip next to its title; a
   // stand-alone footnote is hidden. Short helper lines stay. Notices / warnings are never touched.
-  const HELPER_SEL = ".setting-row small, .setting-copy small, .avatar-copy small, .g-copy small, .about-head small, .sch-report-setting small, .empty-state p, p.muted, .muted.text-xs, .text-xs.subtle, .sf-hero-copy > span:not(.chip):not(.badge), .poll-connect-copy small, .poll-connect-copy span";
+  const HELPER_SEL = ".check-row > span > small, .setting-row small, .setting-copy small, .avatar-copy small, .g-copy small, .about-head small, .sch-report-setting small, .empty-state p, p.muted, .muted.text-xs, .text-xs.subtle, .sf-hero-copy > span:not(.chip):not(.badge), .poll-connect-copy small, .poll-connect-copy span";
   function trimHelperText() {
     content.querySelectorAll(HELPER_SEL).forEach((el) => {
       if (el.dataset.ui2Trim === "1" || el.closest(".notice, .modal, table, .ui2-keep-copy")) return;
@@ -1452,6 +1476,38 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     return Array.isArray(accountsCache) ? accountsCache : null;
   }
 
+  // 1.0.33: first-run steps on Home, read from the real state. Activate counts as passed while the free trial runs
+  // (the top bar shows the days left); a first send is remembered so deleting campaigns later does not bring the
+  // strip back. Once every step is done the strip is gone for good.
+  const ONBOARD_DONE_KEY = "yajes.onboard.done.v1";
+  const FIRST_SEND_KEY = "yajes.firstsend.v1";
+  function lsGet(key) { try { return localStorage.getItem(key); } catch (error) { return null; } }
+  function lsSet(key, value) { try { localStorage.setItem(key, value); } catch (error) { /* private mode */ } }
+  function onboardingDone() { return !!lsGet(ONBOARD_DONE_KEY); }
+  function onboardingState(ctx) {
+    if (onboardingDone()) return null;
+    const trial = state.trial;
+    const activated = !trial || !!trial.activated;
+    const trialOn = !!(trial && !trial.activated && trial.active);
+    const sent = !!lsGet(FIRST_SEND_KEY) || ctx.sentCampaign || !!(getStarted && getStarted.testSent)
+      || !!(ctx.safety && Number(ctx.safety.sentToday) > 0);
+    if (sent) lsSet(FIRST_SEND_KEY, "1");
+    const steps = [
+      { id: "activate", done: activated, soft: trialOn },
+      { id: "link", done: ctx.connected },
+      { id: "contacts", done: !!(ctx.contacts || ctx.groups) },
+      { id: "send", done: sent }
+    ];
+    const current = steps.find((step) => !step.done && !step.soft);
+    if (!current) {
+      if (activated) lsSet(ONBOARD_DONE_KEY, "1");
+      return null;
+    }
+    // Until campaigns and the test-send state are read, "First send" is not claimed either way.
+    if (current.id === "send" && (!reportsCampaignsLoaded || getStarted === null)) return null;
+    return { steps, current };
+  }
+
   function home() {
     if (!stateReceived && bridge.available) return loadingPage("nav.home");
     const contacts = state.counts.contacts;
@@ -1472,6 +1528,8 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
     let body = "";
     let action = "";
     let extra = "";
+    let onboard = null;
+    let stepsHtml = "";
     if (!state.running && unfinished.length) {
       const c = unfinished[0];
       tone = "warn";
@@ -1486,9 +1544,30 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       title = t("home.next.running");
       body = t("home.next.runningBody");
       action = `<button class="button primary large" data-route="campaign-run">${icon("gauge")}${esc(t("home.next.viewProgress"))}</button>`;
+    } else if ((onboard = onboardingState({ connected, contacts, groups, safety, sentCampaign }))) {
+      // 1.0.33: first run. One strip with the four steps (Activate, Link WhatsApp, Add contacts, First send); the
+      // current step comes from the real state and its button is the only primary button on Home.
+      const cur = onboard.current;
+      tone = "onboard";
+      title = t("ui2.ob." + cur.id + "Title");
+      if (cur.id === "activate") action = `<button class="button primary large" data-action="license-activate">${icon("shield")}${esc(t("ui2.ob.activateGo"))}</button>`;
+      else if (cur.id === "link") {
+        action = key === "connecting" || key === "qr"
+          ? `<button class="button primary large" data-route="accounts">${icon("qr")}${esc(t("ui2.ob.linkOpen"))}</button>`
+          : `<button class="button primary large" data-action="connect">${icon("qr")}${esc(t("ui2.ob.linkGo"))}</button>`;
+      } else if (cur.id === "contacts") {
+        action = `<button class="button primary large" data-action="import-contacts">${icon("upload")}${esc(t("ui2.home.import"))}</button>`;
+        extra = pasteIconButton("button ghost icon-only");
+      } else action = `<button class="button primary large" data-route="campaigns">${icon("send")}${esc(t("ui2.ob.sendGo"))}</button>`;
+      stepsHtml = `<ol class="ui2-steps">${onboard.steps.map((step, index) => {
+        const state2 = step.done ? "done" : step === cur ? "current" : step.soft ? "soft" : "";
+        const mark = step.done ? icon("check") : step.soft ? icon("clock") : esc(num(index + 1));
+        const label = esc(t("ui2.ob." + step.id));
+        return `<li class="${state2}"${step === cur ? ' aria-current="step"' : ""}${step.soft && state.trial ? ` data-tip="${esc(t("trial.chip", { left: trialLeftText(state.trial) }))}"` : ""}><span class="ui2-step-dot">${mark}</span><span>${label}</span></li>`;
+      }).join("")}</ol>`;
     } else if (!connected) {
       tone = "warn";
-      eyebrow = t("ui2.home.step", { n: num(1), total: num(3) });
+      eyebrow = t("ui2.status.offline");
       title = t("ux19.gs.connect");
       body = connectionCopy().sub;
       action = key === "connecting"
@@ -1501,21 +1580,21 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       body = t("cc.safety.pausedBody");
       action = `<button class="button primary large" data-action="cc-safety-resume">${icon("play")}${esc(t("cc.safety.resumeAll"))}</button>`;
     } else if (!contacts && !groups) {
-      eyebrow = t("ui2.home.step", { n: num(2), total: num(3) });
+      eyebrow = t("home.stats.contacts");
       title = t("ux19.gs.contacts");
       body = t("home.step.contactsSub");
       action = `<button class="button primary large" data-action="import-contacts">${icon("upload")}${esc(t("ui2.home.import"))}</button>`;
       extra = pasteIconButton("button ghost icon-only");
     } else {
       tone = "ok";
-      eyebrow = sentCampaign ? t("home.next.readyEyebrow") : t("ui2.home.step", { n: num(3), total: num(3) });
+      eyebrow = t("home.next.readyEyebrow");
       title = t("ui2.home.readyTitle");
       body = t("ui2.home.readyBody", { count: num(contacts || groups) });
       action = `<button class="button primary large" data-route="campaigns">${icon("send")}${esc(t("ui2.home.newCampaign"))}</button>`;
     }
     const hero = `<section class="ui2-hero ${tone}" aria-label="${esc(t("ov20.next.label"))}">
-        <div class="ui2-hero-copy"><span class="ui2-eyebrow">${tone === "live" ? '<span class="ui2-pulse"></span>' : ""}${esc(eyebrow)}</span>
-          <h1 dir="auto">${esc(title)}</h1><p>${esc(body)}</p></div>
+        <div class="ui2-hero-copy">${stepsHtml || `<span class="ui2-eyebrow">${tone === "live" ? '<span class="ui2-pulse"></span>' : ""}${esc(eyebrow)}</span>`}
+          <h1 dir="auto">${esc(title)}</h1>${body ? `<p>${esc(body)}</p>` : ""}</div>
         <div class="ui2-hero-actions">${extra}${action}</div>
       </section>`;
 
@@ -1551,7 +1630,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         const total = Number(campaign.total) || 0;
         const pct = total ? Math.min(100, Math.round(Number(campaign.sent) / total * 100)) : 0;
         return `<button type="button" class="ui2-row" data-route="broadcast">
-          <span class="ui2-row-main"><strong dir="auto">${esc(campaign.name || t("reports.unnamedCampaign"))}</strong>
+          <span class="ui2-row-main"><strong><bdi>${esc(campaign.name || t("reports.unnamedCampaign"))}</bdi></strong>
             <small>${esc(t("home.campaigns.counts", { sent: num(campaign.sent), total: num(campaign.total) }))}${Number(campaign.failed) ? " · " + esc(t("home.campaigns.failed", { count: num(campaign.failed) })) : ""} · ${esc(when)}</small>
             ${total ? `<span class="ui2-meter ${rowTone}" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(total)}" aria-valuenow="${esc(campaign.sent)}" aria-label="${esc(campaign.name || "")}"><span style="width:${pct}%"></span></span>` : ""}</span>
           <span class="ui2-status ${rowTone}">${esc(label)}</span>
@@ -1559,7 +1638,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       }).join("")
       : !reportsCampaignsLoaded
         ? skeleton(3, { card: false, label: t("reports.loading") })
-        : `<div class="ui2-empty">${icon("campaigns")}<strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong><p>${esc(contacts || groups ? t("ui2.home.emptyCampaigns") : t("home.campaigns.empty"))}</p></div>`;
+        : `<div class="ui2-empty">${icon("campaigns")}<strong>${esc(t("ov20.campaigns.emptyTitle"))}</strong></div>`;
 
     // WhatsApp numbers: live status and what each may still send today.
     const accounts = homeAccounts();
@@ -1572,7 +1651,7 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
           const left = typeof account.remainingToday === "number" ? t("ui2.acc.left", { count: num(account.remainingToday) }) : "";
           return `<button type="button" class="ui2-row" data-route="accounts">
             <span class="ui2-dot ${esc(status || "idle")}" aria-hidden="true"></span>
-            <span class="ui2-row-main"><strong dir="auto">${esc(account.name || account.sessionName || "—")}${account.isDefault ? ` <span class="ui2-tag">${esc(t("launch.primary"))}</span>` : ""}</strong>
+            <span class="ui2-row-main"><strong><bdi>${esc(account.name || account.sessionName || "—")}</bdi>${account.isDefault ? ` <span class="ui2-tag">${esc(t("launch.primary"))}</span>` : ""}</strong>
               <small>${account.number ? `<bdi dir="ltr">+${esc(account.number)}</bdi>` : ""}${account.number && left ? " · " : ""}${esc(left)}</small></span>
             ${status ? `<span class="ui2-status ${status === "connected" ? "ok" : status === "connecting" ? "" : "danger"}">${esc(t("acc.status." + status))}</span>` : ""}
           </button>`;
@@ -2368,6 +2447,13 @@ ${parts.editor}${parts.side}
     const select = document.getElementById("template-select");
     if (!textarea) return;
     loadLibraryTemplates();
+    // 1.0.33: the template delete button shows only while one of your own saved templates is picked.
+    const deleteButton = select && select.parentElement && select.parentElement.querySelector('[data-action="delete-template"]');
+    if (deleteButton) {
+      const syncDelete = () => { deleteButton.hidden = !select.value || select.value.indexOf("lib:") === 0; };
+      select.addEventListener("change", syncDelete);
+      syncDelete();
+    }
     if (window.YAJES.composerKit) {
       // Phrase library, uniqueness hint and sample variations (composer-kit.js), filled for the preview recipient.
       window.YAJES.composerKit.mount(document.getElementById("composer-kit"), textarea, {
@@ -4059,7 +4145,7 @@ ${parts.editor}${parts.side}
         const label = t("accent." + accent.id);
         return `<button type="button" class="accent-swatch${selected ? " selected" : ""}" role="radio" aria-checked="${selected}" data-action="set-accent" data-accent="${accent.id}" title="${esc(label)}" aria-label="${esc(label)}" style="--sw-a:${accent.light};--sw-b:${accent.dark}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
       }).join("")}</div>`;
-      bodyClass = "two-col";
+      bodyClass = "two-col ui2-general";
       body = settingsCard(t("settings.profile"), t("settings.profileDesc"), picker)
         // UI 2.0: language and dark / light live in the top bar only.
         + settingsCard(t("settings.appearance"), "",
@@ -4373,46 +4459,42 @@ ${parts.editor}${parts.side}
   }
 
   let modalCloseLayer = null;
-  // ---- First-run welcome -----------------------------------------------------------------------------
-  // Shown once, on the first start of a new workspace (nothing imported, WhatsApp not connected): the five steps of
-  // the getting-started checklist on Home (1.0.19), each with the button that does it. Any way of closing it (Skip, Esc, a step's button) counts as seen.
-  const ONBOARDING_KEY = "yajes.onboarding.v1";
-  function maybeShowOnboarding() {
-    if (route !== "home" || state.running) return;
-    let seen = true;
-    try { seen = !!localStorage.getItem(ONBOARDING_KEY); } catch (error) { }
-    if (seen) return;
-    const fresh = !state.counts.contacts && !state.counts.groups && connectionKey() !== "connected";
-    try { localStorage.setItem(ONBOARDING_KEY, fresh ? "shown" : "skipped-existing"); } catch (error) { }
-    if (!fresh) return;
-    const steps = [
-      { icon: "qr", title: "onboarding.connect.title", body: "onboarding.connect.body", button: "home.quick.connect", run: () => handleAction("connect") },
-      { icon: "upload", title: "onboarding.import.title", body: "onboarding.import.body", button: "home.quick.import", run: () => handleAction("import-contacts") },
-      { icon: "template", title: "onboarding.template.title", body: "onboarding.template.body", button: "ux19.gs.templateGo", run: () => navigate("templates") },
-      { icon: "message", title: "onboarding.test.title", body: "onboarding.test.body", button: "ux19.gs.testGo", run: () => navigate("composer") },
-      { icon: "campaigns", title: "onboarding.campaign.title", body: "onboarding.campaign.body", button: "ux19.gs.campaignGo", run: () => navigate("campaigns") }
-    ];
-    // Skipped: the Arabic guided tour may follow. A step chosen: go straight to it.
-    let chosen = false;
-    const runStep = (step) => { chosen = true; closeModal(); step.run(); };
-    // 1.0.20: the main button goes straight to the one-screen Send page (numbers + message + Send); WhatsApp connects
-    // there when Send is pressed. The five steps stay listed for anyone who wants the guided setup.
-    const body = showModal(t("onboarding.title"), t("onboarding.subtitle"), [
-      { label: t("onboarding.skip"), kind: "ghost" },
-      { label: t("send20.welcomeGo"), kind: "primary", onClick: () => { runStep({ run: () => navigate("quick-send") }); return false; } }
-    ], { onClose: () => { if (!chosen && window.YAJES.tour) window.YAJES.tour.onRender(route, state.language); } });
-    body.innerHTML = `<ol class="onboarding-steps">${steps.map((step, index) => `<li class="onboarding-step">
-        <span class="onboarding-mark">${num(index + 1)}</span>
-        <span class="onboarding-copy"><strong>${esc(t(step.title))}</strong><small>${esc(t(step.body))}</small></span>
-        <button type="button" class="button secondary small" data-onboarding-step="${index}">${icon(step.icon)}${esc(t(step.button))}</button>
-      </li>`).join("")}</ol>`;
-    body.querySelectorAll("[data-onboarding-step]").forEach((button) => {
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        runStep(steps[Number(button.getAttribute("data-onboarding-step"))]);
-      });
+  // ---- First run -------------------------------------------------------------------------------------
+  // 1.0.33: the first-run welcome window (five steps in a dialog) is retired. Home's inline strip shows the same
+  // steps (Activate, Link WhatsApp, Add contacts, First send) from the real state, so nothing pops up on start.
+  function maybeShowOnboarding() { /* retired in 1.0.33: see onboardingState() */ }
+
+  // 1.0.33 copy pass for dialogs: in a dialog with a form, a long description line goes into an (i) tip beside the
+  // title, and long helper lines inside the form become tips beside their label. Dialogs that only say something
+  // (a confirmation, a message from the app) keep their text. Warnings, notices and errors are never touched.
+  let modalPolishQueued = false;
+  function compactModal() {
+    modalPolishQueued = false;
+    const modal = modalLayer.querySelector(".modal");
+    if (!modal) return;
+    const bodyEl = modal.querySelector(".modal-body");
+    const form = bodyEl && bodyEl.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select");
+    const desc = modal.querySelector("#modal-desc");
+    const titleEl = modal.querySelector("#modal-title");
+    if (desc && form && !desc.dataset.ui2Trim && (desc.textContent || "").trim().length > 40) {
+      desc.dataset.ui2Trim = "1";
+      desc.classList.add("sr-only");
+      if (titleEl && !titleEl.querySelector(".info-tip")) titleEl.insertAdjacentHTML("beforeend", tip(desc.textContent));
+    }
+    if (!bodyEl) return;
+    bodyEl.querySelectorAll(".muted.text-xs, p.muted, .field-hint, .setting-row small, .check-row > span > small").forEach((el) => {
+      if (el.dataset.ui2Trim === "1" || el.closest(".notice, table, .ui2-keep-copy, [role=alert], [role=status]") || /error|warn/.test(el.className)) return;
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (text.length <= 44 || el.querySelector("input, button, select, a, textarea")) return;
+      el.dataset.ui2Trim = "1";
+      el.classList.add("ui2-trimmed");
+      const box = el.parentElement;
+      const head = box && Array.from(box.children).find((c) => c !== el && /^(STRONG|H2|H3|H4|B|LABEL|SPAN)$/.test(c.tagName) && !c.classList.contains("ui2-trimmed") && (c.textContent || "").trim().length < 60 && !c.querySelector("input, textarea, select"));
+      const target = head || titleEl;
+      if (target && !target.querySelector(".info-tip")) target.insertAdjacentHTML("beforeend", tip(text));
     });
   }
+  function queueModalPolish() { if (!modalPolishQueued) { modalPolishQueued = true; requestAnimationFrame(compactModal); } }
 
   function showModal(title, body, actions, options) {
     const opts = options || {};
@@ -4428,6 +4510,11 @@ ${parts.editor}${parts.side}
       ${list.length ? `<div class="modal-actions">${list.map((action, index) => `<button type="button" class="button ${action.kind || "secondary"}" data-modal-index="${index}">${esc(action.label)}</button>`).join("")}</div>` : ""}
     </div>`;
     modalLayer.classList.add("open");
+    queueModalPolish();
+    if (!modalLayer.__ui2Observed) {
+      modalLayer.__ui2Observed = true;
+      new MutationObserver(queueModalPolish).observe(modalLayer, { childList: true, subtree: true });
+    }
     modalLayer.querySelectorAll("[data-modal-index]").forEach((button) => {
       button.addEventListener("click", () => {
         const action = list[Number(button.getAttribute("data-modal-index"))];
@@ -5122,6 +5209,8 @@ ${parts.editor}${parts.side}
     if (route === "accounts" || route === "settings" || route === "home") {
       try { ccRender(); } catch (error) { }
     }
+    // 1.0.33: Home's WhatsApp numbers panel shows each number's live status as soon as it is known.
+    if (route === "home" && !modalLayer.classList.contains("open")) render();
   });
 
   function refreshAccounts() {
