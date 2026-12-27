@@ -470,7 +470,7 @@ jobs:
 
   # Microsoft Store EDITION (docs/MICROSOFT-STORE.md "Store edition"): the same source built with -p:StoreEdition=true
   # (STORE_EDITION), packaged only as YajesPlus-Store-<version>.msixupload. No Google Maps engine, no ChromeDriver,
-  # no WhatsApp Web automation; assisted send + WhatsApp Business Cloud API; free mode without a key. Runs beside the
+  # no WhatsApp Web automation; assisted send + WhatsApp Business Cloud API; 3-day trial, then an activation key. Runs beside the
   # MSI job and never touches its output. Identity: repo variables STORE_EDITION_IDENTITY_NAME, STORE_EDITION_PUBLISHER,
   # STORE_EDITION_PUBLISHER_DISPLAY_NAME (Partner Center > the Store edition product > Product identity).
   store-edition:

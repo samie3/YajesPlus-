@@ -13,7 +13,7 @@ namespace YajesPlus;
 ///    official WhatsApp Business Cloud API (the user's own Meta credentials) or "assisted send" (the app opens a
 ///    click-to-chat link in WhatsApp and the user presses Send);
 ///  - consent: only people marked as agreed, or a sender who confirms they agreed; the opt-out list is always honoured;
-///  - works without an activation key in a free mode (a daily message allowance), a key unlocks it.
+///  - 3-day full trial without a key; afterwards sending is locked until an activation key from the developer is entered (data stays viewable).
 /// </summary>
 internal static class Edition
 {

@@ -30,8 +30,8 @@
       errBridge: "The activation service is unavailable. Restart Yajes Plus and try again.",
       trialActive: "Free trial on this device: {left} left, with every feature. No key is needed until it ends.",
       trialContinue: "Continue the free trial",
-      trialEnded: "Your free {days}-day trial on this device has ended. Enter an activation key to keep using Yajes Plus.",
-      trialEndedStore: "Your free {days}-day trial on this device has ended. To keep sending, enter an activation key (buy one or contact us: plus.yaajes.com, help@yaajes.com). Your contacts and history stay available."
+      trialEnded: "Your free {days}-day trial on this device has ended. Enter an activation key to keep using Yajes Plus. To get a key, contact us: https://plus.yaajes.com/ or help@yaajes.com.",
+      trialEndedStore: "Your free {days}-day trial on this device has ended. To keep using Yajes Plus, get an activation key from us: contact us at https://plus.yaajes.com/ or help@yaajes.com, then enter the key here. Your contacts and history stay available."
     },
     ar: {
       appName: "ياجس بلس",
@@ -57,8 +57,8 @@
       errBridge: "خدمة التفعيل غير متاحة. أعد تشغيل ياجس بلس وحاول مجددًا.",
       trialActive: "تجربة مجانية على هذا الجهاز: متبقٍ {left} بكل المزايا. لا يلزم مفتاح حتى تنتهي.",
       trialContinue: "متابعة التجربة المجانية",
-      trialEnded: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. أدخل مفتاح التفعيل لمتابعة استخدام ياجس بلس.",
-      trialEndedStore: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. لمتابعة الإرسال أدخل مفتاح تفعيل (اشترِ مفتاحًا أو تواصل معنا: plus.yaajes.com و help@yaajes.com). جهات اتصالك وسجلّك يبقيان متاحين."
+      trialEnded: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. أدخل مفتاح التفعيل لمتابعة استخدام ياجس بلس. للحصول على مفتاح تواصل معنا: https://plus.yaajes.com/ أو help@yaajes.com.",
+      trialEndedStore: "انتهت التجربة المجانية ({days} أيام) على هذا الجهاز. لمتابعة استخدام ياجس بلس احصل على مفتاح تفعيل منّا: تواصل معنا عبر https://plus.yaajes.com/ أو help@yaajes.com، ثم أدخل المفتاح هنا. جهات اتصالك وسجلّك يبقيان متاحين."
     }
   };
 

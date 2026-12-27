@@ -34,7 +34,7 @@
     "trial.ended": { ar: "انتهت التجربة المجانية ({days} أيام). لمتابعة الإرسال يلزم مفتاح تفعيل.", en: "Your free {days}-day trial has ended. An activation key is needed to keep sending." },
     "trial.about": { ar: "كل جهاز يحصل تلقائيًا على تجربة مجانية لمدة {days} أيام بكل المزايا وبدون حد يومي، بلا مفتاح ولا تسجيل. بعدها يلزم مفتاح تفعيل من المطوّر لمتابعة الإرسال، وتبقى جهات اتصالك وقوالبك وسجلّك متاحة.", en: "Every device gets a free {days}-day trial automatically, with every feature and no daily cap, with no key and no sign-up. After it, an activation key from the developer is needed to keep sending; your contacts, templates and history stay available." },
     "lock.title": { ar: "انتهت تجربتك المجانية", en: "Your free trial has ended" },
-    "lock.body": { ar: "لمتابعة استخدام ياجس بلس اشترِ مفتاح تفعيل أو تواصل معنا، ثم أدخل المفتاح هنا ليعود الإرسال.", en: "To keep using Yajes Plus, buy an activation key or contact us. Enter the key here and sending starts again." },
+    "lock.body": { ar: "لمتابعة استخدام ياجس بلس احصل على مفتاح تفعيل منّا: تواصل معنا عبر موقعنا أو بالبريد، ثم أدخل المفتاح هنا ليعود الإرسال.", en: "To keep using Yajes Plus, get an activation key from us: contact us on our website or by email, then enter the key here and sending starts again." },
     "lock.keep": { ar: "جهات اتصالك وقوالبك وسجلّك والنسخة الاحتياطية تبقى متاحة؛ الإرسال فقط متوقف.", en: "Your contacts, templates, history and backup stay available; only sending is paused." },
     "home.title": { ar: "أهلًا بك", en: "Welcome" },
     "home.intro": { ar: "أرسل رسائل مخصّصة لعملائك الذين وافقوا على تواصلك، من جهازك.", en: "Send personalised messages to your own customers who agreed to hear from you, from your PC." },
@@ -243,7 +243,7 @@
   }
   function trialActive() { return !!(state && !state.unlocked && state.trial && state.trial.active); }
   function trialEnded() { return !!(state && !state.unlocked && state.trial && !state.trial.active); }
-  // Owner, 27 Dec 2026: no free mode. After the trial (and without a key) sending is locked; the page shows
+  // Owner, 27 Dec 2026: nothing free after the trial. After the trial (and without a key) sending is locked; the page shows
   // "Your free trial has ended" with the contact links and the key field. Contacts, templates, history, backup stay.
   function locked() { return !!(state && !state.unlocked && (state.locked === true || trialEnded())); }
   function trialEndedCard(id) {
