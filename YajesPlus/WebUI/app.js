@@ -1126,6 +1126,24 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
       const zero = values.length > 0 && values.every((el) => /^[0٠]$/.test(el.textContent.trim()));
       grid.classList.toggle("ui2-all-zero", zero);
     });
+    trimHelperText();
+  }
+  // UI 2.0 copy diet (owner, 27 Dec 2026: users are not technical; no explanatory paragraphs on screen). A helper line
+  // longer than a few words under a setting, a card title or an empty state becomes an (i) tip next to its title; a
+  // stand-alone footnote is hidden. Short helper lines stay. Notices / warnings are never touched.
+  const HELPER_SEL = ".setting-row small, .setting-copy small, .avatar-copy small, .g-copy small, .about-head small, .sch-report-setting small, .empty-state p, p.muted, .muted.text-xs, .text-xs.subtle, .sf-hero-copy > span:not(.chip):not(.badge), .poll-connect-copy small, .poll-connect-copy span";
+  function trimHelperText() {
+    content.querySelectorAll(HELPER_SEL).forEach((el) => {
+      if (el.dataset.ui2Trim === "1" || el.closest(".notice, .modal, table, .ui2-keep-copy")) return;
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (text.length <= 44 || el.querySelector("input, button, select, a, textarea")) return;
+      el.dataset.ui2Trim = "1";
+      el.classList.add("ui2-trimmed");
+      if (el.closest(".empty-state")) return;
+      const box = el.parentElement;
+      const head = box && Array.from(box.children).find((c) => c !== el && /^(STRONG|H2|H3|H4|B|LABEL)$/.test(c.tagName));
+      if (head && !head.querySelector(".info-tip")) head.insertAdjacentHTML("beforeend", tip(text));
+    });
   }
   function queuePolish() { if (!polishQueued) { polishQueued = true; requestAnimationFrame(polishPage); } }
   new MutationObserver(queuePolish).observe(content, { childList: true, subtree: true, characterData: true });
@@ -4331,7 +4349,8 @@ ${parts.editor}${parts.side}
     toast(plainError(message, fallbackKey), "error");
   }
 
-  function toast(message, kind) {
+  // UI 2.0: a toast may carry the next step as one button (e.g. "Send" after an import), so the user never has to go looking.
+  function toast(message, kind, action) {
     if (kind === "error" && googleFix && message === googleFix.message && Date.now() - googleFix.at < 3000) return;
     // 1.0.26: every error toast, from any page or from the app, is shown in plain words.
     if (kind === "error") message = plainError(message);
@@ -4341,8 +4360,16 @@ ${parts.editor}${parts.side}
     const iconName = kind === "success" ? "check" : kind === "error" ? "alert" : kind === "warning" ? "alert" : "info";
     card.innerHTML = `${icon(iconName)}<span class="toast-copy">${esc(message)}</span><button aria-label="${esc(t("common.close"))}">${icon("x")}</button>`;
     card.querySelector("button").addEventListener("click", () => card.remove());
+    if (action && action.label && typeof action.run === "function") {
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "button primary small toast-next";
+      next.innerHTML = `${icon(action.icon || "send")}<span>${esc(action.label)}</span>`;
+      next.addEventListener("click", () => { card.remove(); action.run(); });
+      card.insertBefore(next, card.lastElementChild);
+    }
     toastStack.appendChild(card);
-    setTimeout(() => { if (card.parentNode) card.remove(); }, 4600);
+    setTimeout(() => { if (card.parentNode) card.remove(); }, action ? 9000 : 4600);
   }
 
   let modalCloseLayer = null;

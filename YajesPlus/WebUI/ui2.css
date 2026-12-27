@@ -376,3 +376,8 @@ body .tpl-page .tpl-chip { font-size: var(--fs-sm); }
 .activity-more { margin-top: 6px; }
 .activity-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--brand-ink); padding: 6px 0; list-style: none; }
 .activity-more > summary::-webkit-details-marker { display: none; }
+
+/* UI 2.0 copy diet: long helper lines move into the (i) tip next to their title (app.js trimHelperText). */
+.ui2-trimmed { display: none !important; }
+.toast .toast-next { width: auto; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-sm, 8px); background: var(--brand); color: #fff; font-weight: 600; font-size: 12.5px; white-space: nowrap; flex: none; align-self: center; }
+.toast .toast-next .icon { width: 14px; height: 14px; flex: 0 0 14px; margin: 0; }

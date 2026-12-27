@@ -46,6 +46,11 @@ Images: `before/` = fresh v1.0.32 renders (mocked bridge, 1366x768). `after/` = 
 - Social Media Finder: the platform checkboxes were stretched into big grey squares and "X / Twitter" wrapped (`real/social-finder-checkbox-ar.png`, `real/social-finder-dark-en.png`); fixed size now, labels on one line, the country-code and email-domain lists are tall enough not to scroll.
 - Poll results: an error showed twice (warning line + toast); now once.
 
+### Owner direction, 27 Dec 2026 (non-technical users; fewer words, connected steps)
+- **Copy diet everywhere**: a helper line longer than a few words under a setting, card title or empty state is no longer printed; it moves into the (i) tip next to its title (`trimHelperText` in `app.js`, runs after every render). Stand-alone footnotes (rules-file path, "stored in the app database", etc.) are hidden. Warnings / notices are never touched.
+- **Shorter texts, EN + AR**: Home ready line ("{count} recipients ready."), schedules in-app / tray lines, Poll results connect line, Safety status and "same switch" note, Website Contact Finder hints, warm-up "Open Closed accounts first", Google "not verified" note, "Resend to not sent" and its result lines.
+- **Next step beside the current one**: a toast can carry one action button. After a contacts import the toast has **Send**, which opens Send with the imported list already picked. Already in place before this round: Maps leads "Send to selected" / "Campaign with these results", Contacts "Send to selected", finished campaign "Resend to not sent", Home next-step strip.
+
 ## Checks (all on this branch)
 | Check | Result |
 |---|---|
