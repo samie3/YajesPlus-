@@ -39,7 +39,7 @@ MOCK = r"""
     edition: "store", version: "1.0.26", language: window.__lang, packaged: true, unlocked: false, noDailyCap: !window.__trialEnded, locked: !!window.__trialEnded, freeLimit: 0, usedToday: 3, remaining: window.__trialEnded ? 0 : -1,
     trial: window.__trialEnded ? { active: false, ended: true, days: 3, daysLeft: 0, hoursLeft: 0, activated: false } : { active: true, ended: false, days: 3, daysLeft: 2, hoursLeft: 47, activated: false },
     settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "", defaultOptOutAr: "لإيقاف هذه الرسائل أرسل: إيقاف", defaultOptOutEn: "Reply STOP to stop these messages." },
-    cloud: { configured: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v21.0", hasToken: false, verifiedName: "", displayNumber: "" },
+    cloud: { configured: false, phoneNumberId: "", businessAccountId: "", apiVersion: "v27.0", hasToken: false, verifiedName: "", displayNumber: "" },
     counts: { contacts: 1240, optedIn: 830, optedOut: 12, noConsent: 398 },
     lists: [{ id: "a", name: "عملاء الرياض", count: 120, smart: false }, { id: "b", name: "VIP", count: -1, smart: true }],
     session: { id: "s1", mode: "assisted", title: "عرض الجمعة", status: "running", problem: "", index: 1, total: 3, sent: 1, skipped: 0, failed: 0, optedOut: 0, pending: 2,

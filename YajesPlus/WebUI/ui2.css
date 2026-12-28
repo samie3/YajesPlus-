@@ -117,6 +117,9 @@ body.dark .topbar .lang-button.active { background: var(--line-strong); color: v
 .ui2-page-actions:empty { display: none; }
 .ui2-page-actions .button { min-height: var(--h-sm); padding: 0 var(--s-3); font-size: var(--fs-sm); }
 .ui2-page-actions .icon-button, .ui2-page-actions .info-tip { width: var(--h-sm); height: var(--h-sm); display: inline-grid; place-items: center; }
+/* 1.0.35: the Quick guide button is icon-only; the page bar's button padding squeezed its icon to a 10 px dot. */
+.ui2-page-actions .ytour-btn { width: var(--h-sm); min-width: var(--h-sm); padding: 0; display: inline-grid; place-items: center; }
+.ui2-page-actions .ytour-btn svg { flex: none; width: 16px !important; height: 16px !important; }
 .page > .page-header.ui2-lifted { display: none !important; }
 /* Recently used repeated tools already in the side bar or under More tools; Ctrl K still lists them. */
 #nav-recent { display: none !important; }

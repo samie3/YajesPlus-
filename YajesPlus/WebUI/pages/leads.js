@@ -1368,7 +1368,7 @@ body.dark .lx-engine.failed{border-color:#5c2420}
       return '<div class="card"><div class="lx-empty"><span class="lx-empty-icon">' + icon("map") + "</span><h3>" + esc(t("leads.resultsEmpty")) + "</h3><p>" + esc(t("leads.resultsEmptyBody")) + "</p></div></div>";
     }
     return '<div class="table-wrap cp-wrap"><div class="cp-scroll" id="leads-scroll"><table class="lx-table cp-vt lx-vt">' +
-      '<colgroup><col style="width:40px"><col style="width:28%"><col style="width:150px"><col style="width:104px"><col style="width:96px"><col><col style="width:72px"></colgroup>' +
+      '<colgroup><col style="width:40px"><col style="width:28%"><col style="width:140px"><col style="width:128px"><col style="width:96px"><col><col style="width:72px"></colgroup>' +
       '<thead><tr><th class="m20-check"><input type="checkbox" data-leads-select-all aria-label="' + esc(t("leads.selectShown")) + '" title="' + esc(t("leads.selectShown")) + '"></th><th>' + esc(t("leads.colBusiness")) + "</th><th>" + esc(t("leads.colPhone")) + "</th><th>" + esc(t("leads.colStatus")) + "</th><th>" + esc(t("leads.colRating")) + "</th><th>" + esc(t("leads.colAddress")) + '</th><th class="m20-actions">' + esc(t("maps20.colActions")) + "</th></tr></thead>" +
       '<tbody id="leads-tbody"></tbody></table></div>' +
       '<div class="table-footer"><span>' + esc(t("leads.count", { total: ui.num(S.total) })) + "</span></div></div>";

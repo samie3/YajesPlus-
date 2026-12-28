@@ -72,7 +72,10 @@ public static class StoreLogic
 	/// <summary>Longest text WhatsApp accepts in one message.</summary>
 	public const int MaxMessageLength = 4096;
 
-	public const string DefaultApiVersion = "v21.0";
+	/// <summary>Meta Graph API version the Cloud API calls use. v21.0 (the default up to 1.0.34) is retired by Meta on
+	/// 21 Jan 2027; v27.0 is the newest stable version (introduced 4 Nov 2026, developers.facebook.com/docs/graph-api/changelog,
+	/// checked 28 Dec 2026). A saved version older than this one is moved up to it (<see cref="EffectiveApiVersion"/>).</summary>
+	public const string DefaultApiVersion = "v27.0";
 
 	public const string OptOutLineArabic = "لإيقاف هذه الرسائل أرسل: إيقاف";
 
@@ -321,12 +324,65 @@ public static class StoreLogic
 
 	public static string GraphBase(string apiVersion)
 	{
+		return "https://graph.facebook.com/" + EffectiveApiVersion(apiVersion) + "/";
+	}
+
+	/// <summary>The Graph API version a call really uses: the saved one when it is valid and not older than
+	/// <see cref="DefaultApiVersion"/>, else the default. Copies set up before 1.0.35 saved "v21.0" (the old default), which
+	/// Meta switches off on 21 Jan 2027; without this they would stop sending that day.</summary>
+	public static string EffectiveApiVersion(string apiVersion)
+	{
 		string version = (apiVersion ?? "").Trim();
-		if (version.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(version, @"^v\d{1,3}\.\d{1,2}$"))
+		if (!TryApiVersion(version, out int major, out int minor) || !TryApiVersion(DefaultApiVersion, out int defMajor, out int defMinor))
 		{
-			version = DefaultApiVersion;
+			return DefaultApiVersion;
 		}
-		return "https://graph.facebook.com/" + version + "/";
+		if (major < defMajor || (major == defMajor && minor < defMinor))
+		{
+			return DefaultApiVersion;
+		}
+		return version;
+	}
+
+	private static bool TryApiVersion(string version, out int major, out int minor)
+	{
+		major = 0;
+		minor = 0;
+		System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(version ?? "", @"^v(\d{1,3})\.(\d{1,2})$");
+		return match.Success && int.TryParse(match.Groups[1].Value, out major) && int.TryParse(match.Groups[2].Value, out minor);
+	}
+
+	// ----- Cloud API send state: never send one person twice --------------------------------------------------------
+
+	/// <summary>Status of a Cloud API item whose request was sent but never answered (the app stopped, crashed or was
+	/// killed while it was going out). Meta may have delivered it, so it is never sent again.</summary>
+	public const string UnconfirmedStatus = "failed";
+
+	/// <summary>Index of the next person to send to, or -1. Assisted send: "pending" and "opened" (a chat opened in WhatsApp
+	/// but not marked yet is opened again; the user presses Send there). Cloud API: only "pending"; an "opened" item was in
+	/// flight when the app stopped and is never picked again.</summary>
+	public static int NextToSend(IReadOnlyList<string> statuses, int from, bool cloud)
+	{
+		if (statuses == null)
+		{
+			return -1;
+		}
+		for (int i = Math.Max(0, from); i < statuses.Count; i++)
+		{
+			string status = statuses[i];
+			if (status == "pending" || (!cloud && status == "opened"))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/// <summary>The status a Cloud API item gets when a send is loaded back after the app stopped: "opened" (in flight)
+	/// becomes <see cref="UnconfirmedStatus"/>; every other status stays. Assisted items are not changed.</summary>
+	public static string RecoverStatus(string status, bool cloud)
+	{
+		return cloud && status == "opened" ? UnconfirmedStatus : status;
 	}
 
 	/// <summary>Phone number id / WhatsApp Business account id: digits only (Meta shows them as long numbers).</summary>

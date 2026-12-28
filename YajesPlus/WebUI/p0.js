@@ -103,11 +103,19 @@
     if (!store.list) load();
     if (list.length < 2) return '<span class="p0-use" data-p0-use-slot="' + esc(kind) + '"></span>';
     var current = store.use[kind] || "";
+    // 1.0.35: the box shows the account name and its state; the number is in the tip (with the number in the label the
+    // box cut the name: "le1 (+966500000001)" for "Profile1"). Two accounts with the same name get the number's last 4 digits.
+    var names = {};
+    list.forEach(function (a) { var n = a.name || a.id; names[n] = (names[n] || 0) + 1; });
+    var full = "";
     var options = list.map(function (a) {
-      var label = (a.name || a.id) + (a.number ? " (+" + a.number + ")" : "") + " · " + t("acc.status." + (a.status || "connecting"));
-      return '<option value="' + esc(a.id) + '"' + (a.id === current ? " selected" : "") + ">" + esc(label) + "</option>";
+      var n = a.name || a.id;
+      var short = n + (names[n] > 1 && a.number ? " \u200E\u2026" + String(a.number).slice(-4) + "\u200E" : "") + " · " + t("acc.status." + (a.status || "connecting"));
+      var tip = n + (a.number ? " (+" + a.number + ")" : "") + " · " + t("acc.status." + (a.status || "connecting"));
+      if (a.id === current || (!current && !full)) full = tip;
+      return '<option value="' + esc(a.id) + '"' + (a.id === current ? " selected" : "") + ' title="' + esc(tip) + '">' + esc(short) + "</option>";
     }).join("");
-    return '<label class="p0-use" data-p0-use-slot="' + esc(kind) + '" title="' + esc(t("acc.pickHint")) + '"><span>' + esc(t("acc.pick")) + '</span><select class="select" data-p0-use="' + esc(kind) + '">' + options + "</select></label>";
+    return '<label class="p0-use" data-p0-use-slot="' + esc(kind) + '" title="' + esc(t("acc.pickHint")) + '"><span>' + esc(t("acc.pick")) + '</span><select class="select" data-p0-use="' + esc(kind) + '" title="' + esc(full) + '">' + options + "</select></label>";
   }
 
   function repaintPickers() {
