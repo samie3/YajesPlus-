@@ -1,8 +1,8 @@
 /* Microsoft Store edition workspace (store.html). Same type, spacing and brand colour as the full app; no green
    WhatsApp-style branding. */
-@font-face { font-family: "Cairo"; src: url("fonts/Cairo-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Cairo"; src: url("fonts/Cairo-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Cairo"; src: url("fonts/Cairo-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Cairo"; src: url("fonts/Cairo-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Cairo"; src: url("fonts/Cairo-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Cairo"; src: url("fonts/Cairo-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 :root {
   --canvas: #f5f6f8; --surface: #fff; --soft: #f9fafb; --strong: #f0f2f5; --line: #e4e7ec; --line2: #d0d5dd;

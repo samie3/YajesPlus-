@@ -53,6 +53,24 @@ internal static class Program
 		return source.Substring(start, Math.Min(900, source.Length - start));
 	}
 
+	/// <summary>1.0.35: the whole method that starts at <paramref name="signature"/> (braces balanced; Body() stops at 900 characters).</summary>
+	private static string Method(string source, string signature)
+	{
+		int start = source.IndexOf(signature, StringComparison.Ordinal);
+		if (start < 0)
+		{
+			return "";
+		}
+		int open = source.IndexOf('{', start);
+		int depth = 0;
+		for (int i = open; i >= 0 && i < source.Length; i++)
+		{
+			if (source[i] == '{') depth++;
+			else if (source[i] == '}' && --depth == 0) return source.Substring(start, i - start + 1);
+		}
+		return source.Substring(start);
+	}
+
 	/// <summary>1.0.34: the string literals and identifiers of C# source that the Store edition compiles (STORE_EDITION
 	/// defined): lines inside a false #if / #else branch and comments are skipped. Handles regular, verbatim and
 	/// interpolated strings and char literals.</summary>
@@ -245,9 +263,98 @@ internal static class Program
 			Check("parameter has no line break (Meta refuses them)", !((string)parameters[2]["text"]).Contains("\n"));
 			Check("template without variables has no components", StoreLogic.CloudTemplatePayload("966501234567", "hello_world", "en_US", null)["template"]["components"] == null);
 			Check("parameters split on commas, Arabic comma and lines", StoreLogic.SplitParameters("[NAME], [DATE]،x\ny").Count == 4);
-			Check("graph base uses a valid version", StoreLogic.GraphBase("v20.0") == "https://graph.facebook.com/v20.0/");
+			Check("graph base keeps a valid version that is not older than the default", StoreLogic.GraphBase("v28.0") == "https://graph.facebook.com/v28.0/");
 			Check("graph base refuses anything else", StoreLogic.GraphBase("../evil") == "https://graph.facebook.com/" + StoreLogic.DefaultApiVersion + "/");
 			Check("Meta ids are digits", StoreLogic.IsMetaId("106540352242922") && !StoreLogic.IsMetaId("12a45") && !StoreLogic.IsMetaId("123"));
+		}
+
+		// ---- 1.0.35: Graph API version (v21.0 is switched off by Meta on 21 Jan 2027) ------------------------------
+		{
+			// Retirement dates from developers.facebook.com/docs/graph-api/changelog (read 28 Dec 2026). Up to 1.0.34 the
+			// default (and every saved setting) was v21.0, so every Cloud API send would have failed from 21 Jan 2027.
+			var retired = new Dictionary<string, DateTime>
+			{
+				["v19.0"] = new DateTime(2026, 5, 21), ["v20.0"] = new DateTime(2026, 9, 24), ["v21.0"] = new DateTime(2027, 1, 21),
+				["v22.0"] = new DateTime(2027, 5, 20), ["v23.0"] = new DateTime(2027, 10, 8), ["v24.0"] = new DateTime(2028, 2, 18),
+				["v25.0"] = new DateTime(2028, 7, 29)
+			};
+			DateTime safeUntil = new DateTime(2026, 12, 28).AddDays(365);
+			Check("default Graph API version is not retired within a year (" + StoreLogic.DefaultApiVersion + ")",
+				!retired.TryGetValue(StoreLogic.DefaultApiVersion, out DateTime end) || end > safeUntil, StoreLogic.DefaultApiVersion);
+			Check("default Graph API version is v27.0 (newest stable, 4 Nov 2026)", StoreLogic.DefaultApiVersion == "v27.0");
+			Check("a saved v21.0 (the old default) is moved up to the default", StoreLogic.EffectiveApiVersion("v21.0") == StoreLogic.DefaultApiVersion
+				&& StoreLogic.GraphBase("v21.0") == "https://graph.facebook.com/" + StoreLogic.DefaultApiVersion + "/");
+			Check("every saved version older than the default is moved up", new[] { "v2.0", "v20.0", "v22.0", "v23.0", "v24.0", "v25.0", "v26.0", "v26.9" }.All(v => StoreLogic.EffectiveApiVersion(v) == StoreLogic.DefaultApiVersion));
+			Check("a newer valid version is kept", StoreLogic.EffectiveApiVersion(" v28.0 ") == "v28.0" && StoreLogic.EffectiveApiVersion("v100.0") == "v100.0");
+			Check("empty / bad versions use the default", new[] { null, "", "27.0", "v27", "v27.0/", "../v99.0", "V28.0" }.All(v => StoreLogic.EffectiveApiVersion(v) == StoreLogic.DefaultApiVersion));
+			string root = Root();
+			string web = File.ReadAllText(Path.Combine(root, "YajesPlus", "WebUI", "store.js"));
+			Check("Store page shows the new default version, not v21.0", !web.Contains("v21.0") && web.Contains("\"" + StoreLogic.DefaultApiVersion + "\""));
+			string source = File.ReadAllText(Path.Combine(root, "YajesPlus", "YajesForm.StoreEdition.cs"));
+			Check("settings shown and saved use the effective version", source.Contains("apiVersion = StoreLogic.EffectiveApiVersion(settings.CloudApiVersion)") && source.Contains("string useVersion = StoreLogic.EffectiveApiVersion(version);"));
+		}
+
+		// ---- 1.0.35: Cloud API never sends one person twice after a crash / kill -----------------------------------
+		{
+			// The owner's case: the app is killed (Task Manager, Windows restart, power cut) during a Cloud API send.
+			// Up to 1.0.34 the file was saved every 5 messages and "opened" (in flight) counted as pending, so after the
+			// restart Continue picked the in-flight person and the up to 4 people sent since the last save again.
+			List<string> afterCrash = new List<string> { "sent", "sent", "opened", "pending", "pending" };
+			Check("Cloud: an in-flight (opened) person is never picked again", StoreLogic.NextToSend(afterCrash, 0, cloud: true) == 3);
+			Check("Assisted: an opened chat that was not marked is offered again (the user presses Send)", StoreLogic.NextToSend(afterCrash, 0, cloud: false) == 2);
+			Check("Cloud: nobody left when only in-flight / sent / failed remain", StoreLogic.NextToSend(new List<string> { "sent", "opened", "failed", "skipped", "optout" }, 0, true) == -1);
+			Check("NextToSend starts at 'from' and tolerates null", StoreLogic.NextToSend(new List<string> { "pending", "pending" }, 1, true) == 1 && StoreLogic.NextToSend(null, 0, true) == -1);
+			Check("Cloud: recovered in-flight becomes not confirmed (failed)", StoreLogic.RecoverStatus("opened", true) == "failed" && StoreLogic.RecoverStatus("pending", true) == "pending" && StoreLogic.RecoverStatus("sent", true) == "sent");
+			Check("Assisted items are not changed by recovery", StoreLogic.RecoverStatus("opened", false) == "opened");
+
+			// Replay of a kill at every point of a 7-person send, with the save order the app uses (save before each request).
+			string source = File.ReadAllText(Path.Combine(Root(), "YajesPlus", "YajesForm.StoreEdition.cs"));
+			string loop = Method(source, "private async void StoreCloudRun()");
+			int mark = loop.IndexOf("item.Status = \"opened\";", StringComparison.Ordinal);
+			int request = loop.IndexOf("CloudApiClient.SendAsync(", StringComparison.Ordinal);
+			bool saveBeforeRequest = mark >= 0 && request > mark && loop.Substring(mark, request - mark).Contains("db.Save();");
+			Check("Cloud loop saves the in-flight mark before every request", saveBeforeRequest);
+			Check("Cloud loop no longer saves only every 5 messages", !loop.Contains("sinceSave"));
+			for (int killAt = 0; killAt <= 7; killAt++)
+			{
+				int[] sends = new int[7];
+				string[] memory = Enumerable.Repeat("pending", 7).ToArray();
+				string[] disk = (string[])memory.Clone();
+				bool killed = false;
+				// First run until the kill.
+				for (int step = 0; ; step++)
+				{
+					int i = StoreLogic.NextToSend(memory, 0, true);
+					if (i < 0) { disk = (string[])memory.Clone(); break; }
+					memory[i] = "opened";
+					if (saveBeforeRequest) disk = (string[])memory.Clone();
+					else if (step % 5 == 0) disk = (string[])memory.Clone();
+					sends[i]++;
+					if (step == killAt) { killed = true; break; }
+					memory[i] = "sent";
+				}
+				// Restart: recover, then Continue to the end.
+				string[] reloaded = disk.Select(st => StoreLogic.RecoverStatus(st, true)).ToArray();
+				if (killed)
+				{
+					for (int i; (i = StoreLogic.NextToSend(reloaded, 0, true)) >= 0;)
+					{
+						reloaded[i] = "sent";
+						sends[i]++;
+					}
+				}
+				Check("kill during request " + (killAt + 1) + " of 7: nobody gets the message twice", sends.All(n => n <= 1), string.Join(",", sends));
+			}
+			Check("start-up recovers in-flight Cloud items before anything can resume", Method(source, "private void StoreStartBackground()").Contains("StoreRecoverInFlight(session)"));
+			Check("a send started while the last loop was finishing is run when that loop ends", Method(source, "private async void StoreCloudRun()").Contains("!ReferenceEquals(next, session) && next.Mode == \"cloud\" && next.Status == \"running\""));
+			string reminderStart = Method(source, "private WebCommandResult StoreReminderStart(JObject payload)");
+			int done = reminderStart.IndexOf("reminder.Status = \"done\";", StringComparison.Ordinal);
+			int start = reminderStart.IndexOf("StoreSessionStart(", StringComparison.Ordinal);
+			Check("a reminder is marked done and saved before its send starts (no second start)", done >= 0 && start > done && reminderStart.Substring(done, start - done).Contains("db.Save();") && reminderStart.Contains("if (reminder.Status == \"done\")"));
+			string tick = Method(source, "private void StoreReminderTick()");
+			int tDone = tick.IndexOf("reminder.Status = \"done\";", StringComparison.Ordinal);
+			int tStart = tick.IndexOf("StoreSessionStart(", StringComparison.Ordinal);
+			Check("an automatic reminder is marked done and saved before its send starts", tDone >= 0 && tStart > tDone && tick.Substring(tDone, tStart - tDone).Contains("db.Save();"));
 		}
 
 		// ---- Cloud API answers ------------------------------------------------------------------------------------
@@ -385,7 +492,7 @@ internal static class Program
 			string[] notInStore = { "index.html", "app.js", "shell.js", "i18n.js", "pages/", "vendor/", "p0.js", "contacts-plus.js", "i18n-runner.js", "lead-query.js" };
 			List<string> leaked = storeUiFiles.Where(f => notInStore.Any(n => f.EndsWith("/WebUI/" + n, StringComparison.Ordinal) || f.Contains("/WebUI/" + n))).ToList();
 			Check("Store package Web UI has none of the full workspace screens", leaked.Count == 0, string.Join(", ", leaked));
-			Check("Store fonts are copied to WebUI\\fonts (store.css loads fonts/Cairo-*.ttf)", csproj.Contains("<StoreWebUiFont Include=\"YajesPlus\\WebUI\\fonts\\*\" Condition=\"'$(StoreEdition)' == 'true'\" />") && csproj.Contains("DestinationFolder=\"$(OutputPath)WebUI\\fonts\"") && Read("YajesPlus/WebUI/store.css").Contains("url(\"fonts/Cairo-Regular.ttf\")"));
+			Check("Store fonts are copied to WebUI\\fonts (store.css loads fonts/Cairo-*.woff2)", csproj.Contains("<StoreWebUiFont Include=\"YajesPlus\\WebUI\\fonts\\*\" Condition=\"'$(StoreEdition)' == 'true'\" />") && csproj.Contains("DestinationFolder=\"$(OutputPath)WebUI\\fonts\"") && Read("YajesPlus/WebUI/store.css").Contains("url(\"fonts/Cairo-Regular.woff2\")"));
 			Regex automationText = new Regex(@"web\.whatsapp|wa-js|wppconnect|WPPHelper|WhatsApp\s*Web|\bunofficial\b|maps\.google|\bbulk\b|\bspam\b|\bunlimited\b|\bblast\b|\bmass\b", RegexOptions.IgnoreCase);
 			foreach (string file in storeUiFiles.Where(f => !f.Contains("*") && Regex.IsMatch(f, @"\.(html|js|css)$")))
 			{

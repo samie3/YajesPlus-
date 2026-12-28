@@ -653,7 +653,7 @@
         <label class="field">${esc(t("settings.phoneId"))}<input type="text" id="st-cloud-phone" value="${esc(c.phoneNumberId || "")}" dir="ltr" inputmode="numeric"></label>
         <label class="field">${esc(t("settings.wabaId"))}<input type="text" id="st-cloud-waba" value="${esc(c.businessAccountId || "")}" dir="ltr" inputmode="numeric"></label>
         <label class="field">${esc(t("settings.token"))}<input type="password" id="st-cloud-token" value="" dir="ltr" autocomplete="off" placeholder="${esc(c.hasToken ? t("settings.tokenKeep") : "")}"></label>
-        <label class="field">${esc(t("settings.apiVersion"))}<input type="text" id="st-cloud-version" value="${esc(c.apiVersion || "v21.0")}" dir="ltr" maxlength="8" style="max-width:120px"></label>
+        <label class="field">${esc(t("settings.apiVersion"))}<input type="text" id="st-cloud-version" value="${esc(c.apiVersion || "v27.0")}" dir="ltr" maxlength="8" style="max-width:120px"></label>
         <div class="row"><button type="button" class="btn primary" data-do="cloud-save">${esc(t("settings.connect"))}</button>${c.configured || c.hasToken ? `<button type="button" class="btn danger" data-do="cloud-clear">${esc(t("settings.disconnect"))}</button>` : ""}</div>
       </div>
       <div class="card stack"><h2>${esc(t("settings.activation"))}</h2>

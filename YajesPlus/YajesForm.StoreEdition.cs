@@ -106,11 +106,21 @@ public partial class YajesForm
 		try
 		{
 			StoreSession session = StoreDb().File.Session;
-			if (session != null && session.Mode == "cloud" && session.Status == "running")
+			if (session != null && session.Mode == "cloud")
 			{
-				session.Status = "paused";
-				session.Problem = StoreText("The app was closed during this send. Press Continue to send to the rest.", "أُغلق التطبيق أثناء هذا الإرسال. اضغط متابعة للإرسال للبقية.");
-				StoreDb().Save();
+				// 1.0.35: a person whose request was going out when the app stopped (crash, Task Manager, power cut) is
+				// saved as "opened". Meta may have it, so it becomes "not confirmed" and is never sent again on Continue.
+				bool changed = StoreRecoverInFlight(session);
+				if (session.Status == "running")
+				{
+					session.Status = "paused";
+					session.Problem = StoreText("The app was closed during this send. Press Continue to send to the rest.", "أُغلق التطبيق أثناء هذا الإرسال. اضغط متابعة للإرسال للبقية.");
+					changed = true;
+				}
+				if (changed)
+				{
+					StoreDb().Save();
+				}
 			}
 		}
 		catch (Exception ex)
@@ -263,7 +273,7 @@ public partial class YajesForm
 				configured = StoreCloudConfigured(settings),
 				phoneNumberId = settings.CloudPhoneNumberId,
 				businessAccountId = settings.CloudBusinessAccountId,
-				apiVersion = string.IsNullOrWhiteSpace(settings.CloudApiVersion) ? StoreLogic.DefaultApiVersion : settings.CloudApiVersion,
+				apiVersion = StoreLogic.EffectiveApiVersion(settings.CloudApiVersion),
 				hasToken = settings.CloudTokenProtected.Length > 0,
 				verifiedName = settings.CloudVerifiedName,
 				displayNumber = settings.CloudDisplayNumber,
@@ -557,7 +567,7 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(StoreText("Paste the access token from Meta.", "الصق رمز الوصول (Access token) من Meta."));
 		}
-		string useVersion = StoreLogic.GraphBase(version).TrimEnd('/').Split('/').Last();
+		string useVersion = StoreLogic.EffectiveApiVersion(version);
 		bool arabic = Strings.IsRTL();
 		return new WebCommandResult
 		{
@@ -864,16 +874,28 @@ public partial class YajesForm
 		return session;
 	}
 
+	/// <summary>Next person to send to (<see cref="StoreLogic.NextToSend"/>): a Cloud API item left "opened" (in flight
+	/// when the app stopped) is never picked again.</summary>
 	private static int StoreNextPending(StoreSession session, int from)
 	{
-		for (int i = Math.Max(0, from); i < session.Items.Count; i++)
+		return StoreLogic.NextToSend(session.Items.Select(i => i.Status).ToList(), from, session.Mode == "cloud");
+	}
+
+	/// <summary>Cloud API items still "opened" with no request running become "not confirmed" (failed, never sent again).</summary>
+	private static bool StoreRecoverInFlight(StoreSession session)
+	{
+		bool changed = false;
+		foreach (SessionItem item in session.Items)
 		{
-			if (session.Items[i].Status == "pending" || session.Items[i].Status == "opened")
+			string recovered = StoreLogic.RecoverStatus(item.Status, session.Mode == "cloud");
+			if (recovered != item.Status)
 			{
-				return i;
+				item.Status = recovered;
+				item.Detail = StoreText("Not confirmed by Meta (the send stopped while it was going out). Not sent again.", "لم تؤكده Meta (توقف الإرسال أثناء خروجه). لن يُرسل مرة أخرى.");
+				changed = true;
 			}
 		}
-		return -1;
+		return changed;
 	}
 
 	private void StoreFinish(StoreSession session, string status)
@@ -1070,7 +1092,6 @@ public partial class YajesForm
 		string version = settings.CloudApiVersion;
 		bool arabic = Strings.IsRTL();
 		List<string> parameters = StoreLogic.SplitParameters(session.TemplateParameters);
-		int sinceSave = 0;
 		try
 		{
 			if (token.Length == 0)
@@ -1108,8 +1129,11 @@ public partial class YajesForm
 				JObject body = session.CloudKind == "template"
 					? StoreLogic.CloudTemplatePayload(item.Phone, session.TemplateName, session.TemplateLanguage, parameters.Select(p => MessageVariables.Fill(p, item.Name, "+" + item.Phone)).ToList())
 					: StoreLogic.CloudTextPayload(item.Phone, StoreMessageFor(session, item));
-				// Marked before the request: if the app is closed while it is in flight, this person is not sent again.
+				// Marked and SAVED before the request (1.0.35; up to 1.0.34 it was saved only every 5 messages, so after a crash
+				// or a kill the last few people sent came back as "pending" and Continue sent them again). If the app stops
+				// while this request is out, the saved "opened" becomes "not confirmed" on the next start (StoreRecoverInFlight).
 				item.Status = "opened";
+				db.Save();
 				CloudApiClient.Answer answer = await CloudApiClient.SendAsync(version, phoneNumberId, token, body, cancel.Token);
 				CloudSendResult result = StoreLogic.ParseSendResponse(answer.Status, answer.Body, arabic);
 				item.At = StoreNow();
@@ -1129,11 +1153,6 @@ public partial class YajesForm
 						session.Problem = result.Error;
 						break;
 					}
-				}
-				if (++sinceSave >= 5)
-				{
-					sinceSave = 0;
-					db.Save();
 				}
 				StorePost("session", StoreSessionForWeb(session));
 				await Task.Delay(300, cancel.Token);
@@ -1171,6 +1190,13 @@ public partial class YajesForm
 				Utils.LogError("Store.CloudRun.Save", ex);
 			}
 			StorePost("session", StoreSessionForWeb(session));
+			// 1.0.35: a new Cloud API send started (or Continue pressed) while this loop was still finishing its last
+			// request (Stop, then a new send at once) found the loop busy and was never run: start it now.
+			StoreSession next = db.File.Session;
+			if (next != null && !ReferenceEquals(next, session) && next.Mode == "cloud" && next.Status == "running")
+			{
+				StoreCloudRun();
+			}
 		}
 	}
 
@@ -1307,9 +1333,26 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(StoreText("That reminder no longer exists.", "هذا التذكير لم يعد موجودًا."));
 		}
-		object started = StoreSessionStart(reminder.Draft ?? new JObject());
+		if (reminder.Status == "done")
+		{
+			throw new InvalidOperationException(StoreText("This reminder was already started.", "تم بدء هذا التذكير من قبل."));
+		}
+		// 1.0.35: marked done and saved BEFORE the send starts, so a second click or a crash right after the start can
+		// never start the same reminder (everyone again) a second time; put back to "due" when the start is refused.
+		string before = reminder.Status;
 		reminder.Status = "done";
 		db.Save();
+		object started;
+		try
+		{
+			started = StoreSessionStart(reminder.Draft ?? new JObject());
+		}
+		catch (Exception)
+		{
+			reminder.Status = before;
+			db.Save();
+			throw;
+		}
 		return new WebCommandResult { Data = started };
 	}
 
@@ -1333,8 +1376,10 @@ public partial class YajesForm
 				{
 					try
 					{
-						StoreSessionStart(reminder.Draft ?? new JObject());
+						// Done and saved before the start (see StoreReminderStart).
 						reminder.Status = "done";
+						db.Save();
+						StoreSessionStart(reminder.Draft ?? new JObject());
 						StorePost("reminder-started", StoreReminderForWeb(reminder));
 						continue;
 					}

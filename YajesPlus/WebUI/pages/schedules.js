@@ -166,7 +166,8 @@
       ".sch-form .field input{width:100%}",
       ".sch-form .field select{width:100%}",
       ".sch-page .sch-when{display:flex;flex-direction:column;gap:2px}",
-      ".sch-page .sch-when small{color:var(--muted,#667085);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+      ".sch-page .sch-when small{color:var(--muted,#667085);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      "[dir=rtl] .sch-page .sch-when small{text-align:right}"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -254,7 +255,9 @@
       '<td><span class="badge proxy">' + esc(typeLabel(item.type)) + "</span></td>" +
       '<td class="sch-date"><div class="sch-when"><span class="mono">' + esc(ui.formatDate(item.dateValue, "dateTime") || item.date || "") + "</span>" +
         // 1.0.23: the schedule's time zone and repeat; the moment on this PC when the zone is another one.
-        "<small>" + esc([item.timeZoneName || "", item.repeat && item.repeat !== "once" && YAJES.schedule ? YAJES.schedule.repeatLabel(item.repeat) : ""].filter(Boolean).join(" · ")) + "</small>" +
+        // 1.0.35: dir="auto" + title: a zone such as "(UTC+00:00) Dublin, Edinburgh, ..." is cut at its END in Arabic too
+        // (in a right-to-left box the ellipsis hid its start: "…0 Dublin"); the full text is in the tip.
+        (function (when) { return '<small dir="auto" title="' + esc(when) + '">' + esc(when) + "</small>"; })([item.timeZoneName || "", item.repeat && item.repeat !== "once" && YAJES.schedule ? YAJES.schedule.repeatLabel(item.repeat) : ""].filter(Boolean).join(" · ")) +
         (item.otherZone && item.localDate ? "<small>" + esc(t("sched.onThisPc", { date: item.localDate })) + "</small>" : "") + "</div></td>" +
       '<td><span class="badge sch-status ' + statusClass(bookStatus(item)) + '">' + esc(bookStatusLabel(item)) + "</span></td>" +
       '<td><div class="sch-actions">' + actions + "</div></td>" +

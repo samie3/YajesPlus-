@@ -14,9 +14,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Product>Yajes Plus</Product>
     <Company>Yajes</Company>
-    <Version>1.0.34</Version>
-    <FileVersion>1.0.34.0</FileVersion>
-    <InformationalVersion>1.0.34</InformationalVersion>
+    <Version>1.0.35</Version>
+    <FileVersion>1.0.35.0</FileVersion>
+    <InformationalVersion>1.0.35</InformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
@@ -172,7 +172,7 @@
       <!-- Store edition: only its own page, the activation window and their fonts / logo. The full workspace (index.html, its
            pages, scripts and texts for the WhatsApp Web tools) is not shipped in the Store package. -->
       <WebUiFile Include="YajesPlus\WebUI\store.html;YajesPlus\WebUI\store.js;YajesPlus\WebUI\store.css;YajesPlus\WebUI\activate.html;YajesPlus\WebUI\activate.js;YajesPlus\WebUI\activate.css;YajesPlus\WebUI\styles.css;YajesPlus\WebUI\logo.png;YajesPlus\WebUI\logo.svg" Condition="'$(StoreEdition)' == 'true'" />
-      <!-- Store fonts go to WebUI\fonts (store.css / styles.css load url("fonts/Cairo-*.ttf")); copied on their own because
+      <!-- Store fonts go to WebUI\fonts (store.css / styles.css load url("fonts/Cairo-*.woff2")); copied on their own because
            an explicit list gives them no %(RecursiveDir). -->
       <StoreWebUiFont Include="YajesPlus\WebUI\fonts\*" Condition="'$(StoreEdition)' == 'true'" />
     </ItemGroup>
@@ -236,7 +236,8 @@
     <EmbeddedResource Remove="mac\**" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Warm-up phrases (WhatsApp Web warm-up only): not in the Store edition (1.0.35). -->
+    <None Include="assets\dataset.txt" Link="dataset.txt" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
     <None Include="assets\chatTemplate.csv" Link="chatTemplate.csv" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />
     <!-- WPPConnect wa-js (Apache-2.0) and the page script that uses it: number check and text sending (WaJs.cs). -->
     <None Include="assets\wa\wppconnect-wa.js" Link="wa\wppconnect-wa.js" CopyToOutputDirectory="PreserveNewest" Condition="'$(StoreEdition)' != 'true'" />

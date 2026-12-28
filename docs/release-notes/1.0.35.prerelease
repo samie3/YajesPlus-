@@ -1,0 +1,1 @@
+Marker: 1.0.35 (1.0.34 + quality audit: Graph API v27.0, Cloud API no double send after a crash, layout fixes, lighter fonts) is published as a pre-release (not latest) when tagged, until the owner's real-PC check passes. releases/latest stays v1.0.33. See docs/HANDOFF.md.
