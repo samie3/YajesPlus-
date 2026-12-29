@@ -273,6 +273,11 @@ const groupMembersState = { mode: "", groups: [], selected: new Set(), query: ""
         handleGoogleEvent(message);
         return;
       }
+      if (message.type === "store") {
+        // 1.0.36: progress of an assisted / Cloud API send (send-methods.js).
+        try { window.dispatchEvent(new CustomEvent("yajes:store", { detail: message })); } catch (error) { }
+        return;
+      }
       if (message.type === "accounts") {
         // 1.0.23: every WhatsApp account with its live status (p0.js keeps the list; pages re-render on it).
         try { window.dispatchEvent(new CustomEvent("yajes:accounts", { detail: message })); } catch (error) { }
@@ -2709,6 +2714,18 @@ ${parts.editor}${parts.side}
 
   // Contacts: the audience picker's choice (saved lists, picked contacts or all); groups: every group; pasted: the
   // numbers the app found in the box.
+  // 1.0.36: what the official send ways need from the Send screen (send-methods.js): the same audience payload a QR
+  // campaign sends (picker or pasted numbers), the message versions, and whether files / buttons would be left out.
+  function launchContext() {
+    const picker = window.YAJES.audiencePicker;
+    let recipients = null;
+    if (audience !== "groups" && launch.source === "paste") recipients = { mode: "pick", lists: [], add: [], remove: [], text: launch.paste };
+    else if (audience !== "groups" && picker && picker.ready()) recipients = picker.payload();
+    const texts = state.messages[audience] || blank();
+    const hasExtras = texts.some((text, index) => (state.campaign.attachments[audience + ":" + index] || []).length > 0) || texts.filter((text) => String(text || "").trim()).length > 1;
+    return { audience, source: launch.source, count: launchRecipients(), recipients, messages: texts, hasExtras, name: launch.name.trim(), stopLine: false };
+  }
+
   function launchRecipients() {
     if (audience !== "groups" && launch.source === "paste") return launch.pasteCount ? Number(launch.pasteCount.count) || 0 : 0;
     const picker = window.YAJES.audiencePicker;
@@ -2719,10 +2736,19 @@ ${parts.editor}${parts.side}
   function launchPanelHtml(recipients, messageCount, part) {
     const isGroups = audience === "groups";
     const source = isGroups ? "groups" : (launch.source === "paste" ? "paste" : "contacts");
+    // 1.0.36: the way to send (WhatsApp Web QR / assisted / Cloud API, send-methods.js). The official ways send to
+    // contacts or pasted numbers (no groups) and need no WhatsApp Web account.
+    const ways = window.YAJES.sendMethods;
+    const official = !!(ways && ways.isOfficial());
     const sources = [["contacts", "contacts", t("ui2.who.contacts"), num(state.counts.contacts)], ["groups", "group", t("composer.audienceGroups"), num(state.counts.groups)], ["paste", "paste", t("ui2.who.paste"), ""]];
     const whoHead = `<header class="ui2-step"><span class="ui2-step-n">1</span><h2>${esc(t("ui2.send.who"))}</h2></header>
-      <div class="segmented ui2-source" role="radiogroup" aria-label="${esc(t("ui2.send.who"))}">${sources.map(([value, iconName, label, count]) => `<button type="button" role="radio" aria-checked="${source === value}" class="${source === value ? "active" : ""}" data-action="ui2-source" data-value="${value}">${icon(iconName)}<span>${esc(label)}</span>${count ? `<span class="count">${esc(count)}</span>` : ""}</button>`).join("")}</div>`;
+      <div class="segmented ui2-source" role="radiogroup" aria-label="${esc(t("ui2.send.who"))}">${sources.map(([value, iconName, label, count]) => `<button type="button" role="radio" aria-checked="${source === value}" class="${source === value ? "active" : ""}" data-action="ui2-source" data-value="${value}"${official && value === "groups" ? ` disabled title="${esc(t("sm.noGroups"))}"` : ""}>${icon(iconName)}<span>${esc(label)}</span>${count ? `<span class="count">${esc(count)}</span>` : ""}</button>`).join("")}</div>`;
     const head = part === "who" ? whoHead : "";
+    if (part === "go" && official) {
+      const pickerGo = window.YAJES.audiencePicker;
+      if (source === "contacts" && pickerGo) pickerGo.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
+      return `<div class="card-body">${ways.selectorHtml()}${ways.goHtml(launchContext())}</div>`;
+    }
     if (launch.loading || (!launch.info && !launch.failed)) {
       return head + `<div class="card-body">${skeleton(part === "who" ? 4 : 2, { card: false, label: t("launch.loading") })}</div>`;
     }
@@ -2766,7 +2792,7 @@ ${parts.editor}${parts.side}
     const advSent = state.advanced || {};
     const skipSentRow = `<label class="check-row launch-skip-sent"><input type="checkbox" id="launch-skip-sent" ${advSent.skipSent !== false ? "checked" : ""}><span><strong>${esc(t("settings.skipSent"))}</strong><small>${esc(t("settings.skipSentDesc", { days: num(advSent.skipSentDays === undefined ? 14 : advSent.skipSentDays) }))}</small></span></label>`;
     const safeRow = !isGroups ? `<label class="check-row launch-safe"><input type="checkbox" id="launch-safe" ${launch.safeMode ? "checked" : ""}><span><strong>${esc(t("launch.safeMode"))}</strong><small>${esc(t("launch.safeModeHint"))}</small></span></label>` : "";
-    const blocked = !recipients ? t(source === "paste" ? "ui2.paste.need" : "launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : ""));
+    const blocked = !recipients ? t(source === "paste" ? "ui2.paste.need" : "launch.needRecipients") : !messageCount ? t("launch.needMessage") : (!accounts.length ? t("launch.noAccounts") : (info.multiAccount && !selectedCount ? t("launch.needAccount") : (ways && ways.officialOpen() ? t("sm.qrBusyOfficial") : "")));
     const picker = window.YAJES.audiencePicker;
     if (source === "contacts" && picker) {
       picker.bind(null, "campaigns", () => { if (route === "campaigns") renderLaunchPanel(); });
@@ -2780,10 +2806,11 @@ ${parts.editor}${parts.side}
           <div class="ui2-paste-foot"><span id="launch-paste-count" role="status">${pasteCountHtml()}</span><button type="button" class="button ghost small" data-action="ui2-paste-clipboard">${icon("paste")}${esc(t("qs.paste"))}</button></div>`;
       return head + `<div class="card-body">
         <div class="launch-section ui2-to">${to}</div>
-        <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${from}</div>
+        <div class="launch-section"><span class="launch-label">${esc(t("launch.from"))}</span>${official ? ways.fromHtml() : from}</div>
       </div>`;
     }
     return `<div class="card-body">
+      ${ways ? ways.selectorHtml() : ""}
       <div class="launch-section"><span class="launch-label">${esc(t("launch.when"))}</span>
         <div class="segmented" role="radiogroup" aria-label="${esc(t("launch.when"))}">
           <button type="button" role="radio" aria-checked="${!later}" class="${!later ? "active" : ""}" data-action="launch-when" data-value="now">${icon("play")}${esc(t("launch.now"))}</button>
@@ -4145,6 +4172,8 @@ ${parts.editor}${parts.side}
       if (!googleLoaded) loadGoogleStatus();
       body = settingsCard("", "",
           settingRow(t("settings.whatsappAccounts"), t("settings.whatsappAccountsDesc"), `<button class="button secondary small" data-action="open-accounts">${icon("device")}${esc(t("settings.manageAccounts"))}</button>`))
+        // 1.0.36: the official WhatsApp Business Cloud API (Send > Cloud API), send-methods.js.
+        + (window.YAJES.sendMethods ? window.YAJES.sendMethods.cloudCardHtml() : "")
         + googleCard();
     } else if (settingsTab === "maps") {
       body = settingsCard(t("settings.mapsSection"), "",
@@ -6315,6 +6344,11 @@ ${parts.editor}${parts.side}
   window.YAJES.ui.debounce = debounce;
   window.YAJES.ui.audienceTabs = audienceTabs;
   window.YAJES.ui.openLaunch = (kind) => openLaunchPanel(kind === "groups" ? "groups" : "contacts");
+  // 1.0.36: send-methods.js redraws column 3 of Send, reads its audience and opens Settings > Connections.
+  window.YAJES.ui.renderLaunch = () => { if (route === "campaigns") renderLaunchPanel(); };
+  window.YAJES.ui.launchContext = launchContext;
+  window.YAJES.ui.setSendSource = setSendSource;
+  window.YAJES.ui.openSettingsTab = (tab) => { settingsTab = tab; navigate("settings"); };
   window.YAJES.registerToolPage = function (routeName, definition) {
     const def = definition || {};
     if (typeof def.render !== "function") throw new Error("registerToolPage needs a render function: " + routeName);

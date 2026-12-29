@@ -25,7 +25,17 @@ OPT = {a[2:].split("=", 1)[0]: (a.split("=", 1)[1] if "=" in a else "1") for a i
 LANGS = OPT.get("lang", "ar,en").split(",")
 VIEWPORTS = [tuple(int(x) for x in v.split("x")) for v in OPT.get("vp", "1366x768,1920x1080").split(",")]
 THEMES = OPT.get("themes", "light,dark").split(",")
-ROUTES = OPT.get("routes", "home,campaigns,schedules,templates,campaign-run,contacts,leads,saved-numbers,accounts,settings,auto-reply,tools").split(",")
+ROUTES = OPT.get("routes", "home,campaigns,schedules,templates,campaign-run,contacts,leads,saved-numbers,accounts,settings,auto-reply,tools,campaigns@assisted,campaigns@cloud,campaigns@cloud-run,campaigns@assisted-run,settings@integrations").split(",")
+# 1.0.36: "route@variant" opens a route in a given state of the Send screen's way to send (send-methods.js) or a Settings
+# tab: @assisted / @cloud = that way chosen, @cloud-run / @assisted-run = a send of that way in progress,
+# @integrations = Settings > Connections (the Cloud API card).
+VARIANTS = {
+    "assisted": "localStorage.setItem('yajes.sendmethod.v1','assisted');window.__MOCK_SM_SESSION='';",
+    "cloud": "localStorage.setItem('yajes.sendmethod.v1','cloud');window.__MOCK_SM_SESSION='';",
+    "cloud-run": "localStorage.setItem('yajes.sendmethod.v1','cloud');window.__MOCK_SM_SESSION='cloud';",
+    "assisted-run": "localStorage.setItem('yajes.sendmethod.v1','assisted');window.__MOCK_SM_SESSION='assisted';",
+    "integrations": "",
+}
 
 PROBE = r"""() => {
   const out = { tinyIcon: [], cutCell: [], ltrCut: [], cutSelect: [] };
@@ -101,13 +111,36 @@ async def run_set(browser, lang, w, h, theme, problems):
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     await page.goto(pathlib.Path(WEBUI).as_uri() + "#home")
     await page.wait_for_timeout(1300)
+    variant_page = None
     for r in ROUTES:
         errors.clear()
-        await page.evaluate("location.hash=%s" % json.dumps(r))
-        await page.wait_for_timeout(800)
-        await page.evaluate("document.querySelectorAll('#modal-layer .modal-close,[data-modal-close]').forEach(b=>b.click()); (document.getElementById('content')||{}).scrollTop = 0")
-        await page.wait_for_timeout(150)
-        info = await page.evaluate(PROBE)
+        route, _, variant = r.partition("@")
+        if variant:
+            # A fresh page per variant: the way to send is read once when the page loads.
+            if variant_page:
+                await variant_page.close()
+            variant_page = await ctx.new_page()
+            variant_page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            variant_page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
+            await variant_page.add_init_script(VARIANTS.get(variant, ""))
+            await variant_page.goto(pathlib.Path(WEBUI).as_uri() + "#home")
+            await variant_page.wait_for_timeout(1300)
+            if variant == "integrations":
+                await variant_page.evaluate("location.hash='settings'")
+                await variant_page.wait_for_timeout(500)
+                await variant_page.evaluate("(document.querySelector('[data-settings-tab=integrations]')||{click(){}}).click()")
+            else:
+                await variant_page.evaluate("location.hash=%s" % json.dumps(route))
+            await variant_page.wait_for_timeout(1100)
+            await variant_page.evaluate("(document.getElementById('content')||{}).scrollTop = 0")
+            await variant_page.wait_for_timeout(150)
+            info = await variant_page.evaluate(PROBE)
+        else:
+            await page.evaluate("location.hash=%s" % json.dumps(r))
+            await page.wait_for_timeout(800)
+            await page.evaluate("document.querySelectorAll('#modal-layer .modal-close,[data-modal-close]').forEach(b=>b.click()); (document.getElementById('content')||{}).scrollTop = 0")
+            await page.wait_for_timeout(150)
+            info = await page.evaluate(PROBE)
         tag = f"{lang}-{w}x{h}-{theme}-{r}"
         for kind, rows in (("TINY-ICON", info["tinyIcon"]), ("CUT-CELL", info["cutCell"]), ("LTR-CUT", info["ltrCut"]), ("CUT-SELECT", info["cutSelect"])):
             seen = set()
@@ -119,6 +152,8 @@ async def run_set(browser, lang, w, h, theme, problems):
                 problems.append(f"{kind} {tag} {json.dumps(row, ensure_ascii=False)}")
         for e in errors:
             problems.append(f"ERROR {tag} {e[:200]}")
+    if variant_page:
+        await variant_page.close()
     await ctx.close()
 
 
