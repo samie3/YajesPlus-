@@ -26,6 +26,18 @@ public partial class YajesForm
 		}
 		// Campaigns left unfinished by a crash, power loss or restart: offered for resume on Home and the campaign page.
 		RefreshInterruptedCampaigns();
+#if !STORE_EDITION
+		// 1.0.36: official send ways (assisted / Cloud API) in the full edition: a Cloud API send cut by a crash is
+		// recovered (nobody sent twice) and waits for Continue, as in the Store edition.
+		try
+		{
+			StoreStartBackground();
+		}
+		catch (Exception ex)
+		{
+			Utils.LogError("SendMethods.Start", ex);
+		}
+#endif
 		try
 		{
 			InboxEnsureStarted();

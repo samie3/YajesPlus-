@@ -420,6 +420,10 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(CampaignText("A campaign is already running. Stop it before starting another.", "توجد حملة قيد التشغيل. أوقفها قبل بدء حملة أخرى."));
 		}
+#if !STORE_EDITION
+		// 1.0.36: one send at a time across the three ways (an assisted / Cloud API send is open).
+		FullThrowIfOfficialOpen();
+#endif
 		CampaignLaunchRequest request = CampaignLaunchRequest.Parse(payload, DateTime.Now, Strings.IsRTL());
 		// Quick send: only the first message is sent, even when the full editor holds more versions.
 		bool firstMessageOnly = payload != null && (payload.Value<bool?>("firstMessageOnly") ?? false);

@@ -67,7 +67,13 @@ public partial class YajesForm
 	/// After the trial sending is locked until a key is entered (nothing free after the trial, owner 27 Dec 2026); contacts, templates,
 	/// history and backup stay available. Every other safety rule
 	/// (consent, opt-out, one chat at a time, the user presses Send) applies in all three cases.</summary>
+#if STORE_EDITION
 	private static bool StoreUnlocked => StoreKeyActive || TrialLogic.StoreNoDailyCap(StoreKeyActive, TrialClock.Active);
+#else
+	// 1.0.36, full edition: the official send ways follow the full app's own trial / activation rule (the workspace is
+	// open: a key or the 3-day trial); the Store edition's "locked after the trial" rule is not applied here.
+	private static bool StoreUnlocked => SendMethods.OfficialSendAllowed(false, StoreKeyActive, TrialClock.Active);
+#endif
 
 	/// <summary>Owner, 27 Dec 2026: nothing free after the trial. No key and the trial over = every send path is locked (assisted send,
 	/// Cloud API, reminders / scheduled sends); contacts, templates, history and backup stay available.</summary>
@@ -110,6 +116,10 @@ public partial class YajesForm
 			{
 				// 1.0.35: a person whose request was going out when the app stopped (crash, Task Manager, power cut) is
 				// saved as "opened". Meta may have it, so it becomes "not confirmed" and is never sent again on Continue.
+#if !STORE_EDITION
+				// 1.0.36, full edition: Meta may have them, so QR campaigns skip them too (Safety Center cooldown).
+				FullRecordInFlight(session);
+#endif
 				bool changed = StoreRecoverInFlight(session);
 				if (session.Status == "running")
 				{
@@ -710,6 +720,12 @@ public partial class YajesForm
 			people.AddRange(parsed.Contacts.Select(contact => new KeyValuePair<string, string>(contact.Number, contact.Name)));
 			break;
 		}
+#if !STORE_EDITION
+		case "picker":
+			// 1.0.36, full edition: the Send screen's audience picker or pasted numbers.
+			people.AddRange(FullPickerPeople(audience));
+			break;
+#endif
 		default:
 			throw new InvalidOperationException(StoreText("Choose who gets the message.", "اختر من يستلم الرسالة."));
 		}
@@ -726,6 +742,10 @@ public partial class YajesForm
 				City = record?.City ?? "",
 				OptIn = entry != null && entry.OptIn,
 				OptOut = (entry != null && entry.OptOut) || (record != null && record.OptOut) || (phone.Length > 0 && blocked.Contains(phone))
+#if !STORE_EDITION
+					// 1.0.36, full edition: also the opt-out list as the QR engine reads it (any way a number is written, linked ids).
+					|| FullExcluded(phone.Length > 0 ? phone : person.Key ?? "")
+#endif
 			});
 		}
 		return result;
@@ -748,6 +768,10 @@ public partial class YajesForm
 	private WebCommandResult StorePreview(JObject payload)
 	{
 		StorePlan plan = StorePlanFor(payload);
+#if !STORE_EDITION
+		// 1.0.36, full edition: people messaged recently by any way are not in the send (Skip numbers already sent).
+		int recent = FullDropRecent(plan);
+#endif
 		JObject audience = payload["audience"] as JObject ?? new JObject();
 		bool onlyAgreed = (audience.Value<string>("source") ?? "optin") == "optin";
 		StoreSession sample = StoreSessionFromPayload(payload, StoreDb().File.Settings);
@@ -757,6 +781,12 @@ public partial class YajesForm
 		int remaining = StoreLogic.Remaining(StoreUnlocked, used);
 		// Without the confirmation, the people with no recorded agreement are not in the send; with it, they are.
 		StorePlan everyone = onlyAgreed ? plan : StoreLogic.Plan(StoreAudience(audience), true, PhoneRules.CountryCode, PhoneRules.AutoPrefix);
+#if !STORE_EDITION
+		if (!ReferenceEquals(everyone, plan))
+		{
+			FullDropRecent(everyone);
+		}
+#endif
 		return new WebCommandResult
 		{
 			Data = new
@@ -766,6 +796,9 @@ public partial class YajesForm
 				noConsent = plan.NoConsent,
 				invalid = plan.Invalid,
 				duplicates = plan.Duplicates,
+#if !STORE_EDITION
+				recent,
+#endif
 				withConfirmation = everyone.Send.Count,
 				preview,
 				firstName = first?.Name ?? "",
@@ -809,6 +842,10 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(StoreText("Finish or stop the current send first.", "أنهِ الإرسال الحالي أو أوقفه أولًا."));
 		}
+#if !STORE_EDITION
+		// 1.0.36, full edition: one send at a time across the three ways.
+		FullThrowIfQrSending();
+#endif
 		StoreThrowIfSendLocked();
 		StoreSession session = StoreSessionFromPayload(payload, file.Settings);
 		if (session.Mode == "cloud" && !StoreCloudConfigured(file.Settings))
@@ -831,6 +868,9 @@ public partial class YajesForm
 			throw new InvalidOperationException(StoreText("The message is too long for WhatsApp (4096 characters at most).", "الرسالة أطول مما يقبله واتساب (4096 حرفًا كحد أقصى)."));
 		}
 		StorePlan plan = StorePlanFor(payload);
+#if !STORE_EDITION
+		int recent = FullDropRecent(plan);
+#endif
 		if (plan.Send.Count == 0)
 		{
 			string why = plan.NoConsent > 0
@@ -860,7 +900,11 @@ public partial class YajesForm
 		{
 			ok = true,
 			session = StoreSessionForWeb(session),
+#if STORE_EDITION
 			skipped = new { optedOut = plan.OptedOut, noConsent = plan.NoConsent, invalid = plan.Invalid, duplicates = plan.Duplicates }
+#else
+			skipped = new { optedOut = plan.OptedOut, noConsent = plan.NoConsent, invalid = plan.Invalid, duplicates = plan.Duplicates, recent }
+#endif
 		};
 	}
 
@@ -924,6 +968,29 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(StoreFreeLimitText());
 		}
+#if !STORE_EDITION
+		// 1.0.36, full edition: asked to stop or messaged by another way since the send was planned: the chat is not
+		// opened, the person is marked and the next one is offered.
+		if (item.Status != "sent" && FullItemGate(item).Length > 0)
+		{
+			int after = StoreNextPending(session, index + 1);
+			if (after < 0)
+			{
+				after = StoreNextPending(session, 0);
+			}
+			if (after < 0)
+			{
+				StoreFinish(session, "finished");
+				session.Index = session.Items.Count;
+			}
+			else
+			{
+				session.Index = after;
+			}
+			db.Save();
+			return new WebCommandResult { Data = new { ok = true, gated = item.Status, detail = item.Detail, session = StoreSessionForWeb(session) } };
+		}
+#endif
 		bool inApp = (payload.Value<string>("openIn") ?? db.File.Settings.OpenIn) != "web";
 		string url = StoreLogic.ClickToChatUrl(item.Phone, StoreMessageFor(session, item), inApp);
 		try
@@ -974,6 +1041,13 @@ public partial class YajesForm
 		{
 			StoreApplyOptOut(new List<string> { item.Phone }, true);
 		}
+#if !STORE_EDITION
+		else if (status == "sent")
+		{
+			// 1.0.36, full edition: QR campaigns skip this person too (Safety Center cooldown).
+			FullRecordOfficialSend(item.Phone, item.Name);
+		}
+#endif
 		int next = StoreNextPending(session, index + 1);
 		if (next < 0)
 		{
@@ -996,6 +1070,9 @@ public partial class YajesForm
 	{
 		StoreSession session = StoreCurrentSession();
 		StoreThrowIfSendLocked();
+#if !STORE_EDITION
+		FullThrowIfQrSending();
+#endif
 		if (session.Mode != "cloud")
 		{
 			session.Status = "running";
@@ -1116,6 +1193,16 @@ public partial class YajesForm
 					session.Problem = StoreFreeLimitText();
 					break;
 				}
+#if !STORE_EDITION
+				// 1.0.36, full edition: checked again right before the request (a STOP reply read by the inbox, the block
+				// list, or a send by another way since the send was planned). Marked and saved; never requested.
+				if (FullItemGate(item).Length > 0)
+				{
+					db.Save();
+					StorePost("session", StoreSessionForWeb(session));
+					continue;
+				}
+#endif
 				if (!item.Counted)
 				{
 					if (!db.TryUse(StoreUnlocked))
@@ -1142,6 +1229,9 @@ public partial class YajesForm
 					item.Status = "sent";
 					item.MessageId = result.MessageId;
 					item.Detail = "";
+#if !STORE_EDITION
+					FullRecordOfficialSend(item.Phone, item.Name);
+#endif
 				}
 				else
 				{
@@ -1170,6 +1260,9 @@ public partial class YajesForm
 		finally
 		{
 			// An item still "opened" here was in flight when the send stopped: Meta may or may not have it.
+#if !STORE_EDITION
+			FullRecordInFlight(session);
+#endif
 			foreach (SessionItem item in session.Items.Where(i => i.Status == "opened"))
 			{
 				item.Status = "failed";

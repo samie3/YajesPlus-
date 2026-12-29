@@ -15,6 +15,9 @@
     <Compile Include="../../../YajesPlus/Contacts/PhoneNormalizer.cs" Link="src/PhoneNormalizer.cs" />
     <Compile Include="../../../YajesPlus/Contacts/PhoneMetadata.cs" Link="src/PhoneMetadata.cs" />
     <Compile Include="../../../YajesPlus/Contacts/WaJid.cs" Link="src/WaJid.cs" />
+    <!-- 1.0.36: the full edition's three send ways (WhatsApp Web, assisted, Cloud API) and the opt-out list they share. -->
+    <Compile Include="../../../YajesPlus/Store/SendMethods.cs" Link="src/SendMethods.cs" />
+    <Compile Include="../../../YajesPlus/Contacts/OptOut.cs" Link="src/OptOut.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 </Project>

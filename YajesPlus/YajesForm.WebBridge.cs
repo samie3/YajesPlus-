@@ -224,6 +224,14 @@ public partial class YajesForm
 				throw new InvalidOperationException(StoreNotInEdition());
 			}
 		}
+#if !STORE_EDITION
+		// 1.0.36: the full edition also sends the Store edition's two official ways (assisted send, WhatsApp Business
+		// Cloud API) next to WhatsApp Web; see YajesForm.SendMethods.cs.
+		if (type.StartsWith("store.", StringComparison.Ordinal))
+		{
+			return ExecuteFullOfficialCommand(type, payload);
+		}
+#endif
 		switch (type)
 		{
 		case "get-state":

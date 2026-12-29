@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
+using YajesPlus.Contacts;
 using YajesPlus.StoreApp;
 
 // Microsoft Store edition: pure rules (StoreLogic) and the edition gates in the app source. No app, no network.
@@ -31,6 +32,12 @@ internal static class Program
 	private static StoreRecipient P(string phone, bool optIn = false, bool optOut = false, string name = "")
 	{
 		return new StoreRecipient { Phone = phone, OptIn = optIn, OptOut = optOut, Name = name };
+	}
+
+	/// <summary>The Store edition's own rule (YajesForm.StoreEdition.cs StoreUnlocked): a key, or the trial.</summary>
+	private static bool YajesStoreRule(bool key, bool trial)
+	{
+		return key || trial;
 	}
 
 	private static string Root()
@@ -355,6 +362,188 @@ internal static class Program
 			int tDone = tick.IndexOf("reminder.Status = \"done\";", StringComparison.Ordinal);
 			int tStart = tick.IndexOf("StoreSessionStart(", StringComparison.Ordinal);
 			Check("an automatic reminder is marked done and saved before its send starts", tDone >= 0 && tStart > tDone && tick.Substring(tDone, tStart - tDone).Contains("db.Save();"));
+		}
+
+		// ---- 1.0.36: the FULL edition's three send ways (WhatsApp Web QR, assisted, Cloud API) -------------------------
+		{
+			string root = Root();
+			string ReadSrc(string relative) => File.ReadAllText(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+			string storeCs = ReadSrc("YajesPlus/YajesForm.StoreEdition.cs");
+			string fullCs = ReadSrc("YajesPlus/YajesForm.SendMethods.cs");
+			string rulesCs = ReadSrc("YajesPlus/Store/SendMethods.cs");
+
+			// Pure rules.
+			Check("full: unknown / empty method is the QR way; assisted and cloud are kept",
+				SendMethods.Normalize(null) == "qr" && SendMethods.Normalize("web") == "qr" && SendMethods.Normalize("assisted") == "assisted" && SendMethods.Normalize("cloud") == "cloud");
+			Check("full: an official send that is running / paused / at a limit is open; finished / stopped / none is not",
+				SendMethods.IsOpen("running") && SendMethods.IsOpen("paused") && SendMethods.IsOpen("limit") && !SendMethods.IsOpen("finished") && !SendMethods.IsOpen("stopped") && !SendMethods.IsOpen(null));
+			Check("full: one send at a time across the ways",
+				SendMethods.StartBlock("cloud", true, null) == SendMethods.BlockQrSending
+				&& SendMethods.StartBlock("assisted", false, "paused") == SendMethods.BlockOfficialOpen
+				&& SendMethods.StartBlock("qr", false, "running") == SendMethods.BlockOfficialOpen
+				&& SendMethods.StartBlock("cloud", false, "finished") == "" && SendMethods.StartBlock("qr", false, null) == "");
+			bool fullAlways = true, storeSame = true;
+			foreach (bool key in new[] { false, true })
+			{
+				foreach (bool trial in new[] { false, true })
+				{
+					fullAlways &= SendMethods.OfficialSendAllowed(false, key, trial);
+					storeSame &= SendMethods.OfficialSendAllowed(true, key, trial) == YajesStoreRule(key, trial);
+				}
+			}
+			Check("full: the Store lock (no sending after the trial without a key) is NOT applied to the full edition", fullAlways);
+			Check("the rule table still equals the Store edition's own rule for the Store case", storeSame);
+			Check("full: per-person gate (opt-out wins, then cooldown)",
+				SendMethods.ItemGate(true, true) == "optout" && SendMethods.ItemGate(false, true) == "recent" && SendMethods.ItemGate(false, false) == ""
+				&& SendMethods.GatedStatus("optout") == "optout" && SendMethods.GatedStatus("recent") == "skipped");
+			Check("full: a Cloud item that may have reached Meta counts as messaged", SendMethods.MayHaveReachedMeta("opened", true) && SendMethods.MayHaveReachedMeta("sent", true) && !SendMethods.MayHaveReachedMeta("opened", false) && !SendMethods.MayHaveReachedMeta("pending", true));
+
+			// Method switch mid-campaign: a QR campaign to 6 people sends 3 and is stopped; the user switches the Send screen to
+			// Cloud API, then back to QR. The Safety Center cooldown is the one record of who was messaged (QR records each
+			// confirmed send, the official ways too) and every way skips it. Nobody may get the message twice.
+			{
+				string[] people = { "966500000001", "966500000002", "966500000003", "966500000004", "966500000005", "966500000006" };
+				Dictionary<string, int> got = people.ToDictionary(p => p, p => 0);
+				HashSet<string> ledger = new HashSet<string>();
+				bool qrRunning = true;
+				string official = null;
+				// QR sends 3 (RunSingle: SendGuardInCooldown before, SendGuardRecord after each confirmed send).
+				foreach (string phone in people.Take(3)) { if (!ledger.Contains(phone)) { got[phone]++; ledger.Add(phone); } }
+				// The user switches to Cloud API while QR is still running: refused, nothing sent.
+				string blocked = SendMethods.StartBlock("cloud", qrRunning, official);
+				Check("switch: Cloud API refused while the QR campaign runs or is paused", blocked == SendMethods.BlockQrSending);
+				qrRunning = false; // Stop.
+				Check("switch: Cloud API can start once the QR campaign stopped", SendMethods.StartBlock("cloud", qrRunning, official) == "");
+				// Plan (StoreLogic.Plan) and drop the cooldown (FullDropRecent) for the same audience.
+				StorePlan plan = StoreLogic.Plan(people.Select(p => P(p, optIn: true)), false);
+				int recent = plan.Send.RemoveAll(r => ledger.Contains(r.Phone));
+				Check("switch: the Cloud plan skips the 3 people QR already sent", recent == 3 && plan.Send.Count == 3, recent + "/" + plan.Send.Count);
+				official = "running";
+				Check("switch: QR refused while the Cloud API send is open", SendMethods.StartBlock("qr", false, official) == SendMethods.BlockOfficialOpen);
+				string[] statuses = plan.Send.Select(r => "pending").ToArray();
+				for (int i; (i = StoreLogic.NextToSend(statuses, 0, true)) >= 0;)
+				{
+					string phone = plan.Send[i].Phone;
+					if (SendMethods.ItemGate(false, ledger.Contains(phone)).Length > 0) { statuses[i] = "skipped"; continue; }
+					statuses[i] = "opened";
+					got[phone]++;
+					statuses[i] = "sent";
+					ledger.Add(phone); // FullRecordOfficialSend
+					if (i == 0) { official = "paused"; } // a fatal error pauses it mid-way ...
+					if (i == 0) { Check("switch: a paused Cloud send still blocks QR", SendMethods.StartBlock("qr", false, official) == SendMethods.BlockOfficialOpen); official = "running"; }
+				}
+				official = "finished";
+				// Back to QR for everyone: every person is in the cooldown, nothing goes out.
+				foreach (string phone in people) { if (SendMethods.StartBlock("qr", false, official) == "" && !ledger.Contains(phone)) got[phone]++; }
+				Check("switch QR -> Cloud API -> QR: every person got the message exactly once", got.Values.All(n => n == 1), string.Join(",", got.Values));
+			}
+
+			// Crash replay on the Cloud path in the full edition: the app is killed during request k of 7; on restart the
+			// in-flight person is recovered as "not confirmed" (never re-sent by Continue) AND recorded in the cooldown, so a QR
+			// campaign to the same people afterwards does not send to them either.
+			for (int killAt = 0; killAt <= 7; killAt++)
+			{
+				int[] sends = new int[7];
+				HashSet<int> ledger = new HashSet<int>();
+				string[] memory = Enumerable.Repeat("pending", 7).ToArray();
+				string[] disk = (string[])memory.Clone();
+				bool killed = false;
+				for (int step = 0; ; step++)
+				{
+					int i = StoreLogic.NextToSend(memory, 0, true);
+					if (i < 0) { disk = (string[])memory.Clone(); break; }
+					memory[i] = "opened";
+					disk = (string[])memory.Clone(); // saved before the request
+					sends[i]++;
+					if (step == killAt) { killed = true; break; }
+					memory[i] = "sent";
+					ledger.Add(i); // FullRecordOfficialSend after the confirmed answer
+					disk = (string[])memory.Clone();
+				}
+				// Restart (StoreStartBackground): FullRecordInFlight, then StoreRecoverInFlight.
+				for (int i = 0; i < 7; i++) if (SendMethods.MayHaveReachedMeta(disk[i], true)) ledger.Add(i);
+				string[] reloaded = disk.Select(st => StoreLogic.RecoverStatus(st, true)).ToArray();
+				if (killed)
+				{
+					for (int i; (i = StoreLogic.NextToSend(reloaded, 0, true)) >= 0;)
+					{
+						if (SendMethods.ItemGate(false, ledger.Contains(i)).Length > 0) { reloaded[i] = "skipped"; continue; }
+						reloaded[i] = "sent"; sends[i]++; ledger.Add(i);
+					}
+				}
+				// Then a QR campaign to the same 7 (RunSingle skips the cooldown).
+				for (int i = 0; i < 7; i++) if (!ledger.Contains(i)) { sends[i]++; ledger.Add(i); }
+				Check("full: kill during Cloud request " + (killAt + 1) + " of 7, Continue, then a QR campaign: everyone exactly once", sends.All(n => n == 1), string.Join(",", sends));
+			}
+
+			// Opt-out honoured on all three paths, with the real opt-out list (SendExclusions): a STOP reply that arrives in the
+			// middle of a send (the inbox records it) stops the rest of that send for that person, whatever the way.
+			{
+				string[] people = { "966500000011", "966500000012", "966500000013", "966500000014" };
+				List<string> blockList = new List<string> { "0500000012" }; // block list, written the local way
+				HashSet<string> optOuts = new HashSet<string>();
+				SendExclusions Exclusions() => new SendExclusions(blockList, optOuts, "966", true);
+				foreach (string way in new[] { "qr", "assisted", "cloud" })
+				{
+					optOuts.Clear();
+					List<string> sentTo = new List<string>();
+					for (int i = 0; i < people.Length; i++)
+					{
+						if (i == 1)
+						{
+							// After the first person: 966500000014 replies "إلغاء" (stop) - the inbox puts every key of the number on the list.
+							foreach (string key in OptOutKeys.Candidates("+966 50 000 0014", "966", true)) optOuts.Add(key);
+						}
+						bool excluded = Exclusions().Excludes(people[i]);
+						// QR: RunSingle asks SendExclusionsCurrent().Reason before each person; assisted / Cloud: FullItemGate.
+						bool skip = way == "qr" ? excluded : SendMethods.ItemGate(excluded, false) == SendMethods.GateOptOut;
+						if (!skip) sentTo.Add(people[i]);
+					}
+					Check("opt-out on the " + way + " way: block list and a STOP received mid-send are both honoured", sentTo.SequenceEqual(new[] { "966500000011", "966500000013" }), string.Join(",", sentTo));
+				}
+				StorePlan withOut = StoreLogic.Plan(people.Select(p => P(p, optIn: true, optOut: Exclusions().Excludes(p))), false);
+				Check("opt-out at planning: the official plan leaves out blocked / opted-out people", withOut.Send.Count == 2 && withOut.OptedOut == 2, withOut.Send.Count + "/" + withOut.OptedOut);
+			}
+
+			// The wiring in the app source (the pure rules above are what it calls).
+			string start = Method(storeCs, "private object StoreSessionStart(JObject payload)");
+			Check("full: official start refuses while QR sends, before anything is planned", Regex.IsMatch(start, @"#if !STORE_EDITION\s*//[^\n]*\n\s*FullThrowIfQrSending\(\);\s*#endif\s*StoreThrowIfSendLocked\(\);"));
+			Check("full: official start drops the cooldown right after planning", Regex.IsMatch(start, @"StorePlan plan = StorePlanFor\(payload\);\s*#if !STORE_EDITION\s*int recent = FullDropRecent\(plan\);\s*#endif"));
+			Check("full: Continue of an official send refuses while QR sends", Regex.IsMatch(Method(storeCs, "private WebCommandResult StoreSessionResume()"), @"#if !STORE_EDITION\s*FullThrowIfQrSending\(\);\s*#endif"));
+			string loop = Method(storeCs, "private async void StoreCloudRun()");
+			int gate = loop.IndexOf("FullItemGate(item)", StringComparison.Ordinal);
+			int markOpened = loop.IndexOf("item.Status = \"opened\";", StringComparison.Ordinal);
+			int req = loop.IndexOf("CloudApiClient.SendAsync(", StringComparison.Ordinal);
+			Check("full: Cloud loop checks opt-out / cooldown before marking and requesting each person", gate > 0 && gate < markOpened && markOpened < req);
+			Check("full: Cloud loop records each confirmed send and every in-flight item", loop.IndexOf("FullRecordOfficialSend(item.Phone, item.Name);", StringComparison.Ordinal) > req
+				&& Regex.IsMatch(loop, @"finally\s*\{\s*//[^\n]*\n#if !STORE_EDITION\s*FullRecordInFlight\(session\);\s*#endif\s*foreach"));
+			string open = Method(storeCs, "private WebCommandResult StoreSessionOpen(JObject payload)");
+			int openGate = open.IndexOf("FullItemGate(item)", StringComparison.Ordinal);
+			int launch = open.IndexOf("Process.Start(", StringComparison.Ordinal);
+			Check("full: assisted send checks opt-out / cooldown before the chat is opened", openGate > 0 && openGate < launch);
+			Check("full: an assisted person marked sent is recorded for the cooldown", Method(storeCs, "private WebCommandResult StoreSessionMark(JObject payload)").Contains("FullRecordOfficialSend(item.Phone, item.Name);"));
+			Check("full: the official audience also uses the QR engine's opt-out list", Method(storeCs, "private List<StoreRecipient> StoreAudience(JObject audience)").Contains("|| FullExcluded(") && Method(storeCs, "private List<StoreRecipient> StoreAudience(JObject audience)").Contains("case \"picker\":"));
+			string background = Method(storeCs, "private void StoreStartBackground()");
+			Check("full: start-up records the in-flight Cloud item before recovering it", background.IndexOf("FullRecordInFlight(session);", StringComparison.Ordinal) > 0
+				&& background.IndexOf("FullRecordInFlight(session);", StringComparison.Ordinal) < background.IndexOf("StoreRecoverInFlight(session)", StringComparison.Ordinal));
+			string bg = ReadSrc("YajesPlus/YajesForm.Background.cs");
+			Check("full: the full edition runs the official send recovery at start", Regex.IsMatch(Method(bg, "private void StartBackgroundServices()"), @"RefreshInterruptedCampaigns\(\);\s*#if !STORE_EDITION[\s\S]*?StoreStartBackground\(\);[\s\S]*?#endif"));
+			Check("full: QR campaign start, resume and due schedules wait for an open official send",
+				Regex.IsMatch(Method(ReadSrc("YajesPlus/YajesForm.Campaign.cs"), "private WebCommandResult CampaignStart(JObject payload)"), @"#if !STORE_EDITION\s*//[^\n]*\n\s*FullThrowIfOfficialOpen\(\);")
+				&& Regex.IsMatch(Method(ReadSrc("YajesPlus/YajesForm.SendQueue.cs"), "private WebCommandResult ResumeQueuedCampaign(string id)"), @"#if !STORE_EDITION\s*FullThrowIfOfficialOpen\(\);")
+				&& ReadSrc("YajesPlus/YajesForm.Schedules.cs").Contains("|| FullOfficialSendOpen()"));
+			string runSingle = ReadSrc("YajesPlus/RunSingle.cs");
+			Check("QR engine (unchanged) still checks the opt-out list and the cooldown before each person", runSingle.Contains("YajesForm.SendExclusionsCurrent().Reason(item.number)") && runSingle.Contains("waSenderForm.SendGuardInCooldown(item.number)"));
+			string bridgeCs = ReadSrc("YajesPlus/YajesForm.WebBridge.cs");
+			Check("full: store.* commands reach the official ways only outside the Store edition", Regex.IsMatch(bridgeCs, @"#if !STORE_EDITION[\s\S]{0,300}if \(type\.StartsWith\(""store\."", StringComparison\.Ordinal\)\)\s*\{\s*return ExecuteFullOfficialCommand\(type, payload\);\s*\}\s*#endif"));
+			Check("full: the Store edition keeps its own unlock rule; the full edition uses the full rule", Regex.IsMatch(storeCs, @"#if STORE_EDITION\s*private static bool StoreUnlocked => StoreKeyActive \|\| TrialLogic\.StoreNoDailyCap\(StoreKeyActive, TrialClock\.Active\);\s*#else[\s\S]*?private static bool StoreUnlocked => SendMethods\.OfficialSendAllowed\(false, StoreKeyActive, TrialClock\.Active\);\s*#endif"));
+			Check("the Store edition compiles none of the full edition's send-way code", StoreCompiledTokens(fullCs).Count == 0 && StoreCompiledTokens(rulesCs).Count == 0
+				&& fullCs.TrimStart().StartsWith("#if !STORE_EDITION", StringComparison.Ordinal) && rulesCs.TrimStart().StartsWith("#if !STORE_EDITION", StringComparison.Ordinal));
+			string page = ReadSrc("YajesPlus/WebUI/send-methods.js");
+			List<string> pageCommands = Regex.Matches(page, "bridge\\(\\)\\.send\\(\\s*\"([A-Za-z0-9_.\\-]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).Distinct().ToList();
+			Check("full Send screen: the official ways only use store.* commands", pageCommands.Count >= 6 && pageCommands.All(c => c.StartsWith("store.", StringComparison.Ordinal)), string.Join(",", pageCommands));
+			string csprojText = ReadSrc("YajesPlus.csproj");
+			Check("the Store package never ships the full Send screen's script (only store.* WebUI files)", Regex.IsMatch(csprojText, @"<WebUiFile Include=""YajesPlus\\WebUI\\store\.html;[^""]*"" Condition=""'\$\(StoreEdition\)' == 'true'"" />") && !Regex.Match(csprojText, @"<WebUiFile Include=""YajesPlus\\WebUI\\store\.html;[^""]*""").Value.Contains("send-methods"));
 		}
 
 		// ---- Cloud API answers ------------------------------------------------------------------------------------

@@ -155,7 +155,12 @@ public partial class YajesForm
 		schedulerBusy = true;
 		try
 		{
-			if (FindRunningCampaign() != null)
+			if (FindRunningCampaign() != null
+#if !STORE_EDITION
+				// 1.0.36: a due schedule also waits while an assisted / Cloud API send is open.
+				|| FullOfficialSendOpen()
+#endif
+				)
 			{
 				// One campaign at a time. 1.0.23: the due schedule waits in the schedule table and starts as soon as this
 				// one ends (before 1.0.23 it was marked missed after 3 minutes).

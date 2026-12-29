@@ -113,6 +113,9 @@ public partial class YajesForm
 		{
 			throw new InvalidOperationException(CampaignText("A campaign is sending now. Wait for it to finish or stop it first.", "توجد حملة قيد الإرسال الآن. انتظر انتهاءها أو أوقفها أولًا."));
 		}
+#if !STORE_EDITION
+		FullThrowIfOfficialOpen();
+#endif
 		string kind = SendQueue.Shared.ReadKind(id);
 		string json = SendQueue.Shared.ReadModel(id);
 		if (string.IsNullOrEmpty(kind) || string.IsNullOrEmpty(json))

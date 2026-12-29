@@ -52,6 +52,19 @@
       accounts: [{ id: "1", name: "Profile1", number: "966500000001", status: "connected", sent: 7, remainingToday: 73, failed: 1, delivered: 5, read: 2, pending: 12 },
         { id: "2", name: "المبيعات", number: "966500000002", status: "connected", sent: 5, remainingToday: 75, failed: 0, delivered: 4, read: 2, pending: 15 }] };
   }
+  function mockSession(mode) {
+    return { id: "ss1", mode: mode, title: "", status: mode === "cloud" ? "running" : "running", problem: "", created: new Date().toISOString(), finished: "", cloudKind: "text", templateName: "",
+      index: 4, total: 120, sent: 4, skipped: 1, failed: 0, optedOut: 0, pending: 115,
+      current: { phone: "966510007919", name: AR[1], status: "pending", message: "مرحبا " + AR[1] + "، استفد من خصم 20% هذا الأسبوع.\nللإيقاف أرسل: إلغاء" }, items: [] };
+  }
+  function mockStore() {
+    var cloud = window.__MOCK_SM_CLOUD !== false;
+    return { edition: "full", version: "1.0.36", language: lang, unlocked: false, noDailyCap: true, locked: false, trial: state.trial, freeLimit: 0, usedToday: 0, remaining: -1,
+      settings: { mode: "assisted", openIn: "app", addOptOutLine: true, optOutLine: "" },
+      cloud: { configured: cloud, phoneNumberId: cloud ? "106540352242922" : "", businessAccountId: cloud ? "102290129340398" : "", apiVersion: "v27.0", hasToken: cloud, verifiedName: cloud ? "متجر ياجس" : "", displayNumber: cloud ? "+966 50 000 0001" : "", checkedAt: "" },
+      counts: { contacts: all.length, optedIn: 1200, optedOut: 3, noConsent: all.length - 1203 }, lists: [], history: [], reminders: [],
+      session: window.__MOCK_SM_SESSION ? mockSession(window.__MOCK_SM_SESSION) : null };
+  }
   function answer(type, payload) {
     switch (type) {
       case "ready": return { state: state };
@@ -108,6 +121,16 @@
       case "leads-view.facets": return { categories: [{ name: "مطاعم", count: 120 }], cities: [{ name: "الرياض", count: 215 }] };
       case "google.status": return { available: true, connected: false };
       case "blocklist.get": return { numbers: [] };
+      // 1.0.36: the official send ways of the full edition (send-methods.js). window.__MOCK_SM_SESSION = "assisted" | "cloud"
+      // opens a send in progress; window.__MOCK_SM_CLOUD = false shows Cloud API as not set up.
+      case "store.state": return mockStore();
+      case "store.preview": return { send: 118, optedOut: 3, noConsent: payload.confirm ? 0 : 4, invalid: 1, duplicates: 2, recent: 2, withConfirmation: 122, preview: "", firstName: AR[0], firstPhone: "966510000000", remaining: -1 };
+      case "store.session.start": window.__smStarted = payload; return { ok: true, session: mockSession(payload.mode === "cloud" ? "cloud" : "assisted"), skipped: { optedOut: 3, noConsent: 0, invalid: 1, duplicates: 2, recent: 2 } };
+      case "store.session.open": return { ok: true, session: Object.assign(mockSession("assisted"), { current: { phone: "966510007919", name: AR[1], status: "opened", message: "مرحبا " + AR[1] } }) };
+      case "store.session.mark": case "store.session.resume": return { ok: true, session: mockSession(window.__MOCK_SM_SESSION || "assisted") };
+      case "store.session.stop": case "store.session.close": case "store.settings.save": case "store.cloud.clear": return { ok: true };
+      case "store.cloud.save": return { ok: true, verifiedName: "متجر ياجس", displayNumber: "+966 50 000 0001" };
+      case "store.cloud.templates": return { templates: [{ name: "weekend_offer", language: "ar", status: "APPROVED", category: "MARKETING", body: "مرحبا {{1}}", variables: 1 }] };
       case "updates.check": return { configured: true, available: false, latest: "1.0.21" };
       case "schedules.list": return { checkerRunning: true, keepReports: true, tray: false, localZone: "Arab Standard Time", localZoneName: "UTC+03:00 Kuwait, Riyadh", schedules: [
         { id: "s1", name: "عروض الجمعة", type: "SINGLE", status: "PENDING", date: "2026-12-25 09:00", dateValue: "2026-12-25T09:00", localDate: "2026-12-25 09:00", timeZone: "Arab Standard Time", timeZoneName: "UTC+03:00 Kuwait, Riyadh", otherZone: false, repeat: "weekly", bookState: "pending", hasResult: false },
