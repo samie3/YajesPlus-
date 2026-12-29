@@ -1069,10 +1069,10 @@ public partial class YajesForm
 	private WebCommandResult StoreSessionResume()
 	{
 		StoreSession session = StoreCurrentSession();
+		StoreThrowIfSendLocked();
 #if !STORE_EDITION
 		FullThrowIfQrSending();
 #endif
-		StoreThrowIfSendLocked();
 		if (session.Mode != "cloud")
 		{
 			session.Status = "running";
@@ -1187,6 +1187,12 @@ public partial class YajesForm
 				}
 				SessionItem item = session.Items[index];
 				session.Index = index;
+				if (StoreSendLocked)
+				{
+					session.Status = "limit";
+					session.Problem = StoreFreeLimitText();
+					break;
+				}
 #if !STORE_EDITION
 				// 1.0.36, full edition: checked again right before the request (a STOP reply read by the inbox, the block
 				// list, or a send by another way since the send was planned). Marked and saved; never requested.
@@ -1197,12 +1203,6 @@ public partial class YajesForm
 					continue;
 				}
 #endif
-				if (StoreSendLocked)
-				{
-					session.Status = "limit";
-					session.Problem = StoreFreeLimitText();
-					break;
-				}
 				if (!item.Counted)
 				{
 					if (!db.TryUse(StoreUnlocked))
