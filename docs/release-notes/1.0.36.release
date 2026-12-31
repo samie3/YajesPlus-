@@ -1,0 +1,1 @@
+Marker: 1.0.36 (1.0.35 + the full edition sends three ways: WhatsApp Web QR unchanged, assisted send and the official Cloud API) was promoted from pre-release to the public latest release on 31 Dec 2026 by the owner's instruction; releases/latest is v1.0.36. A .release marker means: publish as releases/latest on purpose. See tools/release/check-channel.py.
